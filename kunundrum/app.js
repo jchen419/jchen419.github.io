@@ -8,7 +8,7 @@ const {encodeBoard,decodeBoard,encodeRoute,decodeRouteCode,readShareUrl,makeShar
 
 const $ = id => document.getElementById(id);
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const APP_VERSION = '4.11.8'; // Single source of truth; the footer reads it.
+const APP_VERSION = '4.12.0'; // Single source of truth; the footer reads it.
 const versionLabel = document.getElementById('app-version');
 if (versionLabel) versionLabel.textContent = 'v' + APP_VERSION;
 const brandLink = document.querySelector('.brand');
@@ -69,7 +69,7 @@ function initCompactLayout() {
   const pixels = value => Number.parseFloat(value) || 0;
   function fitBoardToViewport() {
     resizeFrame = 0;
-    const svg = stage.querySelector(':scope > .board-svg');
+    const svg = stage.querySelector('.board-svg');
     if (!svg) return;
     const viewBox = svg.getAttribute('viewBox')?.trim().split(/[\s,]+/).map(Number);
     if (!viewBox || viewBox.length !== 4 || !viewBox.every(Number.isFinite) || viewBox[2] <= 0 || viewBox[3] <= 0) return;
@@ -81,7 +81,10 @@ function initCompactLayout() {
     const panelTop = panel.getBoundingClientRect().top + window.scrollY;
     const availableHeight = Math.max(1, viewportHeight - panelTop - bottom.getBoundingClientRect().height
       - pixels(panelStyle.borderTopWidth) - pixels(panelStyle.borderBottomWidth) - pixels(stageStyle.paddingTop) - pixels(stageStyle.paddingBottom) - 8);
-    const scale = Math.min(availableWidth / viewBox[2], availableHeight / viewBox[3]);
+    // Phones and small windows (portrait, or short landscape): fit the panel's width and let the page scroll;
+    // elsewhere the whole board must also fit the viewport height.
+    const widthOnly = matchMedia('(max-width: 900px), (orientation: landscape) and (max-height: 520px)').matches;
+    const scale = widthOnly ? availableWidth / viewBox[2] : Math.min(availableWidth / viewBox[2], availableHeight / viewBox[3]);
     for (const [property, value] of [['--board-fit-width', Math.floor(viewBox[2] * scale)], ['--board-fit-height', Math.floor(viewBox[3] * scale)]]) {
       const next = `${Math.max(1, value)}px`;
       if (stage.style.getPropertyValue(property) !== next) stage.style.setProperty(property, next);
@@ -212,7 +215,7 @@ function showError(id, message = '') {
   $(id).hidden = !message;
 }
 function stopPlayback() { isPlaying = false; playEpoch++; renderControls(); }
-function cancelMotion() { animationEpoch++; busy = false; stopPlayback(); }
+function cancelMotion() { animationEpoch++; busy = false; stopPlayback(); animCancel?.(); }
 function getNotation(end = frames.length - 1) { return formatSolution(frames.slice(1, end + 1).map(frame => frame.record)); }
 function initialFrame(nextBoard) { return { state: createInitialState(nextBoard), path: [], record: null, events: [] }; }
 
@@ -257,6 +260,12 @@ function adoptBoard(nextBoard, replayFrames, at = 0) {
   persist();
 }
 
+let persistTimer = 0;
+function persistSoon() { // saving serializes the whole route; keep it out of the move-end frame
+  clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => { persistTimer = 0; persist(); }, 250);
+}
+document.addEventListener('visibilitychange', () => { if (persistTimer && document.visibilityState === 'hidden') { clearTimeout(persistTimer); persistTimer = 0; persist(); } });
 function persist() {
   try {
     const records = getNotation();
@@ -324,7 +333,8 @@ function renderSvg(b, s, options = {}) {
   const pad = coordinates ? 35 : mini ? 10 : 18;
   const width = b.width * cell + pad * 2;
   const height = b.height * cell + pad * 2;
-  const prefix = mini ? `preview-${b.id.replace(/[^a-zA-Z0-9]/g, '-')}` : 'main';
+  const shared = mini && options.sharedDefs; // level previews: one common defs block in the page instead of ~64 defs elements per preview
+  const prefix = options.prefix || (shared ? `pv-${WALL_THEMES[b.wallColor] ? b.wallColor : 'B'}` : mini ? `preview-${b.id.replace(/[^a-zA-Z0-9]/g, '-')}` : 'main');
   const xy = p => ({ x: pad + (p.x - .5) * cell, y: pad + (b.height - p.y + .5) * cell });
   const wallKeys = new Set(b.walls.map(p => `${p.x},${p.y}`));
   const floor = (x, y) => x >= 1 && x <= b.width && y >= 1 && y <= b.height && !wallKeys.has(`${x},${y}`);
@@ -335,7 +345,7 @@ function renderSvg(b, s, options = {}) {
   const labels = showLabels ? mappingLabels(b) : { switches: new Map(), gates: new Map(), teleports: new Map() };
   let svg = `<svg class="board-svg" viewBox="0 0 ${width} ${height}" ${mini ? 'aria-hidden="true"' : `role="group" aria-label="${escape(b.title)}. ${b.width} columns by ${b.height} rows. Arrow keys move. Shift plus arrow keys select another ball."`} xmlns="http://www.w3.org/2000/svg"><defs>`;
   for (const [color, value] of Object.entries(PALETTE)) {
-    svg += `<radialGradient id="${prefix}-orb-${color}" cx="35%" cy="28%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".28" stop-color="${value}"/><stop offset="1" stop-color="${value}" stop-opacity=".73"/></radialGradient>`;
+    svg += `<radialGradient id="${prefix}-orb-${color}" cx="35%" cy="28%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".28" stop-color="${value}"/><stop offset="1" stop-color="${value}" stop-opacity=".73"/></radialGradient><radialGradient id="${prefix}-aura-${color}"><stop offset="0" stop-color="${value}" stop-opacity=".62"/><stop offset=".45" stop-color="${value}" stop-opacity=".38"/><stop offset="1" stop-color="${value}" stop-opacity="0"/></radialGradient>`;
   }
   svg += `<filter id="${prefix}-glow" x="-35%" y="-35%" width="170%" height="170%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3"/></filter>`;
   svg += `<filter id="${prefix}-orb-aura" x="-100%" y="-100%" width="300%" height="300%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="8"/></filter>`;
@@ -348,16 +358,18 @@ function renderSvg(b, s, options = {}) {
   let boundary = '';
   const SIDE_OF = {'-1,0':'l','1,0':'r','0,1':'u','0,-1':'d'};
   const openings = new Set((b.tunnels||[]).flatMap(t=>[t.a,t.b].map(e=>`${e.x},${e.y},${e.side}`)));
+  let floorPath = '', dockedSvg = ''; // all floor cells are one path (was one rect per cell)
   for (let y = 1; y <= b.height; y++) for (let x = 1; x <= b.width; x++) {
     if (!floor(x, y)) continue;
     const px = pad + (x - 1) * cell, py = pad + (b.height - y) * cell;
-    svg += `<rect class="grid-cell" x="${px}" y="${py}" width="${cell}" height="${cell}" style="fill:url(#${prefix}-floor);stroke:${theme.cell};stroke-width:.8"/>`;
+    floorPath += `M${px} ${py}h${cell}v${cell}h-${cell}z`;
     const dockedColor = dockedGoalColors.get(`${x},${y}`);
-    if (dockedColor) svg += `<rect class="docked-goal-cell" x="${px}" y="${py}" width="${cell}" height="${cell}" fill="${dockedColor}" fill-opacity=".22" pointer-events="none"/>`;
+    if (dockedColor) dockedSvg += `<rect class="docked-goal-cell" x="${px}" y="${py}" width="${cell}" height="${cell}" fill="${dockedColor}" fill-opacity=".22" pointer-events="none"/>`;
     for (const [dx, dy, x1, y1, x2, y2] of [[-1,0,px,py,px,py+cell],[1,0,px+cell,py,px+cell,py+cell],[0,1,px,py,px+cell,py],[0,-1,px,py+cell,px+cell,py+cell]]) {
       if (!floor(x+dx,y+dy) && !openings.has(`${x},${y},${SIDE_OF[dx+','+dy]}`)) boundary += `M${x1} ${y1}L${x2} ${y2}`;
     }
   }
+  svg += `<path class="grid-cell" d="${floorPath}" style="fill:url(#${prefix}-floor);stroke:${theme.cell};stroke-width:.8"/>${dockedSvg}`;
   svg += `<g fill="none" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"><path d="${boundary}" stroke="${theme.glow}" stroke-width="9" opacity=".65" filter="url(#${prefix}-glow)"/><path d="${boundary}" stroke="${theme.mid}" stroke-width="4.5"/><path d="${boundary}" stroke="${theme.core}" stroke-width="1.9"/></g>`;
   (b.tunnels||[]).forEach((t,i)=>{
     for (const e of [t.a,t.b]) {
@@ -416,26 +428,36 @@ function renderSvg(b, s, options = {}) {
       const teleportStep = Boolean(trace.path[i].teleport);
       const trailClass = `trail-line${teleportStep?' teleport-step':''}`;
       const dash = teleportStep ? ' stroke-dasharray="5 5"' : '';
-      svg += `<line x1="${a.x}" y1="${a.y}" x2="${z.x}" y2="${z.y}" stroke="${color}" stroke-width="9" stroke-opacity=".72" filter="url(#${prefix}-glow)" pointer-events="none"${dash}/><line class="${trailClass}" x1="${a.x}" y1="${a.y}" x2="${z.x}" y2="${z.y}" stroke="${color}" stroke-opacity="${teleportStep?'.8':'1'}" stroke-width="3.8" stroke-linecap="round"${dash}/><line x1="${a.x}" y1="${a.y}" x2="${z.x}" y2="${z.y}" stroke="#ffffff" stroke-opacity="${teleportStep?'.26':'.56'}" stroke-width="1.15" stroke-linecap="round" pointer-events="none"${dash}/>`;
+      svg += `<line x1="${a.x}" y1="${a.y}" x2="${z.x}" y2="${z.y}" stroke="${color}" stroke-width="13" stroke-opacity=".28" pointer-events="none"${dash}/><line class="${trailClass}" x1="${a.x}" y1="${a.y}" x2="${z.x}" y2="${z.y}" stroke="${color}" stroke-opacity="${teleportStep?'.8':'1'}" stroke-width="3.8" stroke-linecap="round"${dash}/><line x1="${a.x}" y1="${a.y}" x2="${z.x}" y2="${z.y}" stroke="#ffffff" stroke-opacity="${teleportStep?'.26':'.56'}" stroke-width="1.15" stroke-linecap="round" pointer-events="none"${dash}/>`;
     }
     const a=xy(trace.path[0]);
     svg += `<circle cx="${a.x}" cy="${a.y}" r="5" fill="#051019" stroke="${color}" stroke-width="2.5"/><circle cx="${a.x}" cy="${a.y}" r="2.2" fill="#fff"/>`;
   }
+  const ballsStart=svg.length; // everything after this point is the ball layer
   const ballLabelMap=ballLabels(s); // labels are relative to this position: docked balls have none, a lone ball of a color is unnumbered
   for (const ball of s.balls) {
     const p=xy(ball), color=PALETTE[ball.color], active=!mini && settings.outline && options.outlinedBallId===ball.id;
     const ballLabel=ballLabelMap[ball.id]||'', number=showLabels&&ballLabel.length>1?ballLabel.slice(1):'';
     const numberSize=number.length===1?14:number.length===2?12:10;
-    svg += `<g ${mini?'':`id="ball-${ball.id}" data-ball="${ball.id}" role="button" tabindex="${ball.locked?-1:0}" aria-disabled="${ball.locked}" aria-label="${COLOR_NAMES[ball.color]}${ballLabel.length>1?' '+ballLabel.slice(1):''}, ${pos(ball)}${ball.locked?', docked':', select ball'}"`} class="ball-hit${ball.locked?' locked':''}" style="outline:none;filter:none" transform="translate(${p.x},${p.y})"><circle r="31" fill="transparent"/>${active?`<circle class="selected-ring selected-glow" r="28" fill="none" stroke="${color}" stroke-width="6.5" stroke-opacity=".65" filter="url(#${prefix}-glow)"/><circle class="selected-ring selected-dash" r="27.5" fill="none" stroke="#f5ffff" stroke-width="3" stroke-opacity=".98" stroke-dasharray="5 4"/><circle class="selected-ring selected-inner" r="23.5" fill="none" stroke="${color}" stroke-width="1.5" stroke-opacity=".95" stroke-dasharray="5 4"/>`:''}<circle r="27" fill="${color}" opacity="${ball.locked?'.24':'.58'}" filter="url(#${prefix}-orb-aura)" pointer-events="none"/><circle r="20" fill="${color}" opacity="${ball.locked?'.22':'.48'}" filter="url(#${prefix}-glow)" pointer-events="none"/><circle r="19" fill="${color}" opacity=".16" pointer-events="none"/><circle r="16" fill="none" stroke="${color}" stroke-opacity=".48" stroke-width="1.5" pointer-events="none"/><circle class="orb-core" r="${ball.locked?13:15}" fill="url(#${prefix}-orb-${ball.color})" style="stroke:${color};stroke-width:1"/>${number?`<text class="ball-number" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="monospace" font-size="${numberSize}" font-weight="700" fill="#fff" aria-hidden="true" pointer-events="none" style="paint-order:stroke;stroke:#08131b;stroke-width:2.5;stroke-linejoin:round">${number}</text>`:ball.locked?'<path d="m-6 0 4 4 8-8" fill="none" stroke="#10202a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>':''}</g>`;
+    svg += `<g ${mini?'':`id="ball-${ball.id}" data-ball="${ball.id}" role="button" tabindex="${ball.locked?-1:0}" aria-disabled="${ball.locked}" aria-label="${COLOR_NAMES[ball.color]}${ballLabel.length>1?' '+ballLabel.slice(1):''}, ${pos(ball)}${ball.locked?', docked':', select ball'}"`} class="ball-hit${ball.locked?' locked':''}" style="outline:none;filter:none" transform="translate(${p.x},${p.y})"><circle r="31" fill="transparent"/>${active?`<circle class="selected-ring selected-glow" r="28" fill="none" stroke="${color}" stroke-width="9" stroke-opacity=".3"/><circle class="selected-ring selected-dash" r="27.5" fill="none" stroke="#f5ffff" stroke-width="3" stroke-opacity=".98" stroke-dasharray="5 4"/><circle class="selected-ring selected-inner" r="23.5" fill="none" stroke="${color}" stroke-width="1.5" stroke-opacity=".95" stroke-dasharray="5 4"/>`:''}<circle r="42" fill="url(#${prefix}-aura-${ball.color})" opacity="${ball.locked?'.45':'1'}" pointer-events="none"/><circle r="19" fill="${color}" opacity=".16" pointer-events="none"/><circle r="16" fill="none" stroke="${color}" stroke-opacity=".48" stroke-width="1.5" pointer-events="none"/><circle class="orb-core" r="${ball.locked?13:15}" fill="url(#${prefix}-orb-${ball.color})" style="stroke:${color};stroke-width:1"/>${number?`<text class="ball-number" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="monospace" font-size="${numberSize}" font-weight="700" fill="#fff" aria-hidden="true" pointer-events="none" style="paint-order:stroke;stroke:#08131b;stroke-width:2.5;stroke-linejoin:round">${number}</text>`:ball.locked?'<path d="m-6 0 4 4 8-8" fill="none" stroke="#10202a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>':''}</g>`;
   }
-  return svg+'</svg>';
+  if(options.split)return {base:svg.slice(0,ballsStart)+'</svg>',balls:`<svg class="board-svg board-balls" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">${svg.slice(ballsStart)}</svg>`};
+  svg+='</svg>';
+  if(shared)return svg.replace(/<defs>[\s\S]*?<\/defs>/,'').replace(/ (?:role="img"|aria-label="[^"]*")/g,'');
+  return mini?svg.replace(/<filter [\s\S]*?<\/filter>/g,'').replace(/ filter="url\(#[^)]*\)"/g,''):svg;
 }
 
+let lastBoardBase = '';
 function renderBoard(trace = frames[cursor]) {
   // Outline follows the current control selection. Trail remains the last move.
   const outlinedBallId = selected;
   if(window.KunEditor?.active){window.KunEditor.render();return;}
-  $('board-stage').innerHTML = renderSvg(board,state(),{outlinedBallId,trace});
+  // Two stacked SVGs: the static board (walls, glows, elements, trail) and a transparent ball layer on top.
+  // A moving ball then repaints only its own small layer instead of the whole board.
+  const layers = renderSvg(board,state(),{outlinedBallId,trace,split:true});
+  const stage = $('board-stage'), wrap = stage.querySelector(':scope > .board-layers');
+  if (wrap && lastBoardBase === layers.base) wrap.querySelector(':scope > .board-balls').outerHTML = layers.balls; // static board unchanged: swap the ball layer only
+  else { stage.innerHTML = `<div class="board-layers">${layers.base}${layers.balls}</div>`; lastBoardBase = layers.base; }
 }
 let generatingRandom = false;
 // New random: the same generator as the editor's "Generate random board" link, but the board goes straight into play (no edit mode).
@@ -594,11 +616,18 @@ function focusBallInDirection(direction) {
   $(`ball-${id}`)?.focus({preventScroll:true});
 }
 
+// Speed 0× means no move animation (replay keeps its 1× pacing between steps).
+function animationsOn() { return settings.speed > 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches; }
+let animCancel=null; // set while a move animation runs; cancelMotion() calls it
+// The move is one Web Animations call on a plain HTML copy of the ball (own compositing layer), so the
+// browser's compositor moves it without repainting any SVG and a busy main thread cannot make it jerk.
 async function animatePath(id,path) {
-  if(path.length<2||matchMedia('(prefers-reduced-motion: reduce)').matches)return true;
+  if(path.length<2||!animationsOn())return true;
   const epoch=animationEpoch;
   const element=$(`ball-${id}`);
-  if(!element)return true;
+  const svgRoot=element?.ownerSVGElement, layers=svgRoot?.parentElement;
+  const ctm=svgRoot?.getScreenCTM?.();
+  if(!element||!layers||!ctm||typeof element.animate!=='function')return true;
   const pad=settings.coordinates?35:18;
   const xy=p=>({x:pad+(p.x-.5)*64,y:pad+(board.height-p.y+.5)*64});
   // Per-segment durations: moves are quick, a teleport is a ~1s fade-out / fade-in.
@@ -608,64 +637,66 @@ async function animatePath(id,path) {
   const moveScale=moveTotal?Math.min(1400,Math.max(180,moveTotal))/moveTotal:1;
   const durations=segments.map((ms,i)=>(path[i+1].teleport?ms:ms*moveScale)/settings.speed);
   const duration=durations.reduce((sum,ms)=>sum+ms,0);
-  const svgRoot=element.ownerSVGElement;
-  const rings=[];
-  function ring(p,color){
-    if(!svgRoot)return null;
-    const c=document.createElementNS('http://www.w3.org/2000/svg','circle');
-    c.setAttribute('r','20');c.setAttribute('fill','none');c.setAttribute('stroke',color);c.setAttribute('stroke-width','4');
-    c.setAttribute('transform',`translate(${p.x},${p.y})`);c.setAttribute('pointer-events','none');c.style.opacity='0';
-    svgRoot.insertBefore(c,element);rings.push(c);return c;
+  const NS='http://www.w3.org/2000/svg', HALF=52, k=ctm.a, box=layers.getBoundingClientRect();
+  const tf=(p,s=1,dx=0,dy=0)=>{const q=xy(p);return `translate(${k*(q.x+dx-HALF)+ctm.e-box.left}px,${k*(q.y+dy-HALF)+ctm.f-box.top}px) scale(${s})`;};
+  const divs=[];
+  function fly(inner){ // an absolutely positioned HTML box holding a small SVG, centred on the point it is moved to
+    const d=document.createElement('div');
+    d.style.cssText=`position:absolute;left:0;top:0;width:${2*HALF*k}px;height:${2*HALF*k}px;pointer-events:none;will-change:transform,opacity;transform-origin:50% 50%`;
+    const s=document.createElementNS(NS,'svg');
+    s.setAttribute('viewBox',`${-HALF} ${-HALF} ${2*HALF} ${2*HALF}`);s.setAttribute('width','100%');s.setAttribute('height','100%');s.style.overflow='visible';
+    s.appendChild(inner);d.appendChild(s);layers.appendChild(d);divs.push(d);return d;
   }
   const ballColor=element.querySelector('.orb-core')?.style.stroke||'#8feeff';
-  // Use the animation-frame clock from the first callback. Its timestamp can
-  // precede performance.now() read while scheduling that same frame.
-  let start;
-  const cleanup=()=>{rings.forEach(r=>r.remove());element.style.opacity='1';};
-  const tele=new Map();
-  return new Promise(resolve=>{
-    function skipAnimation(error){
-      // Motion is cosmetic: commit the already-validated move without tweening
-      // if rendering fails, rather than leaving the controls permanently busy.
-      console.warn('Kunundrum: skipped a failed move animation.',error);
-      cleanup();
-      resolve(epoch===animationEpoch);
-    }
-    function frame(now){
-      if(epoch!==animationEpoch){cleanup();resolve(false);return;}
-      try{
-        if(start===undefined)start=now;
-        const elapsed=Math.max(0,Math.min(duration,now-start));
-        let index=0,acc=0;
-        while(index<durations.length-1&&elapsed>=acc+durations[index]){acc+=durations[index];index++;}
-        const offset=durations[index]?Math.min(1,(elapsed-acc)/durations[index]):1;
-        const a=xy(path[index]),z=xy(path[index+1]);
-        if(path[index+1].teleport){
-          if(!tele.has(index))tele.set(index,[ring(a,ballColor),ring(z,ballColor)]);
-          const [ra,rz]=tele.get(index);
-          const ease=t=>t*t*(3-2*t);
-          let target,opacity,scale;
-          if(offset<.4){const t=ease(offset/.4);target=a;opacity=1-t;scale=1-.75*t;}
-          else if(offset<.6){target=z;opacity=0;scale=.25;}
-          else{const t=ease((offset-.6)/.4);target=z;opacity=t;scale=.25+.75*t;}
-          element.setAttribute('transform',`translate(${target.x},${target.y}) scale(${scale})`);element.style.opacity=String(opacity);
-          // Expanding ring at the departure portal while fading out, and at the arrival portal while fading in.
-          const pulse=(r,t)=>{if(!r)return;r.style.opacity=t>0&&t<1?String(.9*(1-t)):'0';r.setAttribute('r',String(20+26*t));};
-          pulse(ra,Math.min(1,offset/.5));pulse(rz,Math.max(0,(offset-.5)/.5));
-        }else if(path[index+1].tunnel){
-          // Slide out through the entrance side, then in through the partner's side.
-          const D={u:[0,-1],d:[0,1],l:[-1,0],r:[1,0]},ov=D[path[index+1].via],ou=D[path[index+1].out];
-          if(offset<.5){const t=offset/.5;element.setAttribute('transform',`translate(${a.x+ov[0]*32*t},${a.y+ov[1]*32*t})`);element.style.opacity=String(1-t);}
-          else{const t=(offset-.5)/.5;element.setAttribute('transform',`translate(${z.x+ou[0]*32*(1-t)},${z.y+ou[1]*32*(1-t)})`);element.style.opacity=String(t);}
-        }else{
-          element.setAttribute('transform',`translate(${a.x+(z.x-a.x)*offset},${a.y+(z.y-a.y)*offset})`);element.style.opacity='1';
+  const last=xy(path[path.length-1]);
+  const cleanup=()=>{divs.forEach(d=>d.remove());element.setAttribute('transform',`translate(${last.x},${last.y})`);element.style.visibility='';element.style.opacity='1';};
+  let main;
+  try{
+    // Expanding rings at the departure portal (fading out) and the arrival portal (fading in); they sit under the ball.
+    let t=0;const frames=[];
+    const key=(time,p,o={})=>frames.push({offset:Math.min(1,time/duration),transform:tf(p,o.s??1,o.dx??0,o.dy??0),opacity:o.o??1,...(o.easing?{easing:o.easing}:{})});
+    for(let i=0;i<path.length-1;i++){
+      const a=path[i],z=path[i+1],d=durations[i],t0=t,t1=t+d;
+      if(z.teleport){
+        for(const [p,delay] of [[a,t0],[z,t0+d*.5]]){
+          const c=document.createElementNS(NS,'circle');
+          c.setAttribute('r','20');c.setAttribute('fill','none');c.setAttribute('stroke',ballColor);c.setAttribute('stroke-width','3');
+          const ring=fly(c);ring.style.opacity='0';
+          ring.animate([{opacity:.9,transform:tf(p,1)},{opacity:0,transform:tf(p,2.3)}],{delay,duration:d*.5,fill:'forwards',easing:'linear'});
         }
-        if(elapsed>=duration){cleanup();element.setAttribute('transform',`translate(${xy(path[path.length-1]).x},${xy(path[path.length-1]).y})`);resolve(true);}else requestAnimationFrame(frame);
-      }catch(error){
-        skipAnimation(error);
+        key(t0,a,{easing:'ease-in-out'});
+        key(t0+d*.4,a,{s:.25,o:0});
+        key(t0+d*.6,z,{s:.25,o:0,easing:'ease-in-out'});
+        key(t1,z);
+      }else if(z.tunnel){
+        // Slide out through the entrance side, then in through the partner's side.
+        const D={u:[0,-1],d:[0,1],l:[-1,0],r:[1,0]},ov=D[z.via],ou=D[z.out];
+        key(t0,a);
+        key(t0+d*.5,a,{dx:ov[0]*32,dy:ov[1]*32,o:0});
+        key(t0+d*.5+.01,z,{dx:ou[0]*32,dy:ou[1]*32,o:0});
+        key(t1,z);
+      }else{
+        if(i===0)key(0,a);
+        key(t1,z);
       }
+      t=t1;
     }
-    try{requestAnimationFrame(frame);}catch(error){skipAnimation(error);}
+    const g=element.cloneNode(true);
+    for(const n of ['id','data-ball','role','tabindex','aria-label','aria-disabled','transform'])g.removeAttribute(n);
+    const ball=fly(g);
+    main=ball.animate(frames,{duration,fill:'forwards',easing:'linear'});
+    element.style.visibility='hidden';
+  }catch(error){
+    console.warn('Kunundrum: skipped a failed move animation.',error);
+    cleanup();
+    return epoch===animationEpoch;
+  }
+  return new Promise(resolve=>{
+    let done=false;
+    const finish=ok=>{if(done)return;done=true;animCancel=null;cleanup();resolve(ok&&epoch===animationEpoch);};
+    animCancel=()=>finish(false);
+    main.onfinish=()=>finish(true);
+    main.oncancel=()=>finish(false);
   });
 }
 
@@ -678,12 +709,13 @@ async function makeMove(id,direction) {
   if(result.kind!=='ok'){renderBoard();toast(result.message,true);return;}
   const nextRecords = [...frames.slice(1,cursor+1).map(frame=>frame.record),result.record];
   if(formatSolution(nextRecords).length > MAX_ROUTE_CHARACTERS){renderBoard();toast('This route has reached the 10,000-character limit. Go back to an earlier move to start a new branch.',true);return;}
-  busy=true;selected=id;renderBoard(result);renderControls();renderMeta();
+  busy=true;selected=id;
+  if(animationsOn()){renderBoard(result);renderControls();renderMeta();}
   const done=await animatePath(id,result.path);
   if(!done)return;
   frames=frames.slice(0,cursor+1);frames.push(result);cursor++;mode='manual';busy=false;
   selected=selectionAfterMove(id);
-  render();persist();
+  render();persistSoon();
   if(isComplete(state()))toast(`Complete in ${state().moves} moves. Final score: ${state().score}.`);
 }
 
@@ -736,12 +768,13 @@ async function nextStep() {
   if(busy||cursor>=frames.length-1)return false;
   const next=frames[cursor+1];
   syncClock(next.phases);
-  busy=true;selected=next.record.ballId;renderBoard(next);renderControls();renderMeta();
+  busy=true;selected=next.record.ballId;
+  if(animationsOn()){renderBoard(next);renderControls();renderMeta();}
   if(!await animatePath(next.record.ballId,next.path))return false;
   cursor++;busy=false;
   // Switch to another movable ball after docking; the trail remains this move.
   selected=selectionAfterMove(next.record.ballId);
-  render();persist();return true;
+  render();persistSoon();return true;
 }
 async function playRoute() {
   if(isPlaying){stopPlayback();return;}
@@ -750,7 +783,7 @@ async function playRoute() {
   isPlaying=true;mode='replay';const epoch=++playEpoch;renderControls();renderMeta();renderHistory();
   while(isPlaying&&epoch===playEpoch&&cursor<frames.length-1) {
     if(!await nextStep())break;
-    if(cursor<frames.length-1)await new Promise(resolve=>setTimeout(resolve,320/settings.speed));
+    if(cursor<frames.length-1)await new Promise(resolve=>setTimeout(resolve,320/(settings.speed||1)));
   }
   if(epoch===playEpoch){isPlaying=false;renderControls();renderMeta();renderHistory();}
 }
@@ -773,12 +806,23 @@ try { const p = JSON.parse(localStorage.getItem(PUZZLES_KEY)); if (Number.isFini
 try { localStorage.removeItem('kunundrum.chapter.v1'); } catch {} // superseded by the saved scroll position
 // Puzzle dialog: one continuous list of all levels (a section per chapter, 4 cards per row, plain non-sticky chapter headings). Cards are built once;
 // previews are rendered lazily when they scroll near the viewport.
-let levelCardsBuilt = false, levelObserver = null, spyFrame = 0;
+let levelCardsBuilt = false, spyFrame = 0;
 const levelById = new Map(LEVELS.map(level => [level.id, level]));
+function ensurePreviewDefs() { // the defs every preview references: one copy per wall theme, in a zero-size SVG
+  if ($('preview-defs')) return;
+  let defs = '';
+  for (const color of Object.keys(WALL_THEMES)) {
+    const tiny = validateBoard({id: 'pv', title: 'pv', width: 2, height: 1, wallColor: color, balls: [{color: 'B', x: 1, y: 1}], goals: [{color: 'B', x: 2, y: 1}]});
+    defs += renderSvg(tiny, createInitialState(tiny), {mini: true, prefix: `pv-${color}`}).match(/<defs>[\s\S]*?<\/defs>/)[0];
+  }
+  document.body.insertAdjacentHTML('beforeend', `<svg id="preview-defs" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">${defs}</svg>`);
+}
 function fillPreview(el) {
   if (el.firstChild) return;
   const level = levelById.get(el.parentElement.dataset.level);
-  if (level) el.innerHTML = renderSvg(level, createInitialState(level), {mini: true});
+  if (!level) return;
+  ensurePreviewDefs();
+  el.innerHTML = renderSvg(level, createInitialState(level), {mini: true, sharedDefs: true});
 }
 function buildLevelCards() {
   levelCardsBuilt = true;
@@ -797,22 +841,18 @@ function buildLevelCards() {
     `<section class="level-chapter" data-chapter="${a}"><h3 class="chapter-heading">Chapter ${a}</h3><div class="chapter-grid">${byChapter.get(a).map(level =>
       `<button class="level-card" data-level="${escape(level.id)}"><div class="level-preview"></div><div class="level-card-title"><strong>${escape(level.title)}</strong><span></span></div></button>`).join('')}</div></section>`
   ).join('') + '<div class="level-spacer" aria-hidden="true"></div>';
-  const previews = $('level-cards').querySelectorAll('.level-preview');
-  if (typeof IntersectionObserver === 'function') {
-    levelObserver = new IntersectionObserver(entries => {
-      for (const entry of entries) if (entry.isIntersecting) { fillPreview(entry.target); levelObserver.unobserve(entry.target); }
-    }, {root: $('level-cards'), rootMargin: '500px 0px'});
-    previews.forEach(el => levelObserver.observe(el));
-  } else previews.forEach(fillPreview);
 }
 function refreshLevelCards() { // best scores and the current level change between visits
   for (const card of $('level-cards').querySelectorAll('.level-card')) {
     const best = bestScores[card.dataset.level];
     card.classList.toggle('active', currentPresetId === card.dataset.level);
     const known = best ? bestKnownScore(levelById.get(card.dataset.level)) : null;
-    card.querySelector('.level-card-title span').innerHTML = best ? `${known === null ? icon('check') : starsHtml(starCount(best.score, known))} ${best.score}` : '';
+    const html = best ? `${known === null ? icon('check') : starsHtml(starCount(best.score, known))} ${best.score}` : '';
+    const span = card.querySelector('.level-card-title span');
+    if (card._best !== html) { span.innerHTML = html; card._best = html; }
   }
 }
+(window.requestIdleCallback || (f => setTimeout(f, 800)))(() => { if (!levelCardsBuilt) buildLevelCards(); }); // build the (empty) card list while idle, so opening it is instant
 function revealChapterButton() { // keep the active chapter button visible in the chapter bar
   const bar = $('chapter-bar'), act = bar.querySelector('.active');
   if (!act) return;
@@ -821,10 +861,30 @@ function revealChapterButton() { // keep the active chapter button visible in th
     if (a.left < r.left || a.right > r.right) bar.scrollLeft = act.offsetLeft - bar.offsetLeft - (bar.clientWidth - act.offsetWidth) / 2;
   } else if (a.top < r.top || a.bottom > r.bottom) bar.scrollTop = act.offsetTop - bar.offsetTop - (bar.clientHeight - act.offsetHeight) / 2; // centre, so the previous chapter stays visible
 }
+function fillVisiblePreviews() { // synchronous, so a chapter jump never shows blank previews for a frame
+  const box = $('level-cards');
+  if (!box.clientHeight) return;
+  const b = box.getBoundingClientRect();
+  for (const el of box.querySelectorAll('.level-preview:empty')) {
+    const r = el.getBoundingClientRect();
+    if (r.bottom > b.top - 600 && r.top < b.bottom + 600) fillPreview(el);
+  }
+}
+let idleFillTimer = 0;
+function fillRemainingPreviews() { // background: render the rest in small batches while idle, nearest chapters first
+  clearTimeout(idleFillTimer);
+  const here = levelParts(levelsSelected || currentPresetId || '1.1')[0];
+  const rest = [...$('level-cards').querySelectorAll('.level-preview:empty')]
+    .sort((x, y) => Math.abs(Number(x.closest('.level-chapter').dataset.chapter) - here) - Math.abs(Number(y.closest('.level-chapter').dataset.chapter) - here));
+  let i = 0;
+  const step = () => { for (let n = 0; n < 4 && i < rest.length; n++) fillPreview(rest[i++]); if (i < rest.length) idleFillTimer = setTimeout(step, 30); };
+  idleFillTimer = setTimeout(step, 200);
+}
 function updateChapterSpy() { // the active chapter is the last one whose heading has reached the middle of the list (unless a jump pinned it)
   spyFrame = 0;
   const box = $('level-cards');
   if (!box.clientHeight) return;
+  fillVisiblePreviews();
   levelsScroll = box.scrollTop;
   let current = null;
   if (chapterPin && Math.abs(box.scrollTop - chapterPin.top) < 2) current = chapterPin.chapter;
@@ -891,6 +951,8 @@ function openLevels() {
   const card = levelCardList().find(c => c.dataset.level === levelsSelected);
   if (levelsScroll == null) scrollToChapter(levelParts(levelsSelected)[0]);
   else { box.scrollTop = levelsScroll; chapterPin = null; updateChapterSpy(); selectCard(card, false); }
+  fillVisiblePreviews();
+  fillRemainingPreviews();
 }
 function levelsKey(event) {
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
@@ -1191,7 +1253,7 @@ function boot() {
     settings.labels=previous?.labels!==false; // default on
     settings.trail=previous?.trail===true;
     settings.outline=previous?.outline===true;
-    settings.speed=[.5,1,2].includes(previous?.speed)?previous.speed:1;
+    settings.speed=[0,.5,1,2].includes(previous?.speed)?previous.speed:(matchMedia('(pointer: coarse) and (hover: none)').matches?0:1); // phones default to no animation
     viewSettingsInitialized=true;
   }
   try {
