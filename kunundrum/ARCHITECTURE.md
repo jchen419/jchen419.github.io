@@ -9,7 +9,7 @@
 | `parser/` | Historical Python parser (frozen) | `parse.py` |
 | `Solver/` | Native exact optimal solver | `solver.cpp`, `Makefile`, `tests/*.js` |
 
-**Source-of-truth policy:** `engine.js` defines gameplay; `codec.js` defines the browser's K4 implementation; `solver.cpp` independently implements transitions and binary I/O; `parser.js` is the **definitive** screenshot parser and supplies candidate board data requiring human review (`parse.py` is frozen/historical and may disagree; parser.js wins). `engine.js` and `codec.js` exist **once**, in the repository root; the solver tests and `parser/encode_k3.js` load them from there, so there is no copy to keep in sync.
+**Source-of-truth policy:** `engine.js` defines gameplay; `codec.js` defines the browser's K4 implementation; `solver.cpp` independently implements transitions and K4 text I/O; `parser.js` is the **definitive** screenshot parser and supplies candidate board data requiring human review (`parse.py` is frozen/historical and may disagree; parser.js wins). `engine.js` and `codec.js` exist **once**, in the repository root; the solver tests and `parser/encode_k3.js` load them from there, so there is no copy to keep in sync.
 
 ## 1. Overall data flow
 
@@ -183,7 +183,7 @@ make
 node tests/verify.js
 ```
 
-`verify.js` checks bundled catalog levels and small rotating-arrow/hex/switch fixtures (also with `--algorithm beam`, which must replay and claims optimality only when certified) by decoding the C++ output via JavaScript `Codec` and replaying it via JavaScript `Core`. The randomized suites compare C++ forward versus bidirectional outcomes (50 static cases and 100 switch cases; deterministic seeds) and check `--max-depth` at the optimum (must return `OPTIMAL`) and one below it (must return `NO SOLUTION WITHIN`). `tests/mechanics.js` compares all algorithms with an engine-based brute-force oracle on tunnel and rotating-arrow boards.
+`verify.js` checks bundled catalog levels and small rotating-arrow/hex/switch fixtures (also with `--algorithm beam`, which must replay and claims optimality only when certified) by decoding the C++ output via JavaScript `Codec` and replaying it via JavaScript `Core`. The historical randomized comparison suites were intentionally excluded from this repository. Targeted hand-made fixtures in `tests/mechanics.js`, `tests/groups.js`, `tests/split.js` and `tests/integrity.js` cover native/JS consistency, regression cases and K4 validation. `tests/mechanics.js` compares all algorithms with an engine-based brute-force oracle on tunnel and rotating-arrow boards.
 
 For changes to game rules, binary layout, notation, parser, or solver:
 
