@@ -8,7 +8,7 @@ const {encodeBoard,decodeBoard,encodeRoute,decodeRouteCode,readShareUrl,makeShar
 
 const $ = id => document.getElementById(id);
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const APP_VERSION = '4.12.0'; // Single source of truth; the footer reads it.
+const APP_VERSION = '4.17.4'; // Single source of truth; the footer reads it.
 const versionLabel = document.getElementById('app-version');
 if (versionLabel) versionLabel.textContent = 'v' + APP_VERSION;
 const brandLink = document.querySelector('.brand');
@@ -164,7 +164,8 @@ function initHelpIcons() {
 const LEVELS = CATALOG_ENTRIES.map(({id,code}) => {
   // K4 stores the board only: the catalog line supplies the id, the title is derived and the route follows the board code.
   const extra = {}, level = decodeBoard(code, undefined, extra);
-  return validateBoard({...level, id, title: `Level ${id}`, ...(extra.route ? {solution: decodeRouteCode(level, extra.route)} : {})});
+  const info = {};
+  return validateBoard({...level, id, title: `Level ${id}`, ...(extra.route ? {solution: decodeRouteCode(level, extra.route, info), optimal: info.optimal} : {})});
 });
 const OFFLINE = location.protocol === 'file:';
 const STORAGE_KEY = 'kunundrum.replay.v1';
@@ -183,7 +184,8 @@ let mode = 'manual';
 // move and resumes afterwards). A move uses the orientations shown at the moment it starts.
 const clock = { ticks: 0 };
 const arrowAngle = (type, ticks) => type === 'flip' ? 180 * (ticks % 2) : (type === 'ccw' ? -90 : 90) * (ticks % 4);
-function updateArrows() { document.querySelectorAll('.rotating-arrow').forEach(el => { el.style.transform = `rotate(${arrowAngle(el.dataset.type, clock.ticks)}deg)`; }); }
+// Only the board and the previews currently drawn (the level list keeps just those near the screen) are turned.
+function updateArrows(root) { (root ? [root] : [$('board-stage'), ...($('level-cards').clientHeight ? visiblePreviews : [])]).forEach(r => r.querySelectorAll('.rotating-arrow').forEach(el => { el.style.transform = `rotate(${arrowAngle(el.dataset.type, clock.ticks)}deg)`; })); }
 // Replay and jumps: wait (advance the clock) to the first phase from now on that fits the move's orientations.
 function syncClock(phases) {
   if (!phases || phases.includes(clock.ticks % 4)) return;
@@ -239,7 +241,10 @@ function buildReplay(nextBoard, notation) {
   return result;
 }
 
-function adoptBoard(nextBoard, replayFrames, at = 0) {
+// The route that came with an imported board (K4.<board><route>): offered by "Use saved route" / Shift+S, never loaded into the move history on its own. Null for catalog, generated and edited boards.
+let importedRoute = null;
+let boardCompleted = false; // a generated board that has been completed keeps offering its saved route (catalog boards use the stored best score)
+function adoptBoard(nextBoard, replayFrames, at = 0, embeddedRoute = null) {
   // Validate the whole candidate before replacing the user's current run.
   const normalized = validateBoard(nextBoard);
   const code = encodeBoard(normalized);
@@ -254,6 +259,8 @@ function adoptBoard(nextBoard, replayFrames, at = 0) {
   selected = (cursor > 0 ? frames[cursor].record?.ballId : null) || state().balls.find(ball => !ball.locked)?.id || state().balls[0].id;
   mode = replayFrames ? 'replay' : 'manual';
   currentPresetId = preset;
+  importedRoute = preset ? null : embeddedRoute;
+  boardCompleted = false;
   showError('replay-error');
   document.title = `${board.title} · Kunundrum`;
   render();
@@ -269,7 +276,7 @@ document.addEventListener('visibilitychange', () => { if (persistTimer && docume
 function persist() {
   try {
     const records = getNotation();
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ board: encodeBoard(board), title: currentPresetId ? undefined : board.title, solution: currentPresetId ? undefined : board.solution, moves: records, at: cursor, selected, mode, settings, draft: $('solution-input').value }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ board: encodeBoard(board), title: currentPresetId ? undefined : board.title, solution: currentPresetId ? undefined : board.solution, optimal: currentPresetId ? undefined : board.optimal, imported: importedRoute || undefined, completed: boardCompleted || undefined, moves: records, at: cursor, selected, mode, settings, draft: $('solution-input').value }));
     if (isComplete(state()) && currentPresetId) {
       const previous = bestScores[currentPresetId];
       if (!previous || state().score < previous.score || state().score === previous.score && state().moves < previous.moves) {
@@ -511,6 +518,8 @@ function renderMeta() {
   const finished=isComplete(state());
   const best=finished?bestKnownScore(board):null;
   const hasNext=finished&&!!nextLevel();
+  if(finished)boardCompleted=true;
+  $('use-saved').hidden=!(importedRoute||(board.solution&&(boardCompleted||(currentPresetId&&bestScores[currentPresetId])))); // imported route, or the saved route of a completed board (a catalog board stays completed via the stored best score)
   const hasRandom=finished&&!currentPresetId&&!!board.solution; // a generated board (the only non-catalog board that carries a route)
   completed.innerHTML=finished?`${best===null?'Complete':starsHtml(starCount(state().score,best))}${hasNext?'<button class="next-puzzle" id="next-puzzle" type="button" title="Go to the next puzzle (N)">Next puzzle <span class="chev">›</span></button>':''}${hasRandom?`<button class="next-puzzle" id="new-random" type="button" title="Generate a new random board (N)"${generatingRandom?' disabled':''}>${generatingRandom?'Generating...':'New random <span class="chev">›</span>'}</button>`:''}`:'';
   completed.className=`completion-inline${isComplete(state())?' done':''}`;
@@ -550,6 +559,7 @@ function renderControls() {
   $('replay-speed').value=String(settings.speed);
   $('replay-badge').textContent=isPlaying?'PLAYING':frames.length>1?`${cursor} / ${frames.length-1}`:'';
   $('load-solution').disabled=playbackLocked;
+  $('use-saved').disabled=playbackLocked;
   $('solution-input').disabled=isPlaying;
   for(const [id,on] of [['toggle-coords',settings.coordinates],['toggle-labels',settings.labels],['toggle-outline',settings.outline],['toggle-trace',settings.trail]]) {$(id).classList.toggle('active',on);$(id).setAttribute('aria-pressed',String(on));}
   renderHint();
@@ -701,7 +711,7 @@ async function animatePath(id,path) {
 }
 
 async function makeMove(id,direction) {
-  if(busy||isPlaying)return;
+  if(busy||isPlaying||isComplete(state()))return; // a completed board has no movable balls: ignore the input (no re-render, no toast)
   if(cursor >= MAX_REPLAY_MOVES){toast('This route has reached the 2,000-move limit. Go back to an earlier move to start a new branch.',true);return;}
   showError('replay-error');
   let result;
@@ -817,15 +827,20 @@ function ensurePreviewDefs() { // the defs every preview references: one copy pe
   }
   document.body.insertAdjacentHTML('beforeend', `<svg id="preview-defs" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">${defs}</svg>`);
 }
+const previewMarkup = new Map();
 function fillPreview(el) {
   if (el.firstChild) return;
-  const level = levelById.get(el.parentElement.dataset.level);
+  const id = el.parentElement.dataset.level, level = levelById.get(id);
   if (!level) return;
   ensurePreviewDefs();
-  el.innerHTML = renderSvg(level, createInitialState(level), {mini: true, sharedDefs: true});
+  let markup = previewMarkup.get(id);
+  if (!markup) previewMarkup.set(id, markup = renderSvg(level, createInitialState(level), {mini: true, sharedDefs: true}));
+  el.innerHTML = markup;
+  el.dataset.tick = clock.ticks;
+  updateArrows(el); // the cached markup carries the arrow angle of the moment it was first drawn
 }
 function buildLevelCards() {
-  levelCardsBuilt = true;
+  levelCardsBuilt = true; previewGeom = null; visiblePreviews = [];
   const byChapter = new Map();
   for (const level of LEVELS) {
     const a = levelParts(level.id)[0];
@@ -861,30 +876,51 @@ function revealChapterButton() { // keep the active chapter button visible in th
     if (a.left < r.left || a.right > r.right) bar.scrollLeft = act.offsetLeft - bar.offsetLeft - (bar.clientWidth - act.offsetWidth) / 2;
   } else if (a.top < r.top || a.bottom > r.bottom) bar.scrollTop = act.offsetTop - bar.offsetTop - (bar.clientHeight - act.offsetHeight) / 2; // centre, so the previous chapter stays visible
 }
-function fillVisiblePreviews() { // synchronous, so a chapter jump never shows blank previews for a frame
-  const box = $('level-cards');
-  if (!box.clientHeight) return;
-  const b = box.getBoundingClientRect();
-  for (const el of box.querySelectorAll('.level-preview:empty')) {
-    const r = el.getBoundingClientRect();
-    if (r.bottom > b.top - 600 && r.top < b.bottom + 600) fillPreview(el);
+let previewGeom = null; // each preview's vertical extent inside the scroller, measured once (heights are fixed), so scrolling does no layout reads
+function previewItems(box) {
+  if (!previewGeom || previewGeom.width !== box.clientWidth) {
+    const base = box.getBoundingClientRect().top - box.scrollTop;
+    previewGeom = {width: box.clientWidth, items: [...box.querySelectorAll('.level-preview')].map(el => {
+      const r = el.getBoundingClientRect();
+      return {el, top: r.top - base, bottom: r.bottom - base};
+    })};
   }
+  return previewGeom.items;
 }
-let idleFillTimer = 0;
-function fillRemainingPreviews() { // background: render the rest in small batches while idle, nearest chapters first
-  clearTimeout(idleFillTimer);
-  const here = levelParts(levelsSelected || currentPresetId || '1.1')[0];
-  const rest = [...$('level-cards').querySelectorAll('.level-preview:empty')]
-    .sort((x, y) => Math.abs(Number(x.closest('.level-chapter').dataset.chapter) - here) - Math.abs(Number(y.closest('.level-chapter').dataset.chapter) - here));
-  let i = 0;
-  const step = () => { for (let n = 0; n < 4 && i < rest.length; n++) fillPreview(rest[i++]); if (i < rest.length) idleFillTimer = setTimeout(step, 30); };
-  idleFillTimer = setTimeout(step, 200);
+let previewTimer = 0, visiblePreviews = [];
+// What is on (or right next to) the screen is drawn synchronously, so a chapter jump never shows blanks. Everything
+// else is drawn in the background, nearest first, in small time-boxed slices: a fast fling (scrolled by the browser
+// far faster than this thread could draw on demand) then finds every preview already there.
+function updatePreviews(box) {
+  clearTimeout(previewTimer);
+  const top = box.scrollTop, bottom = top + box.clientHeight, NEAR = 300, BUDGET_MS = 5;
+  const todo = [];
+  visiblePreviews = [];
+  for (const item of previewItems(box)) {
+    const {el, top: t, bottom: b} = item;
+    if (b > top && t < bottom) visiblePreviews.push(el);
+    if (!el.firstChild) todo.push(item);
+    else if (b > top && t < bottom && el.dataset.tick !== String(clock.ticks)) { el.dataset.tick = clock.ticks; updateArrows(el); } // arrows are only turned while on screen
+  }
+  if (!todo.length) return;
+  const dist = it => it.bottom < top ? top - it.bottom : it.top > bottom ? it.top - bottom : 0;
+  todo.sort((x, y) => dist(x) - dist(y));
+  const deadline = performance.now() + BUDGET_MS;
+  let n = 0;
+  for (const it of todo) {
+    if (dist(it) > NEAR && performance.now() > deadline) break;
+    fillPreview(it.el); n++;
+  }
+  if (n < todo.length) previewTimer = setTimeout(() => { if (box.clientHeight) updatePreviews(box); }, 40);
 }
-function updateChapterSpy() { // the active chapter is the last one whose heading has reached the middle of the list (unless a jump pinned it)
+function updateChapterSpy() { // reads first (chapter highlight), then the previews are drawn/cleared: writing before reading forced a full layout every frame
   spyFrame = 0;
   const box = $('level-cards');
   if (!box.clientHeight) return;
-  fillVisiblePreviews();
+  spyChapter(box);
+  updatePreviews(box);
+}
+function spyChapter(box) { // the active chapter is the last one whose heading has reached the middle of the list (unless a jump pinned it)
   levelsScroll = box.scrollTop;
   let current = null;
   if (chapterPin && Math.abs(box.scrollTop - chapterPin.top) < 2) current = chapterPin.chapter;
@@ -951,8 +987,8 @@ function openLevels() {
   const card = levelCardList().find(c => c.dataset.level === levelsSelected);
   if (levelsScroll == null) scrollToChapter(levelParts(levelsSelected)[0]);
   else { box.scrollTop = levelsScroll; chapterPin = null; updateChapterSpy(); selectCard(card, false); }
-  fillVisiblePreviews();
-  fillRemainingPreviews();
+  previewGeom = null; // re-measure once per opening
+  updatePreviews($('level-cards'));
 }
 function levelsKey(event) {
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
@@ -983,13 +1019,23 @@ function shareLink(withRoute) {
   const hasRoute = withRoute && frames.length > 1;
   const {solution:_saved,...bareBoard} = board; // without a route, export no saved solution
   // A route travels inside the board code (K4.<board><route>), so a link with a route always carries the board.
-  const input=hasRoute?{board:bareBoard,moves:getNotation(),at:cursor}:OFFLINE||!currentPresetId?{board:bareBoard}:{levelId:currentPresetId};
+  const input=hasRoute?{board:bareBoard,moves:getNotation(),optimal:currentRouteOptimal(),at:cursor}:OFFLINE||!currentPresetId?{board:bareBoard}:{levelId:currentPresetId};
   // makeShareUrl only accepts http(s) bases, so over file:// build the hash with a placeholder base.
   return OFFLINE?location.href.split(/[?#]/)[0]+new URL(makeShareUrl('https://kunundrum.invalid/',input)).hash:makeShareUrl(location.href,input);
 }
 function shareCode(withRoute) {
   const code=encodeBoard(board); // an optional compact alphanumeric route follows the board code directly
-  return withRoute&&frames.length>1?code+encodeRoute(board,getNotation()):code;
+  return withRoute&&frames.length>1?code+encodeRoute(board,getNotation(),currentRouteOptimal()):code;
+}
+// The exported (played) route carries the "proven optimal" flag when the board has a proven optimal route and the played route finishes the board with the same score.
+function currentRouteOptimal() {
+  if (!board.optimal || frames.length < 2) return false;
+  const last = frames[frames.length - 1].state;
+  return isComplete(last) && last.score === bestKnownScore(board);
+}
+// An imported route flagged as proven optimal becomes the board's saved solution (stars, "New random"), provided it finishes the board.
+function withFlaggedRoute(next, route, info, prepared) {
+  return route && info.optimal && prepared && isComplete(prepared[prepared.length - 1].state) ? validateBoard({...next, solution: route, optimal: true}) : next;
 }
 function renderShare() {
   const canRoute=frames.length>1, withRoute=shareRoute&&canRoute, n=frames.length-1;
@@ -1015,23 +1061,24 @@ function importBoard() {
   const input=$('board-input').value.trim();
   try {
     if(!input)throw new Error('Paste a board code, a link or a JSON board first.');
-    let nextBoard,share,route;const problems=[];
+    let nextBoard,share,route;const problems=[],routeInfo={};
     if(/^(?:[a-z][a-z0-9+.-]*:\/\/|[?#])/i.test(input)) {
       const cut=input.search(/[?#]/); // only the query and hash matter, so links from file:// and any host work
       share=readShareUrl('https://kunundrum.invalid/'+(cut<0?'':input.slice(cut)));
       const extra={};
       nextBoard=share.boardCode?decodeBoard(share.boardCode,problems,extra):LEVELS.find(level=>level.id===share.levelId);
       if(!nextBoard)throw new Error('This link does not contain a recognized puzzle.');
-      if(extra.route&&!problems.length)route=decodeRouteCode(nextBoard,extra.route);
+      if(extra.route&&!problems.length)route=decodeRouteCode(nextBoard,extra.route,routeInfo);
     } else if(/^K\d+\./.test(input)) {
       const extra={}; // `K4.<board><route>`
       nextBoard=decodeBoard(input,problems,extra);
-      if(extra.route&&!problems.length)route=decodeRouteCode(nextBoard,extra.route);
+      if(extra.route&&!problems.length)route=decodeRouteCode(nextBoard,extra.route,routeInfo);
     } else nextBoard=decodeBoard(input,problems);
     if(problems.length){editInvalid(nextBoard,problems);clearLocation();$('board-dialog').close();return;}
     const prepared=route?buildReplay(nextBoard,route):undefined;
-    adoptBoard(nextBoard,prepared,share?.at||0);
-    clearLocation();$('board-dialog').close();toast(`Loaded ${board.title}.`);
+    nextBoard=withFlaggedRoute(nextBoard,route,routeInfo,prepared);
+    adoptBoard(nextBoard,undefined,0,route||null); // the route is offered by "Use saved route", not loaded into the history
+    clearLocation();$('board-dialog').close();toast(`Loaded ${board.title}.`+(route?' Click "Use saved route" to load its route.':''));
   }catch(error){showError('board-error',error.message);}
 }
 // A well-formed but invalid board opens in the editor (Play is gated by validation there);
@@ -1088,7 +1135,8 @@ $('replay-speed').addEventListener('change',event=>{settings.speed=Number(event.
 $('load-solution').addEventListener('click',()=>loadSolution($('solution-input').value));
 $('solution-input').addEventListener('input',()=>{if(isPlaying)return;showError('replay-error');updateResetControl();persist();});
 $('solution-input').addEventListener('keydown',event=>{if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();loadSolution(event.target.value);}});
-$('copy-route').addEventListener('click',()=>{const text=getNotation(cursor);if(!text){toast('No moves to copy yet.');return;}copyText(text,'Route notation copied.');});
+$('use-saved').addEventListener('click',()=>{const saved=importedRoute||board.solution;if(saved)loadSolution(saved);});
+$('copy-route').addEventListener('click',()=>{const text=getNotation(cursor===0?undefined:cursor);if(!text){toast('No moves to copy yet.');return;}copyText(text,'Route notation copied.');});
 $('move-history').addEventListener('click',event=>{if(busy||isPlaying)return;const target=event.target.closest('[data-jump]');if(target)goTo(Number(target.dataset.jump));});
 $('toggle-coords').addEventListener('click',()=>{settings.coordinates=!settings.coordinates;if(!busy)renderBoard();renderControls();persist();});
 $('toggle-trace').addEventListener('click',()=>{settings.trail=!settings.trail;if(!busy)renderBoard();renderControls();persist();});
@@ -1157,7 +1205,7 @@ document.addEventListener('keydown',event=>{
   if(viewToggle){event.preventDefault();$(viewToggle).click();return;}
   // N = Next puzzle, P = Puzzles, S = Solver, only while the matching button is available. Shift+S = load the saved solution (a hidden shortcut, shown nowhere in the UI).
   const action=!event.ctrlKey&&!event.metaKey&&!event.altKey&&(!event.shiftKey&&{n:$('new-random')?'new-random':'next-puzzle',p:'open-levels',s:'open-solver'}[event.key.toLowerCase()]);
-  if(event.shiftKey&&event.key==='S'&&!event.ctrlKey&&!event.metaKey&&!event.altKey){if(board.solution&&!isPlaying&&!busy&&$('load-solution').offsetParent!==null){event.preventDefault();loadSolution(board.solution);}return;}
+  if(event.shiftKey&&event.key==='S'&&!event.ctrlKey&&!event.metaKey&&!event.altKey){const saved=importedRoute||board.solution;if(saved&&!isPlaying&&!busy&&$('load-solution').offsetParent!==null){event.preventDefault();loadSolution(saved);}return;}
   if(action){const button=$(action);if(button&&!button.disabled&&!isPlaying&&!busy&&button.offsetParent!==null){event.preventDefault();button.click();return;}}
   if(isPlaying)return;
   const key=event.key.toLowerCase();
@@ -1222,6 +1270,15 @@ window.KunundrumHost = {
     if(frames.length>1){const s=frames[frames.length-1].state;if(isComplete(s))info.route={score:s.score,moves:frames.length-1};}
     return info;
   },
+  // Solver dialog: the solver proved a route optimal. With `solution` null the current (played) route is meant. Becomes the board's saved optimal route (this session only for a catalog board; the catalog file is edited by hand).
+  markOptimal:(code,solution,score)=>{
+    const {solution:_s,optimal:_o,...bare}=board;
+    if(encodeBoard(bare)!==code)return false;
+    const text=solution??(frames.length>1?getNotation():null);if(!text)return false;
+    let last;try{last=buildReplay(board,text).at(-1).state;}catch{return false;}
+    if(!isComplete(last)||last.score!==score)return false;
+    board=validateBoard({...board,solution:text,optimal:true});persist();render();return true;
+  },
   copy:(text,message)=>copyText(text,message),
   showReview:()=>openDialog('shot-dialog'),
   // Genuine board artwork for one tile, cropped from a 3x3 board so it looks exactly as on the board.
@@ -1263,15 +1320,16 @@ function boot() {
       const next=shared.boardCode?decodeBoard(shared.boardCode,problems,extra):shared.levelId?LEVELS.find(level=>level.id===shared.levelId):LEVELS[0];
       if(!next)throw new Error(`Unknown puzzle ${shared.levelId}. Choose one from the collection.`);
       if(problems.length){adoptBoard(LEVELS[0]);editInvalid(next,problems);return;}
-      const prepared=extra.route?buildReplay(next,decodeRouteCode(next,extra.route)):undefined;
-      adoptBoard(next,prepared,shared.at||0);
+      const routeInfo={},route=extra.route?decodeRouteCode(next,extra.route,routeInfo):undefined,prepared=route?buildReplay(next,route):undefined;
+      adoptBoard(withFlaggedRoute(next,route,routeInfo,prepared),prepared,shared.at||0,route||null);
     }else if(saved?.board){
       const next=decodeBoard(saved.board);if(typeof saved.title==='string'&&saved.title&&saved.title.length<=80)next.title=saved.title; // custom boards keep their title (the K4 code has none)
-      if(typeof saved.solution==='string'&&saved.solution.length<=10000)next.solution=saved.solution; // a generated board keeps its best known route (needed for stars)
+      if(typeof saved.solution==='string'&&saved.solution.length<=10000){next.solution=saved.solution;if(saved.optimal===true)next.optimal=true;} // a generated board keeps its best known route (needed for stars)
       const prepared=saved.moves?buildReplay(next,saved.moves):undefined;
-      adoptBoard(next,prepared,Number.isInteger(saved.at)?saved.at:0);
+      adoptBoard(next,prepared,Number.isInteger(saved.at)?saved.at:0,typeof saved.imported==='string'&&saved.imported.length<=10000?saved.imported:null);
       if(cursor===0&&state().balls.some(ball=>ball.id===saved.selected&&!ball.locked))selected=saved.selected;
       mode=saved.mode==='replay'?'replay':'manual';
+      if(saved.completed===true)boardCompleted=true;
       if(typeof saved.draft==='string'&&saved.draft.length<=10000)$('solution-input').value=saved.draft;
       render();
     }else adoptBoard(LEVELS[0]);
