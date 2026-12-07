@@ -25,7 +25,7 @@ Windows with MinGW-w64:
 g++ -O3 -std=c++17 -DNDEBUG solver.cpp -o kunsolve.exe
 ```
 
-A prebuilt **Linux x86-64** `kunsolve-linux-x86_64` is included for convenience: a statically linked, stripped build of the current source (check with `./kunsolve-linux-x86_64 --version`; it runs on any x86-64 Linux without libstdc++ or glibc version concerns). Rebuild it with `make release` whenever `solver.cpp` changes. There is no prebuilt Windows executable in this archive.
+Native executables are **not committed**. Run `make` to build the development executable `kunsolve`; `make release` optionally builds `kunsolve-linux-x86_64`, a statically linked, stripped Linux x86-64 executable (useful for standalone distribution). Both are generated locally and ignored by Git. Run `make clean` to remove them. The browser uses the separately tracked `../kunsolve-bundle.js` WebAssembly bundle, not either native executable.
 
 ## Run
 

@@ -1,0 +1,7 @@
+# Generated native solver executables
+/kunsolve
+/kunsolve.exe
+/kunsolve-linux-x86_64
+
+# Intermediate Emscripten output (the browser bundle at ../kunsolve-bundle.js is tracked)
+/wasm/build/
