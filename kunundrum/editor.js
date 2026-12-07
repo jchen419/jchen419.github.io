@@ -308,7 +308,8 @@ function renderDraft(){
  const preview=clone(E.draft);
  for(const c of ['R','G','B','Y']){const members=preview.balls.filter(v=>v.color===c).sort((a,b)=>a.y-b.y||a.x-b.x);members.forEach((b,i)=>{b.id=members.length===1?c:c+(i+1);});}
  const svg=host().svg(preview);
- $('board-stage').innerHTML=svg.replace('</svg>',overlay()+'</svg>');
+ // Use the same fitted layer container as Play; keep the hit layer inside its SVG.
+ $('board-stage').innerHTML=`<div class="board-layers editor-board">${svg.replace('</svg>',overlay()+'</svg>')}</div>`;
  $('board-dimensions').textContent=`${E.draft.width} × ${E.draft.height}`;
  if(E.active)$('level-title').textContent='Editor';
  syncJson();

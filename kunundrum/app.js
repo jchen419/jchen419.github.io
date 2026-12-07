@@ -8,7 +8,7 @@ const {encodeBoard,decodeBoard,encodeRoute,decodeRouteCode,readShareUrl,makeShar
 
 const $ = id => document.getElementById(id);
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const APP_VERSION = '4.17.5'; // Single source of truth; the footer reads it.
+const APP_VERSION = '4.17.6'; // Single source of truth; the footer reads it.
 const versionLabel = document.getElementById('app-version');
 if (versionLabel) versionLabel.textContent = 'v' + APP_VERSION;
 const brandLink = document.querySelector('.brand');
@@ -462,7 +462,7 @@ function renderBoard(trace = frames[cursor]) {
   // Two stacked SVGs: the static board (walls, glows, elements, trail) and a transparent ball layer on top.
   // A moving ball then repaints only its own small layer instead of the whole board.
   const layers = renderSvg(board,state(),{outlinedBallId,trace,split:true});
-  const stage = $('board-stage'), wrap = stage.querySelector(':scope > .board-layers');
+  const stage = $('board-stage'), wrap = stage.querySelector(':scope > .board-layers:not(.editor-board)');
   if (wrap && lastBoardBase === layers.base) wrap.querySelector(':scope > .board-balls').outerHTML = layers.balls; // static board unchanged: swap the ball layer only
   else { stage.innerHTML = `<div class="board-layers">${layers.base}${layers.balls}</div>`; lastBoardBase = layers.base; }
 }
