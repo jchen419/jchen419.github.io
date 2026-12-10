@@ -641,7 +641,6 @@ const Generator = (() => {
         groupsOptimal: r.groupsOptimal === true, groupUncertified: r.groupsOptimal === false, used, elements };
     };
     while (now() < searchDeadline - 150) {
-      if (best && qualifies(best) && now() >= searchDeadline - 1800) break;
       const cand = candidate(width, height, Date.now() + Math.max(0, searchDeadline - now() - 100), wallStyle);
       if (!cand) break;
       tried++;
@@ -659,8 +658,9 @@ const Generator = (() => {
           } catch { /* keep the verified unpruned board */ }
         }
         best = c; solverError = null;
-        // Give the soft interaction preferences a brief chance without making them hard filters.
-        if (qualifies(best) && (best.metrics.interaction >= 0.30 || best.metrics.mobileDensity >= 0.25 || now() >= searchDeadline - 1800)) break;
+        // Accept the first qualifying candidate after the normal pruning check.
+        // Interaction preferences still rank fallback candidates, but never delay acceptance.
+        if (qualifies(best)) break;
       } catch (e) { solverError = e; }
       await pause();
     }

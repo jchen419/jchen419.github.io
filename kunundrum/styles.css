@@ -158,6 +158,8 @@ body.edit-mode .level-heading > [data-icon] { display: none; }
 .notation-input:focus, .code-input:focus { border-color: #7eab9c; }
 .solution-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 9px; }
 .solution-actions .text-button { font-size: 10px; }
+/* The Load button has its own long-press gesture, not the native text callout. */
+#load-solution { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .solution-actions .text-button [data-icon] svg { width: 12px; height: 12px; }
 .replay-transport { display: flex; align-items: center; gap: 6px; margin-top: 19px; padding-top: 16px; border-top: 1px solid #263943; }
 .replay-transport .icon-button { width: 30px; height: 33px; padding: 6px; }

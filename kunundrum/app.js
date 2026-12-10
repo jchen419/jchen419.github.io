@@ -8,7 +8,7 @@ const {encodeBoard,decodeBoard,encodeRoute,decodeRouteCode,readShareUrl,makeShar
 
 const $ = id => document.getElementById(id);
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const APP_VERSION = '4.20.0'; // Single source of truth; the footer reads it.
+const APP_VERSION = '4.21.0'; // Single source of truth; the footer reads it.
 const versionLabel = document.getElementById('app-version');
 if (versionLabel) versionLabel.textContent = 'v' + APP_VERSION;
 const brandLink = document.querySelector('.brand');
@@ -1132,7 +1132,41 @@ $('replay-next').addEventListener('click',()=>goTo(cursor+1));
 $('replay-last').addEventListener('click',()=>goTo(frames.length-1));
 $('replay-play').addEventListener('click',playRoute);
 $('replay-speed').addEventListener('change',event=>{settings.speed=Number(event.target.value);persist();});
-$('load-solution').addEventListener('click',()=>loadSolution($('solution-input').value));
+// Load normally uses the textarea; right-click or a touch/pen hold uses the same saved route as Shift+S.
+const loadButton=$('load-solution');
+function loadSavedSolution(event){
+  const saved=importedRoute||board.solution;
+  if(saved&&!isPlaying&&!busy&&!window.KunEditor?.active&&!document.querySelector('dialog[open]')&&loadButton.offsetParent!==null){
+    event?.preventDefault();loadSolution(saved);
+  }
+}
+let loadHold=null,suppressLoadClick=false;
+function cancelLoadHold(pointerId){
+  if(loadHold&&(pointerId===undefined||loadHold.id===pointerId)){clearTimeout(loadHold.timer);loadHold=null;}
+}
+loadButton.addEventListener('pointerdown',event=>{
+  if(!event.isPrimary)return;
+  cancelLoadHold();suppressLoadClick=false;
+  if(loadButton.disabled||event.button!==0||!['touch','pen'].includes(event.pointerType))return;
+  const started=board;
+  loadHold={id:event.pointerId,x:event.clientX,y:event.clientY,timer:setTimeout(()=>{
+    loadHold=null;suppressLoadClick=true;
+    if(board===started)loadSavedSolution();
+  },500)};
+});
+loadButton.addEventListener('pointermove',event=>{
+  if(loadHold?.id===event.pointerId&&Math.hypot(event.clientX-loadHold.x,event.clientY-loadHold.y)>10)cancelLoadHold(event.pointerId);
+});
+for(const type of ['pointerup','pointercancel','pointerleave','lostpointercapture'])loadButton.addEventListener(type,event=>cancelLoadHold(event.pointerId));
+loadButton.addEventListener('contextmenu',event=>{
+  event.preventDefault();cancelLoadHold();
+  if(!suppressLoadClick){suppressLoadClick=true;loadSavedSolution();}
+});
+loadButton.addEventListener('click',event=>{
+  // Some browsers synthesize a click and/or contextmenu after a long press. Do not also load the textarea.
+  if(suppressLoadClick&&(event.detail!==0||event.pointerType==='touch'||event.pointerType==='pen')){event.preventDefault();return;}
+  loadSolution($('solution-input').value);
+});
 $('solution-input').addEventListener('input',()=>{if(isPlaying)return;showError('replay-error');updateResetControl();persist();});
 $('solution-input').addEventListener('keydown',event=>{if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();loadSolution(event.target.value);}});
 $('use-saved').addEventListener('click',()=>{const saved=importedRoute||board.solution;if(saved)loadSolution(saved);});
@@ -1205,7 +1239,7 @@ document.addEventListener('keydown',event=>{
   if(viewToggle){event.preventDefault();$(viewToggle).click();return;}
   // N = Next puzzle, P = Puzzles, S = Solver, only while the matching button is available. Shift+S = load the saved solution (a hidden shortcut, shown nowhere in the UI).
   const action=!event.ctrlKey&&!event.metaKey&&!event.altKey&&(!event.shiftKey&&{n:$('new-random')?'new-random':'next-puzzle',p:'open-levels',s:'open-solver'}[event.key.toLowerCase()]);
-  if(event.shiftKey&&event.key==='S'&&!event.ctrlKey&&!event.metaKey&&!event.altKey){const saved=importedRoute||board.solution;if(saved&&!isPlaying&&!busy&&$('load-solution').offsetParent!==null){event.preventDefault();loadSolution(saved);}return;}
+  if(event.shiftKey&&event.key==='S'&&!event.ctrlKey&&!event.metaKey&&!event.altKey){loadSavedSolution(event);return;}
   if(action){const button=$(action);if(button&&!button.disabled&&!isPlaying&&!busy&&button.offsetParent!==null){event.preventDefault();button.click();return;}}
   if(isPlaying)return;
   const key=event.key.toLowerCase();
