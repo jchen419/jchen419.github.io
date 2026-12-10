@@ -7,8 +7,8 @@
 // element; those cells become the goals (ordinary goal cells are never revisited; successful switch presses may repeat). No ball is docked before
 // the end, so balls can step aside and come back to serve as stoppers for each other. The walk prefers moves that end against another ball and moves
 // that use an element no earlier move used (an element is "used" by a move if the same move ends differently without it: a counterfactual engine run).
-// Moves also favor increasing relaxed wall-only slide distance from each start. Once the quota is met a closing phase favors clean endpoints.
-// The best eligible endpoint by wall-only distance (plus a small length bonus) becomes the goal configuration. Elements nothing uses are dropped.
+// Moves weakly favor wall-only slide distance, and eligible endpoints favor stopper use as well as distance. Elements nothing uses are dropped.
+// With an exact solver, rank candidates by decision difficulty, not merely by the number of moves.
 // Generator.generate({width, height, solve, seconds, minMoves}) -> Promise<{board, route, moves, ...} | {failed} | null> (see generate()).   Requires engine.js (Core) and codec.js (Codec).
 // (Until 4.10.0 the walk ran backwards from a solved board; the forward walk is about twice as fast per candidate and gives longer optimal routes.
 // 4.10.0 docked each ball as soon as it had made its own quota of moves, which often left one ball alone among three frozen ones; since 4.11.0 all balls dock at the end.)
@@ -195,7 +195,7 @@ const Generator = (() => {
     return walls;
   }
 
-  const randomWallStyle = (w, h) => w < 6 || h < 6 ? 'clumps' : weighted({ clumps: 25, rooms: 25, organic: 40, maze: 10 });
+  const randomWallStyle = (w, h) => w < 6 || h < 6 ? 'clumps' : weighted({ clumps: 40, rooms: 35, organic: 20, maze: 5 });
   const wStyle = (w, h, style) => w < 6 || h < 6 ? 'clumps' : ['clumps', 'rooms', 'organic', 'maze'].includes(style) ? style : randomWallStyle(w, h);
   function makeWalls(w, h, style) {
     if (w < 6 || h < 6 || style === 'clumps') return makeClumpWalls(w, h);
@@ -222,7 +222,7 @@ const Generator = (() => {
 
   const wallList = walls => [...walls].map(k => { const [x, y] = k.split(',').map(Number); return { x, y }; });
   const BALLS = 4; // always 4 balls, all of different colors
-  const MOVES_PER_BALL = [6, 10], MIN_MOVES = 2, STOPPER_BIAS = 8; // the shared move quota is one draw from this range per ball; moves every ball makes at least; weight of a move that ends against another ball
+  const MOVES_PER_BALL = [4, 8], MIN_MOVES = 2, STOPPER_BIAS = 8; // the shared move quota is one draw from this range per ball; moves every ball makes at least; weight of a move that ends against another ball
 
   /** Static elements on distinct free floor cells (a profile that does not fit is cut down). Goals and balls come later on cells without elements. */
   function place(w, h, walls, floor, profile) {
@@ -398,8 +398,7 @@ const Generator = (() => {
    * move quota is met, when every ball stands on a cell without an element and every element group is meaningful (every ball has made at least MIN_MOVES moves).
    * Those cells become the goals: all balls dock at the end, and ordinary goal cells are never revisited, so no goal is an earlier stop of its ball. Moves are
    * weighted towards ending against another ball (counterfactual engine run without that ball) and towards using a not-yet-used element; after the quota a
-   * closing phase steers balls that are not on a possible goal towards one. Among eligible snapshots, prefer larger wall-only slide distance plus a small
-   * length bonus. The walk's prefix to that snapshot is the route.
+   * closing phase steers balls that are not on a possible goal towards one. Among eligible snapshots, prefer stopper interactions and some wall-only slide distance. The walk's prefix to that snapshot is the route.
    */
   // Minimum slides in the wall-only geometry with arbitrary stops. This is a
   // cheap construction preference, NOT an admissible bound on boards with portals.
@@ -429,7 +428,7 @@ const Generator = (() => {
     const made = Object.fromEntries(ids.map(id => [id, 0])), route = [], cap = 70;
     let total = 0; // one move quota shared by all balls (the sum of one draw per ball)
     const quota = w * h < 48 || h < 6 || w < 6 ? [4, 7] : MOVES_PER_BALL;
-    const minRoute = quota === MOVES_PER_BALL ? 24 : 16;
+    const minRoute = 16;
     for (let i = 0; i < n; i++) total += quota[0] + rnd(quota[1] - quota[0] + 1);
     // Goals never sit on cells with elements. Ordinary goal cells are never revisited, so a clean cell is also one the ball has not stopped on before (the real game would have docked it there).
     const clean = b => !placed.taken.has(key(b.x, b.y)) && !openings.has(key(b.x, b.y));
@@ -439,11 +438,11 @@ const Generator = (() => {
     const geometryScore = s => s.balls.reduce((n, b) => n + atDistance(b), 0);
     const signature = s => s.balls.map(b => key(b.x, b.y)).join(';') + '|' + Object.values(s.gateActive).map(Number).join('');
     const seen = new Set([signature(state)]);
-    let snap = null, finished = false; // geometrically best viable endpoint encountered
+    let snap = null, finished = false, supportMoves = 0;
     for (let k = 0; k < cap && Date.now() < until; k++) {
       const enough = state.balls.every(b => made[b.id] >= MIN_MOVES);
       if (enough && route.length >= Math.min(minRoute, total) && state.balls.every(clean) && !lostKind(elements, used)) {
-        const value = geometryScore(state) + 0.10 * route.length;
+        const value = 0.5 * geometryScore(state) + 0.7 * supportMoves + 0.10 * route.length;
         if (!snap || value > snap.value) snap = { len: route.length, state, used: new Set(used), value };
         if (quotaMet() && (elements.every(el => okOf(el, used)) || k >= cap - 15)) { finished = true; break; }
       }
@@ -475,12 +474,13 @@ const Generator = (() => {
         c.uses = unused.length ? usedBy(state, board, c.id, c.d, c.result, elements) : new Set();
         const fresh = [...c.uses].filter(u => !used.has(u)).length;
         const progress = atDistance(c.end) - atDistance(state.balls.find(b => b.id === c.id));
-        return (1 + STOPPER_BIAS * stoppers + 8 * fresh + (switchCells.has(key(c.end.x, c.end.y)) && unused.some(u => u[0] === 'P') ? 3 : 0)) * Math.pow(2, Math.max(-2, Math.min(2, progress)));
+        return (1 + STOPPER_BIAS * stoppers + 8 * fresh + (switchCells.has(key(c.end.x, c.end.y)) && unused.some(u => u[0] === 'P') ? 3 : 0)) * Math.pow(1.25, Math.max(-2, Math.min(2, progress)));
       });
       if (quotaMet()) cands.forEach((c, i) => { weights[i] *= clean(state.balls.find(o => o.id === c.id)) ? 0.2 : clean(c.end) ? 10 : 1; }); // closing phase: leave balls on possible goals alone, steer the others onto one
       let r = Math.random() * weights.reduce((a, b) => a + b, 0), at = weights.findIndex(v => (r -= v) < 0);
       const step = cands[at < 0 ? cands.length - 1 : at];
       for (const u of step.uses) used.add(u); // (only computed while something is unused; afterwards there is nothing left to learn)
+      if (step.stoppers) supportMoves++;
       state = step.result.state; seen.add(signature(state)); route.push({ id: step.id, d: step.d });
       stops[step.id].add(key(step.end.x, step.end.y)); made[step.id]++;
     }
@@ -544,17 +544,68 @@ const Generator = (() => {
   /** Mechanics present on a board, e.g. ['arrows', 'gates'] (for statistics). */
   const kindsOf = board => [['arrows', 'arrows'], ['teleports', 'teleports'], ['tunnels', 'tunnels'], ['gates', 'gates']].filter(([k]) => (board[k] || []).length).map(([, name]) => name);
 
+  /** Replay features for generated boards (four distinct colors, static arrows/teleports, no hexes).
+   * Relax each ball to arbitrary stops along its engine traces, with open gates and no other balls.
+   * The gap to OPT includes stop feasibility, switches and ball interactions, not just cooperation.
+   */
+  function difficulty(board, route, exactDensity = null) {
+    const b = Core.validateBoard(board), initial = Core.createInitialState(b), relaxed = { ...b, goals: [] };
+    const gateActive = Object.fromEntries(b.gates.map(g => [g.id, false]));
+    let lower = 0;
+    for (const ball of initial.balls) {
+      const goal = b.goals.find(g => g.color === ball.color), target = key(goal.x, goal.y);
+      const queue = [ball], dist = new Map([[key(ball.x, ball.y), 0]]);
+      for (let i = 0; i < queue.length && !dist.has(target); i++) {
+        const p = queue[i], n = dist.get(key(p.x, p.y)) + 1;
+        for (const d of DIRS) {
+          const r = move({ ...initial, balls: [{ ...ball, x: p.x, y: p.y, locked: false }], gateActive }, relaxed, ball.id, d);
+          for (const q of (r.path || []).slice(1)) {
+            const k = key(q.x, q.y);
+            if (!dist.has(k)) { dist.set(k, n); queue.push(q); }
+          }
+        }
+      }
+      if (!dist.has(target)) throw Error('Generated goal unreachable in relaxation');
+      lower += dist.get(target);
+    }
+    const tokens = Core.parseSolution(route), resolve = Core.createResolver(), M = tokens.length;
+    let state = initial, legal = 0, mobile = 0, groups = 0, last = null;
+    const signature = s => s.balls.map(p => key(p.x, p.y)).join(';') + '|' + Object.values(s.gateActive).map(Number).join('');
+    for (const t of tokens) {
+      const id = resolve(state, t), actual = move(state, b, id, t.direction);
+      if (actual.kind !== 'ok') throw Error('Difficulty route does not replay');
+      const next = new Set();
+      for (const p of state.balls) if (!p.locked) for (const d of DIRS) {
+        const r = move(state, b, p.id, d);
+        if (r.kind === 'ok') next.add(signature(r.state));
+      }
+      legal += next.size;
+      const alone = move({ ...state, balls: state.balls.filter(p => p.id === id || p.locked) }, b, id, t.direction);
+      if (alone.kind !== 'ok' || endOf(alone, id) !== endOf(actual, id)) mobile++;
+      if (id !== last) groups++;
+      last = id; state = actual.state;
+    }
+    if (!Core.isComplete(state) || !M || lower > M) throw Error('Invalid generated difficulty route');
+    const interaction = (M - lower) / M, mobileDensity = mobile / M, meanLegal = legal / M, groupDensity = groups / M;
+    // Compatibility estimate fitted on 157 standard-sized four-ball, nonrotating catalog puzzles.
+    // The exact optimal-route graph value, when available, always takes precedence.
+    const estimated = Math.max(0, 0.698 + 0.144 * meanLegal + 0.384 * mobileDensity + 0.287 * interaction + 0.443 * groupDensity);
+    const exact = Number.isFinite(exactDensity) && exactDensity >= 0;
+    const density = exact ? exactDensity : estimated;
+    return { density, exact, estimated, relaxed: lower, interaction, mobileDensity, meanLegal, groups, groupDensity,
+      score: density * Math.sqrt(M) };
+  }
+
   /**
    * A random board. `width`/`height` omitted: the size is drawn like the catalog's (SIZES); given sizes below 3 x 3 resolve to null.
    * Without `solve`: the first walk-built candidate, carrying the walk's route (not necessarily shortest).
    * With `solve(code, {seconds}) -> Promise<solver result>` (the app passes KunSolver.solve): candidates are solved one after another until one has
-   * a replay-verified OPTIMAL route of at least `minMoves` moves, or `seconds` (total, default 4.5) run out. Elements the optimal route does not use are
-   * removed and the board re-solved once; the smaller board is kept when its optimum is unchanged or increased. On timeout the best proven-optimal
-   * candidate so far is returned (`short: true` if below `minMoves`), or {failed: true} if none was proven. Reserve time to minimize move groups on
-   * the selected board only. Solver errors on a candidate skip it;
-   * the same error on every candidate is reported as `solverError`.
+   * a replay-verified OPTIMAL route meeting the minimum length and decision-density targets, or the time budget runs out. Rank by density * sqrt(moves)
+   * with a small interaction preference. Re-solve after pruning and keep the better candidate. If the target is missed, return the best certified fallback
+   * (short: true). Group optimization is enabled throughout; retry on the selected board if its minimum group count was not certified.
+   * If no board is certified, return {failed: true}; report solverError when every solve throws.
    */
-  async function generate({ width = null, height = null, solve = null, seconds = 4.5, minMoves = 20, perSolve = 1, now = () => Date.now(), wallStyle = null } = {}) {
+  async function generate({ width = null, height = null, solve = null, seconds = 4.5, minMoves = 12, minDensity = 2, perSolve = 1, now = () => Date.now(), wallStyle = null } = {}) {
     if (width == null || height == null) ({ width, height } = randomSize()); // one size per call, drawn like the catalog's (area 48-100, height >= 6)
     if (width < 3 || height < 3) return null;
     // Draw the family once per call, rather than letting the easiest-to-solve family dominate.
@@ -562,57 +613,72 @@ const Generator = (() => {
     await pause();
     if (!solve) { const c = candidate(width, height, Infinity, wallStyle); return c && { ...c, board: canonical(c.board) }; }
     const deadline = now() + seconds * 1000;
-    const searchDeadline = deadline - Math.min(1400, seconds * 1000 / 3);
+    const searchDeadline = deadline - Math.min(900, seconds * 1000 / 4);
     let best = null, tried = 0, solverError = null, solved = 0;
-    const run = async (board, noGroups = true) => {
+    const run = async (board, final = false) => {
       const code = Codec.encodeBoard(Core.validateBoard(board));
-      const remaining = ((noGroups ? searchDeadline : deadline) - now()) / 1000;
+      const remaining = ((final ? deadline : searchDeadline) - now()) / 1000;
       if (remaining <= 0.05) return null; // solver interprets zero seconds as unlimited
-      const r = await solve(code, { seconds: noGroups ? Math.min(perSolve, remaining) : remaining, noGroups });
+      const r = await solve(code, { seconds: final ? remaining : Math.min(perSolve, remaining), difficulty: true });
       return r && r.hasSolution && r.status === 'OPTIMAL' && replays(board, r.solution) && Core.parseSolution(r.solution).length === r.moves ? r : null;
     };
+    // Be conservative when the old bundle or a capped graph supplies only an estimate.
+    const effectiveDensity = c => c.metrics.density - (c.metrics.exact ? 0 : 0.12);
+    const qualifies = c => !c.groupUncertified && c.moves >= minMoves && effectiveDensity(c) >= minDensity;
+    // Below the density target, penalize low-density traversal instead of letting
+    // sheer length win the fallback ranking. Above target use the balanced score.
+    const rank = c => {
+      const d = Math.max(0, effectiveDensity(c)), penalty = minDensity > 0 ? Math.min(1, d / minDensity) ** 2 : 1;
+      return (d + 0.20 * c.metrics.interaction + 0.20 * c.metrics.mobileDensity) * Math.sqrt(c.moves) * penalty;
+    };
+    const better = (a, b) => !b || (qualifies(a) !== qualifies(b) ? qualifies(a) :
+      (a.moves >= minMoves) !== (b.moves >= minMoves) ? a.moves >= minMoves :
+      a.groupUncertified !== b.groupUncertified ? !a.groupUncertified : rank(a) > rank(b));
+    const assess = (board, r) => {
+      const used = routeUsage(board, r.solution), elements = elementsOf(Core.validateBoard(board));
+      if (!used || lostKind(elements, used)) return null;
+      return { board, route: r.solution, moves: r.moves, metrics: difficulty(board, r.solution, r.decisionDensity),
+        groupsOptimal: r.groupsOptimal === true, groupUncertified: r.groupsOptimal === false, used, elements };
+    };
     while (now() < searchDeadline - 150) {
+      if (best && qualifies(best) && now() >= searchDeadline - 1800) break;
       const cand = candidate(width, height, Date.now() + Math.max(0, searchDeadline - now() - 100), wallStyle);
-      if (!cand) break; // time ran out (or the size is hopeless): best so far or a failure report below
+      if (!cand) break;
       tried++;
-      if (best && cand.moves <= best.moves) { await pause(); continue; } // construction route is an upper bound
-      let r, board = cand.board;
+      // Construction length is an upper bound on OPT, but not on difficulty.
+      if (best && best.moves >= minMoves && cand.moves < minMoves) { await pause(); continue; }
       try {
-        r = await run(board);
-        solved++;
-        if (r && (!best || r.moves > best.moves)) {
-          const used = routeUsage(board, r.solution);
-          const elements = used ? elementsOf(Core.validateBoard(board)) : [];
-          if (used && lostKind(elements, used)) { await pause(); continue; } // the optimal route ignores a whole mechanic: try another board
-          const slim = used ? prune(board, elements, used) : board;
-          if (JSON.stringify(slim) !== JSON.stringify(board) && now() < searchDeadline - 150) {
-            try { const r2 = await run(slim); if (r2 && r2.moves >= r.moves) { const u2 = routeUsage(slim, r2.solution); if (u2 && !lostKind(elementsOf(Core.validateBoard(slim)), u2)) { board = slim; r = r2; } } } catch { /* keep the unpruned board */ }
-          }
-        } else r = null;
-      } catch (e) { solverError = e; await pause(); continue; }
-      solverError = null;
-      if (r) {
-        if (!best || r.moves > best.moves) best = { board: { ...canonical(board), solution: r.solution, optimal: true }, route: r.solution, moves: r.moves, tried };
-        if (r.moves >= minMoves) break;
-      }
+        const r = await run(cand.board); solved++;
+        let c = r && assess(cand.board, r);
+        if (!c || !better(c, best)) { await pause(); continue; }
+        const slim = prune(c.board, c.elements, c.used);
+        if (JSON.stringify(slim) !== JSON.stringify(c.board) && now() < searchDeadline - 150) {
+          try {
+            const r2 = await run(slim), c2 = r2 && assess(slim, r2);
+            if (c2 && !better(c, c2)) c = c2;
+          } catch { /* keep the verified unpruned board */ }
+        }
+        best = c; solverError = null;
+        // Give the soft interaction preferences a brief chance without making them hard filters.
+        if (qualifies(best) && (best.metrics.interaction >= 0.30 || best.metrics.mobileDensity >= 0.25 || now() >= searchDeadline - 1800)) break;
+      } catch (e) { solverError = e; }
       await pause();
     }
     if (best) {
-      // The native/WASM solver may fall back to its plain optimal route when
-      // the group pass runs out of time or hits its graph cap. Never lose a
-      // certified candidate, and never replace its route with a worse one.
-      try {
-        const r = await run(best.board, false);
-        const groups = route => Core.parseSolution(route).at(-1)?.group ?? 0;
-        if (r && r.moves === best.moves && groups(r.solution) <= groups(best.route)) {
-          best.route = best.board.solution = r.solution;
-        }
+      best.board = canonical(best.board);
+      // A full graph certifies minimum groups too. Older bundles and capped graph
+      // passes may only return a move-optimal route; retry with remaining time.
+      if (!best.groupsOptimal || !best.metrics.exact) try {
+        const r = await run(best.board, true), c = r && assess(best.board, r);
+        if (c && c.moves === best.moves && c.metrics.groups <= best.metrics.groups) best = c;
       } catch { /* retain the certified move-optimal route */ }
-      return { ...best, tried, wallStyle, ...(best.moves < minMoves ? { short: true } : {}) };
+      const { board, route, moves, metrics, groupsOptimal } = best;
+      return { board: { ...board, solution: route, optimal: true }, route, moves, metrics, groupsOptimal, tried, wallStyle,
+        ...(!qualifies(best) ? { short: true } : {}) };
     }
     return { failed: true, tried, wallStyle, solverError: solved === 0 ? solverError : null };
   }
 
-  return { generate, candidate, kindsOf, randomSize, routeUsage, elementsOf };
+  return { generate, candidate, kindsOf, randomSize, routeUsage, elementsOf, difficulty };
 })();
 if (typeof module !== 'undefined') module.exports = Generator;

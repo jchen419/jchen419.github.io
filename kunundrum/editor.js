@@ -448,7 +448,7 @@ function solverClient(){ // solver-client.js is loaded on first use (the Solver 
 }
 async function generateResult(){ // shared with the New random button in the bottom bar (app.js)
  const client=await solverClient();
- return Generator.generate({seconds:4.5,minMoves:20,
+ return Generator.generate({seconds:4.5,minMoves:12,minDensity:2,
   solve:(code,options)=>{const job=client.solve(code,{algorithm:'auto',maxMemoryMB:1000,...options});return job.promise.then(r=>{const check=client.verifyResult(r,code);if(!check.ok)throw new Error(check.error);return r;});}});
 }
 async function generateBoard(){
@@ -461,7 +461,7 @@ async function generateBoard(){
   if(result.failed){setStatus(result.solverError?'The solver failed: '+result.solverError.message:'No board with a proven optimal route was found within 4.5 s. Try again.',true);return;}
   if(!E.active||snapshot()!==before){setStatus('The board was changed meanwhile: the generated board was discarded.',true);return;}
   const prev=snapshot();setReview(null,false);E.draft=result.board;E.openSig=null;E.selected=null;remember(prev);refresh();renderDraft();
-  setStatus(`Random ${result.board.width} x ${result.board.height} board generated, optimal route ${result.moves} moves`+(result.short?' (below the target length of 20; the 4.5 s limit ran out).':'.'));
+  setStatus(`Random ${result.board.width} x ${result.board.height} board generated, optimal route ${result.moves} moves`+(result.metrics?`, decision density ${result.metrics.exact?'':'≈'}${result.metrics.density.toFixed(2)}`:'')+(result.short?' (best found within 4.5 s; target 12 moves and density 2.0).':'.'));
  }catch(e){setStatus('Generating failed: '+e.message,true);}
  finally{generating=false;link.disabled=false;}
 }

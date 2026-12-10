@@ -55,6 +55,7 @@ Options:
 - `--max-depth N` — only consider solutions of at most N moves (N >= 1, default unlimited); see [Depth limit](#depth-limit-certifying-a-known-solution).
 - `--max-score N` — only consider routes with score at most N (default: no bound); see [Score limit](#score-limit).
 - `--no-groups` / `--group-cap N` — minimum-group routes (v0.28), see [below](#minimum-group-routes-v028). `--no-groups` prints the plain route instead; `--group-cap N` (default 10,000,000; 0 = unlimited) is the most states on optimal routes the pass handles before it gives up and prints the plain route.
+- `--difficulty` (v0.30) — compute exact decision density on the complete optimal-route graph of a hex-free board, when the minimum-group graph pass completes. At each state, count distinct legal successors a and distinct successors b on an optimal route, then take log2(a/b); backward DP averages this quantity over uniformly chosen optimal successors and divides by the optimum length. Does not count notation or phase aliases multiple times. The result is a difficulty proxy, not a guarantee of human difficulty. `--json` and the WASM API return `decisionDensity` (null when unavailable, including `--no-groups`, graph cap, timeout, unsupported search or trivial optimum). They also return `groupsOptimal`, true only for a certified minimum group count (or a certified route with at most one move). The density pass is optional and leaves ordinary search unchanged. A time or allocation limit in the density pass retains the already certified route. Rebuild the WASM bundle to use this flag in the browser; the generator supports v0.29 via a marked approximation.
 - `--json` — print the result as one JSON object (status, score, moves, solution, bounds, statistics, error) instead of text; the WebAssembly export returns the same object.
 - `--quiet` — hide per-depth progress; statistics and results still print.
 
@@ -175,7 +176,7 @@ node tests/groups.js
 
 `tests/verify.js` also runs beam search on 1.7, 1.8, 2.2 (known optimal scores 3, 5, 9), 7.3 and 8.1 plus basic, rotating-arrow and switch fixtures: each route must replay in the JavaScript engine; on hexed levels and on 8.1 at width 20,000 the output must say "optimality not certified", while 6.6 at width 2,000,000 and the tiny fixtures must be certified `OPTIMAL`. `tests/mechanics.js` (called by `verify.js`) checks tunnels and rotating arrows on small hand-made boards against a brute-force BFS built on the JS engine (`Core.applyMoveAtPhase` over every phase): forward, bidirectional and beam must all return its optimum, and the routes must replay.
 
-`tests/groups.js` checks the minimum-group routes (known minima on eight levels, forward against bidirectional search, the exact self-check `KUN_VERIFY_GROUPS=1`, `--no-groups`, `--group-cap` fallback).
+`tests/difficulty.js` checks the exact density on the 13- and 28-move comparison boards (forward and bidirectional, group cap/no-groups and JS replay metrics). `tests/groups.js` checks the minimum-group routes (known minima on eight levels, forward against bidirectional search, the exact self-check `KUN_VERIFY_GROUPS=1`, `--no-groups`, `--group-cap` fallback).
 
 `tests/split.js` checks the v0.24 predecessor fixes (24.1 and 8.6) and `--split-depth` against the plain bidirectional search on 10.8.
 
