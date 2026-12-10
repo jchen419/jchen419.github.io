@@ -1,14 +1,14 @@
 'use strict';
 // Random board generator: walls, balls, goals and (since 4.9.0) fixed arrows, teleports, tunnels and switch-controlled gates.
 // Rotating arrows, switchable teleports and hexes are not generated yet.
-// Strategy ("forward construction"): build the walls, place the static elements, put the four balls on random cells and walk FORWARDS with random
+// Strategy ("forward construction"): build corridor-heavy walls (or clumps), place the static elements, put the four balls on random cells and walk FORWARDS with random
 // legal moves, every one simulated by the game engine itself (Core.applyMove, so no rule is re-implemented here). All balls dock at the end: the walk
-// stops once a shared move quota is met, every ball has moved at least twice, every element has been used and every ball stands on a cell without an
-// element; those cells become the goals (a ball never stops twice on one cell, so a goal is never one of its earlier stops). No ball is docked before
+// stops once a shared move quota is met, every ball has moved at least twice, every element group is meaningful and every ball stands on a cell without an
+// element; those cells become the goals (ordinary goal cells are never revisited; successful switch presses may repeat). No ball is docked before
 // the end, so balls can step aside and come back to serve as stoppers for each other. The walk prefers moves that end against another ball and moves
 // that use an element no earlier move used (an element is "used" by a move if the same move ends differently without it: a counterfactual engine run).
-// Once the quota is met a closing phase steers balls that are not on a possible goal towards one and leaves the others alone; if the walk gets no
-// further it falls back to the last position where every ball was on a possible goal. Elements nothing uses are dropped. The walk itself is the route.
+// Moves also favor increasing relaxed wall-only slide distance from each start. Once the quota is met a closing phase favors clean endpoints.
+// The best eligible endpoint by wall-only distance (plus a small length bonus) becomes the goal configuration. Elements nothing uses are dropped.
 // Generator.generate({width, height, solve, seconds, minMoves}) -> Promise<{board, route, moves, ...} | {failed} | null> (see generate()).   Requires engine.js (Core) and codec.js (Codec).
 // (Until 4.10.0 the walk ran backwards from a solved board; the forward walk is about twice as fast per candidate and gives longer optimal routes.
 // 4.10.0 docked each ball as soon as it had made its own quota of moves, which often left one ball alone among three frozen ones; since 4.11.0 all balls dock at the end.)
@@ -76,7 +76,7 @@ const Generator = (() => {
 
   // Real levels: median wall density 0.30 (middle half 0.18-0.40), walls mostly in bars and blobs (only 8% isolated cells), about a
   // quarter mirror-symmetric. Bars of 2-5 cells plus a few single cells, optionally mirrored left/right.
-  function makeWalls(w, h) {
+  function makeClumpWalls(w, h) {
     const mirror = w >= 4 && Math.random() < 0.25, maxX = mirror ? Math.ceil(w / 2) : w;
     const target = Math.round((0.18 + Math.random() * 0.22) * maxX * h);
     const walls = new Set();
@@ -90,6 +90,35 @@ const Generator = (() => {
       }
     }
     if (mirror) for (const k of [...walls]) { const [x, y] = k.split(',').map(Number); walls.add(key(w + 1 - x, y)); }
+    return walls;
+  }
+
+  // Carve a randomized spanning tree on a two-cell lattice. A mostly depth-first growth order
+  // creates long winding passages; a few side pockets and extra links give balls room to pass.
+  // Keep some clumpy layouts for variety, and use them on unusually small/flat explicit sizes.
+  function makeWalls(w, h) {
+    if (w < 6 || h < 6 || Math.random() < 0.05) return makeClumpWalls(w, h);
+    const sx = w % 2 ? 1 : 1 + rnd(2), sy = h % 2 ? 1 : 1 + rnd(2);
+    const nodes = [];
+    for (let y = sy; y <= h; y += 2) for (let x = sx; x <= w; x += 2) nodes.push({ x, y });
+    const start = pick(nodes), floor = new Set([key(start.x, start.y)]), active = [start];
+    const depthBias = 0.92 + Math.random() * 0.08;
+    while (active.length) {
+      const at = Math.random() < depthBias ? active.length - 1 : rnd(active.length), c = active[at];
+      const next = DIRS.map(d => ({ x: c.x + 2 * DX[d], y: c.y + 2 * DY[d] }))
+        .filter(p => p.x >= sx && p.x <= w && p.y >= sy && p.y <= h && !floor.has(key(p.x, p.y)));
+      if (!next.length) { active.splice(at, 1); continue; }
+      const p = pick(next);
+      floor.add(key(p.x, p.y)); floor.add(key((p.x + c.x) / 2, (p.y + c.y) / 2)); active.push(p);
+    }
+    const walls = new Set(), cells = [];
+    for (let y = 1; y <= h; y++) for (let x = 1; x <= w; x++) if (!floor.has(key(x, y))) cells.push({ x, y });
+    const loopRate = 0.03 + Math.random() * 0.07, pocketRate = 0.08 + Math.random() * 0.10;
+    for (const c of shuffled(cells)) {
+      const n = DIRS.filter(d => floor.has(key(c.x + DX[d], c.y + DY[d]))).length;
+      if (n && Math.random() < (n >= 2 ? loopRate : pocketRate)) floor.add(key(c.x, c.y));
+    }
+    for (const c of cells) if (!floor.has(key(c.x, c.y))) walls.add(key(c.x, c.y));
     return walls;
   }
 
@@ -111,7 +140,7 @@ const Generator = (() => {
 
   const wallList = walls => [...walls].map(k => { const [x, y] = k.split(',').map(Number); return { x, y }; });
   const BALLS = 4; // always 4 balls, all of different colors
-  const MOVES_PER_BALL = [4, 7], MIN_MOVES = 2, STOPPER_BIAS = 8; // the shared move quota is one draw from this range per ball; moves every ball makes at least; weight of a move that ends against another ball
+  const MOVES_PER_BALL = [6, 10], MIN_MOVES = 2, STOPPER_BIAS = 8; // the shared move quota is one draw from this range per ball; moves every ball makes at least; weight of a move that ends against another ball
 
   /** Static elements on distinct free floor cells (a profile that does not fit is cut down). Goals and balls come later on cells without elements. */
   function place(w, h, walls, floor, profile) {
@@ -148,9 +177,10 @@ const Generator = (() => {
     const plan = profile.teleports ? teleportPlan(profile.teleports) : [], byFamily = {};
     for (const e of plan) (byFamily[e.family] = byFamily[e.family] || []).push(e);
     for (const members of Object.values(byFamily)) {
+      // Never truncate a teleport family: partial pairs/hubs can be invalid.
+      if (floor.length - taken.size - members.length < 3 * BALLS + 2) continue;
       const cells = [];
       for (const e of members) {
-        if (!room()) break;
         const far = free().filter(c => cells.every(o => Math.abs(o.x - c.x) + Math.abs(o.y - c.y) >= 3)), c = grab(far.length ? far : free());
         cells.push(c); out.teleports.push({ id: `T${out.teleports.length + 1}`, color: e.color, x: c.x, y: c.y, active: true });
       }
@@ -239,7 +269,7 @@ const Generator = (() => {
     for (const el of elements) {
       for (const v of el.alt(pre, board)) {
         const r = move(v.pre, v.board, id, d);
-        if (r.kind !== 'ok' || endOf(r, id) !== expected) { used.add(v.mark || el.mark); break; }
+        if (r.kind !== 'ok' || endOf(r, id) !== expected) { used.add(v.mark || el.mark); if (!v.mark) break; }
       }
     }
     const ball = result.state.balls.find(b => b.id === id), sw = (board.switches || []).find(s => s.x === ball.x && s.y === ball.y);
@@ -274,22 +304,36 @@ const Generator = (() => {
   };
 
   // One wall layout, several tries at elements, starting cells and walks.
-  function attempt(w, h, profile) {
+  function attempt(w, h, profile, until = Infinity) {
     const walls = makeWalls(w, h), floor = floorCells(w, h, walls);
     if (floor.length < 3 * BALLS + 4 || !connected(floor, walls)) return null;
-    for (let tries = 0; tries < 12; tries++) { const result = walk(w, h, walls, floor, profile); if (result) return result; }
+    for (let tries = 0; tries < 6 && Date.now() < until; tries++) { const result = walk(w, h, walls, floor, profile, until); if (result) return result; }
     return null;
   }
 
   /**
    * Forward construction. The balls start on random cells; the walk makes random forward moves (always legal, judged by the engine) and ends, once a shared
-   * move quota is met, when every ball stands on a cell without an element and every element has been used (every ball has made at least MIN_MOVES moves).
-   * Those cells become the goals: all balls dock at the end, and a ball never stops twice on one cell, so no goal is an earlier stop of its ball. Moves are
+   * move quota is met, when every ball stands on a cell without an element and every element group is meaningful (every ball has made at least MIN_MOVES moves).
+   * Those cells become the goals: all balls dock at the end, and ordinary goal cells are never revisited, so no goal is an earlier stop of its ball. Moves are
    * weighted towards ending against another ball (counterfactual engine run without that ball) and towards using a not-yet-used element; after the quota a
-   * closing phase steers balls that are not on a possible goal towards one. If the walk gets stuck or hits the cap it falls back to the last position where
-   * every ball was on a possible goal. The walk itself is the route.
+   * closing phase steers balls that are not on a possible goal towards one. Among eligible snapshots, prefer larger wall-only slide distance plus a small
+   * length bonus. The walk's prefix to that snapshot is the route.
    */
-  function walk(w, h, walls, floor, profile) {
+  // Minimum slides in the wall-only geometry with arbitrary stops. This is a
+  // cheap construction preference, NOT an admissible bound on boards with portals.
+  function turnDistances(w, h, walls, start) {
+    const dist = new Map([[key(start.x, start.y), 0]]), queue = [start];
+    for (let i = 0; i < queue.length; i++) {
+      const c = queue[i], next = dist.get(key(c.x, c.y)) + 1;
+      for (const d of DIRS) for (let x = c.x + DX[d], y = c.y + DY[d]; x >= 1 && x <= w && y >= 1 && y <= h && !walls.has(key(x, y)); x += DX[d], y += DY[d]) {
+        const k = key(x, y);
+        if (!dist.has(k)) { dist.set(k, next); queue.push({ x, y }); }
+      }
+    }
+    return dist;
+  }
+
+  function walk(w, h, walls, floor, profile, until = Infinity) {
     const n = BALLS, placed = place(w, h, walls, floor, profile);
     const free = shuffled(floor.filter(c => !placed.taken.has(key(c.x, c.y))));
     if (free.length < 2 * n) return null;
@@ -302,15 +346,24 @@ const Generator = (() => {
     const ids = state.balls.map(b => b.id), stops = Object.fromEntries(state.balls.map(b => [b.id, new Set([key(b.x, b.y)])]));
     const made = Object.fromEntries(ids.map(id => [id, 0])), route = [], cap = 70;
     let total = 0; // one move quota shared by all balls (the sum of one draw per ball)
-    for (let i = 0; i < n; i++) total += MOVES_PER_BALL[0] + rnd(MOVES_PER_BALL[1] - MOVES_PER_BALL[0] + 1);
-    // Goals never sit on cells with elements. A ball never stops twice on one cell, so a clean cell is also one the ball has not stopped on before (the real game would have docked it there).
+    const quota = w * h < 48 || h < 6 || w < 6 ? [4, 7] : MOVES_PER_BALL;
+    const minRoute = quota === MOVES_PER_BALL ? 24 : 16;
+    for (let i = 0; i < n; i++) total += quota[0] + rnd(quota[1] - quota[0] + 1);
+    // Goals never sit on cells with elements. Ordinary goal cells are never revisited, so a clean cell is also one the ball has not stopped on before (the real game would have docked it there).
     const clean = b => !placed.taken.has(key(b.x, b.y)) && !openings.has(key(b.x, b.y));
     const quotaMet = () => route.length >= total && state.balls.every(b => made[b.id] >= MIN_MOVES);
-    let snap = null, finished = false; // snap: the last position that could be the final one (the fallback when the walk gets no further)
-    for (let k = 0; k < cap; k++) {
-      if (quotaMet() && state.balls.every(clean)) { // every ball stands on a possible goal
-        snap = { len: route.length, state, used: new Set(used) };
-        if (!required.some(r => !used.has(r)) || k >= cap - 15) { finished = true; break; } // otherwise keep walking until every element has been used (or the cap is near)
+    const distance = Object.fromEntries(state.balls.map(b => [b.id, turnDistances(w, h, walls, b)]));
+    const atDistance = b => distance[b.id].get(key(b.x, b.y)) || 0;
+    const geometryScore = s => s.balls.reduce((n, b) => n + atDistance(b), 0);
+    const signature = s => s.balls.map(b => key(b.x, b.y)).join(';') + '|' + Object.values(s.gateActive).map(Number).join('');
+    const seen = new Set([signature(state)]);
+    let snap = null, finished = false; // geometrically best viable endpoint encountered
+    for (let k = 0; k < cap && Date.now() < until; k++) {
+      const enough = state.balls.every(b => made[b.id] >= MIN_MOVES);
+      if (enough && route.length >= Math.min(minRoute, total) && state.balls.every(clean) && !lostKind(elements, used)) {
+        const value = geometryScore(state) + 0.10 * route.length;
+        if (!snap || value > snap.value) snap = { len: route.length, state, used: new Set(used), value };
+        if (quotaMet() && (elements.every(el => okOf(el, used)) || k >= cap - 15)) { finished = true; break; }
       }
       let cands = [];
       for (const ball of state.balls) {
@@ -318,7 +371,11 @@ const Generator = (() => {
           const r = move(state, board, ball.id, d);
           if (r.kind !== 'ok') continue;
           const e = r.state.balls.find(b => b.id === ball.id);
-          if (stops[ball.id].has(key(e.x, e.y))) continue; // a ball never stops twice on one cell
+          // A switch can never become a goal. Repeated successful presses are useful
+          // (e.g. alternating gates), but don't permit an exact state cycle.
+          if (stops[ball.id].has(key(e.x, e.y)) && !(switchCells.has(key(e.x, e.y)) &&
+              (board.gates || []).some(g => state.gateActive[g.id] !== r.state.gateActive[g.id]))) continue;
+          if (seen.has(signature(r.state))) continue;
           cands.push({ id: ball.id, d, result: r, end: e });
         }
       }
@@ -335,16 +392,17 @@ const Generator = (() => {
         c.stoppers = stoppers;
         c.uses = unused.length ? usedBy(state, board, c.id, c.d, c.result, elements) : new Set();
         const fresh = [...c.uses].filter(u => !used.has(u)).length;
-        return 1 + STOPPER_BIAS * stoppers + 8 * fresh + (switchCells.has(key(c.end.x, c.end.y)) && unused.some(u => u[0] === 'P') ? 3 : 0);
+        const progress = atDistance(c.end) - atDistance(state.balls.find(b => b.id === c.id));
+        return (1 + STOPPER_BIAS * stoppers + 8 * fresh + (switchCells.has(key(c.end.x, c.end.y)) && unused.some(u => u[0] === 'P') ? 3 : 0)) * Math.pow(2, Math.max(-2, Math.min(2, progress)));
       });
       if (quotaMet()) cands.forEach((c, i) => { weights[i] *= clean(state.balls.find(o => o.id === c.id)) ? 0.2 : clean(c.end) ? 10 : 1; }); // closing phase: leave balls on possible goals alone, steer the others onto one
       let r = Math.random() * weights.reduce((a, b) => a + b, 0), at = weights.findIndex(v => (r -= v) < 0);
       const step = cands[at < 0 ? cands.length - 1 : at];
       for (const u of step.uses) used.add(u); // (only computed while something is unused; afterwards there is nothing left to learn)
-      state = step.result.state; route.push({ id: step.id, d: step.d });
+      state = step.result.state; seen.add(signature(state)); route.push({ id: step.id, d: step.d });
       stops[step.id].add(key(step.end.x, step.end.y)); made[step.id]++;
     }
-    if (!finished && snap) { route.length = snap.len; state = snap.state; used.clear(); for (const u of snap.used) used.add(u); finished = true; } // fall back to the last viable final position
+    if (snap) { route.length = snap.len; state = snap.state; used.clear(); for (const u of snap.used) used.add(u); finished = true; } // fall back to the last viable final position
     if (!finished) return null;
     const goals = state.balls.map(b => ({ color: b.color, x: b.x, y: b.y })); // every ball docks where it ends
     if (lostKind(elements, used)) return null;
@@ -390,12 +448,12 @@ const Generator = (() => {
   }
 
   /** One walk-built candidate of the given size (no solver involved), or null if none was found in 1000 attempts (very small boards) or before
-   *  `until` (a Date.now() value). A profile that keeps failing (too many elements for the board) is replaced after 120 wall layouts. */
+   *  `until` (a Date.now() value). A profile that keeps failing (too many elements for the board) is replaced after 24 wall layouts. */
   function candidate(width, height, until = Infinity) {
-    let profile = makeProfile(width, height); // drawn once per 120 attempts: boards that are hard to build must not be dropped in favour of plain ones, or the mechanic rates drift
+    let profile = makeProfile(width, height); // retain the profile across layouts, but don't spend the entire short budget on an infeasible profile
     for (let attempts = 1; attempts <= 1000 && Date.now() < until; attempts++) {
-      if (attempts % 120 === 0) profile = makeProfile(width, height);
-      const result = attempt(width, height, profile);
+      if (attempts % 24 === 0) profile = makeProfile(width, height);
+      const result = attempt(width, height, profile, until);
       if (result) return { ...result, attempts };
     }
     return null;
@@ -408,12 +466,12 @@ const Generator = (() => {
    * A random board. `width`/`height` omitted: the size is drawn like the catalog's (SIZES); given sizes below 3 x 3 resolve to null.
    * Without `solve`: the first walk-built candidate, carrying the walk's route (not necessarily shortest).
    * With `solve(code, {seconds}) -> Promise<solver result>` (the app passes KunSolver.solve): candidates are solved one after another until one has
-   * a replay-verified OPTIMAL route of at least `minMoves` moves, or `seconds` (total, default 30) run out. Elements the optimal route does not use are
-   * removed and the board re-solved once; the smaller board is kept when its optimum is unchanged. On timeout the best proven-optimal
+   * a replay-verified OPTIMAL route of at least `minMoves` moves, or `seconds` (total, default 4.5) run out. Elements the optimal route does not use are
+   * removed and the board re-solved once; the smaller board is kept when its optimum is unchanged or increased. On timeout the best proven-optimal
    * candidate so far is returned (`short: true` if below `minMoves`), or {failed: true} if none was proven. Solver errors on a candidate skip it;
    * the same error on every candidate is reported as `solverError`.
    */
-  async function generate({ width = null, height = null, solve = null, seconds = 30, minMoves = 12, perSolve = 5, now = () => Date.now() } = {}) {
+  async function generate({ width = null, height = null, solve = null, seconds = 4.5, minMoves = 20, perSolve = 1, now = () => Date.now() } = {}) {
     if (width == null || height == null) ({ width, height } = randomSize()); // one size per call, drawn like the catalog's (area 48-100, height >= 6)
     if (width < 3 || height < 3) return null;
     await pause();
@@ -422,26 +480,29 @@ const Generator = (() => {
     let best = null, tried = 0, solverError = null, solved = 0;
     const run = async board => {
       const code = Codec.encodeBoard(Core.validateBoard(board));
-      const r = await solve(code, { seconds: Math.min(perSolve, (deadline - now()) / 1000) });
-      return r && r.hasSolution && r.status === 'OPTIMAL' && replays(board, r.solution) ? r : null;
+      const remaining = (deadline - now()) / 1000;
+      if (remaining <= 0.05) return null; // solver interprets zero seconds as unlimited
+      const r = await solve(code, { seconds: Math.min(perSolve, remaining), noGroups: true });
+      return r && r.hasSolution && r.status === 'OPTIMAL' && replays(board, r.solution) && Core.parseSolution(r.solution).length === r.moves ? r : null;
     };
     while (now() < deadline - 300) {
-      const cand = candidate(width, height, deadline);
+      const cand = candidate(width, height, deadline - 100);
       if (!cand) break; // time ran out (or the size is hopeless): best so far or a failure report below
       tried++;
+      if (best && cand.moves <= best.moves) { await pause(); continue; } // construction route is an upper bound
       let r, board = cand.board;
       try {
         r = await run(board);
         solved++;
-        if (r) {
+        if (r && (!best || r.moves > best.moves)) {
           const used = routeUsage(board, r.solution);
           const elements = used ? elementsOf(Core.validateBoard(board)) : [];
           if (used && lostKind(elements, used)) { await pause(); continue; } // the optimal route ignores a whole mechanic: try another board
           const slim = used ? prune(board, elements, used) : board;
           if (JSON.stringify(slim) !== JSON.stringify(board) && now() < deadline - 300) {
-            try { const r2 = await run(slim); if (r2 && r2.moves === r.moves) { board = slim; r = r2; } } catch { /* keep the unpruned board */ }
+            try { const r2 = await run(slim); if (r2 && r2.moves >= r.moves) { const u2 = routeUsage(slim, r2.solution); if (u2 && !lostKind(elementsOf(Core.validateBoard(slim)), u2)) { board = slim; r = r2; } } } catch { /* keep the unpruned board */ }
           }
-        }
+        } else r = null;
       } catch (e) { solverError = e; await pause(); continue; }
       solverError = null;
       if (r) {
