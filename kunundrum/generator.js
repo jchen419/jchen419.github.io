@@ -1,7 +1,7 @@
 'use strict';
 // Random board generator: walls, balls, goals and (since 4.9.0) fixed arrows, teleports, tunnels and switch-controlled gates.
 // Rotating arrows, switchable teleports and hexes are not generated yet.
-// Strategy ("forward construction"): build corridor-heavy walls (or clumps), place the static elements, put the four balls on random cells and walk FORWARDS with random
+// Strategy ("forward construction"): build clumps, partitioned rooms, irregular corridors or maze walls, place the static elements, put the four balls on random cells and walk FORWARDS with random
 // legal moves, every one simulated by the game engine itself (Core.applyMove, so no rule is re-implemented here). All balls dock at the end: the walk
 // stops once a shared move quota is met, every ball has moved at least twice, every element group is meaningful and every ball stands on a cell without an
 // element; those cells become the goals (ordinary goal cells are never revisited; successful switch presses may repeat). No ball is docked before
@@ -95,14 +95,12 @@ const Generator = (() => {
 
   // Carve a randomized spanning tree on a two-cell lattice. A mostly depth-first growth order
   // creates long winding passages; a few side pockets and extra links give balls room to pass.
-  // Keep some clumpy layouts for variety, and use them on unusually small/flat explicit sizes.
-  function makeWalls(w, h) {
-    if (w < 6 || h < 6 || Math.random() < 0.05) return makeClumpWalls(w, h);
+  function makeMazeWalls(w, h) {
     const sx = w % 2 ? 1 : 1 + rnd(2), sy = h % 2 ? 1 : 1 + rnd(2);
     const nodes = [];
     for (let y = sy; y <= h; y += 2) for (let x = sx; x <= w; x += 2) nodes.push({ x, y });
     const start = pick(nodes), floor = new Set([key(start.x, start.y)]), active = [start];
-    const depthBias = 0.92 + Math.random() * 0.08;
+    const depthBias = 0.70 + Math.random() * 0.30;
     while (active.length) {
       const at = Math.random() < depthBias ? active.length - 1 : rnd(active.length), c = active[at];
       const next = DIRS.map(d => ({ x: c.x + 2 * DX[d], y: c.y + 2 * DY[d] }))
@@ -113,13 +111,97 @@ const Generator = (() => {
     }
     const walls = new Set(), cells = [];
     for (let y = 1; y <= h; y++) for (let x = 1; x <= w; x++) if (!floor.has(key(x, y))) cells.push({ x, y });
-    const loopRate = 0.03 + Math.random() * 0.07, pocketRate = 0.08 + Math.random() * 0.10;
+    const loopRate = 0.02 + Math.random() * 0.14, pocketRate = 0.06 + Math.random() * 0.16;
     for (const c of shuffled(cells)) {
       const n = DIRS.filter(d => floor.has(key(c.x + DX[d], c.y + DY[d]))).length;
       if (n && Math.random() < (n >= 2 ? loopRate : pocketRate)) floor.add(key(c.x, c.y));
     }
     for (const c of cells) if (!floor.has(key(c.x, c.y))) walls.add(key(c.x, c.y));
     return walls;
+  }
+
+  // Partition irregularly sized open rooms with bars containing one or two
+  // openings. Add shorter wall bars between and within rooms for local stoppers.
+  // The final connectivity check is shared with the other wall families.
+  function makeRoomWalls(w, h) {
+    const walls = new Set(), keep = new Set(), rooms = [{ x1: 1, y1: 1, x2: w, y2: h }];
+    const splits = 1 + rnd(3);
+    for (let i = 0; i < splits; i++) {
+      const choices = [];
+      for (const r of rooms) {
+        for (let x = r.x1 + 2; x <= r.x2 - 2; x++) if (r.y2 > r.y1) choices.push({ r, v: true, at: x });
+        for (let y = r.y1 + 2; y <= r.y2 - 2; y++) if (r.x2 > r.x1) choices.push({ r, v: false, at: y });
+      }
+      if (!choices.length) break;
+      const { r, v, at } = pick(choices), lo = v ? r.y1 : r.x1, hi = v ? r.y2 : r.x2;
+      const holes = new Set([lo + rnd(hi - lo + 1)]);
+      if (hi - lo >= 3 && Math.random() < 0.30) holes.add(lo + rnd(hi - lo + 1));
+      for (let p = lo; p <= hi; p++) {
+        const x = v ? at : p, y = v ? p : at, k = key(x, y);
+        if (holes.has(p) || keep.has(k)) {
+          keep.add(k);
+          // Protect the cells on either side of a doorway from later wall bars.
+          keep.add(key(x + (v ? 1 : 0), y + (v ? 0 : 1)));
+          keep.add(key(x - (v ? 1 : 0), y - (v ? 0 : 1)));
+        } else walls.add(k);
+      }
+      rooms.splice(rooms.indexOf(r), 1);
+      if (v) rooms.push({ ...r, x2: at - 1 }, { ...r, x1: at + 1 });
+      else rooms.push({ ...r, y2: at - 1 }, { ...r, y1: at + 1 });
+    }
+    const target = Math.round((0.24 + Math.random() * 0.19) * w * h);
+    for (let guard = 0; walls.size < target && guard < 200; guard++) {
+      let x = 1 + rnd(w), y = 1 + rnd(h);
+      const d = pick(DIRS), length = 1 + rnd(4);
+      for (let i = 0; i < length && walls.size < target; i++, x += DX[d], y += DY[d]) {
+        if (x < 1 || x > w || y < 1 || y > h || keep.has(key(x, y))) break;
+        walls.add(key(x, y));
+      }
+    }
+    return walls;
+  }
+
+  // Grow a connected, irregular passage network directly on the cell grid:
+  // new passage cells touch exactly one existing floor cell. Unlike a lattice
+  // maze, turns and junctions need not sit on alternating rows or columns.
+  // Widen a few places into rooms or pockets, preserving some bottlenecks.
+  function makeOrganicWalls(w, h) {
+    const start = { x: 1 + rnd(w), y: 1 + rnd(h) };
+    const free = new Set([key(start.x, start.y)]), active = [start];
+    const inside = p => p.x >= 1 && p.x <= w && p.y >= 1 && p.y <= h;
+    const neighbors = p => DIRS.map(d => ({ x: p.x + DX[d], y: p.y + DY[d] }));
+    const touches = p => neighbors(p).filter(q => free.has(key(q.x, q.y))).length;
+    const depthBias = 0.65 + Math.random() * 0.35;
+    const target = Math.round((0.48 + Math.random() * 0.10) * w * h);
+    while (active.length && free.size < target) {
+      const at = Math.random() < depthBias ? active.length - 1 : rnd(active.length);
+      const next = neighbors(active[at]).filter(p => inside(p) && !free.has(key(p.x, p.y)) && touches(p) === 1);
+      if (!next.length) { active.splice(at, 1); continue; }
+      const p = pick(next); free.add(key(p.x, p.y)); active.push(p);
+    }
+    const rooms = rnd(3);
+    for (let i = 0; i < rooms; i++) {
+      const rw = 2 + rnd(2), rh = 2 + rnd(2), spots = [];
+      for (let y = 1; y + rh - 1 <= h; y++) for (let x = 1; x + rw - 1 <= w; x++) {
+        const cells = [];
+        for (let dy = 0; dy < rh; dy++) for (let dx = 0; dx < rw; dx++) cells.push(key(x + dx, y + dy));
+        const overlap = cells.filter(k => free.has(k)).length;
+        if (overlap > 0 && overlap < cells.length && cells.length - overlap <= 4) spots.push(cells);
+      }
+      if (spots.length) for (const k of pick(spots)) free.add(k);
+    }
+    const walls = new Set();
+    for (let y = 1; y <= h; y++) for (let x = 1; x <= w; x++) if (!free.has(key(x, y))) walls.add(key(x, y));
+    return walls;
+  }
+
+  const randomWallStyle = (w, h) => w < 6 || h < 6 ? 'clumps' : weighted({ clumps: 25, rooms: 25, organic: 40, maze: 10 });
+  const wStyle = (w, h, style) => w < 6 || h < 6 ? 'clumps' : ['clumps', 'rooms', 'organic', 'maze'].includes(style) ? style : randomWallStyle(w, h);
+  function makeWalls(w, h, style) {
+    if (w < 6 || h < 6 || style === 'clumps') return makeClumpWalls(w, h);
+    if (style === 'rooms') return makeRoomWalls(w, h);
+    if (style === 'organic') return makeOrganicWalls(w, h);
+    return makeMazeWalls(w, h);
   }
 
   function floorCells(w, h, walls) {
@@ -304,8 +386,8 @@ const Generator = (() => {
   };
 
   // One wall layout, several tries at elements, starting cells and walks.
-  function attempt(w, h, profile, until = Infinity) {
-    const walls = makeWalls(w, h), floor = floorCells(w, h, walls);
+  function attempt(w, h, profile, until, style) {
+    const walls = makeWalls(w, h, style), floor = floorCells(w, h, walls);
     if (floor.length < 3 * BALLS + 4 || !connected(floor, walls)) return null;
     for (let tries = 0; tries < 6 && Date.now() < until; tries++) { const result = walk(w, h, walls, floor, profile, until); if (result) return result; }
     return null;
@@ -449,12 +531,12 @@ const Generator = (() => {
 
   /** One walk-built candidate of the given size (no solver involved), or null if none was found in 1000 attempts (very small boards) or before
    *  `until` (a Date.now() value). A profile that keeps failing (too many elements for the board) is replaced after 24 wall layouts. */
-  function candidate(width, height, until = Infinity) {
+  function candidate(width, height, until = Infinity, wallStyle = randomWallStyle(width, height)) {
     let profile = makeProfile(width, height); // retain the profile across layouts, but don't spend the entire short budget on an infeasible profile
     for (let attempts = 1; attempts <= 1000 && Date.now() < until; attempts++) {
       if (attempts % 24 === 0) profile = makeProfile(width, height);
-      const result = attempt(width, height, profile, until);
-      if (result) return { ...result, attempts };
+      const result = attempt(width, height, profile, until, wallStyle);
+      if (result) return { ...result, attempts, wallStyle };
     }
     return null;
   }
@@ -468,25 +550,29 @@ const Generator = (() => {
    * With `solve(code, {seconds}) -> Promise<solver result>` (the app passes KunSolver.solve): candidates are solved one after another until one has
    * a replay-verified OPTIMAL route of at least `minMoves` moves, or `seconds` (total, default 4.5) run out. Elements the optimal route does not use are
    * removed and the board re-solved once; the smaller board is kept when its optimum is unchanged or increased. On timeout the best proven-optimal
-   * candidate so far is returned (`short: true` if below `minMoves`), or {failed: true} if none was proven. Solver errors on a candidate skip it;
+   * candidate so far is returned (`short: true` if below `minMoves`), or {failed: true} if none was proven. Reserve time to minimize move groups on
+   * the selected board only. Solver errors on a candidate skip it;
    * the same error on every candidate is reported as `solverError`.
    */
-  async function generate({ width = null, height = null, solve = null, seconds = 4.5, minMoves = 20, perSolve = 1, now = () => Date.now() } = {}) {
+  async function generate({ width = null, height = null, solve = null, seconds = 4.5, minMoves = 20, perSolve = 1, now = () => Date.now(), wallStyle = null } = {}) {
     if (width == null || height == null) ({ width, height } = randomSize()); // one size per call, drawn like the catalog's (area 48-100, height >= 6)
     if (width < 3 || height < 3) return null;
+    // Draw the family once per call, rather than letting the easiest-to-solve family dominate.
+    wallStyle = wStyle(width, height, wallStyle);
     await pause();
-    if (!solve) { const c = candidate(width, height); return c && { ...c, board: canonical(c.board) }; }
+    if (!solve) { const c = candidate(width, height, Infinity, wallStyle); return c && { ...c, board: canonical(c.board) }; }
     const deadline = now() + seconds * 1000;
+    const searchDeadline = deadline - Math.min(1400, seconds * 1000 / 3);
     let best = null, tried = 0, solverError = null, solved = 0;
-    const run = async board => {
+    const run = async (board, noGroups = true) => {
       const code = Codec.encodeBoard(Core.validateBoard(board));
-      const remaining = (deadline - now()) / 1000;
+      const remaining = ((noGroups ? searchDeadline : deadline) - now()) / 1000;
       if (remaining <= 0.05) return null; // solver interprets zero seconds as unlimited
-      const r = await solve(code, { seconds: Math.min(perSolve, remaining), noGroups: true });
+      const r = await solve(code, { seconds: noGroups ? Math.min(perSolve, remaining) : remaining, noGroups });
       return r && r.hasSolution && r.status === 'OPTIMAL' && replays(board, r.solution) && Core.parseSolution(r.solution).length === r.moves ? r : null;
     };
-    while (now() < deadline - 300) {
-      const cand = candidate(width, height, deadline - 100);
+    while (now() < searchDeadline - 150) {
+      const cand = candidate(width, height, Date.now() + Math.max(0, searchDeadline - now() - 100), wallStyle);
       if (!cand) break; // time ran out (or the size is hopeless): best so far or a failure report below
       tried++;
       if (best && cand.moves <= best.moves) { await pause(); continue; } // construction route is an upper bound
@@ -499,7 +585,7 @@ const Generator = (() => {
           const elements = used ? elementsOf(Core.validateBoard(board)) : [];
           if (used && lostKind(elements, used)) { await pause(); continue; } // the optimal route ignores a whole mechanic: try another board
           const slim = used ? prune(board, elements, used) : board;
-          if (JSON.stringify(slim) !== JSON.stringify(board) && now() < deadline - 300) {
+          if (JSON.stringify(slim) !== JSON.stringify(board) && now() < searchDeadline - 150) {
             try { const r2 = await run(slim); if (r2 && r2.moves >= r.moves) { const u2 = routeUsage(slim, r2.solution); if (u2 && !lostKind(elementsOf(Core.validateBoard(slim)), u2)) { board = slim; r = r2; } } } catch { /* keep the unpruned board */ }
           }
         } else r = null;
@@ -507,12 +593,24 @@ const Generator = (() => {
       solverError = null;
       if (r) {
         if (!best || r.moves > best.moves) best = { board: { ...canonical(board), solution: r.solution, optimal: true }, route: r.solution, moves: r.moves, tried };
-        if (r.moves >= minMoves) return { ...best, tried };
+        if (r.moves >= minMoves) break;
       }
       await pause();
     }
-    if (best) return { ...best, tried, short: true };
-    return { failed: true, tried, solverError: solved === 0 ? solverError : null };
+    if (best) {
+      // The native/WASM solver may fall back to its plain optimal route when
+      // the group pass runs out of time or hits its graph cap. Never lose a
+      // certified candidate, and never replace its route with a worse one.
+      try {
+        const r = await run(best.board, false);
+        const groups = route => Core.parseSolution(route).at(-1)?.group ?? 0;
+        if (r && r.moves === best.moves && groups(r.solution) <= groups(best.route)) {
+          best.route = best.board.solution = r.solution;
+        }
+      } catch { /* retain the certified move-optimal route */ }
+      return { ...best, tried, wallStyle, ...(best.moves < minMoves ? { short: true } : {}) };
+    }
+    return { failed: true, tried, wallStyle, solverError: solved === 0 ? solverError : null };
   }
 
   return { generate, candidate, kindsOf, randomSize, routeUsage, elementsOf };
