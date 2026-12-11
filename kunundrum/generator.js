@@ -1,15 +1,16 @@
 'use strict';
 // Random board generator: walls, balls, goals and (since 4.9.0) fixed arrows, teleports, tunnels and switch-controlled gates.
 // Rotating arrows, switchable teleports and hexes are not generated yet.
-// Strategy ("forward construction"): build clumps, partitioned rooms, irregular corridors or maze walls, place the static elements, put the four balls on random cells and walk FORWARDS with random
+// Strategy ("forward construction"): draw construction parameters once per request, build clumpy or partitioned-room walls,
+// place the static elements, put the four balls on random cells and walk FORWARDS with random
 // legal moves, every one simulated by the game engine itself (Core.applyMove, so no rule is re-implemented here). All balls dock at the end: the walk
-// stops once a shared move quota is met, every ball has moved at least twice, every element group is meaningful and every ball stands on a cell without an
-// element; those cells become the goals (ordinary goal cells are never revisited; successful switch presses may repeat). No ball is docked before
+// stops once a shared move quota is met, every ball has moved at least twice, every element has been used and every ball stands on a cell without an
+// element; those cells become the goals (a ball never stops twice on one cell, so a goal is never one of its earlier stops). No ball is docked before
 // the end, so balls can step aside and come back to serve as stoppers for each other. The walk prefers moves that end against another ball and moves
 // that use an element no earlier move used (an element is "used" by a move if the same move ends differently without it: a counterfactual engine run).
-// Moves weakly favor wall-only slide distance, and eligible endpoints favor stopper use as well as distance. Elements nothing uses are dropped.
-// With an exact solver, rank candidates by decision difficulty, not merely by the number of moves.
-// Generator.generate({width, height, solve, seconds, minMoves}) -> Promise<{board, route, moves, ...} | {failed} | null> (see generate()).   Requires engine.js (Core) and codec.js (Codec).
+// Once the quota is met a closing phase steers balls that are not on a possible goal towards one and leaves the others alone; if the walk gets no
+// further it falls back to the last position where every ball was on a possible goal. Elements nothing uses are dropped. The walk itself is the route.
+// Generator.generate({width, height, solve, seconds, minMoves, minDensity}) -> Promise<{board, route, moves, ...} | {failed} | null> (see generate()).   Requires engine.js (Core) and codec.js (Codec).
 // (Until 4.10.0 the walk ran backwards from a solved board; the forward walk is about twice as fast per candidate and gives longer optimal routes.
 // 4.10.0 docked each ball as soon as it had made its own quota of moves, which often left one ball alone among three frozen ones; since 4.11.0 all balls dock at the end.)
 const Generator = (() => {
@@ -76,7 +77,7 @@ const Generator = (() => {
 
   // Real levels: median wall density 0.30 (middle half 0.18-0.40), walls mostly in bars and blobs (only 8% isolated cells), about a
   // quarter mirror-symmetric. Bars of 2-5 cells plus a few single cells, optionally mirrored left/right.
-  function makeClumpWalls(w, h) {
+  function makeWalls(w, h) {
     const mirror = w >= 4 && Math.random() < 0.25, maxX = mirror ? Math.ceil(w / 2) : w;
     const target = Math.round((0.18 + Math.random() * 0.22) * maxX * h);
     const walls = new Set();
@@ -93,39 +94,11 @@ const Generator = (() => {
     return walls;
   }
 
-  // Carve a randomized spanning tree on a two-cell lattice. A mostly depth-first growth order
-  // creates long winding passages; a few side pockets and extra links give balls room to pass.
-  function makeMazeWalls(w, h) {
-    const sx = w % 2 ? 1 : 1 + rnd(2), sy = h % 2 ? 1 : 1 + rnd(2);
-    const nodes = [];
-    for (let y = sy; y <= h; y += 2) for (let x = sx; x <= w; x += 2) nodes.push({ x, y });
-    const start = pick(nodes), floor = new Set([key(start.x, start.y)]), active = [start];
-    const depthBias = 0.70 + Math.random() * 0.30;
-    while (active.length) {
-      const at = Math.random() < depthBias ? active.length - 1 : rnd(active.length), c = active[at];
-      const next = DIRS.map(d => ({ x: c.x + 2 * DX[d], y: c.y + 2 * DY[d] }))
-        .filter(p => p.x >= sx && p.x <= w && p.y >= sy && p.y <= h && !floor.has(key(p.x, p.y)));
-      if (!next.length) { active.splice(at, 1); continue; }
-      const p = pick(next);
-      floor.add(key(p.x, p.y)); floor.add(key((p.x + c.x) / 2, (p.y + c.y) / 2)); active.push(p);
-    }
-    const walls = new Set(), cells = [];
-    for (let y = 1; y <= h; y++) for (let x = 1; x <= w; x++) if (!floor.has(key(x, y))) cells.push({ x, y });
-    const loopRate = 0.02 + Math.random() * 0.14, pocketRate = 0.06 + Math.random() * 0.16;
-    for (const c of shuffled(cells)) {
-      const n = DIRS.filter(d => floor.has(key(c.x + DX[d], c.y + DY[d]))).length;
-      if (n && Math.random() < (n >= 2 ? loopRate : pocketRate)) floor.add(key(c.x, c.y));
-    }
-    for (const c of cells) if (!floor.has(key(c.x, c.y))) walls.add(key(c.x, c.y));
-    return walls;
-  }
-
-  // Partition irregularly sized open rooms with bars containing one or two
-  // openings. Add shorter wall bars between and within rooms for local stoppers.
-  // The final connectivity check is shared with the other wall families.
-  function makeRoomWalls(w, h) {
+  // Randomly partition the board into rectangular regions, protect their doorways,
+  // then add short bars for local stoppers. The ordinary floor must remain connected.
+  function makeRoomWalls(w, h, config) {
     const walls = new Set(), keep = new Set(), rooms = [{ x1: 1, y1: 1, x2: w, y2: h }];
-    const splits = 1 + rnd(3);
+    const splits = config.splits, openings = new Set();
     for (let i = 0; i < splits; i++) {
       const choices = [];
       for (const r of rooms) {
@@ -135,11 +108,11 @@ const Generator = (() => {
       if (!choices.length) break;
       const { r, v, at } = pick(choices), lo = v ? r.y1 : r.x1, hi = v ? r.y2 : r.x2;
       const holes = new Set([lo + rnd(hi - lo + 1)]);
-      if (hi - lo >= 3 && Math.random() < 0.30) holes.add(lo + rnd(hi - lo + 1));
+      if (hi - lo >= 3 && Math.random() < config.secondOpening) holes.add(lo + rnd(hi - lo + 1));
       for (let p = lo; p <= hi; p++) {
         const x = v ? at : p, y = v ? p : at, k = key(x, y);
         if (holes.has(p) || keep.has(k)) {
-          keep.add(k);
+          keep.add(k); openings.add(k);
           // Protect the cells on either side of a doorway from later wall bars.
           keep.add(key(x + (v ? 1 : 0), y + (v ? 0 : 1)));
           keep.add(key(x - (v ? 1 : 0), y - (v ? 0 : 1)));
@@ -158,50 +131,23 @@ const Generator = (() => {
         walls.add(key(x, y));
       }
     }
+    walls.partitionOpenings = openings;
     return walls;
   }
 
-  // Grow a connected, irregular passage network directly on the cell grid:
-  // new passage cells touch exactly one existing floor cell. Unlike a lattice
-  // maze, turns and junctions need not sit on alternating rows or columns.
-  // Widen a few places into rooms or pockets, preserving some bottlenecks.
-  function makeOrganicWalls(w, h) {
-    const start = { x: 1 + rnd(w), y: 1 + rnd(h) };
-    const free = new Set([key(start.x, start.y)]), active = [start];
-    const inside = p => p.x >= 1 && p.x <= w && p.y >= 1 && p.y <= h;
-    const neighbors = p => DIRS.map(d => ({ x: p.x + DX[d], y: p.y + DY[d] }));
-    const touches = p => neighbors(p).filter(q => free.has(key(q.x, q.y))).length;
-    const depthBias = 0.65 + Math.random() * 0.35;
-    const target = Math.round((0.48 + Math.random() * 0.10) * w * h);
-    while (active.length && free.size < target) {
-      const at = Math.random() < depthBias ? active.length - 1 : rnd(active.length);
-      const next = neighbors(active[at]).filter(p => inside(p) && !free.has(key(p.x, p.y)) && touches(p) === 1);
-      if (!next.length) { active.splice(at, 1); continue; }
-      const p = pick(next); free.add(key(p.x, p.y)); active.push(p);
-    }
-    const rooms = rnd(3);
-    for (let i = 0; i < rooms; i++) {
-      const rw = 2 + rnd(2), rh = 2 + rnd(2), spots = [];
-      for (let y = 1; y + rh - 1 <= h; y++) for (let x = 1; x + rw - 1 <= w; x++) {
-        const cells = [];
-        for (let dy = 0; dy < rh; dy++) for (let dx = 0; dx < rw; dx++) cells.push(key(x + dx, y + dy));
-        const overlap = cells.filter(k => free.has(k)).length;
-        if (overlap > 0 && overlap < cells.length && cells.length - overlap <= 4) spots.push(cells);
-      }
-      if (spots.length) for (const k of pick(spots)) free.add(k);
-    }
-    const walls = new Set();
-    for (let y = 1; y <= h; y++) for (let x = 1; x <= w; x++) if (!free.has(key(x, y))) walls.add(key(x, y));
-    return walls;
-  }
-
-  const randomWallStyle = (w, h) => w < 6 || h < 6 ? 'clumps' : weighted({ clumps: 40, rooms: 35, organic: 20, maze: 5 });
-  const wStyle = (w, h, style) => w < 6 || h < 6 ? 'clumps' : ['clumps', 'rooms', 'organic', 'maze'].includes(style) ? style : randomWallStyle(w, h);
-  function makeWalls(w, h, style) {
-    if (w < 6 || h < 6 || style === 'clumps') return makeClumpWalls(w, h);
-    if (style === 'rooms') return makeRoomWalls(w, h);
-    if (style === 'organic') return makeOrganicWalls(w, h);
-    return makeMazeWalls(w, h);
+  // Tuned mixture (see GENERATOR.md). Draw the family and parameter distribution
+  // once per request, rather than letting fast-to-build styles crowd out others.
+  // Each construction walk draws one integer quota from its selected range.
+  const QUOTA_RANGES = { Q2: [16, 28], Q4: [20, 32], Q5: [24, 40], Q6: [32, 48] };
+  function constructionProfile(w, h, wallStyle) {
+    // Preserve the original shorter walk on explicitly requested small/flat boards.
+    if (w < 6 || h < 6 || w * h < 48) return { style: 'clumps', range: null, gateMode: 'G1' };
+    const style = wallStyle === 'clumps' || wallStyle === 'rooms' ? wallStyle : Math.random() < 0.7 ? 'rooms' : 'clumps';
+    const quota = weighted(style === 'rooms' ? { Q2: 15, Q4: 45, Q6: 40 } : { Q4: 20, Q5: 55, Q6: 25 });
+    const range = QUOTA_RANGES[quota];
+    if (style === 'clumps') return { style, range, gateMode: 'G1' };
+    return { style, range, gateMode: weighted({ G1: 60, G3: 15, G5: 25 }),
+      secondOpening: Number(weighted({ '0.3': 30, '0.6': 70 })), splits: Number(weighted({ 1: 30, 2: 45, 3: 25 })) };
   }
 
   function floorCells(w, h, walls) {
@@ -222,10 +168,10 @@ const Generator = (() => {
 
   const wallList = walls => [...walls].map(k => { const [x, y] = k.split(',').map(Number); return { x, y }; });
   const BALLS = 4; // always 4 balls, all of different colors
-  const MOVES_PER_BALL = [4, 8], MIN_MOVES = 2, STOPPER_BIAS = 8; // the shared move quota is one draw from this range per ball; moves every ball makes at least; weight of a move that ends against another ball
+  const MOVES_PER_BALL = [4, 7], MIN_MOVES = 2, STOPPER_BIAS = 8; // the shared move quota is one draw from this range per ball; moves every ball makes at least; weight of a move that ends against another ball
 
   /** Static elements on distinct free floor cells (a profile that does not fit is cut down). Goals and balls come later on cells without elements. */
-  function place(w, h, walls, floor, profile) {
+  function place(w, h, walls, floor, profile, config) {
     const taken = new Set(), out = { arrows: [], teleports: [], tunnels: [], gates: [], switches: [], taken };
     const free = () => floor.filter(c => !taken.has(key(c.x, c.y)));
     const room = () => floor.length - taken.size > 3 * BALLS + 2;
@@ -259,7 +205,7 @@ const Generator = (() => {
     const plan = profile.teleports ? teleportPlan(profile.teleports) : [], byFamily = {};
     for (const e of plan) (byFamily[e.family] = byFamily[e.family] || []).push(e);
     for (const members of Object.values(byFamily)) {
-      // Never truncate a teleport family: partial pairs/hubs can be invalid.
+      // Place whole teleport families or none, never an unpaired endpoint.
       if (floor.length - taken.size - members.length < 3 * BALLS + 2) continue;
       const cells = [];
       for (const e of members) {
@@ -276,11 +222,21 @@ const Generator = (() => {
       for (let i = 0; i < group.size && room(); i++) {
         const apart = free().filter(c => !out.gates.some(g => Math.abs(g.x - c.x) + Math.abs(g.y - c.y) <= 1)); // no two gates side by side (a row of gates in a corridor is one gate)
         if (!apart.length) break;
-        const doors = apart.filter(door), c = grab(Math.random() < 0.7 && doors.length ? doors : apart);
+        const doors = apart.filter(door);
+        // G3/G5 prefer protected openings in partition walls; ordinary doorway
+        // placement is the fallback (and the only strategy for clumpy walls).
+        const preferred = config.gateMode === 'G1' ? [] : apart.filter(c => walls.partitionOpenings?.has(key(c.x, c.y)));
+        const c = grab(preferred.length && Math.random() < 0.85 ? preferred : Math.random() < 0.7 && doors.length ? doors : apart);
         const id = `G${out.gates.length + 1}`; ids.push(id);
         out.gates.push({ id, x: c.x, y: c.y, active: Math.random() < 0.5 });
       }
       if (!ids.length) continue;
+      // G5 sometimes makes a same-phase multi-gate group alternate instead.
+      // Mixed groups already drawn naturally are left unchanged.
+      const groupGates = out.gates.filter(g => ids.includes(g.id));
+      if (config.gateMode === 'G5' && ids.length >= 2 && Math.random() < 0.5 && groupGates.every(g => g.active === groupGates[0].active)) {
+        groupGates.at(-1).active = !groupGates[0].active;
+      }
       for (let i = 0; i < group.switches && room(); i++) {
         const cells = free(), nooks = cells.filter(stops), c = grab(nooks.length ? nooks : cells);
         out.switches.push({ id: `S${out.switches.length + 1}`, x: c.x, y: c.y, controls: ids.slice() });
@@ -386,36 +342,23 @@ const Generator = (() => {
   };
 
   // One wall layout, several tries at elements, starting cells and walks.
-  function attempt(w, h, profile, until, style) {
-    const walls = makeWalls(w, h, style), floor = floorCells(w, h, walls);
+  function attempt(w, h, profile, until, config) {
+    const walls = config.style === 'rooms' ? makeRoomWalls(w, h, config) : makeWalls(w, h), floor = floorCells(w, h, walls);
     if (floor.length < 3 * BALLS + 4 || !connected(floor, walls)) return null;
-    for (let tries = 0; tries < 6 && Date.now() < until; tries++) { const result = walk(w, h, walls, floor, profile, until); if (result) return result; }
+    for (let tries = 0; tries < 12 && Date.now() < until; tries++) { const result = walk(w, h, walls, floor, profile, until, config); if (result) return result; }
     return null;
   }
 
   /**
    * Forward construction. The balls start on random cells; the walk makes random forward moves (always legal, judged by the engine) and ends, once a shared
-   * move quota is met, when every ball stands on a cell without an element and every element group is meaningful (every ball has made at least MIN_MOVES moves).
-   * Those cells become the goals: all balls dock at the end, and ordinary goal cells are never revisited, so no goal is an earlier stop of its ball. Moves are
+   * move quota is met, when every ball stands on a cell without an element and every element has been used (every ball has made at least MIN_MOVES moves).
+   * Those cells become the goals: all balls dock at the end, and a ball never stops twice on one cell, so no goal is an earlier stop of its ball. Moves are
    * weighted towards ending against another ball (counterfactual engine run without that ball) and towards using a not-yet-used element; after the quota a
-   * closing phase steers balls that are not on a possible goal towards one. Among eligible snapshots, prefer stopper interactions and some wall-only slide distance. The walk's prefix to that snapshot is the route.
+   * closing phase steers balls that are not on a possible goal towards one. If the walk gets stuck or hits the cap it falls back to the last position where
+   * every ball was on a possible goal. The walk itself is the route.
    */
-  // Minimum slides in the wall-only geometry with arbitrary stops. This is a
-  // cheap construction preference, NOT an admissible bound on boards with portals.
-  function turnDistances(w, h, walls, start) {
-    const dist = new Map([[key(start.x, start.y), 0]]), queue = [start];
-    for (let i = 0; i < queue.length; i++) {
-      const c = queue[i], next = dist.get(key(c.x, c.y)) + 1;
-      for (const d of DIRS) for (let x = c.x + DX[d], y = c.y + DY[d]; x >= 1 && x <= w && y >= 1 && y <= h && !walls.has(key(x, y)); x += DX[d], y += DY[d]) {
-        const k = key(x, y);
-        if (!dist.has(k)) { dist.set(k, next); queue.push({ x, y }); }
-      }
-    }
-    return dist;
-  }
-
-  function walk(w, h, walls, floor, profile, until = Infinity) {
-    const n = BALLS, placed = place(w, h, walls, floor, profile);
+  function walk(w, h, walls, floor, profile, until, config) {
+    const n = BALLS, placed = place(w, h, walls, floor, profile, config);
     const free = shuffled(floor.filter(c => !placed.taken.has(key(c.x, c.y))));
     if (free.length < 2 * n) return null;
     const colors = shuffled(COLORS).slice(0, n), starts = free.slice(0, n), dummy = free.slice(n, 2 * n); // dummy goals only make the board valid; the real goals appear as balls dock
@@ -426,25 +369,17 @@ const Generator = (() => {
     let board = { ...valid, goals: [] }, state = Core.createInitialState(valid);
     const ids = state.balls.map(b => b.id), stops = Object.fromEntries(state.balls.map(b => [b.id, new Set([key(b.x, b.y)])]));
     const made = Object.fromEntries(ids.map(id => [id, 0])), route = [], cap = 70;
-    let total = 0; // one move quota shared by all balls (the sum of one draw per ball)
-    const quota = w * h < 48 || h < 6 || w < 6 ? [4, 7] : MOVES_PER_BALL;
-    const minRoute = 16;
-    for (let i = 0; i < n; i++) total += quota[0] + rnd(quota[1] - quota[0] + 1);
-    // Goals never sit on cells with elements. Ordinary goal cells are never revisited, so a clean cell is also one the ball has not stopped on before (the real game would have docked it there).
+    let total = 0; // one shared quota; use the old four-draw distribution on small boards
+    if (config.range) total = config.range[0] + rnd(config.range[1] - config.range[0] + 1);
+    else for (let i = 0; i < n; i++) total += MOVES_PER_BALL[0] + rnd(MOVES_PER_BALL[1] - MOVES_PER_BALL[0] + 1);
+    // Goals never sit on cells with elements. A ball never stops twice on one cell, so a clean cell is also one the ball has not stopped on before (the real game would have docked it there).
     const clean = b => !placed.taken.has(key(b.x, b.y)) && !openings.has(key(b.x, b.y));
     const quotaMet = () => route.length >= total && state.balls.every(b => made[b.id] >= MIN_MOVES);
-    const distance = Object.fromEntries(state.balls.map(b => [b.id, turnDistances(w, h, walls, b)]));
-    const atDistance = b => distance[b.id].get(key(b.x, b.y)) || 0;
-    const geometryScore = s => s.balls.reduce((n, b) => n + atDistance(b), 0);
-    const signature = s => s.balls.map(b => key(b.x, b.y)).join(';') + '|' + Object.values(s.gateActive).map(Number).join('');
-    const seen = new Set([signature(state)]);
-    let snap = null, finished = false, supportMoves = 0;
+    let snap = null, finished = false; // snap: the last position that could be the final one (the fallback when the walk gets no further)
     for (let k = 0; k < cap && Date.now() < until; k++) {
-      const enough = state.balls.every(b => made[b.id] >= MIN_MOVES);
-      if (enough && route.length >= Math.min(minRoute, total) && state.balls.every(clean) && !lostKind(elements, used)) {
-        const value = 0.5 * geometryScore(state) + 0.7 * supportMoves + 0.10 * route.length;
-        if (!snap || value > snap.value) snap = { len: route.length, state, used: new Set(used), value };
-        if (quotaMet() && (elements.every(el => okOf(el, used)) || k >= cap - 15)) { finished = true; break; }
+      if (quotaMet() && state.balls.every(clean)) { // every ball stands on a possible goal
+        snap = { len: route.length, state, used: new Set(used) };
+        if (!required.some(r => !used.has(r)) || k >= cap - 15) { finished = true; break; } // otherwise keep walking until every element has been used (or the cap is near)
       }
       let cands = [];
       for (const ball of state.balls) {
@@ -452,11 +387,7 @@ const Generator = (() => {
           const r = move(state, board, ball.id, d);
           if (r.kind !== 'ok') continue;
           const e = r.state.balls.find(b => b.id === ball.id);
-          // A switch can never become a goal. Repeated successful presses are useful
-          // (e.g. alternating gates), but don't permit an exact state cycle.
-          if (stops[ball.id].has(key(e.x, e.y)) && !(switchCells.has(key(e.x, e.y)) &&
-              (board.gates || []).some(g => state.gateActive[g.id] !== r.state.gateActive[g.id]))) continue;
-          if (seen.has(signature(r.state))) continue;
+          if (stops[ball.id].has(key(e.x, e.y))) continue; // a ball never stops twice on one cell
           cands.push({ id: ball.id, d, result: r, end: e });
         }
       }
@@ -473,18 +404,16 @@ const Generator = (() => {
         c.stoppers = stoppers;
         c.uses = unused.length ? usedBy(state, board, c.id, c.d, c.result, elements) : new Set();
         const fresh = [...c.uses].filter(u => !used.has(u)).length;
-        const progress = atDistance(c.end) - atDistance(state.balls.find(b => b.id === c.id));
-        return (1 + STOPPER_BIAS * stoppers + 8 * fresh + (switchCells.has(key(c.end.x, c.end.y)) && unused.some(u => u[0] === 'P') ? 3 : 0)) * Math.pow(1.25, Math.max(-2, Math.min(2, progress)));
+        return 1 + STOPPER_BIAS * stoppers + 8 * fresh + (switchCells.has(key(c.end.x, c.end.y)) && unused.some(u => u[0] === 'P') ? 3 : 0);
       });
       if (quotaMet()) cands.forEach((c, i) => { weights[i] *= clean(state.balls.find(o => o.id === c.id)) ? 0.2 : clean(c.end) ? 10 : 1; }); // closing phase: leave balls on possible goals alone, steer the others onto one
       let r = Math.random() * weights.reduce((a, b) => a + b, 0), at = weights.findIndex(v => (r -= v) < 0);
       const step = cands[at < 0 ? cands.length - 1 : at];
       for (const u of step.uses) used.add(u); // (only computed while something is unused; afterwards there is nothing left to learn)
-      if (step.stoppers) supportMoves++;
-      state = step.result.state; seen.add(signature(state)); route.push({ id: step.id, d: step.d });
+      state = step.result.state; route.push({ id: step.id, d: step.d });
       stops[step.id].add(key(step.end.x, step.end.y)); made[step.id]++;
     }
-    if (snap) { route.length = snap.len; state = snap.state; used.clear(); for (const u of snap.used) used.add(u); finished = true; } // fall back to the last viable final position
+    if (!finished && snap) { route.length = snap.len; state = snap.state; used.clear(); for (const u of snap.used) used.add(u); finished = true; } // fall back to the last viable final position
     if (!finished) return null;
     const goals = state.balls.map(b => ({ color: b.color, x: b.x, y: b.y })); // every ball docks where it ends
     if (lostKind(elements, used)) return null;
@@ -530,13 +459,13 @@ const Generator = (() => {
   }
 
   /** One walk-built candidate of the given size (no solver involved), or null if none was found in 1000 attempts (very small boards) or before
-   *  `until` (a Date.now() value). A profile that keeps failing (too many elements for the board) is replaced after 24 wall layouts. */
-  function candidate(width, height, until = Infinity, wallStyle = randomWallStyle(width, height)) {
-    let profile = makeProfile(width, height); // retain the profile across layouts, but don't spend the entire short budget on an infeasible profile
+   *  `until` (a Date.now() value). A profile that keeps failing (too many elements for the board) is replaced after 120 wall layouts. */
+  function candidate(width, height, until = Infinity, wallStyle = null, config = constructionProfile(width, height, wallStyle)) {
+    let profile = makeProfile(width, height); // drawn once per 120 attempts: boards that are hard to build must not be dropped in favour of plain ones, or the mechanic rates drift
     for (let attempts = 1; attempts <= 1000 && Date.now() < until; attempts++) {
-      if (attempts % 24 === 0) profile = makeProfile(width, height);
-      const result = attempt(width, height, profile, until, wallStyle);
-      if (result) return { ...result, attempts, wallStyle };
+      if (attempts % 120 === 0) profile = makeProfile(width, height);
+      const result = attempt(width, height, profile, until, config);
+      if (result) return { ...result, attempts, wallStyle: config.style };
     }
     return null;
   }
@@ -608,10 +537,11 @@ const Generator = (() => {
   async function generate({ width = null, height = null, solve = null, seconds = 4.5, minMoves = 12, minDensity = 2, perSolve = 1, now = () => Date.now(), wallStyle = null } = {}) {
     if (width == null || height == null) ({ width, height } = randomSize()); // one size per call, drawn like the catalog's (area 48-100, height >= 6)
     if (width < 3 || height < 3) return null;
-    // Draw the family once per call, rather than letting the easiest-to-solve family dominate.
-    wallStyle = wStyle(width, height, wallStyle);
+    // Keep one construction profile for all candidate attempts of this request.
+    const config = constructionProfile(width, height, wallStyle);
+    wallStyle = config.style;
     await pause();
-    if (!solve) { const c = candidate(width, height, Infinity, wallStyle); return c && { ...c, board: canonical(c.board) }; }
+    if (!solve) { const c = candidate(width, height, Infinity, wallStyle, config); return c && { ...c, board: canonical(c.board) }; }
     const deadline = now() + seconds * 1000;
     const searchDeadline = deadline - Math.min(900, seconds * 1000 / 4);
     let best = null, tried = 0, solverError = null, solved = 0;
@@ -641,7 +571,7 @@ const Generator = (() => {
         groupsOptimal: r.groupsOptimal === true, groupUncertified: r.groupsOptimal === false, used, elements };
     };
     while (now() < searchDeadline - 150) {
-      const cand = candidate(width, height, Date.now() + Math.max(0, searchDeadline - now() - 100), wallStyle);
+      const cand = candidate(width, height, Date.now() + Math.max(0, searchDeadline - now() - 100), wallStyle, config);
       if (!cand) break;
       tried++;
       // Construction length is an upper bound on OPT, but not on difficulty.
