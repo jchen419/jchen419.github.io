@@ -2,7 +2,7 @@
 
 *Living document: keep current state and actionable work here. Git records chronological changes; component documents explain implementation and research.*
 
-**Last updated:** 2026-12-10 · **App** 4.22.0 (`APP_VERSION` in `app.js`) · **Solver** v0.30 (native source and tracked WASM bundle) · **Parser** v0.13.17-js.1.
+**Last updated:** 2026-12-11 · **App** 4.22.0 (`APP_VERSION` in `app.js`) · **Solver** v0.30 (native source and tracked WASM bundle) · **Parser** v0.13.17-js.1.
 
 ## 1. Where the project stands
 
@@ -36,15 +36,13 @@ Certification arguments for the other difficult boards and the history of 10.10 
 
 - **10.10:** improve the upper or lower bound. Board-specific relaxation and local route optimization are promising; remaining general solver ideas are in [Solver/README.md](Solver/README.md#optional-solver-improvements).
 - **Generator:** benchmark tuned construction in a real browser with WASM v0.30 and continue playtesting. Meaningful mechanic pruning and refinements to the difficulty metric are optional; no length-band filter or learned prefilter is planned.
-- **Replay UI:** physical mobile long-press behavior on Load (saved solution, like Shift+S) remains unverified.
-- **TEST-002 (optional):** broader browser test coverage beyond the solver-client and solver-dialog tests (startup, import, share links, editor and rotating-arrow replay).
 
 ## 5. Verification and release checklist
 
-- Every app change bumps `APP_VERSION` in `app.js`: cosmetic/minor fix → patch; functional change → minor (reset patch); major change such as new codec → major (reset minor/patch). Documentation-only changes do not bump the app version. Solver and parser versions change only with their respective components.
+- Every app change bumps `APP_VERSION` in `app.js` and updates the app version at the top of this document: cosmetic/minor fix → patch; functional change → minor (reset patch); major change such as new codec → major (reset minor/patch). Documentation-only changes do not bump the app version. Solver and parser versions change only with their respective components.
 - Commit directly to `main` in one verified commit per related change. No branches or PRs unless requested.
 - Test relevant app behavior from `index.html` and affected regression fixtures; see [Solver/README.md](Solver/README.md#tests) and [GENERATOR.md](GENERATOR.md#implementation-verification-and-reproduction).
 - Rebuild native solver and tracked WASM bundle after C++ changes; verify versions match. Keep native executables untracked.
-- **DATA-001:** never overwrite the full catalog with a sample. After bulk catalog changes run `node Solver/tests/integrity.js` for all 300 K4 route round trips/replays. Check compact replay links and rejection of K3 codes.
-- **SOLVER-002:** require an exhaustive certificate (or a documented board-specific proof with checked assumptions) and independent engine replay before recording optimality. On hex-free boards with a verified L-move route, exit 4 with `--max-depth L-1` suffices; on hex boards with score S use `--max-score S-1` without a depth cutoff. `INCONCLUSIVE` is not a proof.
+- Preserve the full catalog. After bulk catalog changes run `node Solver/tests/integrity.js` for all 300 K4 route round trips/replays. Check compact replay links and rejection of K3 codes when changing the codec.
+- Record optimality only with a valid certificate or documented board-specific proof and independent engine replay; see [Solver/README.md](Solver/README.md) for certification criteria.
 - Maintain the relevant component documentation; rely on Git for release history.
