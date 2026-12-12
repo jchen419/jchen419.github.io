@@ -8,7 +8,7 @@ const {encodeBoard,decodeBoard,encodeRoute,decodeRouteCode,readShareUrl,makeShar
 
 const $ = id => document.getElementById(id);
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const APP_VERSION = '4.22.1'; // Single source of truth; the header reads it.
+const APP_VERSION = '4.22.2'; // Single source of truth; the header reads it.
 const versionLabel = document.getElementById('app-version');
 if (versionLabel) versionLabel.textContent = 'v' + APP_VERSION;
 const brandLink = document.querySelector('.brand');
@@ -863,7 +863,8 @@ let levelCardsBuilt = false, spyFrame = 0, previewIdleTimer = 0, previewGeom = n
 let levelCards = [], levelSections = [], chapterButtons = new Map(), cardsById = new Map();
 let selectedCard = null, visiblePreviews = [], mountedPreviews = new Set();
 let lastScrollTop = 0, lastScrollTime = 0, fastScroll = false, lastScrollEvent = 0, revealChapter = false;
-const PREVIEW_CACHE_LIMIT = 96, PREVIEW_BUFFER = 300, PREVIEW_BUDGET_MS = 4, PREVIEW_BATCH = 3;
+const PREVIEW_CACHE_LIMIT = 96, PREVIEW_BUFFER = 300, PREVIEW_EVICT_BUFFER = 1200, PREVIEW_MOUNT_LIMIT = 48,
+  PREVIEW_BUDGET_MS = 4, PREVIEW_BATCH = 3;
 function ensurePreviewDefs() { // the defs every preview references: one copy per wall theme, in a zero-size SVG
   if ($('preview-defs')) return;
   let defs = '';
@@ -994,20 +995,34 @@ function onLevelScroll() {
 }
 function updatePreviews(items, top, bottom) {
   const visible = previewsInRange(items, top, bottom), near = previewsInRange(items, top-PREVIEW_BUFFER, bottom+PREVIEW_BUFFER);
-  const keep = new Set(near.map(it => it.el));
-  for (const el of mountedPreviews) if (!keep.has(el)) unmountPreview(el);
-  // During a fast fling don't compete with native scrolling. Briefly blank cards are intentional.
-  // While scrolling slowly, fill visible cards only; overscan is filled after the gesture settles.
   const moving = lastScrollEvent && performance.now()-lastScrollEvent < 80;
-  const todo = fastScroll && moving ? [] : (moving ? visible : near).filter(it => !mountedPreviews.has(it.el));
+  // Hysteresis: mount nearby previews, but retain them over a larger range so
+  // short reversals don't repeatedly recreate their SVG DOM and graphics.
+  // Never evict during scrolling. If the hard cap is reached, leave new cards
+  // blank until the existing scroll-idle callback lets us free some slots.
   const distance = it => Math.max(0, top-it.bottom, it.top-bottom);
-  todo.sort((a,b) => distance(a)-distance(b));
+  const targets = (fastScroll && moving ? [] : moving ? visible : near)
+    .sort((a,b) => distance(a)-distance(b)).slice(0,PREVIEW_MOUNT_LIMIT);
+  const todo = targets.filter(it => !mountedPreviews.has(it.el));
+  if (!moving) {
+    const keep = new Set(previewsInRange(items, top-PREVIEW_EVICT_BUFFER, bottom+PREVIEW_EVICT_BUFFER).map(it => it.el));
+    for (const el of mountedPreviews) if (!keep.has(el)) unmountPreview(el);
+    const shortage = mountedPreviews.size + todo.length - PREVIEW_MOUNT_LIMIT;
+    if (shortage > 0) {
+      // Give new nearby previews room, evicting the farthest retained previews
+      // first. Protect the target set even if the viewport is unusually large.
+      const wanted = new Set(targets.map(it => it.el));
+      const victims = items.filter(it => mountedPreviews.has(it.el) && !wanted.has(it.el))
+        .sort((a,b) => distance(b)-distance(a));
+      for (const it of victims.slice(0,shortage)) unmountPreview(it.el);
+    }
+  }
   const deadline = performance.now()+PREVIEW_BUDGET_MS;
   let n = 0;
-  while (n < todo.length && n < PREVIEW_BATCH && (n===0 || performance.now()<deadline)) fillPreview(todo[n++].el);
+  while (n < todo.length && mountedPreviews.size < PREVIEW_MOUNT_LIMIT && n < PREVIEW_BATCH && (n===0 || performance.now()<deadline)) fillPreview(todo[n++].el);
   visiblePreviews = visible.map(it => it.el).filter(el => mountedPreviews.has(el));
   for (const el of visiblePreviews) updateArrows(el);
-  if (n < todo.length) scheduleChapterSpy();
+  if (n < todo.length && mountedPreviews.size < PREVIEW_MOUNT_LIMIT) scheduleChapterSpy();
 }
 function updateChapterSpy() {
   spyFrame = 0;

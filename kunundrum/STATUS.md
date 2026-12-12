@@ -2,7 +2,7 @@
 
 *Living document: keep current state and actionable work here. Git records chronological changes; component documents explain implementation and research.*
 
-**Last updated:** 2026-12-12 · **App** 4.22.1 (`APP_VERSION` in `app.js`) · **Solver** v0.30 (native source and tracked WASM bundle) · **Parser** v0.13.17-js.1.
+**Last updated:** 2026-12-12 · **App** 4.22.2 (`APP_VERSION` in `app.js`) · **Solver** v0.30 (native source and tracked WASM bundle) · **Parser** v0.13.17-js.1.
 
 ## 1. Where the project stands
 
