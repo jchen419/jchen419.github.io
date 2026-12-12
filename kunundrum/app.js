@@ -8,7 +8,7 @@ const {encodeBoard,decodeBoard,encodeRoute,decodeRouteCode,readShareUrl,makeShar
 
 const $ = id => document.getElementById(id);
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const APP_VERSION = '4.22.2'; // Single source of truth; the header reads it.
+const APP_VERSION = '4.22.3'; // Single source of truth; the header reads it.
 const versionLabel = document.getElementById('app-version');
 if (versionLabel) versionLabel.textContent = 'v' + APP_VERSION;
 const brandLink = document.querySelector('.brand');
@@ -200,12 +200,13 @@ let mode = 'manual';
 // move and resumes afterwards). A move uses the orientations shown at the moment it starts.
 const clock = { ticks: 0 };
 const arrowAngle = (type, ticks) => type === 'flip' ? 180 * (ticks % 2) : (type === 'ccw' ? -90 : 90) * (ticks % 4);
-// Only update the playable board and mounted, visible previews. Keep their tick markers in sync.
+// Only update the playable board and mounted, visible previews. Preview transforms
+// are paused during scrolling; the shared clock and playable board stay unchanged.
 function updateArrows(root) {
   const roots = root ? [root] : [$('board-stage'), ...($('levels-dialog').open ? visiblePreviews : [])];
   for (const r of roots) {
     if (r.classList.contains('level-preview')) {
-      if (r.dataset.tick === String(clock.ticks)) continue;
+      if (previewArrowsPaused || r.dataset.tick === String(clock.ticks)) continue;
       r.dataset.tick = clock.ticks;
     }
     for (const el of r.querySelectorAll('.rotating-arrow')) el.style.transform = `rotate(${arrowAngle(el.dataset.type, clock.ticks)}deg)`;
@@ -863,6 +864,8 @@ let levelCardsBuilt = false, spyFrame = 0, previewIdleTimer = 0, previewGeom = n
 let levelCards = [], levelSections = [], chapterButtons = new Map(), cardsById = new Map();
 let selectedCard = null, visiblePreviews = [], mountedPreviews = new Set();
 let lastScrollTop = 0, lastScrollTime = 0, fastScroll = false, lastScrollEvent = 0, revealChapter = false;
+let previewArrowsPaused = false, previewArrowTimer = 0;
+const PREVIEW_ARROW_IDLE_MS = 150;
 const PREVIEW_CACHE_LIMIT = 96, PREVIEW_BUFFER = 300, PREVIEW_EVICT_BUFFER = 1200, PREVIEW_MOUNT_LIMIT = 48,
   PREVIEW_BUDGET_MS = 4, PREVIEW_BATCH = 3;
 function ensurePreviewDefs() { // the defs every preview references: one copy per wall theme, in a zero-size SVG
@@ -887,7 +890,7 @@ function fillPreview(el) {
   if (previewMarkup.size > PREVIEW_CACHE_LIMIT) previewMarkup.delete(previewMarkup.keys().next().value);
   el.innerHTML = markup;
   delete el.dataset.tick;
-  updateArrows(el); // cached markup may carry an older arrow angle
+  updateArrows(el); // sync cached markup now, or after scrolling settles
   mountedPreviews.add(el);
 }
 function buildLevelCards() {
@@ -973,7 +976,21 @@ function unmountPreview(el) {
 function scheduleChapterSpy() {
   if ($('levels-dialog').open && !spyFrame) spyFrame = requestAnimationFrame(updateChapterSpy);
 }
+function resetPreviewArrowPause() {
+  clearTimeout(previewArrowTimer); previewArrowTimer = 0;
+  previewArrowsPaused = false;
+}
+function pausePreviewArrows() {
+  previewArrowsPaused = true;
+  clearTimeout(previewArrowTimer);
+  previewArrowTimer = setTimeout(() => {
+    resetPreviewArrowPause();
+    // Catch up immediately rather than waiting for the next one-second clock tick.
+    if ($('levels-dialog').open) for (const el of visiblePreviews) updateArrows(el);
+  }, PREVIEW_ARROW_IDLE_MS);
+}
 function resetPreviewMotion(box) {
+  resetPreviewArrowPause();
   fastScroll = false; lastScrollEvent = 0; lastScrollTime = 0; lastScrollTop = box.scrollTop;
   clearTimeout(previewIdleTimer); previewIdleTimer = 0;
 }
@@ -987,6 +1004,7 @@ function onLevelScroll() {
     const delta = Math.abs(top-lastScrollTop);
     fastScroll = delta/elapsed > 1.8 || delta > box.clientHeight;
     lastScrollTime = now; lastScrollTop = top; lastScrollEvent = now;
+    pausePreviewArrows();
     clearTimeout(previewIdleTimer);
     previewIdleTimer = setTimeout(() => { fastScroll = false; previewIdleTimer = 0; scheduleChapterSpy(); }, 80);
   }
@@ -1051,6 +1069,7 @@ function updateChapterSpy() {
   updatePreviews(geom.items, top, bottom);
 }
 function closeLevelPreviews() {
+  resetPreviewArrowPause();
   if (spyFrame) cancelAnimationFrame(spyFrame); spyFrame = 0;
   clearTimeout(previewIdleTimer); previewIdleTimer = 0;
   clearTimeout(digitTimer); digitTimer = 0; chapterDigits = '';
