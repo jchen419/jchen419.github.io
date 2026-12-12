@@ -8,7 +8,7 @@ const {encodeBoard,decodeBoard,encodeRoute,decodeRouteCode,readShareUrl,makeShar
 
 const $ = id => document.getElementById(id);
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const APP_VERSION = '4.22.3'; // Single source of truth; the header reads it.
+const APP_VERSION = '4.22.4'; // Single source of truth; the header reads it.
 const versionLabel = document.getElementById('app-version');
 if (versionLabel) versionLabel.textContent = 'v' + APP_VERSION;
 const brandLink = document.querySelector('.brand');
@@ -200,17 +200,9 @@ let mode = 'manual';
 // move and resumes afterwards). A move uses the orientations shown at the moment it starts.
 const clock = { ticks: 0 };
 const arrowAngle = (type, ticks) => type === 'flip' ? 180 * (ticks % 2) : (type === 'ccw' ? -90 : 90) * (ticks % 4);
-// Only update the playable board and mounted, visible previews. Preview transforms
-// are paused during scrolling; the shared clock and playable board stay unchanged.
-function updateArrows(root) {
-  const roots = root ? [root] : [$('board-stage'), ...($('levels-dialog').open ? visiblePreviews : [])];
-  for (const r of roots) {
-    if (r.classList.contains('level-preview')) {
-      if (previewArrowsPaused || r.dataset.tick === String(clock.ticks)) continue;
-      r.dataset.tick = clock.ticks;
-    }
-    for (const el of r.querySelectorAll('.rotating-arrow')) el.style.transform = `rotate(${arrowAngle(el.dataset.type, clock.ticks)}deg)`;
-  }
+// Catalog previews show the initial arrow directions. Only animate the playable/editor board.
+function updateArrows() {
+  for (const el of $('board-stage').querySelectorAll('.rotating-arrow')) el.style.transform = `rotate(${arrowAngle(el.dataset.type, clock.ticks)}deg)`;
 }
 // Replay and jumps: wait (advance the clock) to the first phase from now on that fits the move's orientations.
 function syncClock(phases) {
@@ -425,7 +417,7 @@ function renderSvg(b, s, options = {}) {
   for (const arrow of b.arrows) {
     const p=xy(arrow), degrees={r:0,d:90,l:180,u:270}[arrow.direction], color=arrow.rotating?'#ff8a9b':'#a0cddb', glow=arrow.rotating?'#ff2a45':'#2a86b0';
     const chev=[-19,-8,3].map((a,i)=>`<polygon points="${a},-14 ${a+6},-14 ${a+16},0 ${a+6},14 ${a},14 ${a+10},0" opacity="${[.62,1,.45][i]}"/>`).join('');
-    svg += `<g role="img" aria-label="${arrow.rotating?({ccw:'Counterclockwise rotating',flip:'Flipping'}[arrow.type]||'Clockwise rotating'):'Fixed'} arrow ${DIRECTION_NAMES[arrow.direction]} ${pos(arrow)}" transform="translate(${p.x},${p.y})"><g transform="rotate(${degrees})"><g${arrow.rotating?` class="rotating-arrow" data-type="${arrow.type||'cw'}" style="transform:rotate(${arrowAngle(arrow.type,clock.ticks)}deg)"`:''}><g fill="${glow}" filter="url(#${prefix}-glow)" opacity=".9">${chev}</g><g fill="${color}" stroke="${color}" stroke-width=".8" stroke-linejoin="round">${chev}</g></g></g></g>`;
+    svg += `<g role="img" aria-label="${arrow.rotating?({ccw:'Counterclockwise rotating',flip:'Flipping'}[arrow.type]||'Clockwise rotating'):'Fixed'} arrow ${DIRECTION_NAMES[arrow.direction]} ${pos(arrow)}" transform="translate(${p.x},${p.y})"><g transform="rotate(${degrees})"><g${arrow.rotating&&!shared?` class="rotating-arrow" data-type="${arrow.type||'cw'}" style="transform:rotate(${arrowAngle(arrow.type,clock.ticks)}deg)"`:''}><g fill="${glow}" filter="url(#${prefix}-glow)" opacity=".9">${chev}</g><g fill="${color}" stroke="${color}" stroke-width=".8" stroke-linejoin="round">${chev}</g></g></g></g>`;
   }
   for (const teleport of b.teleports) {
     const p=xy(teleport), on=s.teleportActive[teleport.id], universal=teleport.color==='*';
@@ -862,10 +854,8 @@ try { localStorage.removeItem('kunundrum.chapter.v1'); } catch {} // superseded 
 // Layout geometry is cached until opening or resizing the dialog; scrolling never measures each card.
 let levelCardsBuilt = false, spyFrame = 0, previewIdleTimer = 0, previewGeom = null;
 let levelCards = [], levelSections = [], chapterButtons = new Map(), cardsById = new Map();
-let selectedCard = null, visiblePreviews = [], mountedPreviews = new Set();
+let selectedCard = null, mountedPreviews = new Set();
 let lastScrollTop = 0, lastScrollTime = 0, fastScroll = false, lastScrollEvent = 0, revealChapter = false;
-let previewArrowsPaused = false, previewArrowTimer = 0;
-const PREVIEW_ARROW_IDLE_MS = 150;
 const PREVIEW_CACHE_LIMIT = 96, PREVIEW_BUFFER = 300, PREVIEW_EVICT_BUFFER = 1200, PREVIEW_MOUNT_LIMIT = 48,
   PREVIEW_BUDGET_MS = 4, PREVIEW_BATCH = 3;
 function ensurePreviewDefs() { // the defs every preview references: one copy per wall theme, in a zero-size SVG
@@ -889,8 +879,6 @@ function fillPreview(el) {
   previewMarkup.set(id, markup);
   if (previewMarkup.size > PREVIEW_CACHE_LIMIT) previewMarkup.delete(previewMarkup.keys().next().value);
   el.innerHTML = markup;
-  delete el.dataset.tick;
-  updateArrows(el); // sync cached markup now, or after scrolling settles
   mountedPreviews.add(el);
 }
 function buildLevelCards() {
@@ -971,26 +959,12 @@ function previewsInRange(items, top, bottom) {
   return result;
 }
 function unmountPreview(el) {
-  el.replaceChildren(); delete el.dataset.tick; mountedPreviews.delete(el);
+  el.replaceChildren(); mountedPreviews.delete(el);
 }
 function scheduleChapterSpy() {
   if ($('levels-dialog').open && !spyFrame) spyFrame = requestAnimationFrame(updateChapterSpy);
 }
-function resetPreviewArrowPause() {
-  clearTimeout(previewArrowTimer); previewArrowTimer = 0;
-  previewArrowsPaused = false;
-}
-function pausePreviewArrows() {
-  previewArrowsPaused = true;
-  clearTimeout(previewArrowTimer);
-  previewArrowTimer = setTimeout(() => {
-    resetPreviewArrowPause();
-    // Catch up immediately rather than waiting for the next one-second clock tick.
-    if ($('levels-dialog').open) for (const el of visiblePreviews) updateArrows(el);
-  }, PREVIEW_ARROW_IDLE_MS);
-}
 function resetPreviewMotion(box) {
-  resetPreviewArrowPause();
   fastScroll = false; lastScrollEvent = 0; lastScrollTime = 0; lastScrollTop = box.scrollTop;
   clearTimeout(previewIdleTimer); previewIdleTimer = 0;
 }
@@ -1004,7 +978,6 @@ function onLevelScroll() {
     const delta = Math.abs(top-lastScrollTop);
     fastScroll = delta/elapsed > 1.8 || delta > box.clientHeight;
     lastScrollTime = now; lastScrollTop = top; lastScrollEvent = now;
-    pausePreviewArrows();
     clearTimeout(previewIdleTimer);
     previewIdleTimer = setTimeout(() => { fastScroll = false; previewIdleTimer = 0; scheduleChapterSpy(); }, 80);
   }
@@ -1038,8 +1011,6 @@ function updatePreviews(items, top, bottom) {
   const deadline = performance.now()+PREVIEW_BUDGET_MS;
   let n = 0;
   while (n < todo.length && mountedPreviews.size < PREVIEW_MOUNT_LIMIT && n < PREVIEW_BATCH && (n===0 || performance.now()<deadline)) fillPreview(todo[n++].el);
-  visiblePreviews = visible.map(it => it.el).filter(el => mountedPreviews.has(el));
-  for (const el of visiblePreviews) updateArrows(el);
   if (n < todo.length && mountedPreviews.size < PREVIEW_MOUNT_LIMIT) scheduleChapterSpy();
 }
 function updateChapterSpy() {
@@ -1069,12 +1040,11 @@ function updateChapterSpy() {
   updatePreviews(geom.items, top, bottom);
 }
 function closeLevelPreviews() {
-  resetPreviewArrowPause();
   if (spyFrame) cancelAnimationFrame(spyFrame); spyFrame = 0;
   clearTimeout(previewIdleTimer); previewIdleTimer = 0;
   clearTimeout(digitTimer); digitTimer = 0; chapterDigits = '';
   for (const el of mountedPreviews) unmountPreview(el);
-  visiblePreviews = []; previewGeom = null; fastScroll = false; lastScrollEvent = 0; lastScrollTime = 0;
+  previewGeom = null; fastScroll = false; lastScrollEvent = 0; lastScrollTime = 0;
 }
 const levelCardList = () => levelCards;
 function selectCard(card, scroll = true) {
