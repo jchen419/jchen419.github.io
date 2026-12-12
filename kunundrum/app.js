@@ -8,7 +8,7 @@ const {encodeBoard,decodeBoard,encodeRoute,decodeRouteCode,readShareUrl,makeShar
 
 const $ = id => document.getElementById(id);
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const APP_VERSION = '4.22.0'; // Single source of truth; the footer reads it.
+const APP_VERSION = '4.22.1'; // Single source of truth; the header reads it.
 const versionLabel = document.getElementById('app-version');
 if (versionLabel) versionLabel.textContent = 'v' + APP_VERSION;
 const brandLink = document.querySelector('.brand');
@@ -22,9 +22,6 @@ const WALL_THEMES = {
 };
 const GLYPHS = { u: '↑', d: '↓', l: '←', r: '→' };
 const ICON_PATHS = {
-  'arrow-up': '<path d="M12 19V5m-6 6 6-6 6 6"/>',
-  'arrow-down': '<path d="M12 5v14m-6-6 6 6 6-6"/>',
-  'arrow-left': '<path d="M19 12H5m6-6-6 6 6 6"/>',
   'arrow-right': '<path d="M5 12h14m-6-6 6 6-6 6"/>',
   'arrow-down-left': '<path d="M18 6 6 18m0-9v9h9"/>',
   'chevron-down': '<path d="m6 9 6 6 6-6"/>',
@@ -50,7 +47,6 @@ const ICON_PATHS = {
   'step-forward': '<path d="m9 5 7 7-7 7" stroke-width="2.4"/>',
   'skip-first': '<path d="M6 5v14M18 5l-7 7 7 7" stroke-width="2.4"/>',
   'skip-last': '<path d="M18 5v14M6 5l7 7-7 7" stroke-width="2.4"/>',
-  'save': '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12l4 4v12a2 2 0 0 1-2 2Z"/><path d="M7 21v-8h10v8M7 3v5h8"/>',
   'check': '<path d="m5 12 4 4L19 6"/>',
   'star': '<path d="m12 2.8 2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8Z"/>',
   'edit': '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
@@ -161,12 +157,32 @@ function initHelpIcons() {
   });
 }
 
+// Decode geometry once for the selector, but defer the saved-route replay until needed.
+// Keep the compact suffix separately so thumbnail rendering never decodes a solution.
+const levelByCode = new Map(), catalogSuffix = new WeakMap(), resolvedCatalog = new WeakMap();
 const LEVELS = CATALOG_ENTRIES.map(({id,code}) => {
-  // K4 stores the board only: the catalog line supplies the id, the title is derived and the route follows the board code.
-  const extra = {}, level = decodeBoard(code, undefined, extra);
-  const info = {};
-  return validateBoard({...level, id, title: `Level ${id}`, ...(extra.route ? {solution: decodeRouteCode(level, extra.route, info), optimal: info.optimal} : {})});
+  const extra = {}, decoded = decodeBoard(code, undefined, extra);
+  const level = validateBoard({...decoded, id, title:`Level ${id}`});
+  const boardCode = extra.route ? code.slice(0, -extra.route.length) : code;
+  if (!levelByCode.has(boardCode)) levelByCode.set(boardCode, level); // preserve first match if geometry is duplicated
+  if (extra.route) catalogSuffix.set(level, extra.route);
+  return level;
 });
+const levelById = new Map(LEVELS.map(level => [level.id, level]));
+function catalogWithSolution(level) {
+  const suffix = catalogSuffix.get(level);
+  if (!suffix) return level;
+  let full = resolvedCatalog.get(level);
+  if (!full) {
+    const info = {}, solution = decodeRouteCode(level,suffix,info);
+    full = validateBoard({...level,solution,optimal:info.optimal});
+    resolvedCatalog.set(level,full);
+  }
+  return full;
+}
+const numericLevel = id => {const [chapter,number]=id.split('.').map(Number);return chapter*100+number;};
+const numericLevels = [...LEVELS].sort((a,b)=>numericLevel(a.id)-numericLevel(b.id));
+const nextById = new Map(numericLevels.map((level,i)=>[level.id,numericLevels[i+1]||null]));
 const OFFLINE = location.protocol === 'file:';
 const STORAGE_KEY = 'kunundrum.replay.v1';
 const BEST_KEY = 'kunundrum.best.v1';
@@ -184,8 +200,17 @@ let mode = 'manual';
 // move and resumes afterwards). A move uses the orientations shown at the moment it starts.
 const clock = { ticks: 0 };
 const arrowAngle = (type, ticks) => type === 'flip' ? 180 * (ticks % 2) : (type === 'ccw' ? -90 : 90) * (ticks % 4);
-// Only the board and the previews currently drawn (the level list keeps just those near the screen) are turned.
-function updateArrows(root) { (root ? [root] : [$('board-stage'), ...($('level-cards').clientHeight ? visiblePreviews : [])]).forEach(r => r.querySelectorAll('.rotating-arrow').forEach(el => { el.style.transform = `rotate(${arrowAngle(el.dataset.type, clock.ticks)}deg)`; })); }
+// Only update the playable board and mounted, visible previews. Keep their tick markers in sync.
+function updateArrows(root) {
+  const roots = root ? [root] : [$('board-stage'), ...($('levels-dialog').open ? visiblePreviews : [])];
+  for (const r of roots) {
+    if (r.classList.contains('level-preview')) {
+      if (r.dataset.tick === String(clock.ticks)) continue;
+      r.dataset.tick = clock.ticks;
+    }
+    for (const el of r.querySelectorAll('.rotating-arrow')) el.style.transform = `rotate(${arrowAngle(el.dataset.type, clock.ticks)}deg)`;
+  }
+}
 // Replay and jumps: wait (advance the clock) to the first phase from now on that fits the move's orientations.
 function syncClock(phases) {
   if (!phases || phases.includes(clock.ticks % 4)) return;
@@ -199,13 +224,10 @@ let toastTimer;
 let bestScores = {};
 let settings = { coordinates: false, labels: true, trail: false, outline: false, speed: 1 };
 let viewSettingsInitialized = false;
-let storageAvailable = true;
 let currentPresetId = board.id;
 const state = () => frames[cursor].state;
 const padNumber = n => n < 0 ? String(n) : String(n).padStart(2, '0');
 const pos = p => `(${p.x}, ${p.y})`;
-initHelpIcons();
-
 function toast(message, error = false) {
   clearTimeout(toastTimer);
   $('toast').textContent = message;
@@ -248,11 +270,12 @@ function adoptBoard(nextBoard, replayFrames, at = 0, embeddedRoute = null) {
   // Validate the whole candidate before replacing the user's current run.
   const normalized = validateBoard(nextBoard);
   const code = encodeBoard(normalized);
-  const presetLevel = LEVELS.find(level => encodeBoard(level) === code) || null;
+  const presetLevel = levelByCode.get(code) || null;
   const preset = presetLevel?.id || null;
   const nextFrames = replayFrames || [initialFrame(normalized)];
+  const next = presetLevel ? catalogWithSolution(presetLevel) : normalized;
   cancelMotion();
-  board = presetLevel || normalized; // a K4 code carries no id, title or solution: a catalog board gets them back
+  board = next; // a K4 code carries no id, title or solution: a catalog board gets them back
   frames = nextFrames;
   cursor = Math.min(Math.max(0, at), frames.length - 1);
   if (cursor > 0) syncClock(frames[cursor].phases);
@@ -284,9 +307,7 @@ function persist() {
         localStorage.setItem(BEST_KEY, JSON.stringify(bestScores));
       }
     }
-    storageAvailable = true;
-  } catch { storageAvailable = false; }
-  // Persistence remains active; there is no visible save-status note.
+  } catch { /* local storage may be unavailable; gameplay remains usable */ }
 }
 
 function mappingLabels(b) {
@@ -350,17 +371,19 @@ function renderSvg(b, s, options = {}) {
     .map(goal => [`${goal.x},${goal.y}`, PALETTE[goal.color]]));
   const showLabels = mini || settings.labels; // the Labels toggle only affects the main board, not previews
   const labels = showLabels ? mappingLabels(b) : { switches: new Map(), gates: new Map(), teleports: new Map() };
-  let svg = `<svg class="board-svg" viewBox="0 0 ${width} ${height}" ${mini ? 'aria-hidden="true"' : `role="group" aria-label="${escape(b.title)}. ${b.width} columns by ${b.height} rows. Arrow keys move. Shift plus arrow keys select another ball."`} xmlns="http://www.w3.org/2000/svg"><defs>`;
-  for (const [color, value] of Object.entries(PALETTE)) {
-    svg += `<radialGradient id="${prefix}-orb-${color}" cx="35%" cy="28%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".28" stop-color="${value}"/><stop offset="1" stop-color="${value}" stop-opacity=".73"/></radialGradient><radialGradient id="${prefix}-aura-${color}"><stop offset="0" stop-color="${value}" stop-opacity=".62"/><stop offset=".45" stop-color="${value}" stop-opacity=".38"/><stop offset="1" stop-color="${value}" stop-opacity="0"/></radialGradient>`;
+  let svg = `<svg class="board-svg" viewBox="0 0 ${width} ${height}" ${mini ? 'aria-hidden="true"' : `role="group" aria-label="${escape(b.title)}. ${b.width} columns by ${b.height} rows. Arrow keys move. Shift plus arrow keys select another ball."`} xmlns="http://www.w3.org/2000/svg">`;
+  if (!shared) {
+    svg += '<defs>';
+    for (const [color, value] of Object.entries(PALETTE)) {
+      svg += `<radialGradient id="${prefix}-orb-${color}" cx="35%" cy="28%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".28" stop-color="${value}"/><stop offset="1" stop-color="${value}" stop-opacity=".73"/></radialGradient><radialGradient id="${prefix}-aura-${color}"><stop offset="0" stop-color="${value}" stop-opacity=".62"/><stop offset=".45" stop-color="${value}" stop-opacity=".38"/><stop offset="1" stop-color="${value}" stop-opacity="0"/></radialGradient>`;
+    }
+    svg += `<filter id="${prefix}-glow" x="-35%" y="-35%" width="170%" height="170%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3"/></filter>`;
+    svg += `<pattern id="${prefix}-floor" x="${pad}" y="${pad}" width="${cell}" height="${cell}" patternUnits="userSpaceOnUse"><rect width="64" height="64" fill="${theme.floor}"/><path d="M16 0V64M32 0V64M48 0V64M0 16H64M0 32H64M0 48H64" fill="none" stroke="${theme.grid}" stroke-width=".8"/></pattern>`;
+    svg += `<radialGradient id="${prefix}-switch-rim" cx="38%" cy="25%" r="78%"><stop offset="0" stop-color="#527d91"/><stop offset=".5" stop-color="#1b3e50"/><stop offset="1" stop-color="#030b11"/></radialGradient><linearGradient id="${prefix}-switch-red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8b91"/><stop offset=".42" stop-color="#f92430"/><stop offset=".55" stop-color="#eb000e"/><stop offset="1" stop-color="#99000a"/></linearGradient><linearGradient id="${prefix}-switch-shine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>`;
+    svg += `<radialGradient id="${prefix}-switch-dent" cx="50%" cy="50%" r="50%"><stop offset=".45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".6"/></radialGradient><radialGradient id="${prefix}-switch-green" cx="50%" cy="50%" r="60%"><stop offset="0" stop-color="#c2ff25"/><stop offset=".43" stop-color="#8be500"/><stop offset=".76" stop-color="#4c8e09"/><stop offset="1" stop-color="#1c3e09"/></radialGradient>`;
+    svg += `<linearGradient id="${prefix}-gate-metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5f666f"/><stop offset=".48" stop-color="#4b525b"/><stop offset="1" stop-color="#373e46"/></linearGradient><pattern id="${prefix}-gate-texture" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M-1 1L1-1M0 4L4 0M3 5L5 3" stroke="#121a23" stroke-opacity=".28" stroke-width=".7"/></pattern>`;
+    svg += `<pattern id="${prefix}-gate" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="#ffe34d"/><rect width="4" height="10" fill="#4b4829"/></pattern></defs>`;
   }
-  svg += `<filter id="${prefix}-glow" x="-35%" y="-35%" width="170%" height="170%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3"/></filter>`;
-  svg += `<filter id="${prefix}-orb-aura" x="-100%" y="-100%" width="300%" height="300%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="8"/></filter>`;
-  svg += `<pattern id="${prefix}-floor" x="${pad}" y="${pad}" width="${cell}" height="${cell}" patternUnits="userSpaceOnUse"><rect width="64" height="64" fill="${theme.floor}"/><path d="M16 0V64M32 0V64M48 0V64M0 16H64M0 32H64M0 48H64" fill="none" stroke="${theme.grid}" stroke-width=".8"/></pattern>`;
-  svg += `<radialGradient id="${prefix}-switch-rim" cx="38%" cy="25%" r="78%"><stop offset="0" stop-color="#527d91"/><stop offset=".5" stop-color="#1b3e50"/><stop offset="1" stop-color="#030b11"/></radialGradient><linearGradient id="${prefix}-switch-red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8b91"/><stop offset=".42" stop-color="#f92430"/><stop offset=".55" stop-color="#eb000e"/><stop offset="1" stop-color="#99000a"/></linearGradient><linearGradient id="${prefix}-switch-shine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>`;
-  svg += `<radialGradient id="${prefix}-switch-dent" cx="50%" cy="50%" r="50%"><stop offset=".45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".6"/></radialGradient><radialGradient id="${prefix}-switch-green" cx="50%" cy="50%" r="60%"><stop offset="0" stop-color="#c2ff25"/><stop offset=".43" stop-color="#8be500"/><stop offset=".76" stop-color="#4c8e09"/><stop offset="1" stop-color="#1c3e09"/></radialGradient>`;
-  svg += `<linearGradient id="${prefix}-gate-metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5f666f"/><stop offset=".48" stop-color="#4b525b"/><stop offset="1" stop-color="#373e46"/></linearGradient><pattern id="${prefix}-gate-texture" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M-1 1L1-1M0 4L4 0M3 5L5 3" stroke="#121a23" stroke-opacity=".28" stroke-width=".7"/></pattern>`;
-  svg += `<pattern id="${prefix}-gate" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="#ffe34d"/><rect width="4" height="10" fill="#4b4829"/></pattern></defs>`;
   svg += `<rect x="${pad}" y="${pad}" width="${b.width * cell}" height="${b.height * cell}" rx="5" fill="#02080c"/>`;
   let boundary = '';
   const SIDE_OF = {'-1,0':'l','1,0':'r','0,1':'u','0,-1':'d'};
@@ -446,11 +469,11 @@ function renderSvg(b, s, options = {}) {
     const p=xy(ball), color=PALETTE[ball.color], active=!mini && settings.outline && options.outlinedBallId===ball.id;
     const ballLabel=ballLabelMap[ball.id]||'', number=showLabels&&ballLabel.length>1?ballLabel.slice(1):'';
     const numberSize=number.length===1?14:number.length===2?12:10;
-    svg += `<g ${mini?'':`id="ball-${ball.id}" data-ball="${ball.id}" role="button" tabindex="${ball.locked?-1:0}" aria-disabled="${ball.locked}" aria-label="${COLOR_NAMES[ball.color]}${ballLabel.length>1?' '+ballLabel.slice(1):''}, ${pos(ball)}${ball.locked?', docked':', select ball'}"`} class="ball-hit${ball.locked?' locked':''}" style="outline:none;filter:none" transform="translate(${p.x},${p.y})"><circle r="31" fill="transparent"/>${active?`<circle class="selected-ring selected-glow" r="28" fill="none" stroke="${color}" stroke-width="9" stroke-opacity=".3"/><circle class="selected-ring selected-dash" r="27.5" fill="none" stroke="#f5ffff" stroke-width="3" stroke-opacity=".98" stroke-dasharray="5 4"/><circle class="selected-ring selected-inner" r="23.5" fill="none" stroke="${color}" stroke-width="1.5" stroke-opacity=".95" stroke-dasharray="5 4"/>`:''}<circle r="42" fill="url(#${prefix}-aura-${ball.color})" opacity="${ball.locked?'.45':'1'}" pointer-events="none"/><circle r="19" fill="${color}" opacity=".16" pointer-events="none"/><circle r="16" fill="none" stroke="${color}" stroke-opacity=".48" stroke-width="1.5" pointer-events="none"/><circle class="orb-core" r="${ball.locked?13:15}" fill="url(#${prefix}-orb-${ball.color})" style="stroke:${color};stroke-width:1"/>${number?`<text class="ball-number" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="monospace" font-size="${numberSize}" font-weight="700" fill="#fff" aria-hidden="true" pointer-events="none" style="paint-order:stroke;stroke:#08131b;stroke-width:2.5;stroke-linejoin:round">${number}</text>`:ball.locked?'<path d="m-6 0 4 4 8-8" fill="none" stroke="#10202a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>':''}</g>`;
+    svg += `<g ${mini?'':`id="ball-${ball.id}" data-ball="${ball.id}" role="button" tabindex="${ball.locked?-1:0}" aria-disabled="${ball.locked}" aria-label="${COLOR_NAMES[ball.color]}${ballLabel.length>1?' '+ballLabel.slice(1):''}, ${pos(ball)}${ball.locked?', docked':', select ball'}"`} class="ball-hit${ball.locked?' locked':''}" style="outline:none;filter:none" transform="translate(${p.x},${p.y})">${mini?'':'<circle r="31" fill="transparent"/>'}${active?`<circle class="selected-ring selected-glow" r="28" fill="none" stroke="${color}" stroke-width="9" stroke-opacity=".3"/><circle class="selected-ring selected-dash" r="27.5" fill="none" stroke="#f5ffff" stroke-width="3" stroke-opacity=".98" stroke-dasharray="5 4"/><circle class="selected-ring selected-inner" r="23.5" fill="none" stroke="${color}" stroke-width="1.5" stroke-opacity=".95" stroke-dasharray="5 4"/>`:''}<circle r="42" fill="url(#${prefix}-aura-${ball.color})" opacity="${ball.locked?'.45':'1'}" pointer-events="none"/><circle r="19" fill="${color}" opacity=".16" pointer-events="none"/><circle r="16" fill="none" stroke="${color}" stroke-opacity=".48" stroke-width="1.5" pointer-events="none"/><circle class="orb-core" r="${ball.locked?13:15}" fill="url(#${prefix}-orb-${ball.color})" style="stroke:${color};stroke-width:1"/>${number?`<text class="ball-number" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="monospace" font-size="${numberSize}" font-weight="700" fill="#fff" aria-hidden="true" pointer-events="none" style="paint-order:stroke;stroke:#08131b;stroke-width:2.5;stroke-linejoin:round">${number}</text>`:ball.locked?'<path d="m-6 0 4 4 8-8" fill="none" stroke="#10202a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>':''}</g>`;
   }
   if(options.split)return {base:svg.slice(0,ballsStart)+'</svg>',balls:`<svg class="board-svg board-balls" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">${svg.slice(ballsStart)}</svg>`};
   svg+='</svg>';
-  if(shared)return svg.replace(/<defs>[\s\S]*?<\/defs>/,'').replace(/ (?:role="img"|aria-label="[^"]*")/g,'');
+  if(shared)return svg.replace(/ (?:role="img"|aria-label="[^"]*")/g,'');
   return mini?svg.replace(/<filter [\s\S]*?<\/filter>/g,'').replace(/ filter="url\(#[^)]*\)"/g,''):svg;
 }
 
@@ -486,27 +509,26 @@ async function newRandom() {
 }
 // Stars: the score of the board's best known route (the saved solution: proven optimal for generated boards and 99% of the catalog)
 // decides. score <= best: 3 stars, <= best + 2: 2 stars, otherwise 1; an unfinished board has 0.
-const bestKnownCache = new Map();
+// Board snapshots are immutable here; include both board identity and notation in the cache.
+// Different boards can have the same notation but different scores (e.g. consumed hexagons).
+const bestKnownCache = new WeakMap();
 function bestKnownScore(b) {
-  if (!b?.solution) return null;
-  if (!bestKnownCache.has(b.solution)) {
-    let score = null;
-    try { const last = buildReplay(b, b.solution).at(-1).state; if (isComplete(last)) score = last.score; } catch {}
-    bestKnownCache.set(b.solution, score);
-  }
-  return bestKnownCache.get(b.solution);
+  if (!b) return null;
+  b = catalogWithSolution(b);
+  if (!b.solution) return null;
+  const cached = bestKnownCache.get(b);
+  if (cached?.route === b.solution) return cached.score;
+  let score = null;
+  try { const last = buildReplay(b, b.solution).at(-1).state; if (isComplete(last)) score = last.score; } catch {}
+  bestKnownCache.set(b,{route:b.solution,score});
+  return score;
 }
 function starCount(score, best) { return score <= best ? 3 : score <= best + 2 ? 2 : 1; }
 function starsHtml(count) {
   return `<span class="stars" role="img" aria-label="${count} of 3 stars">${[1, 2, 3].map(i => `<span class="${i <= count ? 'on' : 'off'}">${icon('star')}</span>`).join('')}</span>`;
 }
 // Next level in numeric order (chapter, number) among catalog levels; levels.js file order is not numeric.
-function nextLevel() {
-  if (!currentPresetId) return null;
-  const key = id => { const [c,n] = id.split('.').map(Number); return c*100+n; };
-  const here = key(currentPresetId);
-  return LEVELS.filter(level => key(level.id) > here).sort((x,y) => key(x.id)-key(y.id))[0] || null;
-}
+function nextLevel() { return nextById.get(currentPresetId) || null; }
 function renderMeta() {
   $('level-title').textContent=board.title;
   document.title = `${board.title} · Kunundrum`;
@@ -573,19 +595,40 @@ function revealActiveMove() {
   if(a.top<b.top+pad) box.scrollTop-= (b.top+pad)-a.top;
   else if(a.bottom>b.bottom-pad) box.scrollTop+= a.bottom-(b.bottom-pad);
 }
+let historySource = null, historyFrames = [], historyChips = [], historyActive = null;
+function historyChipHtml(frame,n) {
+  const record=frame.record, adjustment=record.scoreDelta-1;
+  return `<button class="history-chip" data-jump="${n}" style="--ball-color:${PALETTE[record.ballId[0]]}" title="Move ${n}: ${escape(formatMove(record))}. Score ${frame.state.score}. ${escape(frame.events.join(' '))}" aria-label="Go to move ${n}: ${escape(formatMove(record))}, score ${frame.state.score}"><span class="move-number">${n}</span><span class="move-code">${record.label}${GLYPHS[record.direction]}${record.choices.map(d=>`<small>↱${GLYPHS[d]}</small>`).join('')}</span>${adjustment?`<span class="score-adjust">${adjustment>0?'+':'−'}${Math.abs(adjustment)}</span>`:''}</button>`;
+}
 function renderHistory() {
-  const count=frames.length-1;
-  if(!count) {
-    $('move-history').innerHTML='<div class="history-empty"><span>No moves.</span></div>';
+  const box=$('move-history'), count=frames.length-1;
+  const changed=historySource!==frames || historyFrames.length!==count;
+  if (!count) {
+    if (historyFrames.length || !box.firstElementChild || !box.firstElementChild.classList.contains('history-empty')) box.innerHTML='<div class="history-empty"><span>No moves.</span></div>';
+    historySource=frames; historyFrames=[]; historyChips=[]; historyActive=null;
     return;
   }
-  const keepScroll=$('move-history').scrollTop;
-  $('move-history').innerHTML=frames.slice(1).map((frame,index)=>{
-    const n=index+1,record=frame.record,adjustment=record.scoreDelta-1;
-    return `<button class="history-chip${n===cursor?' active':''}" data-jump="${n}" style="--ball-color:${PALETTE[record.ballId[0]]}" title="Move ${n}: ${escape(formatMove(record))}. Score ${frame.state.score}. ${escape(frame.events.join(' '))}" aria-label="Go to move ${n}: ${escape(formatMove(record))}, score ${frame.state.score}" ${n===cursor?'aria-current="step"':''}><span class="move-number">${n}</span><span class="move-code">${record.label}${GLYPHS[record.direction]}${record.choices.map(d=>`<small>↱${GLYPHS[d]}</small>`).join('')}</span>${adjustment?`<span class="score-adjust">${adjustment>0?'+':'−'}${Math.abs(adjustment)}</span>`:''}</button>`;
-  }).join('');
-  $('move-history').scrollTop=keepScroll;
-  revealActiveMove();
+  if (changed) {
+    let common=0;
+    while(common<Math.min(count,historyFrames.length)&&historyFrames[common]===frames[common+1])common++;
+    const keepScroll=box.scrollTop;
+    if (!common) box.replaceChildren();
+    else for (let i=historyChips.length-1;i>=common;i--)historyChips[i].remove();
+    historyFrames=frames.slice(1); historyChips.length=common;
+    if (common<count) {
+      box.insertAdjacentHTML('beforeend',historyFrames.slice(common).map((frame,i)=>historyChipHtml(frame,common+i+1)).join(''));
+      historyChips=[...box.children];
+    }
+    historySource=frames;
+    box.scrollTop=keepScroll;
+  }
+  const next=cursor?historyChips[cursor-1]:null;
+  if (historyActive!==next) {
+    if(historyActive){historyActive.classList.remove('active');historyActive.removeAttribute('aria-current');}
+    if(next){next.classList.add('active');next.setAttribute('aria-current','step');}
+    historyActive=next;
+    revealActiveMove();
+  } else if(changed) revealActiveMove();
 }
 function render() {renderMeta();renderBoard();renderControls();renderHistory();}
 
@@ -814,10 +857,13 @@ const levelParts = id => id.split('.').map(Number);
 let levelsChapter = null, levelsScroll = null, levelsSelected = null, chapterPin = null, chapterDigits = '', digitTimer = 0;
 try { const p = JSON.parse(localStorage.getItem(PUZZLES_KEY)); if (Number.isFinite(p?.scroll) && p.scroll >= 0) levelsScroll = p.scroll; if (typeof p?.selected === 'string') levelsSelected = p.selected; } catch {}
 try { localStorage.removeItem('kunundrum.chapter.v1'); } catch {} // superseded by the saved scroll position
-// Puzzle dialog: one continuous list of all levels (a section per chapter, 4 cards per row, plain non-sticky chapter headings). Cards are built once;
-// previews are rendered lazily when they scroll near the viewport.
-let levelCardsBuilt = false, spyFrame = 0;
-const levelById = new Map(LEVELS.map(level => [level.id, level]));
+// Keep every lightweight card and chapter heading, but only mount previews near the viewport.
+// Layout geometry is cached until opening or resizing the dialog; scrolling never measures each card.
+let levelCardsBuilt = false, spyFrame = 0, previewIdleTimer = 0, previewGeom = null;
+let levelCards = [], levelSections = [], chapterButtons = new Map(), cardsById = new Map();
+let selectedCard = null, visiblePreviews = [], mountedPreviews = new Set();
+let lastScrollTop = 0, lastScrollTime = 0, fastScroll = false, lastScrollEvent = 0, revealChapter = false;
+const PREVIEW_CACHE_LIMIT = 96, PREVIEW_BUFFER = 300, PREVIEW_BUDGET_MS = 4, PREVIEW_BATCH = 3;
 function ensurePreviewDefs() { // the defs every preview references: one copy per wall theme, in a zero-size SVG
   if ($('preview-defs')) return;
   let defs = '';
@@ -834,13 +880,17 @@ function fillPreview(el) {
   if (!level) return;
   ensurePreviewDefs();
   let markup = previewMarkup.get(id);
-  if (!markup) previewMarkup.set(id, markup = renderSvg(level, createInitialState(level), {mini: true, sharedDefs: true}));
+  if (markup) previewMarkup.delete(id); // refresh the LRU position
+  else markup = renderSvg(level, createInitialState(level), {mini: true, sharedDefs: true});
+  previewMarkup.set(id, markup);
+  if (previewMarkup.size > PREVIEW_CACHE_LIMIT) previewMarkup.delete(previewMarkup.keys().next().value);
   el.innerHTML = markup;
-  el.dataset.tick = clock.ticks;
-  updateArrows(el); // the cached markup carries the arrow angle of the moment it was first drawn
+  delete el.dataset.tick;
+  updateArrows(el); // cached markup may carry an older arrow angle
+  mountedPreviews.add(el);
 }
 function buildLevelCards() {
-  levelCardsBuilt = true; previewGeom = null; visiblePreviews = [];
+  levelCardsBuilt = true; previewGeom = null;
   const byChapter = new Map();
   for (const level of LEVELS) {
     const a = levelParts(level.id)[0];
@@ -856,9 +906,13 @@ function buildLevelCards() {
     `<section class="level-chapter" data-chapter="${a}"><h3 class="chapter-heading">Chapter ${a}</h3><div class="chapter-grid">${byChapter.get(a).map(level =>
       `<button class="level-card" data-level="${escape(level.id)}"><div class="level-preview"></div><div class="level-card-title"><strong>${escape(level.title)}</strong><span></span></div></button>`).join('')}</div></section>`
   ).join('') + '<div class="level-spacer" aria-hidden="true"></div>';
+  levelCards = [...$('level-cards').querySelectorAll('.level-card')];
+  levelSections = [...$('level-cards').querySelectorAll('.level-chapter')];
+  chapterButtons = new Map([...$('chapter-bar').querySelectorAll('.chapter-button')].map(b => [Number(b.dataset.chapter), b]));
+  cardsById = new Map(levelCards.map(c => [c.dataset.level, c]));
 }
 function refreshLevelCards() { // best scores and the current level change between visits
-  for (const card of $('level-cards').querySelectorAll('.level-card')) {
+  for (const card of levelCards) {
     const best = bestScores[card.dataset.level];
     card.classList.toggle('active', currentPresetId === card.dataset.level);
     const known = best ? bestKnownScore(levelById.get(card.dataset.level)) : null;
@@ -868,127 +922,170 @@ function refreshLevelCards() { // best scores and the current level change betwe
   }
 }
 (window.requestIdleCallback || (f => setTimeout(f, 800)))(() => { if (!levelCardsBuilt) buildLevelCards(); }); // build the (empty) card list while idle, so opening it is instant
-function revealChapterButton() { // keep the active chapter button visible in the chapter bar
-  const bar = $('chapter-bar'), act = bar.querySelector('.active');
+function revealChapterButton(act) { // only when the active chapter changes or the dialog resizes
   if (!act) return;
-  const a = act.getBoundingClientRect(), r = bar.getBoundingClientRect();
+  const bar = $('chapter-bar'), a = act.getBoundingClientRect(), r = bar.getBoundingClientRect();
   if (getComputedStyle(bar).flexDirection === 'row') {
-    if (a.left < r.left || a.right > r.right) bar.scrollLeft = act.offsetLeft - bar.offsetLeft - (bar.clientWidth - act.offsetWidth) / 2;
-  } else if (a.top < r.top || a.bottom > r.bottom) bar.scrollTop = act.offsetTop - bar.offsetTop - (bar.clientHeight - act.offsetHeight) / 2; // centre, so the previous chapter stays visible
+    if (a.left < r.left || a.right > r.right) bar.scrollLeft += (a.left + a.right - r.left - r.right) / 2;
+  } else if (a.top < r.top || a.bottom > r.bottom) bar.scrollTop += (a.top + a.bottom - r.top - r.bottom) / 2;
 }
-let previewGeom = null; // each preview's vertical extent inside the scroller, measured once (heights are fixed), so scrolling does no layout reads
-function previewItems(box) {
-  if (!previewGeom || previewGeom.width !== box.clientWidth) {
-    const base = box.getBoundingClientRect().top - box.scrollTop;
-    previewGeom = {width: box.clientWidth, items: [...box.querySelectorAll('.level-preview')].map(el => {
-      const r = el.getBoundingClientRect();
-      return {el, top: r.top - base, bottom: r.bottom - base};
-    })};
+function sizeLevelSpacer(box) {
+  const last = levelSections.at(-1);
+  if (last) {
+    const spacer = box.querySelector('.level-spacer'), height = Math.max(0, box.clientHeight - last.offsetHeight) + 'px';
+    if (spacer.style.height !== height) spacer.style.height = height;
   }
-  return previewGeom.items;
 }
-let previewTimer = 0, visiblePreviews = [];
-// What is on (or right next to) the screen is drawn synchronously, so a chapter jump never shows blanks. Everything
-// else is drawn in the background, nearest first, in small time-boxed slices: a fast fling (scrolled by the browser
-// far faster than this thread could draw on demand) then finds every preview already there.
-function updatePreviews(box) {
-  clearTimeout(previewTimer);
-  const top = box.scrollTop, bottom = top + box.clientHeight, NEAR = 300, BUDGET_MS = 5;
-  const todo = [];
-  visiblePreviews = [];
-  for (const item of previewItems(box)) {
-    const {el, top: t, bottom: b} = item;
-    if (b > top && t < bottom) visiblePreviews.push(el);
-    if (!el.firstChild) todo.push(item);
-    else if (b > top && t < bottom && el.dataset.tick !== String(clock.ticks)) { el.dataset.tick = clock.ticks; updateArrows(el); } // arrows are only turned while on screen
+function levelGeometry(box) {
+  if (previewGeom && previewGeom.width === box.clientWidth && previewGeom.height === box.clientHeight) return previewGeom;
+  sizeLevelSpacer(box);
+  const base = box.getBoundingClientRect().top + box.clientTop - box.scrollTop;
+  const chapters = levelSections.map(sec => ({chapter:Number(sec.dataset.chapter), top:sec.offsetTop,
+    cards:[...sec.querySelectorAll('.level-card')]}));
+  const chapterByNumber = new Map(chapters.map(c => [c.chapter,c]));
+  const rows = [], cardInfo = new Map(), items = [];
+  for (const card of levelCards) {
+    const r = card.getBoundingClientRect(), top = r.top - base, bottom = r.bottom - base;
+    const chapter = chapterByNumber.get(levelParts(card.dataset.level)[0]);
+    let row = rows.at(-1);
+    if (!row || row.chapter !== chapter || Math.abs(row.top - top) >= 4) rows.push(row = {chapter, top, cards:[]});
+    const info = {card, chapter, row:rows.length-1, firstRow:row.cards.length === 0 ? card === chapter.cards[0] : row.cards[0].firstRow,
+      top, bottom, cx:r.left + r.width/2};
+    row.cards.push(info); cardInfo.set(card, info);
+    const el = card.querySelector('.level-preview'), pr = el.getBoundingClientRect();
+    items.push({el, top:pr.top-base, bottom:pr.bottom-base});
   }
-  if (!todo.length) return;
-  const dist = it => it.bottom < top ? top - it.bottom : it.top > bottom ? it.top - bottom : 0;
-  todo.sort((x, y) => dist(x) - dist(y));
-  const deadline = performance.now() + BUDGET_MS;
+  previewGeom = {width:box.clientWidth, height:box.clientHeight, chapters, chapterByNumber, rows, cardInfo, items};
+  return previewGeom;
+}
+// Items are in row order; use binary search instead of walking all 300 cards on every frame.
+function previewsInRange(items, top, bottom) {
+  let lo = 0, hi = items.length;
+  while (lo < hi) { const mid = (lo + hi) >>> 1; if (items[mid].bottom <= top) lo = mid+1; else hi = mid; }
+  const result = [];
+  for (let i = lo; i < items.length && items[i].top < bottom; i++) result.push(items[i]);
+  return result;
+}
+function unmountPreview(el) {
+  el.replaceChildren(); delete el.dataset.tick; mountedPreviews.delete(el);
+}
+function scheduleChapterSpy() {
+  if ($('levels-dialog').open && !spyFrame) spyFrame = requestAnimationFrame(updateChapterSpy);
+}
+function resetPreviewMotion(box) {
+  fastScroll = false; lastScrollEvent = 0; lastScrollTime = 0; lastScrollTop = box.scrollTop;
+  clearTimeout(previewIdleTimer); previewIdleTimer = 0;
+}
+function onLevelScroll() {
+  if (!$('levels-dialog').open) return;
+  const box = $('level-cards'), top = box.scrollTop, now = performance.now();
+  // A chapter jump/keyboard selection deliberately positions the list; don't mistake it for a fling.
+  if (chapterPin && Math.abs(top-chapterPin.top)<2) { resetPreviewMotion(box); }
+  else {
+    const elapsed = lastScrollTime ? Math.max(1, now-lastScrollTime) : 16;
+    const delta = Math.abs(top-lastScrollTop);
+    fastScroll = delta/elapsed > 1.8 || delta > box.clientHeight;
+    lastScrollTime = now; lastScrollTop = top; lastScrollEvent = now;
+    clearTimeout(previewIdleTimer);
+    previewIdleTimer = setTimeout(() => { fastScroll = false; previewIdleTimer = 0; scheduleChapterSpy(); }, 80);
+  }
+  levelsScroll = top;
+  scheduleChapterSpy();
+}
+function updatePreviews(items, top, bottom) {
+  const visible = previewsInRange(items, top, bottom), near = previewsInRange(items, top-PREVIEW_BUFFER, bottom+PREVIEW_BUFFER);
+  const keep = new Set(near.map(it => it.el));
+  for (const el of mountedPreviews) if (!keep.has(el)) unmountPreview(el);
+  // During a fast fling don't compete with native scrolling. Briefly blank cards are intentional.
+  // While scrolling slowly, fill visible cards only; overscan is filled after the gesture settles.
+  const moving = lastScrollEvent && performance.now()-lastScrollEvent < 80;
+  const todo = fastScroll && moving ? [] : (moving ? visible : near).filter(it => !mountedPreviews.has(it.el));
+  const distance = it => Math.max(0, top-it.bottom, it.top-bottom);
+  todo.sort((a,b) => distance(a)-distance(b));
+  const deadline = performance.now()+PREVIEW_BUDGET_MS;
   let n = 0;
-  for (const it of todo) {
-    if (dist(it) > NEAR && performance.now() > deadline) break;
-    fillPreview(it.el); n++;
-  }
-  if (n < todo.length) previewTimer = setTimeout(() => { if (box.clientHeight) updatePreviews(box); }, 40);
+  while (n < todo.length && n < PREVIEW_BATCH && (n===0 || performance.now()<deadline)) fillPreview(todo[n++].el);
+  visiblePreviews = visible.map(it => it.el).filter(el => mountedPreviews.has(el));
+  for (const el of visiblePreviews) updateArrows(el);
+  if (n < todo.length) scheduleChapterSpy();
 }
-function updateChapterSpy() { // reads first (chapter highlight), then the previews are drawn/cleared: writing before reading forced a full layout every frame
+function updateChapterSpy() {
   spyFrame = 0;
   const box = $('level-cards');
-  if (!box.clientHeight) return;
-  spyChapter(box);
-  updatePreviews(box);
-}
-function spyChapter(box) { // the active chapter is the last one whose heading has reached the middle of the list (unless a jump pinned it)
-  levelsScroll = box.scrollTop;
+  if (!$('levels-dialog').open || !box.clientHeight) return;
+  const resized = !previewGeom || previewGeom.width !== box.clientWidth || previewGeom.height !== box.clientHeight;
+  const geom = levelGeometry(box), top = box.scrollTop, bottom = top+box.clientHeight;
+  levelsScroll = top;
   let current = null;
-  if (chapterPin && Math.abs(box.scrollTop - chapterPin.top) < 2) current = chapterPin.chapter;
+  if (chapterPin && Math.abs(top-chapterPin.top)<2) current = chapterPin.chapter;
   else {
     chapterPin = null;
-    const line = box.scrollTop + box.clientHeight / 2;
-    for (const sec of box.querySelectorAll('.level-chapter')) {
-      if (sec.offsetTop <= line) current = Number(sec.dataset.chapter); else break;
+    const line = (top+bottom)/2;
+    for (const sec of geom.chapters) { if (sec.top <= line) current = sec.chapter; else break; }
+  }
+  if (current !== null && (current !== levelsChapter || resized || revealChapter)) {
+    if (current !== levelsChapter) {
+      const previous = chapterButtons.get(levelsChapter), next = chapterButtons.get(current);
+      if (previous) { previous.classList.remove('active'); previous.setAttribute('aria-pressed','false'); }
+      if (next) { next.classList.add('active'); next.setAttribute('aria-pressed','true'); }
+      levelsChapter = current;
     }
+    revealChapterButton(chapterButtons.get(current));
+    revealChapter = false;
   }
-  if (current == null) return;
-  levelsChapter = current;
-  for (const btn of $('chapter-bar').querySelectorAll('.chapter-button')) {
-    const on = Number(btn.dataset.chapter) === current;
-    btn.classList.toggle('active', on); btn.setAttribute('aria-pressed', String(on));
-  }
-  revealChapterButton();
+  updatePreviews(geom.items, top, bottom);
 }
-function sizeLevelSpacer() { // lets the last (short) chapters scroll up to the top, so every chapter button can be reached
-  const box = $('level-cards'), last = box.querySelector('.level-chapter:last-of-type');
-  if (last) box.querySelector('.level-spacer').style.height = Math.max(0, box.clientHeight - last.offsetHeight) + 'px';
+function closeLevelPreviews() {
+  if (spyFrame) cancelAnimationFrame(spyFrame); spyFrame = 0;
+  clearTimeout(previewIdleTimer); previewIdleTimer = 0;
+  clearTimeout(digitTimer); digitTimer = 0; chapterDigits = '';
+  for (const el of mountedPreviews) unmountPreview(el);
+  visiblePreviews = []; previewGeom = null; fastScroll = false; lastScrollEvent = 0; lastScrollTime = 0;
 }
-const levelCardList = () => [...$('level-cards').querySelectorAll('.level-card')];
-function selectCard(card, scroll = true) { // the keyboard selection: highlighted, focused (Enter opens it) and kept in view
+const levelCardList = () => levelCards;
+function selectCard(card, scroll = true) {
+  if (!card) return;
   const box = $('level-cards');
-  box.querySelector('.level-card.selected')?.classList.remove('selected');
-  card.classList.add('selected');
+  if (selectedCard !== card) { selectedCard?.classList.remove('selected'); card.classList.add('selected'); selectedCard = card; }
   levelsSelected = card.dataset.level;
-  card.focus({preventScroll: true});
+  card.focus({preventScroll:true});
   if (!scroll) return;
-  const sec = card.closest('.level-chapter'), b = box.getBoundingClientRect();
-  const firstRow = card.getBoundingClientRect().top - sec.querySelector('.chapter-grid').getBoundingClientRect().top < 4;
-  let r = card.getBoundingClientRect();
-  if (firstRow) { if (sec.getBoundingClientRect().top < b.top) box.scrollTop = sec.offsetTop; } // show the heading with the first row
-  else if (r.top < b.top + 8) box.scrollTop += r.top - b.top - 8;
-  r = card.getBoundingClientRect();
-  if (r.bottom > b.bottom - 8) box.scrollTop += r.bottom - b.bottom + 8;
-  chapterPin = {chapter: Number(sec.dataset.chapter), top: box.scrollTop};
-  updateChapterSpy();
+  const geom = levelGeometry(box), info = geom.cardInfo.get(card), h = box.clientHeight;
+  let top = box.scrollTop;
+  if (info.firstRow) { if (info.chapter.top < top) top = info.chapter.top; }
+  else if (info.top < top+8) top = info.top-8;
+  if (info.bottom > top+h-8) top = info.bottom-h+8;
+  box.scrollTop = top;
+  chapterPin = {chapter:info.chapter.chapter, top:box.scrollTop};
+  resetPreviewMotion(box); levelsScroll = box.scrollTop; scheduleChapterSpy();
 }
-function scrollToChapter(chapter) { // jump to a chapter, keeping the selected position within the chapter (1..10)
-  const box = $('level-cards'), sec = box.querySelector(`.level-chapter[data-chapter="${chapter}"]`);
+function scrollToChapter(chapter) { // preserve the selected number within the chapter
+  const box = $('level-cards'), sec = levelGeometry(box).chapterByNumber.get(chapter);
   if (!sec) return;
-  box.scrollTop = sec.offsetTop;
-  const num = levelParts(levelsSelected || '1.1')[1], cards = [...sec.querySelectorAll('.level-card')];
-  selectCard(cards.find(c => levelParts(c.dataset.level)[1] === num) || cards[cards.length - 1]);
+  box.scrollTop = sec.top;
+  const num = levelParts(levelsSelected || '1.1')[1];
+  selectCard(sec.cards.find(c => levelParts(c.dataset.level)[1]===num) || sec.cards.at(-1));
 }
-function neighbourCard(from, dir) { // nearest card in the row above/below, by horizontal centre (rows differ across chapters)
-  const r = from.getBoundingClientRect(), cx = r.left + r.width / 2;
-  const cand = levelCardList().map(c => ({c, r: c.getBoundingClientRect()})).filter(o => dir > 0 ? o.r.top > r.top + 4 : o.r.top < r.top - 4);
-  if (!cand.length) return null;
-  const row = dir > 0 ? Math.min(...cand.map(o => o.r.top)) : Math.max(...cand.map(o => o.r.top));
-  const inRow = cand.filter(o => Math.abs(o.r.top - row) < 4);
-  inRow.sort((x, y) => Math.abs(x.r.left + x.r.width / 2 - cx) - Math.abs(y.r.left + y.r.width / 2 - cx));
-  return inRow[0].c;
+function neighbourCard(from, dir) {
+  const geom = levelGeometry($('level-cards')), info = geom.cardInfo.get(from), row = geom.rows[info.row+dir];
+  if (!row) return null;
+  let best = null, distance = Infinity;
+  for (const candidate of row.cards) {
+    const d = Math.abs(candidate.cx-info.cx);
+    if (d<distance) { best=candidate.card; distance=d; }
+  }
+  return best;
 }
 function openLevels() {
   if (!levelCardsBuilt) buildLevelCards();
   refreshLevelCards();
   openDialog('levels-dialog');
-  sizeLevelSpacer();
-  const box = $('level-cards');
+  const box = $('level-cards'); previewGeom = null; revealChapter = true;
+  levelGeometry(box);
   if (!levelById.has(levelsSelected)) { levelsSelected = levelById.has(currentPresetId) ? currentPresetId : LEVELS[0].id; levelsScroll = null; }
-  const card = levelCardList().find(c => c.dataset.level === levelsSelected);
+  const card = cardsById.get(levelsSelected);
   if (levelsScroll == null) scrollToChapter(levelParts(levelsSelected)[0]);
-  else { box.scrollTop = levelsScroll; chapterPin = null; updateChapterSpy(); selectCard(card, false); }
-  previewGeom = null; // re-measure once per opening
-  updatePreviews($('level-cards'));
+  else { box.scrollTop = levelsScroll; chapterPin = null; selectCard(card,false); resetPreviewMotion(box); scheduleChapterSpy(); }
 }
 function levelsKey(event) {
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
@@ -1066,7 +1163,7 @@ function importBoard() {
       const cut=input.search(/[?#]/); // only the query and hash matter, so links from file:// and any host work
       share=readShareUrl('https://kunundrum.invalid/'+(cut<0?'':input.slice(cut)));
       const extra={};
-      nextBoard=share.boardCode?decodeBoard(share.boardCode,problems,extra):LEVELS.find(level=>level.id===share.levelId);
+      nextBoard=share.boardCode?decodeBoard(share.boardCode,problems,extra):levelById.get(share.levelId);
       if(!nextBoard)throw new Error('This link does not contain a recognized puzzle.');
       if(extra.route&&!problems.length)route=decodeRouteCode(nextBoard,extra.route,routeInfo);
     } else if(/^K\d+\./.test(input)) {
@@ -1178,13 +1275,17 @@ $('toggle-labels').addEventListener('click',()=>{settings.labels=!settings.label
 $('toggle-outline').addEventListener('click',()=>{settings.outline=!settings.outline;if(!busy)renderBoard();renderControls();persist();});
 $('open-levels').addEventListener('click',openLevels);
 $('levels-dialog').addEventListener('keydown',levelsKey);
-$('levels-dialog').addEventListener('close',()=>{try{localStorage.setItem(PUZZLES_KEY,JSON.stringify({scroll:levelsScroll,selected:levelsSelected}));}catch{}});
-$('level-cards').addEventListener('scroll',()=>{if(!spyFrame)spyFrame=requestAnimationFrame(updateChapterSpy);});
-window.addEventListener('resize',()=>{if(levelCardsBuilt&&$('levels-dialog').open)sizeLevelSpacer();});
+$('levels-dialog').addEventListener('close',()=>{closeLevelPreviews();try{localStorage.setItem(PUZZLES_KEY,JSON.stringify({scroll:levelsScroll,selected:levelsSelected}));}catch{}});
+$('level-cards').addEventListener('scroll',onLevelScroll,{passive:true});
+const levelResize=()=>{if(levelCardsBuilt&&$('levels-dialog').open){previewGeom=null;revealChapter=true;scheduleChapterSpy();}};
+window.addEventListener('resize',levelResize);
+window.visualViewport?.addEventListener('resize',levelResize);
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(levelResize).observe($('level-cards'));
 $('chapter-bar').addEventListener('click',event=>{const b=event.target.closest('[data-chapter]');if(b)scrollToChapter(Number(b.dataset.chapter));});
 $('completion-inline').addEventListener('click',event=>{if(busy||isPlaying)return;if(event.target.closest('#new-random')){newRandom();return;}if(!event.target.closest('#next-puzzle'))return;const next=nextLevel();if(next){adoptBoard(next);clearLocation();}});
-$('level-cards').addEventListener('click',event=>{const target=event.target.closest('[data-level]');if(!target)return;const next=LEVELS.find(level=>level.id===target.dataset.level);if(next){levelsSelected=next.id;adoptBoard(next);clearLocation();$('levels-dialog').close();}});
-$('open-help').addEventListener('click',()=>openDialog('help-dialog'));
+$('level-cards').addEventListener('click',event=>{const target=event.target.closest('[data-level]');if(!target)return;const next=levelById.get(target.dataset.level);if(next){levelsSelected=next.id;adoptBoard(next);clearLocation();$('levels-dialog').close();}});
+let helpIconsReady=false;
+$('open-help').addEventListener('click',()=>{if(!helpIconsReady){initHelpIcons();helpIconsReady=true;}openDialog('help-dialog');});
 $('open-share').addEventListener('click',()=>{shareRoute=true;$('share-include-route').checked=true;renderShare();openDialog('share-dialog');});
 $('share-include-route').addEventListener('change',event=>{shareRoute=event.target.checked;renderShare();});
 $('copy-link').addEventListener('click',()=>copyText($('share-link').value,'Permalink copied.'));
@@ -1336,8 +1437,8 @@ function boot() {
   try {
     const stored=localStorage.getItem(STORAGE_KEY);if(stored&&stored.length<120000)saved=JSON.parse(stored);
     const best=JSON.parse(localStorage.getItem(BEST_KEY)||'{}');
-    if(best&&typeof best==='object')bestScores=Object.fromEntries(Object.entries(best).filter(([id,value])=>LEVELS.some(level=>level.id===id)&&Number.isInteger(value?.score)&&Number.isInteger(value?.moves)));
-  }catch{storageAvailable=false;}
+    if(best&&typeof best==='object')bestScores=Object.fromEntries(Object.entries(best).filter(([id,value])=>levelById.has(id)&&Number.isInteger(value?.score)&&Number.isInteger(value?.moves)));
+  }catch{}
   if(!viewSettingsInitialized) {
     const previous=saved?.settings;
     settings.coordinates=previous?.coordinates===true;
@@ -1351,7 +1452,7 @@ function boot() {
     const shared=readShareUrl(OFFLINE?'https://kunundrum.invalid/'+location.search+location.hash:location.href);
     if(shared.boardCode||shared.levelId){
       const problems=[],extra={};
-      const next=shared.boardCode?decodeBoard(shared.boardCode,problems,extra):shared.levelId?LEVELS.find(level=>level.id===shared.levelId):LEVELS[0];
+      const next=shared.boardCode?decodeBoard(shared.boardCode,problems,extra):shared.levelId?levelById.get(shared.levelId):LEVELS[0];
       if(!next)throw new Error(`Unknown puzzle ${shared.levelId}. Choose one from the collection.`);
       if(problems.length){adoptBoard(LEVELS[0]);editInvalid(next,problems);return;}
       const routeInfo={},route=extra.route?decodeRouteCode(next,extra.route,routeInfo):undefined,prepared=route?buildReplay(next,route):undefined;
