@@ -8,7 +8,7 @@ const {encodeBoard,decodeBoard,encodeRoute,decodeRouteCode,readShareUrl,makeShar
 
 const $ = id => document.getElementById(id);
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const APP_VERSION = '4.22.5'; // Single source of truth; the header reads it.
+const APP_VERSION = '4.22.6'; // Single source of truth; the header reads it.
 const versionLabel = document.getElementById('app-version');
 if (versionLabel) versionLabel.textContent = 'v' + APP_VERSION;
 const brandLink = document.querySelector('.brand');
@@ -201,13 +201,13 @@ let mode = 'manual';
 const clock = { ticks: 0 };
 const arrowAngle = (type, ticks) => type === 'flip' ? 180 * (ticks % 2) : (type === 'ccw' ? -90 : 90) * (ticks % 4);
 // Use the same primary-input test as the mobile default move speed. Keep
-// touch-only catalog previews static; desktop previews rotate when stationary.
+// touch-only catalog previews static; desktop previews rotate while visible.
 const ANIMATE_PREVIEWS = !matchMedia('(pointer: coarse) and (hover: none)').matches;
 function updateArrows(root) {
-  const roots = root ? [root] : [$('board-stage'), ...(ANIMATE_PREVIEWS && !previewArrowsPaused && $('levels-dialog').open ? visiblePreviews : [])];
+  const roots = root ? [root] : [$('board-stage'), ...(ANIMATE_PREVIEWS && $('levels-dialog').open ? visiblePreviews : [])];
   for (const r of roots) {
     if (r.classList.contains('level-preview')) {
-      if (!ANIMATE_PREVIEWS || previewArrowsPaused || r.dataset.tick === String(clock.ticks)) continue;
+      if (!ANIMATE_PREVIEWS || r.dataset.tick === String(clock.ticks)) continue;
       r.dataset.tick = clock.ticks;
     }
     for (const el of r.querySelectorAll('.rotating-arrow')) el.style.transform = `rotate(${arrowAngle(el.dataset.type, clock.ticks)}deg)`;
@@ -861,12 +861,11 @@ try { const p = JSON.parse(localStorage.getItem(PUZZLES_KEY)); if (Number.isFini
 try { localStorage.removeItem('kunundrum.chapter.v1'); } catch {} // superseded by the saved scroll position
 // Keep every lightweight card and chapter heading, but only mount previews near the viewport.
 // Layout geometry is cached until opening or resizing the dialog; scrolling never measures each card.
-let levelCardsBuilt = false, spyFrame = 0, previewIdleTimer = 0, previewGeom = null;
+let levelCardsBuilt = false, spyFrame = 0, previewIdleTimer = 0, previewFlingTimer = 0, previewGeom = null;
 let levelCards = [], levelSections = [], chapterButtons = new Map(), cardsById = new Map();
 let selectedCard = null, visiblePreviews = [], mountedPreviews = new Set();
-let lastScrollTop = 0, lastScrollTime = 0, fastScroll = false, lastScrollEvent = 0, revealChapter = false;
-let previewArrowsPaused = false, previewArrowTimer = 0;
-const PREVIEW_ARROW_IDLE_MS = 150, PREVIEW_SETTLE_MS = 200;
+let lastScrollTop = 0, lastScrollTime = 0, fastScroll = false, revealChapter = false;
+const PREVIEW_FLING_IDLE_MS = 80, PREVIEW_SETTLE_MS = 800;
 const PREVIEW_CACHE_LIMIT = 96, PREVIEW_BUFFER = 600, PREVIEW_EVICT_BUFFER = 2400, PREVIEW_MOUNT_LIMIT = 48,
   PREVIEW_BUDGET_MS = 4, PREVIEW_BATCH = 3;
 function ensurePreviewDefs() { // the defs every preview references: one copy per wall theme, in a zero-size SVG
@@ -976,73 +975,81 @@ function unmountPreview(el) {
 function scheduleChapterSpy() {
   if ($('levels-dialog').open && !spyFrame) spyFrame = requestAnimationFrame(updateChapterSpy);
 }
-function resetPreviewArrowPause() {
-  clearTimeout(previewArrowTimer); previewArrowTimer = 0;
-  previewArrowsPaused = false;
+// Visible previews take priority; the idle timer gates only speculative loading
+// and distant eviction. Native scrollend (where available) or a short fallback
+// ends fling suppression independently of the much longer background delay.
+function deferPreviewBackground() {
+  clearTimeout(previewIdleTimer);
+  previewIdleTimer = setTimeout(() => {
+    previewIdleTimer = 0; scheduleChapterSpy();
+  }, PREVIEW_SETTLE_MS);
 }
-function pausePreviewArrows() {
-  previewArrowsPaused = true;
-  clearTimeout(previewArrowTimer);
-  previewArrowTimer = setTimeout(() => {
-    resetPreviewArrowPause();
-    // Catch up immediately rather than waiting for the next one-second clock tick.
-    if ($('levels-dialog').open) for (const el of visiblePreviews) updateArrows(el);
-  }, PREVIEW_ARROW_IDLE_MS);
+function endPreviewFling() {
+  clearTimeout(previewFlingTimer); previewFlingTimer = 0;
+  if (fastScroll) { fastScroll = false; scheduleChapterSpy(); }
 }
 function resetPreviewMotion(box) {
-  resetPreviewArrowPause();
-  fastScroll = false; lastScrollEvent = 0; lastScrollTime = 0; lastScrollTop = box.scrollTop;
-  clearTimeout(previewIdleTimer); previewIdleTimer = 0;
+  clearTimeout(previewFlingTimer); previewFlingTimer = 0;
+  fastScroll = false; lastScrollTime = 0; lastScrollTop = box.scrollTop;
+  deferPreviewBackground();
 }
 function onLevelScroll() {
   if (!$('levels-dialog').open) return;
   const box = $('level-cards'), top = box.scrollTop, now = performance.now();
-  // A chapter jump/keyboard selection deliberately positions the list; don't mistake it for a fling.
+  // Deliberate chapter jumps and keyboard selections should load visible cards immediately.
   if (chapterPin && Math.abs(top-chapterPin.top)<2) { resetPreviewMotion(box); }
   else {
     const elapsed = lastScrollTime ? Math.max(1, now-lastScrollTime) : 16;
     const delta = Math.abs(top-lastScrollTop);
     fastScroll = delta/elapsed > 1.8 || delta > box.clientHeight;
-    lastScrollTime = now; lastScrollTop = top; lastScrollEvent = now;
-    if (ANIMATE_PREVIEWS) pausePreviewArrows();
-    clearTimeout(previewIdleTimer);
-    previewIdleTimer = setTimeout(() => { fastScroll = false; previewIdleTimer = 0; scheduleChapterSpy(); }, PREVIEW_SETTLE_MS);
+    lastScrollTime = now; lastScrollTop = top;
+    clearTimeout(previewFlingTimer); previewFlingTimer = 0;
+    if (fastScroll) previewFlingTimer = setTimeout(endPreviewFling, PREVIEW_FLING_IDLE_MS);
+    deferPreviewBackground();
   }
   levelsScroll = top;
   scheduleChapterSpy();
 }
 function updatePreviews(items, top, bottom) {
-  const visible = previewsInRange(items, top, bottom), near = previewsInRange(items, top-PREVIEW_BUFFER, bottom+PREVIEW_BUFFER);
-  const moving = lastScrollEvent && performance.now()-lastScrollEvent < PREVIEW_SETTLE_MS;
-  // Hysteresis: mount nearby previews, but retain them over a larger range so
-  // short reversals don't repeatedly recreate their SVG DOM and graphics.
-  // Never evict during scrolling. If the hard cap is reached, leave new cards
-  // blank until the existing scroll-idle callback lets us free some slots.
-  const distance = it => Math.max(0, top-it.bottom, it.top-bottom);
-  const targets = (fastScroll && moving ? [] : moving ? visible : near)
+  const visible = previewsInRange(items, top, bottom);
+  const backgroundReady = !previewIdleTimer && !fastScroll;
+  const targets = (fastScroll ? [] : backgroundReady ? previewsInRange(items, top-PREVIEW_BUFFER, bottom+PREVIEW_BUFFER) : visible)
     .sort((a,b) => distance(a)-distance(b)).slice(0,PREVIEW_MOUNT_LIMIT);
+  function distance(it) { return Math.max(0, top-it.bottom, it.top-bottom); }
   const todo = targets.filter(it => !mountedPreviews.has(it.el));
-  if (!moving) {
+  // Reuse retained SVGs wherever possible. If the cap is reached, evict only
+  // one farthest non-target preview per new mount, even before settling.
+  const deadline = performance.now()+PREVIEW_BUDGET_MS;
+  let n = 0, victims = null;
+  while (n < todo.length && n < PREVIEW_BATCH && (n===0 || performance.now()<deadline)) {
+    if (mountedPreviews.size >= PREVIEW_MOUNT_LIMIT) {
+      if (!victims) {
+        const wanted = new Set(targets.map(it => it.el));
+        victims = items.filter(it => mountedPreviews.has(it.el) && !wanted.has(it.el))
+          .sort((a,b) => distance(b)-distance(a));
+      }
+      const victim = victims.shift();
+      if (!victim) break;
+      unmountPreview(victim.el);
+    }
+    fillPreview(todo[n++].el);
+  }
+  // Defer ordinary eviction until idle, and bound its work per frame as well.
+  // Prioritize mounting visible content before discarding distant SVGs.
+  let pendingEvictions = false;
+  if (backgroundReady) {
     const keep = new Set(previewsInRange(items, top-PREVIEW_EVICT_BUFFER, bottom+PREVIEW_EVICT_BUFFER).map(it => it.el));
-    for (const el of mountedPreviews) if (!keep.has(el)) unmountPreview(el);
-    const shortage = mountedPreviews.size + todo.length - PREVIEW_MOUNT_LIMIT;
-    if (shortage > 0) {
-      // Give new nearby previews room, evicting the farthest retained previews
-      // first. Protect the target set even if the viewport is unusually large.
-      const wanted = new Set(targets.map(it => it.el));
-      const victims = items.filter(it => mountedPreviews.has(it.el) && !wanted.has(it.el))
-        .sort((a,b) => distance(b)-distance(a));
-      for (const it of victims.slice(0,shortage)) unmountPreview(it.el);
+    let removed = 0;
+    for (const el of mountedPreviews) if (!keep.has(el)) {
+      if (removed >= PREVIEW_BATCH || (n+removed>0 && performance.now()>=deadline)) { pendingEvictions = true; break; }
+      unmountPreview(el); removed++;
     }
   }
-  const deadline = performance.now()+PREVIEW_BUDGET_MS;
-  let n = 0;
-  while (n < todo.length && mountedPreviews.size < PREVIEW_MOUNT_LIMIT && n < PREVIEW_BATCH && (n===0 || performance.now()<deadline)) fillPreview(todo[n++].el);
   if (ANIMATE_PREVIEWS) {
     visiblePreviews = visible.map(it => it.el).filter(el => mountedPreviews.has(el));
-    if (!previewArrowsPaused) for (const el of visiblePreviews) updateArrows(el);
+    for (const el of visiblePreviews) updateArrows(el);
   }
-  if (n < todo.length && mountedPreviews.size < PREVIEW_MOUNT_LIMIT) scheduleChapterSpy();
+  if ((n < todo.length && n>0) || pendingEvictions) scheduleChapterSpy();
 }
 function updateChapterSpy() {
   spyFrame = 0;
@@ -1071,12 +1078,13 @@ function updateChapterSpy() {
   updatePreviews(geom.items, top, bottom);
 }
 function closeLevelPreviews() {
-  resetPreviewArrowPause();
   if (spyFrame) cancelAnimationFrame(spyFrame); spyFrame = 0;
   clearTimeout(previewIdleTimer); previewIdleTimer = 0;
+  clearTimeout(previewFlingTimer); previewFlingTimer = 0;
   clearTimeout(digitTimer); digitTimer = 0; chapterDigits = '';
-  for (const el of mountedPreviews) unmountPreview(el);
-  visiblePreviews = []; previewGeom = null; fastScroll = false; lastScrollEvent = 0; lastScrollTime = 0;
+  // The hidden dialog retains its bounded SVG DOM for the next opening.
+  // Stop all preview work while closed and remeasure geometry when reopened.
+  visiblePreviews = []; previewGeom = null; fastScroll = false; lastScrollTime = 0;
 }
 const levelCardList = () => levelCards;
 function selectCard(card, scroll = true) {
@@ -1313,6 +1321,7 @@ $('open-levels').addEventListener('click',openLevels);
 $('levels-dialog').addEventListener('keydown',levelsKey);
 $('levels-dialog').addEventListener('close',()=>{closeLevelPreviews();try{localStorage.setItem(PUZZLES_KEY,JSON.stringify({scroll:levelsScroll,selected:levelsSelected}));}catch{}});
 $('level-cards').addEventListener('scroll',onLevelScroll,{passive:true});
+$('level-cards').addEventListener('scrollend',()=>{if($('levels-dialog').open)endPreviewFling();});
 const levelResize=()=>{if(levelCardsBuilt&&$('levels-dialog').open){previewGeom=null;revealChapter=true;scheduleChapterSpy();}};
 window.addEventListener('resize',levelResize);
 window.visualViewport?.addEventListener('resize',levelResize);
