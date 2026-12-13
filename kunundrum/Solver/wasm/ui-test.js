@@ -19,6 +19,12 @@ const {server}=require('./test-server');
  });
  assert.deepStrictEqual(layout,{below:true,sameRow:true,ordered:true,links:true});
  assert(await page.isVisible('#solver-threads'));assert.equal(await page.inputValue('#solver-threads'),'1');
+ const maxThreads=await page.evaluate(()=>Math.min(64,Math.max(1,navigator.hardwareConcurrency||1)));
+ assert.equal(await page.getAttribute('#solver-memory','title'),'Maximum: 3000 MB');
+ assert.equal(await page.getAttribute('label[for="solver-memory"]','title'),'Maximum: 3000 MB');
+ const threadTitle=`Maximum: ${maxThreads} ${maxThreads===1?'thread':'threads'}`;
+ assert.equal(await page.getAttribute('#solver-threads','title'),threadTitle);
+ assert.equal(await page.getAttribute('label[for="solver-threads"]','title'),threadTitle);
  assert(/no complete route/.test(await text('#solver-code-help')));assert(await page.isDisabled('#solver-certify'));await page.keyboard.press('Escape');
  await open('6.6',true);assert(/6\.6/.test(await text('#solver-code-help')),await text('#solver-code-help'));assert(/current route: 18 moves, score 18/.test(await text('#solver-code-help')));
  assert(await page.isEnabled('#solver-certify'));
@@ -66,6 +72,23 @@ const {server}=require('./test-server');
  await page.keyboard.press('Escape');
  // 6. editing disables the button
  await page.click('#edit-mode-button');assert(await page.isDisabled('#open-solver'),'solver button should be disabled while editing');
+ // Arrow directions use accessible chevrons; the rotation checkbox stays put.
+ await page.click('[data-editor-tool="arrow"]');
+ for(const [dir,name] of [['u','up'],['d','down'],['l','left'],['r','right']]){
+  const control=page.locator('[data-editor-direction="'+dir+'"]');
+  assert.equal(await control.locator('[data-icon="chevron-'+name+'"] svg path').count(),1);
+  await control.click();assert.equal(await control.getAttribute('aria-pressed'),'true');
+ }
+ const rotating=page.locator('#editor-rotating'),type=page.locator('#editor-arrow-type');
+ await rotating.uncheck();assert(await type.isHidden()&&await type.isDisabled());
+ const checkboxPosition=await rotating.boundingBox();
+ await rotating.check();assert(await type.isVisible()&&await type.isEnabled());
+ assert.deepStrictEqual(await rotating.boundingBox(),checkboxPosition,'checkbox moved when rotation was enabled');
+ await type.selectOption('ccw');await rotating.uncheck();
+ assert.deepStrictEqual(await rotating.boundingBox(),checkboxPosition,'checkbox moved when rotation was disabled');
+ assert(await type.isHidden());await rotating.check();assert.equal(await type.inputValue(),'ccw');
+ await rotating.uncheck();await page.click('[data-editor-tool="gate"]');
+ assert(await page.isHidden('#editor-arrow-type-label')&&await page.isVisible('#editor-active-label'));
  await page.click('#edit-mode-button');assert(await page.isEnabled('#open-solver'));
  // 7. Certify must not treat a depth-limited score bound as a global optimality proof.
  await open('1.8',true);

@@ -12,6 +12,12 @@ let info = null, job = null, runToken = 0, clientPromise = null, parsed = { erro
 const codeBox = $('solver-code');
 const threadBox = $('solver-threads');
 threadBox.max = String(Math.min(64, Math.max(1, navigator.hardwareConcurrency || 1)));
+const memoryBox = $('solver-memory');
+for (const [field, unit] of [[memoryBox, 'MB'], [threadBox, threadBox.max === '1' ? 'thread' : 'threads']]) {
+  const title = `Maximum: ${field.max} ${unit}`;
+  field.title = title;
+  for (const label of field.labels) label.title = title;
+}
 const fmt = n => Number(n).toLocaleString('en-US');
 
 function loadClient() {

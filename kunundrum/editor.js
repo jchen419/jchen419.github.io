@@ -213,7 +213,10 @@ function refresh(){
  $('editor-hex-label').hidden=t!=='hex';
  $('editor-active-label').hidden=!['gate','teleport'].includes(t);
  $('editor-rotating-label').hidden=t!=='arrow';
- $('editor-arrow-type-label').hidden=t!=='arrow'||!E.rotating;
+ // Reserve the menu's space in arrow mode so the checkbox never shifts.
+ $('editor-arrow-type-label').hidden=t!=='arrow';
+ $('editor-arrow-type-label').classList.toggle('inactive',!E.rotating);
+ $('editor-arrow-type').disabled=t!=='arrow'||!E.rotating;
  $('board-stage').classList.toggle('editor-select-tool',E.active&&E.tool==='select');
  if(E.tool!=='select')$('board-stage').classList.remove('editor-grabbable','editor-grabbing');
  putProps();
