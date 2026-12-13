@@ -1,6 +1,12 @@
 /* A fresh dedicated worker per solve, with its own shared WASM heap and pthread pool. */
 'use strict';
-const runtimeURL = new URL('solver-runtime/kunsolve.js', self.location.href).href;
+const RELEASE = new URL(self.location.href).searchParams.get('v') || 'worker-2';
+function versioned(file, base) {
+  const url = new URL(file, base);
+  url.searchParams.set('v', RELEASE);
+  return url.href;
+}
+const runtimeURL = versioned('solver-runtime/kunsolve.js', self.location.href);
 // Emscripten may use self.location.href (this bootstrap URL) rather than
 // mainScriptUrlOrBlob when creating its named pthread workers. In that case
 // load the generated runtime directly: it installs its own pthread handler.
@@ -25,7 +31,7 @@ if (self.name === 'em-pthread') {
       starting('Initializing WebAssembly');
       module = await createKunsolve({
         mainScriptUrlOrBlob: runtimeURL,
-        locateFile: file => new URL(file, runtimeURL).href,
+        locateFile: file => versioned(file, runtimeURL),
         monitorRunDependencies: n => { if (n > 0 && threads > 1) starting(`Initializing ${threads}-thread pool`); },
         onProgress: line => self.postMessage({type:'progress', line}),
         print: () => {},
@@ -52,4 +58,7 @@ if (self.name === 'em-pthread') {
     self.postMessage({type:'error', message:String(event.reason?.message || event.reason)});
     self.close();
   });
+  // Acknowledge the actual worker version before the client sends any solve.
+  self.postMessage({type:'hello', protocol:2, release:RELEASE,
+    isolated:self.crossOriginIsolated === true && typeof SharedArrayBuffer === 'function'});
 }

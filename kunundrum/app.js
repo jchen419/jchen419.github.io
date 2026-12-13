@@ -8,7 +8,7 @@ const {encodeBoard,decodeBoard,encodeRoute,decodeRouteCode,readShareUrl,makeShar
 
 const $ = id => document.getElementById(id);
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const APP_VERSION = '4.23.2'; // Single source of truth; the header reads it.
+const APP_VERSION = '4.23.3'; // Single source of truth; the header reads it.
 const versionLabel = document.getElementById('app-version');
 if (versionLabel) versionLabel.textContent = 'v' + APP_VERSION;
 const brandLink = document.querySelector('.brand');
@@ -1435,6 +1435,7 @@ function boardAtCursor() {
   return validateBoard(b);
 }
 window.KunundrumHost = {
+  appVersion: APP_VERSION,
   getBoard:boardAtCursor,
   svg:draft=>renderSvg(draft,createInitialState(draft),{outlinedBallId:null}),
   stop:()=>cancelMotion(),

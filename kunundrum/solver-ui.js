@@ -18,7 +18,7 @@ function loadClient() {
   if (window.KunSolver) return Promise.resolve();
   if (!clientPromise) clientPromise = new Promise((resolve, reject) => {
     const s = document.createElement('script');
-    s.src = './solver-client.js';
+    s.src = './solver-client.js?v=' + encodeURIComponent(host().appVersion || 'worker-2');
     s.onload = resolve;
     s.onerror = () => { clientPromise = null; reject(new Error('Could not load the solver files.')); };
     document.head.append(s);

@@ -448,7 +448,7 @@ function newBoard(){const prev=snapshot();setReview(null,false);const old=E.draf
 let generating=false;
 function solverClient(){ // solver-client.js is loaded on first use (the Solver dialog loads the same script)
  if(window.KunSolver)return Promise.resolve(window.KunSolver);
- return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='./solver-client.js';s.onload=()=>resolve(window.KunSolver);s.onerror=()=>reject(new Error('Could not load the solver files.'));document.head.append(s);});
+ return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='./solver-client.js?v='+encodeURIComponent(window.KunundrumHost.appVersion||'worker-2');s.onload=()=>resolve(window.KunSolver);s.onerror=()=>reject(new Error('Could not load the solver files.'));document.head.append(s);});
 }
 async function generateResult(){ // shared with the New random button in the bottom bar (app.js)
  if(!window.KunIsolation.available())throw new Error('Generator unavailable');

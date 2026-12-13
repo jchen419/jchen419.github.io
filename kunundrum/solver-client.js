@@ -1,7 +1,10 @@
 // Browser client for the pthread-enabled WebAssembly solver. A fresh URL worker per solve.
 (function(){'use strict';
-const SCRIPT_URL=document.currentScript.src;
+const SCRIPT_URL=new URL(document.currentScript.src);
 const BASE_URL=new URL('.',SCRIPT_URL);
+// Version every lazily loaded solver asset together, including nested pthreads.
+const RELEASE=SCRIPT_URL.searchParams.get('v')||'worker-2',WORKER_PROTOCOL=2;
+function assetURL(file){const url=new URL(file,BASE_URL);url.searchParams.set('v',RELEASE);return url;}
 const available=()=>self.crossOriginIsolated===true&&typeof SharedArrayBuffer==='function';
 const maxThreads=()=>Math.min(64,Math.max(1,navigator.hardwareConcurrency||1));
 function threadCount(o){
@@ -14,7 +17,7 @@ function loadSource(){
  if(!available())return Promise.reject(new Error('Solver unavailable'));
  if(window.KUNSOLVE_VERSION&&window.KUNSOLVE_THREADED===true)return Promise.resolve(window.KUNSOLVE_VERSION);
  if(!sourcePromise)sourcePromise=new Promise((resolve,reject)=>{
-  const s=document.createElement('script');s.src=new URL('kunsolve-bundle.js',BASE_URL).href;
+  const s=document.createElement('script');s.src=assetURL('kunsolve-bundle.js').href;
   s.onload=()=>{if(window.KUNSOLVE_VERSION&&window.KUNSOLVE_THREADED===true)resolve(window.KUNSOLVE_VERSION);else{sourcePromise=null;s.remove();reject(new Error('Rebuild the solver with node Solver/wasm/build.js'));}};
   s.onerror=()=>{sourcePromise=null;s.remove();reject(new Error('Could not load solver files'));};
   document.head.appendChild(s);
@@ -54,18 +57,26 @@ function solve(code,options,onProgress){
   // C++'s search timer starts only after the module has initialized.
   startupTimer=setTimeout(()=>fail(new Error(`Solver startup timed out: ${stage}${diagnostic?' ('+diagnostic+')':''}`)),30000);
   loadSource().then(()=>{if(settled)return;
-   starting('Starting solver worker');
-   worker=new Worker(new URL('solver-worker.js',BASE_URL));
+   starting('Waiting for solver worker');
+   const url=assetURL('solver-worker.js');
+   worker=new Worker(url,{name:'kunundrum-solver'});
+   let sent=false;
    worker.onmessage=ev=>{if(settled)return;const m=ev.data;
+    if(m.type==='hello'){
+     if(m.protocol!==WORKER_PROTOCOL||m.release!==RELEASE)return fail(new Error('Solver worker version mismatch; reload the page'));
+     if(!m.isolated)return fail(new Error('Solver worker is not cross-origin isolated'));
+     if(!sent){sent=true;starting('Solver worker ready');worker.postMessage({type:'solve',code:String(code),flags,threads});}
+     return;
+    }
+    if(!sent)return fail(new Error('Unexpected response before solver worker handshake'));
     if(m.type==='startup')starting(m.line);
     else if(m.type==='diagnostic'){diagnostic=m.line;console.warn('Kunundrum solver:',m.line);}
     else if(m.type==='ready'){clearStartup();starting('Starting search');}
     else if(m.type==='progress'){clearStartup();if(onProgress)onProgress(parseProgress(m.line));}
     else if(m.type==='result'){settled=true;cleanup();resolve(Object.assign({heapMB:m.heapMB,threads:m.threads},m.result));}
     else if(m.type==='error')fail(new Error(m.message));};
-   worker.onerror=ev=>fail(new Error(ev.message||'the solver worker failed'));
+   worker.onerror=ev=>fail(new Error(ev.message||'Could not start solver worker: '+url.href));
    worker.onmessageerror=()=>fail(new Error('could not decode the solver worker message'));
-   worker.postMessage({type:'solve',code:String(code),flags,threads});
   }).catch(fail);
  });
  const cancel=()=>{if(settled)return;settled=true;cleanup();const e=new Error('cancelled');e.cancelled=true;rejectFn(e);};
