@@ -134,6 +134,7 @@ async function run(certifying) {
     lastCode = code;
     job = window.KunSolver.solve(code, options, p => {
       if (token !== runToken) return;
+      if (p.starting) { $('solver-progress').textContent = p.line + '…'; return; }
       const parts = [p.revDepth != null ? `forward depth ${p.fwdDepth ?? '?'} · reverse depth ${p.revDepth}` : p.depth != null ? `depth ${p.depth}` : '', p.states != null ? `${fmt(p.states)} states` : '', p.elapsed != null ? `${p.elapsed.toFixed(1)} s` : ''].filter(Boolean);
       $('solver-progress').textContent = 'Searching… ' + (parts.join(' · ') || p.line);
     });

@@ -41,17 +41,26 @@ function parseProgress(line){const d=/\bdepth (\d+)/g;let depth=null,m;while((m=
  const f=/\bforward depth (\d+)/.exec(line),r=/\breverse depth (\d+)/.exec(line);
  return {line,depth,fwdDepth:f?+f[1]:null,revDepth:r?+r[1]:null,states:s?+s[1]:null,elapsed:e?+e[1]:null};}
 function solve(code,options,onProgress){
- let worker=null,settled=false,rejectFn;
- const cleanup=()=>{if(worker){worker.terminate();worker=null;}};
+ let worker=null,settled=false,rejectFn,startupTimer=null;
+ let stage='Loading solver files',diagnostic='';
+ const clearStartup=()=>{if(startupTimer!==null){clearTimeout(startupTimer);startupTimer=null;}};
+ const cleanup=()=>{clearStartup();if(worker){worker.terminate();worker=null;}};
+ const starting=line=>{stage=line;if(onProgress)onProgress({...parseProgress(line),starting:true});};
  const promise=new Promise((resolve,reject)=>{rejectFn=reject;
   let flags,threads;
   try{const o=options||{};flags=buildFlags(o);threads=threadCount(o);if(!available())throw new Error('Solver unavailable');}
   catch(e){settled=true;reject(e);return;}
   const fail=e=>{if(settled)return;settled=true;cleanup();reject(e);};
+  // C++'s search timer starts only after the module has initialized.
+  startupTimer=setTimeout(()=>fail(new Error(`Solver startup timed out: ${stage}${diagnostic?' ('+diagnostic+')':''}`)),30000);
   loadSource().then(()=>{if(settled)return;
+   starting('Starting solver worker');
    worker=new Worker(new URL('solver-worker.js',BASE_URL));
    worker.onmessage=ev=>{if(settled)return;const m=ev.data;
-    if(m.type==='progress'){if(onProgress)onProgress(parseProgress(m.line));}
+    if(m.type==='startup')starting(m.line);
+    else if(m.type==='diagnostic'){diagnostic=m.line;console.warn('Kunundrum solver:',m.line);}
+    else if(m.type==='ready'){clearStartup();starting('Starting search');}
+    else if(m.type==='progress'){clearStartup();if(onProgress)onProgress(parseProgress(m.line));}
     else if(m.type==='result'){settled=true;cleanup();resolve(Object.assign({heapMB:m.heapMB,threads:m.threads},m.result));}
     else if(m.type==='error')fail(new Error(m.message));};
    worker.onerror=ev=>fail(new Error(ev.message||'the solver worker failed'));

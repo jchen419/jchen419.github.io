@@ -31,14 +31,51 @@ async function serviceWorker(){
  assert.equal(r.headers.get('Cross-Origin-Opener-Policy'),'same-origin');assert.equal(r.headers.get('Cross-Origin-Embedder-Policy'),'require-corp');
  response=null;listeners.fetch({request:new Request('https://external.test/file'),respondWith:p=>response=p});assert.equal(response,null);
 }
+// Emscripten can spawn a named pthread at the bootstrap script URL. Its
+// initialization protocol must go to the imported runtime, not our solve handler.
+async function workerEntrypoint(){
+ const runtime='https://example.test/kunundrum/solver-runtime/kunsolve.js';
+ function worker(name){
+  const posted=[],events={};let imports=0,closed=0,cleaned=0;
+  const ctx={name,URL,SharedArrayBuffer,crossOriginIsolated:true,location:{href:'https://example.test/kunundrum/solver-worker.js'},
+   postMessage:m=>posted.push(m),close:()=>closed++,addEventListener:(type,cb)=>events[type]=cb};
+  ctx.self=ctx;
+  ctx.importScripts=url=>{assert.equal(url,runtime);imports++;
+   if(name==='em-pthread')ctx.onmessage=({data:m})=>{assert.equal(m.cmd,1);ctx.postMessage({cmd:3});};
+   else ctx.createKunsolve=async opts=>{
+    assert.equal(ctx.KUN_PTHREAD_POOL_SIZE,4);assert.equal(opts.locateFile('kunsolve.wasm'),runtime.replace('.js','.wasm'));
+    opts.monitorRunDependencies(1);opts.monitorRunDependencies(0);
+    return {ccall:()=>JSON.stringify({status:'OPTIMAL'}),HEAPU8:{length:64*1048576},PThread:{terminateAllThreads:()=>cleaned++}};
+   };
+  };
+  vm.runInNewContext(source('solver-worker.js'),ctx);
+  return {ctx,posted,events,counts:()=>[imports,closed,cleaned]};
+ }
+ const child=worker('em-pthread');assert.deepEqual(child.counts(),[1,0,0]);
+ child.ctx.onmessage({data:{cmd:1}});assert.equal(child.posted[0].cmd,3);assert.deepEqual(child.counts(),[1,0,0]);
+ const parent=worker('');assert.deepEqual(parent.counts(),[0,0,0]);
+ await parent.ctx.onmessage({data:{type:'solve',threads:4,code:'K4.test',flags:'--threads 4'}});
+ assert.deepEqual(parent.posted.map(m=>m.type),['startup','startup','startup','ready','result']);
+ assert.equal(parent.posted.at(-1).result.status,'OPTIMAL');assert.deepEqual(parent.counts(),[1,1,1]);
+ const rejected=worker('');rejected.events.unhandledrejection({reason:new Error('dependency failed'),preventDefault:()=>{}});
+ assert.equal(rejected.posted[0].message,'dependency failed');assert.equal(rejected.counts()[1],1);
+}
 async function client(){
- let made=0,terminated=0,posted;
- class Worker{constructor(url){assert.equal(url.href,'https://example.test/kunundrum/solver-worker.js');made++;}terminate(){terminated++;}postMessage(m){posted=m;}}
- const ctx={document:{currentScript:{src:'https://example.test/kunundrum/solver-client.js'}},URL,Worker,navigator:{hardwareConcurrency:8},crossOriginIsolated:true,SharedArrayBuffer,KUNSOLVE_VERSION:'0.31',KUNSOLVE_THREADED:true};ctx.self=ctx.window=ctx;
+ let made=0,terminated=0,posted,active,timer;
+ class Worker{constructor(url){assert.equal(url.href,'https://example.test/kunundrum/solver-worker.js');made++;active=this;}terminate(){terminated++;}postMessage(m){posted=m;}}
+ const ctx={document:{currentScript:{src:'https://example.test/kunundrum/solver-client.js'}},URL,Worker,navigator:{hardwareConcurrency:8},crossOriginIsolated:true,SharedArrayBuffer,KUNSOLVE_VERSION:'0.31',KUNSOLVE_THREADED:true,setTimeout:fn=>{timer=fn;return 1;},clearTimeout:()=>{timer=null;},console:{warn:()=>{}}};ctx.self=ctx.window=ctx;
  vm.runInNewContext(source('solver-client.js'),ctx);const c=ctx.KunSolver;
  assert.equal(c.buildFlags({}),'--threads 1');assert.match(c.buildFlags({threads:4}),/--threads 4/);assert.match(c.buildFlags({threads:4,algorithm:'beam'}),/--threads 1/);
  for(const threads of [0,-1,1.5,9,NaN])assert.throws(()=>c.buildFlags({threads}),/invalid threads/);
  const job=c.solve('K4.test',{threads:4});await Promise.resolve();assert.equal(made,1);assert.equal(posted.threads,4);job.cancel();await assert.rejects(job.promise,e=>e.cancelled===true);assert.equal(terminated,1);
- ctx.crossOriginIsolated=false;await assert.rejects(c.solve('K4.test',{}).promise,/unavailable/);assert.equal(made,1);
+ assert.equal(timer,null,'cancel clears startup timer');
+ const progress=[];const timed=c.solve('K4.test',{threads:4},p=>progress.push(p));await Promise.resolve();
+ active.onmessage({data:{type:'startup',line:'Initializing 4-thread pool'}});
+ active.onmessage({data:{type:'diagnostic',line:'worker failed to load'}});
+ assert.equal(progress.at(-1).starting,true);assert.equal(progress.at(-1).line,'Initializing 4-thread pool');
+ timer();await assert.rejects(timed.promise,/startup timed out: Initializing 4-thread pool.*worker failed to load/);assert.equal(terminated,2);assert.equal(timer,null);
+ const ready=c.solve('K4.test',{});await Promise.resolve();active.onmessage({data:{type:'ready'}});assert.equal(timer,null,'ready clears startup timer');
+ active.onmessage({data:{type:'result',result:{status:'OPTIMAL'},threads:1}});assert.equal((await ready.promise).status,'OPTIMAL');
+ ctx.crossOriginIsolated=false;await assert.rejects(c.solve('K4.test',{}).promise,/unavailable/);assert.equal(made,3);
 }
-(async()=>{await isolation();await serviceWorker();await client();console.log('isolation-test: registration, single reload, loop guard, ranges, thread flags, cancellation and unavailable paths passed');})().catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{await isolation();await serviceWorker();await workerEntrypoint();await client();console.log('isolation-test: registration, single reload, loop guard, ranges, pthread entrypoint, thread flags, startup timeout, cancellation and unavailable paths passed');})().catch(e=>{console.error(e);process.exitCode=1;});
