@@ -8,7 +8,7 @@ const {encodeBoard,decodeBoard,encodeRoute,decodeRouteCode,readShareUrl,makeShar
 
 const $ = id => document.getElementById(id);
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const APP_VERSION = '4.23.4'; // Single source of truth; the header reads it.
+const APP_VERSION = '4.23.5'; // Single source of truth; the header reads it.
 const versionLabel = document.getElementById('app-version');
 if (versionLabel) versionLabel.textContent = 'v' + APP_VERSION;
 const brandLink = document.querySelector('.brand');
@@ -24,10 +24,7 @@ const GLYPHS = { u: '↑', d: '↓', l: '←', r: '→' };
 const ICON_PATHS = {
   'arrow-right': '<path d="M5 12h14m-6-6 6 6-6 6"/>',
   'arrow-down-left': '<path d="M18 6 6 18m0-9v9h9"/>',
-  'chevron-up': '<path d="m6 15 6-6 6 6"/>',
   'chevron-down': '<path d="m6 9 6 6 6-6"/>',
-  'chevron-left': '<path d="m15 6-6 6 6 6"/>',
-  'chevron-right': '<path d="m9 6 6 6-6 6"/>',
   'close': '<path d="m6 6 12 12M6 18 18 6"/>',
   'copy': '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
   'share': '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.5 6.6-4m-6.6 7 6.6 4"/>',
@@ -358,6 +355,17 @@ function tunnelLabel(side, label, show) {
   return `<text class="tile-label" x="${dx}" y="${dy}" dominant-baseline="central" fill="#e6f7ff" style="font-size:12px;font-weight:700;paint-order:stroke;stroke:#06131b;stroke-width:3;stroke-linejoin:round">${label}</text>`;
 }
 
+// Shared board and editor arrow artwork. Palette directions are static even for rotating arrows.
+function renderArrowArtwork(arrow, prefix, animate) {
+    const degrees={r:0,d:90,l:180,u:270}[arrow.direction], color=arrow.rotating?'#ff8a9b':'#a0cddb', glow=arrow.rotating?'#ff2a45':'#2a86b0';
+    const chev=[-19,-8,3].map((a,i)=>`<polygon points="${a},-14 ${a+6},-14 ${a+16},0 ${a+6},14 ${a},14 ${a+10},0" opacity="${[.62,1,.45][i]}"/>`).join('');
+  return `<g transform="rotate(${degrees})"><g${arrow.rotating&&animate?` class="rotating-arrow" data-type="${arrow.type||'cw'}" style="transform:rotate(${arrowAngle(arrow.type,clock.ticks)}deg)"`:''}><g fill="${glow}" filter="url(#${prefix}-glow)" opacity=".9">${chev}</g><g fill="${color}" stroke="${color}" stroke-width=".8" stroke-linejoin="round">${chev}</g></g></g>`;
+}
+function arrowPaletteIcon(direction, rotating) {
+  const prefix='arrow-palette-'+direction;
+  return `<svg class="tool-icon-svg" viewBox="-24 -24 48 48" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs><filter id="${prefix}-glow" x="-35%" y="-35%" width="170%" height="170%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3"/></filter></defs>${renderArrowArtwork({direction,rotating},prefix,false)}</svg>`;
+}
+
 function renderSvg(b, s, options = {}) {
   const mini = !!options.mini;
   const theme = WALL_THEMES[b.wallColor] || WALL_THEMES.B;
@@ -427,17 +435,16 @@ function renderSvg(b, s, options = {}) {
     svg += `<g role="img" aria-label="${on?'Active':'Inactive'} wall${label?' · switch '+label:''} ${pos(gate)}" transform="translate(${p.x},${p.y})">${on?`<rect x="-27" y="-27" width="54" height="54" rx="2" fill="none" stroke="#ffe85c" stroke-width="7" opacity=".25" filter="url(#${prefix}-glow)"/><rect class="gate-on" x="-27" y="-27" width="54" height="54" rx="2" fill="url(#${prefix}-gate)" stroke="url(#${prefix}-gate)" style="stroke-width:3.8"/>`:''}<rect class="${on?'gate-face':'gate-off'}" x="${-inset}" y="${-inset}" width="${inset*2}" height="${inset*2}" rx="1.5" fill="url(#${prefix}-gate-metal)" stroke="${on?'#b6aa45':'#77818c'}" style="opacity:1;stroke-dasharray:none;stroke-width:1.1"/><rect x="${1-inset}" y="${1-inset}" width="${inset*2-2}" height="${inset*2-2}" rx="1" fill="url(#${prefix}-gate-texture)"/><path d="M0 ${2-inset}V${inset-2}M${2-inset} 0H${inset-2}" fill="none" stroke="#242c34" stroke-width="2"/><path d="M2 ${2-inset}V${inset-2}M${2-inset} 2H${inset-2}" fill="none" stroke="#89939d" stroke-opacity=".32" stroke-width=".8"/>${label?`<text class="tile-label" x="0" y="0" dominant-baseline="central" fill="${on?'#fff1b8':'#dbe2e8'}" style="font-size:${label.length>4?10:14}px;font-weight:700;paint-order:stroke;stroke:#1c252e;stroke-width:3;stroke-linejoin:round">${label}</text>`:''}</g>`;
   }
   for (const arrow of b.arrows) {
-    const p=xy(arrow), degrees={r:0,d:90,l:180,u:270}[arrow.direction], color=arrow.rotating?'#ff8a9b':'#a0cddb', glow=arrow.rotating?'#ff2a45':'#2a86b0';
-    const chev=[-19,-8,3].map((a,i)=>`<polygon points="${a},-14 ${a+6},-14 ${a+16},0 ${a+6},14 ${a},14 ${a+10},0" opacity="${[.62,1,.45][i]}"/>`).join('');
-    svg += `<g role="img" aria-label="${arrow.rotating?({ccw:'Counterclockwise rotating',flip:'Flipping'}[arrow.type]||'Clockwise rotating'):'Fixed'} arrow ${DIRECTION_NAMES[arrow.direction]} ${pos(arrow)}" transform="translate(${p.x},${p.y})"><g transform="rotate(${degrees})"><g${arrow.rotating&&(!shared||ANIMATE_PREVIEWS)?` class="rotating-arrow" data-type="${arrow.type||'cw'}" style="transform:rotate(${arrowAngle(arrow.type,clock.ticks)}deg)"`:''}><g fill="${glow}" filter="url(#${prefix}-glow)" opacity=".9">${chev}</g><g fill="${color}" stroke="${color}" stroke-width=".8" stroke-linejoin="round">${chev}</g></g></g></g>`;
+    const p=xy(arrow);
+    svg += `<g role="img" aria-label="${arrow.rotating?({ccw:'Counterclockwise rotating',flip:'Flipping'}[arrow.type]||'Clockwise rotating'):'Fixed'} arrow ${DIRECTION_NAMES[arrow.direction]} ${pos(arrow)}" transform="translate(${p.x},${p.y})">${renderArrowArtwork(arrow,prefix,!shared||ANIMATE_PREVIEWS)}</g>`;
   }
   for (const teleport of b.teleports) {
-    const p=xy(teleport), on=s.teleportActive[teleport.id], universal=teleport.color==='*';
+    const p=xy(teleport), on=s.teleportActive[teleport.id], universal=teleport.color==='*', label=labels.teleports.get(teleport.id);
     const metal=!on||b.switches.some(sw=>sw.controls.includes(teleport.id)); // metal base: inactive, or switchable (stays when on)
     const color=on?(universal?'#c6cdd3':PALETTE[teleport.color]):'#a3afb9';
     const name=universal?'universal':COLOR_NAMES[teleport.color];
     const arcs=[45,135,225,315].map(a=>{const pt=d=>{const r=(a+d)*Math.PI/180;return `${(23*Math.cos(r)).toFixed(2)} ${(23*Math.sin(r)).toFixed(2)}`;};return `M${pt(-17)}A23 23 0 0 1 ${pt(17)}`;}).join('');
-    svg += `<g role="img" aria-label="${on?'Active':'Inactive'} ${name} teleport ${pos(teleport)}" transform="translate(${p.x},${p.y})">${!metal?`<rect x="-25" y="-25" width="50" height="50" fill="${color}" fill-opacity=".14"/>`:`<rect x="-25" y="-25" width="50" height="50" rx="1.5" fill="url(#${prefix}-gate-metal)" stroke="#77818c" style="stroke-width:1.1"/><rect x="-24" y="-24" width="48" height="48" rx="1" fill="url(#${prefix}-gate-texture)"/><path d="M0 -23V23M-23 0H23" fill="none" stroke="#242c34" stroke-width="2"/><path d="M2 -23V23M-23 2H23" fill="none" stroke="#89939d" stroke-opacity=".32" stroke-width=".8"/>`}<g fill="none" stroke="${color}" stroke-opacity="${on?'.5':'1'}" stroke-width="${on?1:1.4}"><circle r="19"/><circle r="13.5"/><circle r="8"/></g>${on?`<g filter="url(#${prefix}-glow)" opacity=".8"><path d="${arcs}" fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round"/><circle r="5" fill="${color}"/></g>`:''}<path d="${arcs}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round" stroke-opacity="1"/><circle r="4.5" fill="${color}" fill-opacity="1"/><circle r="2.2" fill="#fff" fill-opacity=".85"/></g>`;
+    svg += `<g role="img" aria-label="${on?'Active':'Inactive'} ${name} teleport${label?' · switch '+escape(label):''} ${pos(teleport)}" transform="translate(${p.x},${p.y})">${!metal?`<rect x="-25" y="-25" width="50" height="50" fill="${color}" fill-opacity=".14"/>`:`<rect x="-25" y="-25" width="50" height="50" rx="1.5" fill="url(#${prefix}-gate-metal)" stroke="#77818c" style="stroke-width:1.1"/><rect x="-24" y="-24" width="48" height="48" rx="1" fill="url(#${prefix}-gate-texture)"/><path d="M0 -23V23M-23 0H23" fill="none" stroke="#242c34" stroke-width="2"/><path d="M2 -23V23M-23 2H23" fill="none" stroke="#89939d" stroke-opacity=".32" stroke-width=".8"/>`}<g fill="none" stroke="${color}" stroke-opacity="${on?'.5':'1'}" stroke-width="${on?1:1.4}"><circle r="19"/><circle r="13.5"/><circle r="8"/></g>${on?`<g filter="url(#${prefix}-glow)" opacity=".8"><path d="${arcs}" fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round"/><circle r="5" fill="${color}"/></g>`:''}<path d="${arcs}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round" stroke-opacity="1"/>${label?`<text class="tile-label" x="0" y="0" dominant-baseline="central" fill="${on?'#f4fcff':'#dbe2e8'}" style="font-size:${label.length>4?10:14}px;font-weight:700;paint-order:stroke;stroke:#1c252e;stroke-width:3;stroke-linejoin:round">${escape(label)}</text>`:`<circle r="4.5" fill="${color}" fill-opacity="1"/><circle r="2.2" fill="#fff" fill-opacity=".85"/>`}</g>`;
   }
   for (const sw of b.switches) {
     const p=xy(sw), label=labels.switches.get(sw.id), on=s.switchOn?.[sw.id]??sw.on??false;
@@ -1467,6 +1474,7 @@ window.KunundrumHost = {
   showReview:()=>openDialog('shot-dialog'),
   // Genuine board artwork for one tile, cropped from a 3x3 board so it looks exactly as on the board.
   icon:spec=>{
+    if(spec.type==='arrow'&&spec.palette)return arrowPaletteIcon(spec.direction,!!spec.rotating);
     const at={x:2,y:2},c=['R','G','B','Y'].includes(spec.color)?spec.color:'R';
     const b={id:'icon-'+spec.type,title:'',width:3,height:3,walls:[],balls:[],goals:[],arrows:[],gates:[],switches:[],teleports:[],hexes:[]};
     if(spec.type==='ball')b.balls.push({...at,color:c,id:c});

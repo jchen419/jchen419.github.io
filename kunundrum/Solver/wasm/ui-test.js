@@ -72,24 +72,48 @@ const {server}=require('./test-server');
  await page.keyboard.press('Escape');
  // 6. editing disables the button
  await page.click('#edit-mode-button');assert(await page.isDisabled('#open-solver'),'solver button should be disabled while editing');
- // Arrow directions use accessible chevrons; the rotation checkbox stays put.
+ // Arrow directions use static board artwork in a compact circular palette.
  await page.click('[data-editor-tool="arrow"]');
- for(const [dir,name] of [['u','up'],['d','down'],['l','left'],['r','right']]){
+ for(const [dir,angle] of [['u',270],['d',90],['l',180],['r',0]]){
   const control=page.locator('[data-editor-direction="'+dir+'"]');
-  assert.equal(await control.locator('[data-icon="chevron-'+name+'"] svg path').count(),1);
+  const glyph=control.locator('[data-direction-icon="'+dir+'"] svg');
+  assert.equal(await glyph.locator('g[fill="#a0cddb"] polygon').count(),3);
+  assert.equal(await glyph.locator('g[transform="rotate('+angle+')"]').count(),1);
+  assert.equal(await glyph.locator('.rotating-arrow').count(),0);
+  assert.equal(await control.evaluate(el=>getComputedStyle(el).borderRadius),'50%');
   await control.click();assert.equal(await control.getAttribute('aria-pressed'),'true');
  }
  const rotating=page.locator('#editor-rotating'),type=page.locator('#editor-arrow-type');
  await rotating.uncheck();assert(await type.isHidden()&&await type.isDisabled());
  const checkboxPosition=await rotating.boundingBox();
  await rotating.check();assert(await type.isVisible()&&await type.isEnabled());
+ assert.equal(await page.locator('#editor-directions g[fill="#ff8a9b"] polygon').count(),12);
+ assert.equal(await page.locator('#editor-directions .rotating-arrow').count(),0);
+ assert(await page.locator('#editor-directions').evaluate(el=>el.classList.contains('rotating')));
  assert.deepStrictEqual(await rotating.boundingBox(),checkboxPosition,'checkbox moved when rotation was enabled');
  await type.selectOption('ccw');await rotating.uncheck();
+ assert.equal(await page.locator('#editor-directions g[fill="#a0cddb"] polygon').count(),12);
  assert.deepStrictEqual(await rotating.boundingBox(),checkboxPosition,'checkbox moved when rotation was disabled');
  assert(await type.isHidden());await rotating.check();assert.equal(await type.inputValue(),'ccw');
  await rotating.uncheck();await page.click('[data-editor-tool="gate"]');
  assert(await page.isHidden('#editor-arrow-type-label')&&await page.isVisible('#editor-active-label'));
  await page.click('#edit-mode-button');assert(await page.isEnabled('#open-solver'));
+ // Controlled teleport labels agree with gates and shared switch groups; uncontrolled ones have none.
+ const teleportLabels=await page.evaluate(()=>{
+  const board=Core.validateBoard({id:'labels',title:'Labels',width:4,height:4,
+   balls:[{color:'R',x:1,y:1}],goals:[{color:'R',x:4,y:4}],
+   gates:[{id:'G1',x:1,y:2,active:false}],
+   switches:[{id:'S1',x:2,y:2,controls:['G1','T1','T2']},{id:'S2',x:3,y:2,controls:['T3','T4']},{id:'S3',x:4,y:2,controls:['T1','G1','T2']}],
+   teleports:['R','R','B','B','G','G'].map((color,i)=>({id:'T'+(i+1),color,x:i<4?i+1:i-2,y:i<4?3:4,active:i!==1&&i!==3}))});
+  const read=()=>{const doc=new DOMParser().parseFromString(KunundrumHost.svg(board),'image/svg+xml');
+   return [...doc.querySelectorAll('g[role="img"]')].filter(g=>/ teleport | wall | switch /.test(g.getAttribute('aria-label')||'')).map(g=>g.querySelector('.tile-label')?.textContent||'');};
+  const toggle=document.getElementById('toggle-labels'),was=toggle.getAttribute('aria-pressed')==='true';
+  if(!was)toggle.click();
+  const shown=read();toggle.click();const hidden=read();if(was)toggle.click();
+  return {shown,hidden};
+ });
+ assert.deepStrictEqual(teleportLabels.shown,['1','1','1','2','2','','','1','2','1']);
+ assert(teleportLabels.hidden.every(s=>s===''));
  // 7. Certify must not treat a depth-limited score bound as a global optimality proof.
  await open('1.8',true);
  await page.fill('#solver-max-depth','2');

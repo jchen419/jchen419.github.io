@@ -99,7 +99,7 @@ Coordinate and index conventions:
 - Screenshot parser: OpenCV uses row-down screen coordinates; output JSON uses bottom-left coordinates.
 - Compact-route move index: `4 * indexInCurrentUnlockedBalls + directionIndex`, where direction indices are `u=0, d=1, l=2, r=3`.
 
-**Switch mappings are explicit data**: each switch has one `controls` list of gate and teleport IDs. The numeric/cardinal appearance of a switch is not the mapping. Only the screenshot parser guesses (each unmapped element goes to its nearest switch, Manhattan distance) and reports the guess as a warning; in the editor the mapping is typed into the switch's "Gate/Teleport IDs" field only (gates and teleports show just their ID). The screenshot parser can emit an unresolved mapping warning and an editable, not-yet-authoritative JSON board.
+**Switch mappings are explicit data**: each switch has one `controls` list of gate and teleport IDs. Switches, gates and controlled teleports share a display label for each distinct control list when there is more than one switch group; those labels are not the mapping. Only the screenshot parser guesses (each unmapped element goes to its nearest switch, Manhattan distance) and reports the guess as a warning; in the editor the mapping is typed into the switch's "Gate/Teleport IDs" field only (gate and teleport property panels show just their ID). The screenshot parser can emit an unresolved mapping warning and an editable, not-yet-authoritative JSON board.
 
 ## 4. K4 board code
 

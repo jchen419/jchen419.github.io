@@ -171,6 +171,12 @@ function renderIcons(){
   if(el.dataset.iconKey===key)continue;
   el.dataset.iconKey=key;el.innerHTML=iconCache[key]||(iconCache[key]=host().icon(args));
  }
+ $('editor-directions').classList.toggle('rotating',E.rotating);
+ for(const el of document.querySelectorAll('[data-direction-icon]')){
+  const args={type:'arrow',direction:el.dataset.directionIcon,rotating:E.rotating,palette:true},key=JSON.stringify(args);
+  if(el.dataset.iconKey===key)continue;
+  el.dataset.iconKey=key;el.innerHTML=iconCache[key]||(iconCache[key]=host().icon(args));
+ }
 }
 function syncJson(){const box=$('editor-json');if(!$('editor-json-box').hidden&&document.activeElement!==box&&E.draft)box.value=JSON.stringify(E.draft,null,2);}
 function setReview(source,show=true){
