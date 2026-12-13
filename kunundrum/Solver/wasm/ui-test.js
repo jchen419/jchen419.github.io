@@ -7,7 +7,19 @@ const {server}=require('./test-server');
  const open=async (id,withRoute=false)=>{await page.goto('http://127.0.0.1:'+s.address().port+'/index.html#level='+id);await page.reload();await page.waitForSelector('#open-solver');if(withRoute)await page.keyboard.press('Shift+S');await page.click('#open-solver');await page.waitForSelector('#solver-dialog[open]');};
  const text=id=>page.textContent(id);
  // 1. open on 6.6 with its saved solution loaded as the current route; without a route Certify is disabled
- await open('6.6');assert(/no complete route/.test(await text('#solver-code-help')));assert(await page.isDisabled('#solver-certify'));await page.keyboard.press('Escape');
+ await open('6.6');
+ // Basic limits are visible together below the board code; the position controls use the saved-route link style.
+ const layout=await page.evaluate(()=>{
+  const rect=id=>document.getElementById(id).getBoundingClientRect();
+  const ids=['solver-seconds','solver-memory','solver-threads'], boxes=ids.map(rect);
+  const links=['solver-use-initial','solver-use-position'].map(id=>document.getElementById(id));
+  return {below:boxes[0].top>rect('solver-code').bottom, sameRow:boxes.every(b=>Math.abs(b.top-boxes[0].top)<1),
+   ordered:boxes.every((b,i)=>i===0||b.left>boxes[i-1].left),
+   links:links.every(b=>b.classList.contains('text-button')&&b.querySelector('[data-icon="arrow-down-left"]'))};
+ });
+ assert.deepStrictEqual(layout,{below:true,sameRow:true,ordered:true,links:true});
+ assert(await page.isVisible('#solver-threads'));assert.equal(await page.inputValue('#solver-threads'),'1');
+ assert(/no complete route/.test(await text('#solver-code-help')));assert(await page.isDisabled('#solver-certify'));await page.keyboard.press('Escape');
  await open('6.6',true);assert(/6\.6/.test(await text('#solver-code-help')),await text('#solver-code-help'));assert(/current route: 18 moves, score 18/.test(await text('#solver-code-help')));
  assert(await page.isEnabled('#solver-certify'));
  // 2. certify -> certified optimal
