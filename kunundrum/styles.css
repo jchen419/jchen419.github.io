@@ -477,18 +477,17 @@ body.edit-mode .board-bottom .view-options,body.edit-mode #board-hint{display:no
 .editor-colors button{width:30px;height:30px;flex-shrink:0;border-radius:50%;background:var(--tool-color);border:3px solid #15252d;color:#20252a;cursor:pointer;box-shadow:0 0 5px var(--tool-color)}
 .editor-colors button.chosen{outline:2px solid white;outline-offset:2px}
 .editor-wall-colors{display:flex;align-items:center;justify-content:center;gap:12px;font-size:11px;color:#a3b9c6}
-.editor-directions{display:flex;gap:8px;justify-content:center;--arrow-rim:#2a86b0;--arrow-bg:#102631}
-.editor-directions.rotating{--arrow-rim:#ff2a45;--arrow-bg:#30151e}
-.editor-directions button{display:flex;align-items:center;justify-content:center;width:30px;height:30px;flex-shrink:0;border:2px solid var(--arrow-rim);border-radius:50%;background:var(--arrow-bg);cursor:pointer;padding:0;box-shadow:0 0 5px var(--arrow-rim)}
-.editor-directions button.chosen{outline:2px solid white;outline-offset:2px}
-.editor-direction-glyph{display:block;width:100%;height:100%;pointer-events:none}
-.editor-direction-glyph svg{display:block;width:100%;height:100%}
+.editor-directions{display:flex;gap:8px;justify-content:center}
+.editor-directions button,#editor-colors button{display:flex;align-items:center;justify-content:center;width:30px;height:30px;flex-shrink:0;border:0;border-radius:50%;background:none;cursor:pointer;padding:0;box-shadow:none}
+.editor-directions button.chosen,#editor-colors button.chosen{outline:2px solid white;outline-offset:2px}
+.editor-direction-glyph,.editor-color-glyph{display:block;width:100%;height:100%;pointer-events:none}
+.editor-direction-glyph svg,.editor-color-glyph svg{display:block;width:100%;height:100%}
 .editor-param-row{display:flex;gap:12px;align-items:center}
 .editor-param-row label{flex:1}
 .editor-param-row .editor-checkbox{flex-direction:row;align-items:center;color:#c1d5df;font-size:12px}
 .editor-param-row .editor-checkbox input{width:auto}
 #editor-arrow-type-label.inactive{visibility:hidden}
-.editor-properties{display:grid;gap:8px;border-top:1px solid #28404b;padding-top:12px}
+.editor-properties{display:grid;gap:8px}
 .editor-object-title{font-size:12px;font-weight:600}
 .editor-delete{width:100%}
 .editor-action-row button{flex:1;font-size:11px;min-width:0;padding:9px 6px}

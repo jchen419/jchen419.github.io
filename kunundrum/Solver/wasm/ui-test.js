@@ -72,6 +72,24 @@ const {server}=require('./test-server');
  await page.keyboard.press('Escape');
  // 6. editing disables the button
  await page.click('#edit-mode-button');assert(await page.isDisabled('#open-solver'),'solver button should be disabled while editing');
+ // Context palettes use actual object artwork, and only the wall tool retains the floor.
+ for(const tool of ['ball','goal','teleport']){
+  await page.click('[data-editor-tool="'+tool+'"]');
+  for(const color of ['R','G','B','Y']){
+   const glyph=page.locator('[data-color-icon="'+color+'"] svg');
+   const selector=tool==='ball'?'.orb-core':tool==='goal'?'g[role="img"] circle[r="22.5"]':'g[role="img"] circle[r="19"]';
+   assert(await glyph.locator(selector).count()>0);
+   assert.equal(await glyph.locator('.grid-cell').count(),0);
+  }
+  assert.equal(await page.locator('#editor-colors button.chosen').count(),1);
+  assert.equal(await page.isVisible('#editor-universal-color'),tool==='teleport');
+ }
+ assert(await page.locator('[data-color-icon="*"] svg g[role="img"] circle[r="19"]').count()>0);
+ await page.click('#editor-universal-color');await page.click('[data-editor-tool="ball"]');
+ assert.equal(await page.getAttribute('#editor-colors button.chosen','data-editor-color'),'G');
+ for(const tool of ['ball','goal','gate','switch','arrow','teleport','tunnel','hex'])assert.equal(await page.locator('[data-tool-icon="'+tool+'"] svg .grid-cell').count(),0);
+ assert.equal(await page.locator('[data-tool-icon="wall"] svg .grid-cell').count(),1);
+ assert.equal(await page.locator('#editor-properties').evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');
  // Arrow directions use static board artwork in a compact circular palette.
  await page.click('[data-editor-tool="arrow"]');
  for(const [dir,angle] of [['u',270],['d',90],['l',180],['r',0]]){
@@ -81,6 +99,8 @@ const {server}=require('./test-server');
   assert.equal(await glyph.locator('g[transform="rotate('+angle+')"]').count(),1);
   assert.equal(await glyph.locator('.rotating-arrow').count(),0);
   assert.equal(await control.evaluate(el=>getComputedStyle(el).borderRadius),'50%');
+  assert.equal(await control.evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');
+  assert.equal(await control.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
   await control.click();assert.equal(await control.getAttribute('aria-pressed'),'true');
  }
  const rotating=page.locator('#editor-rotating'),type=page.locator('#editor-arrow-type');
@@ -89,7 +109,7 @@ const {server}=require('./test-server');
  await rotating.check();assert(await type.isVisible()&&await type.isEnabled());
  assert.equal(await page.locator('#editor-directions g[fill="#ff8a9b"] polygon').count(),12);
  assert.equal(await page.locator('#editor-directions .rotating-arrow').count(),0);
- assert(await page.locator('#editor-directions').evaluate(el=>el.classList.contains('rotating')));
+ assert.equal(await page.locator('#editor-directions button.chosen').evaluate(el=>getComputedStyle(el).outlineColor),'rgb(255, 255, 255)');
  assert.deepStrictEqual(await rotating.boundingBox(),checkboxPosition,'checkbox moved when rotation was enabled');
  await type.selectOption('ccw');await rotating.uncheck();
  assert.equal(await page.locator('#editor-directions g[fill="#a0cddb"] polygon').count(),12);

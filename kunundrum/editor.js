@@ -165,13 +165,24 @@ function putProps(){
 }
 const iconCache={};
 function renderIcons(){
- const color=E.color,spec={ball:{color},goal:{color},wall:{wallColor:E.draft?.wallColor},gate:{active:E.activeTile},switch:{},arrow:{direction:E.direction,rotating:E.rotating,arrowType:E.arrowType},teleport:{color,active:E.activeTile},hex:{value:E.hexValue||-5}};
+ const color=E.color,ballColor=color==='*'?'G':color;
+ const spec={ball:{color:ballColor},goal:{color:ballColor},wall:{wallColor:E.draft?.wallColor},gate:{active:E.activeTile},switch:{},arrow:{direction:E.direction,rotating:E.rotating,arrowType:E.arrowType},teleport:{color,active:E.activeTile},hex:{value:E.hexValue||-5}};
  for(const el of document.querySelectorAll('[data-tool-icon]')){
   const type=el.dataset.toolIcon,args={type,...spec[type]},key=JSON.stringify(args);
   if(el.dataset.iconKey===key)continue;
   el.dataset.iconKey=key;el.innerHTML=iconCache[key]||(iconCache[key]=host().icon(args));
  }
- $('editor-directions').classList.toggle('rotating',E.rotating);
+ // Each context uses its actual object artwork. Keep the color choices colored even
+ // when placing inactive teleports (the inactive board artwork is always gray).
+ if(['ball','goal','teleport'].includes(E.tool)){
+  for(const el of document.querySelectorAll('[data-color-icon]')){
+   const color=el.dataset.colorIcon;
+   if(color==='*'&&E.tool!=='teleport')continue;
+   const args={type:E.tool,color,active:true,palette:true},key=JSON.stringify(args);
+   if(el.dataset.iconKey===key)continue;
+   el.dataset.iconKey=key;el.innerHTML=iconCache[key]||(iconCache[key]=host().icon(args));
+  }
+ }
  for(const el of document.querySelectorAll('[data-direction-icon]')){
   const args={type:'arrow',direction:el.dataset.directionIcon,rotating:E.rotating,palette:true},key=JSON.stringify(args);
   if(el.dataset.iconKey===key)continue;
@@ -186,6 +197,8 @@ function setReview(source,show=true){
  canvas.width=w;canvas.height=h;canvas.getContext('2d').drawImage(source,0,0,w,h);thumb.hidden=false;
 }
 function refresh(){
+ // Universal is a teleport-only choice, never a ball or goal color.
+ if(E.color==='*'&&['ball','goal'].includes(E.tool))E.color='G';
  renderIcons();
  if(E.tool!=='tunnel')E.pendingTunnel=null;
  if(E.active&&document.activeElement!==$('editor-title'))$('editor-title').value=E.draft.title;
@@ -499,10 +512,10 @@ panel.addEventListener('click',event=>{
  const w=event.target.closest('[data-editor-wall-color]');if(w&&E.draft){const prev=snapshot();if(w.dataset.editorWallColor==='B')delete E.draft.wallColor;else E.draft.wallColor=w.dataset.editorWallColor;remember(prev);refresh();renderDraft();return;}
  const d=event.target.closest('[data-editor-direction]');if(d){E.direction=d.dataset.editorDirection;refresh();return;}
 });
-$('editor-hex').addEventListener('change',e=>E.hexValue=Number(e.target.value)||-5);
+$('editor-hex').addEventListener('change',e=>{E.hexValue=Number(e.target.value)||-5;refresh();});
 $('editor-rotating').addEventListener('change',e=>{E.rotating=e.target.checked;refresh();});
-$('editor-arrow-type').addEventListener('change',e=>E.arrowType=e.target.value);
-$('editor-active').addEventListener('change',e=>E.activeTile=e.target.checked);
+$('editor-arrow-type').addEventListener('change',e=>{E.arrowType=e.target.value;refresh();});
+$('editor-active').addEventListener('change',e=>{E.activeTile=e.target.checked;refresh();});
 function cellAt(event){const el=event.target.closest?.('[data-edit-x]');if(el)return [Number(el.dataset.editX),Number(el.dataset.editY)];const svg=$('board-stage').querySelector('svg');if(!svg)return null;const point=svg.createSVGPoint();point.x=event.clientX;point.y=event.clientY;const transform=svg.getScreenCTM();if(!transform)return null;const converted=point.matrixTransform(transform.inverse());const x=Math.floor((converted.x-18)/64)+1,y=E.draft.height-Math.floor((converted.y-18)/64);return [x,y];}
 const stage=$('board-stage');
 stage.addEventListener('dragover',event=>{if(!E.active)return;event.preventDefault();event.dataTransfer.dropEffect='copy';},true);

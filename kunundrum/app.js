@@ -8,7 +8,7 @@ const {encodeBoard,decodeBoard,encodeRoute,decodeRouteCode,readShareUrl,makeShar
 
 const $ = id => document.getElementById(id);
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const APP_VERSION = '4.23.5'; // Single source of truth; the header reads it.
+const APP_VERSION = '4.23.6'; // Single source of truth; the header reads it.
 const versionLabel = document.getElementById('app-version');
 if (versionLabel) versionLabel.textContent = 'v' + APP_VERSION;
 const brandLink = document.querySelector('.brand');
@@ -367,7 +367,7 @@ function arrowPaletteIcon(direction, rotating) {
 }
 
 function renderSvg(b, s, options = {}) {
-  const mini = !!options.mini;
+  const mini = !!options.mini, iconOnly = !!options.iconOnly;
   const theme = WALL_THEMES[b.wallColor] || WALL_THEMES.B;
   const coordinates = !mini && settings.coordinates;
   const cell = 64;
@@ -397,23 +397,26 @@ function renderSvg(b, s, options = {}) {
     svg += `<linearGradient id="${prefix}-gate-metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5f666f"/><stop offset=".48" stop-color="#4b525b"/><stop offset="1" stop-color="#373e46"/></linearGradient><pattern id="${prefix}-gate-texture" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M-1 1L1-1M0 4L4 0M3 5L5 3" stroke="#121a23" stroke-opacity=".28" stroke-width=".7"/></pattern>`;
     svg += `<pattern id="${prefix}-gate" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="#ffe34d"/><rect width="4" height="10" fill="#4b4829"/></pattern></defs>`;
   }
-  svg += `<rect x="${pad}" y="${pad}" width="${b.width * cell}" height="${b.height * cell}" rx="5" fill="#02080c"/>`;
-  let boundary = '';
-  const SIDE_OF = {'-1,0':'l','1,0':'r','0,1':'u','0,-1':'d'};
-  const openings = new Set((b.tunnels||[]).flatMap(t=>[t.a,t.b].map(e=>`${e.x},${e.y},${e.side}`)));
-  let floorPath = '', dockedSvg = ''; // all floor cells are one path (was one rect per cell)
-  for (let y = 1; y <= b.height; y++) for (let x = 1; x <= b.width; x++) {
-    if (!floor(x, y)) continue;
-    const px = pad + (x - 1) * cell, py = pad + (b.height - y) * cell;
-    floorPath += `M${px} ${py}h${cell}v${cell}h-${cell}z`;
-    const dockedColor = dockedGoalColors.get(`${x},${y}`);
-    if (dockedColor) dockedSvg += `<rect class="docked-goal-cell" x="${px}" y="${py}" width="${cell}" height="${cell}" fill="${dockedColor}" fill-opacity=".22" pointer-events="none"/>`;
-    for (const [dx, dy, x1, y1, x2, y2] of [[-1,0,px,py,px,py+cell],[1,0,px+cell,py,px+cell,py+cell],[0,1,px,py,px+cell,py],[0,-1,px,py+cell,px+cell,py+cell]]) {
-      if (!floor(x+dx,y+dy) && !openings.has(`${x},${y},${SIDE_OF[dx+','+dy]}`)) boundary += `M${x1} ${y1}L${x2} ${y2}`;
+  // Tool artwork omits the board floor and outline; the wall tool deliberately keeps both.
+  if (!iconOnly) {
+    svg += `<rect x="${pad}" y="${pad}" width="${b.width * cell}" height="${b.height * cell}" rx="5" fill="#02080c"/>`;
+    let boundary = '';
+    const SIDE_OF = {'-1,0':'l','1,0':'r','0,1':'u','0,-1':'d'};
+    const openings = new Set((b.tunnels||[]).flatMap(t=>[t.a,t.b].map(e=>`${e.x},${e.y},${e.side}`)));
+    let floorPath = '', dockedSvg = ''; // all floor cells are one path (was one rect per cell)
+    for (let y = 1; y <= b.height; y++) for (let x = 1; x <= b.width; x++) {
+      if (!floor(x, y)) continue;
+      const px = pad + (x - 1) * cell, py = pad + (b.height - y) * cell;
+      floorPath += `M${px} ${py}h${cell}v${cell}h-${cell}z`;
+      const dockedColor = dockedGoalColors.get(`${x},${y}`);
+      if (dockedColor) dockedSvg += `<rect class="docked-goal-cell" x="${px}" y="${py}" width="${cell}" height="${cell}" fill="${dockedColor}" fill-opacity=".22" pointer-events="none"/>`;
+      for (const [dx, dy, x1, y1, x2, y2] of [[-1,0,px,py,px,py+cell],[1,0,px+cell,py,px+cell,py+cell],[0,1,px,py,px+cell,py],[0,-1,px,py+cell,px+cell,py+cell]]) {
+        if (!floor(x+dx,y+dy) && !openings.has(`${x},${y},${SIDE_OF[dx+','+dy]}`)) boundary += `M${x1} ${y1}L${x2} ${y2}`;
+      }
     }
+    svg += `<path class="grid-cell" d="${floorPath}" style="fill:url(#${prefix}-floor);stroke:${theme.cell};stroke-width:.8"/>${dockedSvg}`;
+    svg += `<g fill="none" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"><path d="${boundary}" stroke="${theme.glow}" stroke-width="9" opacity=".65" filter="url(#${prefix}-glow)"/><path d="${boundary}" stroke="${theme.mid}" stroke-width="4.5"/><path d="${boundary}" stroke="${theme.core}" stroke-width="1.9"/></g>`;
   }
-  svg += `<path class="grid-cell" d="${floorPath}" style="fill:url(#${prefix}-floor);stroke:${theme.cell};stroke-width:.8"/>${dockedSvg}`;
-  svg += `<g fill="none" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"><path d="${boundary}" stroke="${theme.glow}" stroke-width="9" opacity=".65" filter="url(#${prefix}-glow)"/><path d="${boundary}" stroke="${theme.mid}" stroke-width="4.5"/><path d="${boundary}" stroke="${theme.core}" stroke-width="1.9"/></g>`;
   (b.tunnels||[]).forEach((t,i)=>{
     for (const e of [t.a,t.b]) {
       const px=pad+(e.x-1)*cell, py=pad+(b.height-e.y)*cell;
@@ -436,7 +439,7 @@ function renderSvg(b, s, options = {}) {
   }
   for (const arrow of b.arrows) {
     const p=xy(arrow);
-    svg += `<g role="img" aria-label="${arrow.rotating?({ccw:'Counterclockwise rotating',flip:'Flipping'}[arrow.type]||'Clockwise rotating'):'Fixed'} arrow ${DIRECTION_NAMES[arrow.direction]} ${pos(arrow)}" transform="translate(${p.x},${p.y})">${renderArrowArtwork(arrow,prefix,!shared||ANIMATE_PREVIEWS)}</g>`;
+    svg += `<g role="img" aria-label="${arrow.rotating?({ccw:'Counterclockwise rotating',flip:'Flipping'}[arrow.type]||'Clockwise rotating'):'Fixed'} arrow ${DIRECTION_NAMES[arrow.direction]} ${pos(arrow)}" transform="translate(${p.x},${p.y})">${renderArrowArtwork(arrow,prefix,!iconOnly&&(!shared||ANIMATE_PREVIEWS))}</g>`;
   }
   for (const teleport of b.teleports) {
     const p=xy(teleport), on=s.teleportActive[teleport.id], universal=teleport.color==='*', label=labels.teleports.get(teleport.id);
@@ -444,7 +447,7 @@ function renderSvg(b, s, options = {}) {
     const color=on?(universal?'#c6cdd3':PALETTE[teleport.color]):'#a3afb9';
     const name=universal?'universal':COLOR_NAMES[teleport.color];
     const arcs=[45,135,225,315].map(a=>{const pt=d=>{const r=(a+d)*Math.PI/180;return `${(23*Math.cos(r)).toFixed(2)} ${(23*Math.sin(r)).toFixed(2)}`;};return `M${pt(-17)}A23 23 0 0 1 ${pt(17)}`;}).join('');
-    svg += `<g role="img" aria-label="${on?'Active':'Inactive'} ${name} teleport${label?' · switch '+escape(label):''} ${pos(teleport)}" transform="translate(${p.x},${p.y})">${!metal?`<rect x="-25" y="-25" width="50" height="50" fill="${color}" fill-opacity=".14"/>`:`<rect x="-25" y="-25" width="50" height="50" rx="1.5" fill="url(#${prefix}-gate-metal)" stroke="#77818c" style="stroke-width:1.1"/><rect x="-24" y="-24" width="48" height="48" rx="1" fill="url(#${prefix}-gate-texture)"/><path d="M0 -23V23M-23 0H23" fill="none" stroke="#242c34" stroke-width="2"/><path d="M2 -23V23M-23 2H23" fill="none" stroke="#89939d" stroke-opacity=".32" stroke-width=".8"/>`}<g fill="none" stroke="${color}" stroke-opacity="${on?'.5':'1'}" stroke-width="${on?1:1.4}"><circle r="19"/><circle r="13.5"/><circle r="8"/></g>${on?`<g filter="url(#${prefix}-glow)" opacity=".8"><path d="${arcs}" fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round"/><circle r="5" fill="${color}"/></g>`:''}<path d="${arcs}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round" stroke-opacity="1"/>${label?`<text class="tile-label" x="0" y="0" dominant-baseline="central" fill="${on?'#f4fcff':'#dbe2e8'}" style="font-size:${label.length>4?10:14}px;font-weight:700;paint-order:stroke;stroke:#1c252e;stroke-width:3;stroke-linejoin:round">${escape(label)}</text>`:`<circle r="4.5" fill="${color}" fill-opacity="1"/><circle r="2.2" fill="#fff" fill-opacity=".85"/>`}</g>`;
+    svg += `<g role="img" aria-label="${on?'Active':'Inactive'} ${name} teleport${label?' · switch '+escape(label):''} ${pos(teleport)}" transform="translate(${p.x},${p.y})">${!metal?(iconOnly?'':`<rect x="-25" y="-25" width="50" height="50" fill="${color}" fill-opacity=".14"/>`):`<rect x="-25" y="-25" width="50" height="50" rx="1.5" fill="url(#${prefix}-gate-metal)" stroke="#77818c" style="stroke-width:1.1"/><rect x="-24" y="-24" width="48" height="48" rx="1" fill="url(#${prefix}-gate-texture)"/><path d="M0 -23V23M-23 0H23" fill="none" stroke="#242c34" stroke-width="2"/><path d="M2 -23V23M-23 2H23" fill="none" stroke="#89939d" stroke-opacity=".32" stroke-width=".8"/>`}<g fill="none" stroke="${color}" stroke-opacity="${on?'.5':'1'}" stroke-width="${on?1:1.4}"><circle r="19"/><circle r="13.5"/><circle r="8"/></g>${on?`<g filter="url(#${prefix}-glow)" opacity=".8"><path d="${arcs}" fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round"/><circle r="5" fill="${color}"/></g>`:''}<path d="${arcs}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round" stroke-opacity="1"/>${label?`<text class="tile-label" x="0" y="0" dominant-baseline="central" fill="${on?'#f4fcff':'#dbe2e8'}" style="font-size:${label.length>4?10:14}px;font-weight:700;paint-order:stroke;stroke:#1c252e;stroke-width:3;stroke-linejoin:round">${escape(label)}</text>`:`<circle r="4.5" fill="${color}" fill-opacity="1"/><circle r="2.2" fill="#fff" fill-opacity=".85"/>`}</g>`;
   }
   for (const sw of b.switches) {
     const p=xy(sw), label=labels.switches.get(sw.id), on=s.switchOn?.[sw.id]??sw.on??false;
@@ -481,7 +484,7 @@ function renderSvg(b, s, options = {}) {
     const p=xy(ball), color=PALETTE[ball.color], active=!mini && settings.outline && options.outlinedBallId===ball.id;
     const ballLabel=ballLabelMap[ball.id]||'', number=showLabels&&ballLabel.length>1?ballLabel.slice(1):'';
     const numberSize=number.length===1?14:number.length===2?12:10;
-    svg += `<g ${mini?'':`id="ball-${ball.id}" data-ball="${ball.id}" role="button" tabindex="${ball.locked?-1:0}" aria-disabled="${ball.locked}" aria-label="${COLOR_NAMES[ball.color]}${ballLabel.length>1?' '+ballLabel.slice(1):''}, ${pos(ball)}${ball.locked?', docked':', select ball'}"`} class="ball-hit${ball.locked?' locked':''}" style="outline:none;filter:none" transform="translate(${p.x},${p.y})">${mini?'':'<circle r="31" fill="transparent"/>'}${active?`<circle class="selected-ring selected-glow" r="28" fill="none" stroke="${color}" stroke-width="9" stroke-opacity=".3"/><circle class="selected-ring selected-dash" r="27.5" fill="none" stroke="#f5ffff" stroke-width="3" stroke-opacity=".98" stroke-dasharray="5 4"/><circle class="selected-ring selected-inner" r="23.5" fill="none" stroke="${color}" stroke-width="1.5" stroke-opacity=".95" stroke-dasharray="5 4"/>`:''}<circle r="42" fill="url(#${prefix}-aura-${ball.color})" opacity="${ball.locked?'.45':'1'}" pointer-events="none"/><circle r="19" fill="${color}" opacity=".16" pointer-events="none"/><circle r="16" fill="none" stroke="${color}" stroke-opacity=".48" stroke-width="1.5" pointer-events="none"/><circle class="orb-core" r="${ball.locked?13:15}" fill="url(#${prefix}-orb-${ball.color})" style="stroke:${color};stroke-width:1"/>${number?`<text class="ball-number" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="monospace" font-size="${numberSize}" font-weight="700" fill="#fff" aria-hidden="true" pointer-events="none" style="paint-order:stroke;stroke:#08131b;stroke-width:2.5;stroke-linejoin:round">${number}</text>`:ball.locked?'<path d="m-6 0 4 4 8-8" fill="none" stroke="#10202a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>':''}</g>`;
+    svg += `<g ${mini?'':`id="ball-${ball.id}" data-ball="${ball.id}" role="button" tabindex="${ball.locked?-1:0}" aria-disabled="${ball.locked}" aria-label="${COLOR_NAMES[ball.color]}${ballLabel.length>1?' '+ballLabel.slice(1):''}, ${pos(ball)}${ball.locked?', docked':', select ball'}"`} class="ball-hit${ball.locked?' locked':''}" style="outline:none;filter:none" transform="translate(${p.x},${p.y})">${mini?'':'<circle r="31" fill="transparent"/>'}${active?`<circle class="selected-ring selected-glow" r="28" fill="none" stroke="${color}" stroke-width="9" stroke-opacity=".3"/><circle class="selected-ring selected-dash" r="27.5" fill="none" stroke="#f5ffff" stroke-width="3" stroke-opacity=".98" stroke-dasharray="5 4"/><circle class="selected-ring selected-inner" r="23.5" fill="none" stroke="${color}" stroke-width="1.5" stroke-opacity=".95" stroke-dasharray="5 4"/>`:''}<circle r="42" fill="url(#${prefix}-aura-${ball.color})" opacity="${ball.locked?'.45':iconOnly?'.65':'1'}" pointer-events="none"/><circle r="19" fill="${color}" opacity=".16" pointer-events="none"/><circle r="16" fill="none" stroke="${color}" stroke-opacity=".48" stroke-width="1.5" pointer-events="none"/><circle class="orb-core" r="${ball.locked?13:15}" fill="url(#${prefix}-orb-${ball.color})" style="stroke:${color};stroke-width:1"/>${number?`<text class="ball-number" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="monospace" font-size="${numberSize}" font-weight="700" fill="#fff" aria-hidden="true" pointer-events="none" style="paint-order:stroke;stroke:#08131b;stroke-width:2.5;stroke-linejoin:round">${number}</text>`:ball.locked?'<path d="m-6 0 4 4 8-8" fill="none" stroke="#10202a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>':''}</g>`;
   }
   if(options.split)return {base:svg.slice(0,ballsStart)+'</svg>',balls:`<svg class="board-svg board-balls" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">${svg.slice(ballsStart)}</svg>`};
   svg+='</svg>';
@@ -1486,7 +1489,9 @@ window.KunundrumHost = {
     if(spec.type==='teleport')b.teleports.push({...at,id:'T1',color:spec.color||'*',active:spec.active!==false});
     if(spec.type==='hex')b.hexes.push({...at,id:'hex1',value:spec.value||-5});
     if(spec.type==='tunnel')b.tunnels=[{a:{...at,side:'l'},b:{...at,side:'r'}}];
-    return renderSvg(b,createInitialState(b),{mini:true}).replace(/<text class="tile-label"[^>]*>[^<]*<\/text>/g,'').replace(/viewBox="[^"]*"/,`viewBox="${spec.type==='tunnel'?'68 68 76 76':'74 74 64 64'}"`).replace('<svg class="board-svg"','<svg class="tool-icon-svg"');
+    // Palette and grid icons can coexist; their SVG definition IDs must not collide.
+    const prefix=spec.palette?'palette-'+spec.type+'-'+(spec.color==='*'?'universal':c):'tool-'+spec.type;
+    return renderSvg(b,createInitialState(b),{mini:true,iconOnly:spec.type!=='wall',prefix}).replace(/<text class="tile-label"[^>]*>[^<]*<\/text>/g,'').replace(/viewBox="[^"]*"/,`viewBox="${spec.type==='tunnel'?'68 68 76 76':'74 74 64 64'}"`).replace('<svg class="board-svg"','<svg class="tool-icon-svg"');
   },
 };
 function boot() {
