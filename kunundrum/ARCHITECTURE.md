@@ -41,7 +41,7 @@ No server or framework is required. The C++ solver is a command-line program and
 | `solver-client.js`, `solver-ui.js`, `solver-worker.js`, `solver-runtime/`, `kunsolve-bundle.js` | Browser solver client, dialog, worker, generated runtime and version stamp | `window.KunSolver` |
 | `editor.js` | In-place board editing, object properties, drag/drop, undo/redo, validation, K4 export | `window.KunEditor` |
 | `styles.css` | Browser presentation, responsive layout | CSS |
-| `music.js` | Five-track music playlist; autoplays on load, or on the first user gesture if the browser blocks it; a manual pause is not stored | DOM audio controls and `Music/*.mp3` |
+| `music.js` | Five-track music playlist; on HTTP(S), fetches each track once per page into a Blob URL and preloads one track ahead during playback. Direct media URLs on file://. Attempts autoplay on load or after a user gesture; a manual pause is not stored | DOM audio controls and `Music/*.mp3` |
 | `favicon.svg` | Icon | static asset |
 
 Logical script dependencies: `engine.js` precedes `codec.js`; `levels.js` precedes `catalog.js`; `engine.js`/`codec.js`/`catalog.js` precede `app.js`; `app.js` creates `KunundrumHost` used by the editor. `music.js` is independent of the game mechanics. `index.html` loads, in order: `levels.js`, `engine.js`, `catalog.js`, `codec.js`, `generator.js`, `app.js`, `editor.js`, `solver-ui.js`, `music.js` (all `defer`); the solver client/bundle and screenshot parser are loaded as needed.
