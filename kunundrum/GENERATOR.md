@@ -2,7 +2,7 @@
 
 ## Production configuration
 
-The generator uses the original 4.17.6 forward-walk/goal-selection algorithm (experiment B), with the 4.21.0 decision-based selection loop and the validated tuned70 construction mixture. See `generator.js` for the implementation. Neither the codec nor solver changed. The tracked WASM bundle is v0.30.
+The generator uses the original 4.17.6 forward-walk/goal-selection algorithm (experiment B), with the 4.21.0 decision-based selection loop and the validated tuned70 construction mixture. See `generator.js` for the implementation. Neither the codec nor solver changed. The tracked WASM runtime is v0.31.
 
 - Draw wall family **once per generation request**: rooms 70%, clumps 30%. Four distinct colors, catalog size distribution and nominal mechanic rates (arrows 30%, teleports 40%, tunnels 15%, gates 30%) remain unchanged. Gate cap remains five.
 - Draw one quota range per request; draw a uniform integer within it for each construction walk, not a target optimum. Actual witness length can exceed the quota (cap 70).
@@ -35,7 +35,7 @@ Replay-derived statistics:
 - P: mobile-stopper density, fraction of route moves whose endpoint or legality changes after removing all other undocked balls.
 - A: mean distinct legal successor count; H: groups/OPT.
 
-The tracked WASM bundle is v0.30. With older v0.29 bundles the client omits the unsupported flag. When exact density is unavailable the estimate is max(0, 0.698 + 0.144 A + 0.384 P + 0.287 I + 0.443 H). It was fitted to 157 eligible nonrotating four-ball catalog levels (five-fold CV MAE ≈0.147 bits; held-out 30 selected older puzzles ≈0.160). The estimate is not a bound; subtract 0.12 for selection and display ≈ in the editor.
+The tracked WASM runtime is v0.31. Generation uses a single search thread and requires cross-origin-isolated HTTP(S), just like the Solver dialog. When exact density is unavailable the estimate is max(0, 0.698 + 0.144 A + 0.384 P + 0.287 I + 0.443 H). It was fitted to 157 eligible nonrotating four-ball catalog levels (five-fold CV MAE ≈0.147 bits; held-out 30 selected older puzzles ≈0.160). The estimate is not a bound; subtract 0.12 for selection and display ≈ in the editor.
 
 Effective density d is exact D or estimated D minus 0.12. Rank fallback candidates by (d + 0.20 I + 0.20 P) × sqrt(OPT) × min(1, d/2)^2 (clamp d to nonnegative for ranking; omit penalty if the target is zero). Prefer qualifying candidates, then those meeting the move target, then those without an explicitly uncertified group count, then higher rank. A candidate qualifies with OPT ≥12 and effective density ≥2.0 provided the solver does not explicitly report an uncertified group count (older bundles lack that field). Stop after the first qualifying candidate's normal pruning check. Reserve up to 0.9 s of the 4.5 s budget for a retry when group/graph certification is missing; retain the verified move-optimal fallback if retry fails.
 

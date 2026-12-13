@@ -1,18 +1,26 @@
-// Browser client for the WebAssembly solver. Classic script (works from file:// and http://); exposes window.KunSolver.
-//   const job = KunSolver.solve(Codec.encodeBoard(board), {algorithm:'bidirectional', seconds:60, maxMemoryMB:1500}, p => ...);
-//   job.promise -> result object (see Solver README, --json) plus heapMB;  job.cancel() terminates the worker (promise rejects with err.cancelled).
-// Each solve gets a fresh worker (fresh WASM heap) that is terminated afterwards; cancelling is just terminating it.
+// Browser client for the pthread-enabled WebAssembly solver. A fresh URL worker per solve.
 (function(){'use strict';
-const SCRIPT_URL=(document.currentScript&&document.currentScript.src)||'';
+const SCRIPT_URL=document.currentScript.src;
+const BASE_URL=new URL('.',SCRIPT_URL);
+const available=()=>self.crossOriginIsolated===true&&typeof SharedArrayBuffer==='function';
+const maxThreads=()=>Math.min(64,Math.max(1,navigator.hardwareConcurrency||1));
+function threadCount(o){
+ const n=Number(o.threads??1);
+ if(!Number.isInteger(n)||n<1||n>maxThreads())throw new Error('invalid threads: '+o.threads);
+ return o.algorithm==='beam'?1:n;
+}
 let sourcePromise=null;
-function loadSource(url){
- if(window.KUNSOLVE_WORKER_SOURCE)return Promise.resolve(window.KUNSOLVE_WORKER_SOURCE);
+function loadSource(){
+ if(!available())return Promise.reject(new Error('Solver unavailable'));
+ if(window.KUNSOLVE_VERSION&&window.KUNSOLVE_THREADED===true)return Promise.resolve(window.KUNSOLVE_VERSION);
  if(!sourcePromise)sourcePromise=new Promise((resolve,reject)=>{
-  const s=document.createElement('script');s.src=url||SCRIPT_URL.replace(/[^/]*$/,'')+'kunsolve-bundle.js';
-  s.onload=()=>{if(window.KUNSOLVE_WORKER_SOURCE)resolve(window.KUNSOLVE_WORKER_SOURCE);else{sourcePromise=null;reject(new Error('solver bundle is empty'));}};
-  s.onerror=()=>{sourcePromise=null;reject(new Error('could not load the solver (kunsolve-bundle.js)'));};
-  document.head.appendChild(s);});
- return sourcePromise;}
+  const s=document.createElement('script');s.src=new URL('kunsolve-bundle.js',BASE_URL).href;
+  s.onload=()=>{if(window.KUNSOLVE_VERSION&&window.KUNSOLVE_THREADED===true)resolve(window.KUNSOLVE_VERSION);else{sourcePromise=null;s.remove();reject(new Error('Rebuild the solver with node Solver/wasm/build.js'));}};
+  s.onerror=()=>{sourcePromise=null;s.remove();reject(new Error('Could not load solver files'));};
+  document.head.appendChild(s);
+ });
+ return sourcePromise;
+}
 const ALGORITHMS=['auto','forward','bidirectional','beam'],HEURISTICS=['static','dynamic'];
 // options -> CLI flag string. Everything is validated; nothing user-typed reaches the flag string unchecked.
 function buildFlags(o){
@@ -20,9 +28,10 @@ function buildFlags(o){
   if(!Number.isFinite(n)||n<min||n>max)throw new Error('invalid '+key+': '+v);f.push(flag,String(int?Math.trunc(n):n));};
  if(o.algorithm){if(!ALGORITHMS.includes(o.algorithm))throw new Error('invalid algorithm: '+o.algorithm);f.push('--algorithm',o.algorithm);}
  if(o.beamHeuristic){if(!HEURISTICS.includes(o.beamHeuristic))throw new Error('invalid beamHeuristic: '+o.beamHeuristic);f.push('--beam-heuristic',o.beamHeuristic);}
- num('seconds','--seconds',{int:false,min:0,max:86400});num('maxStates','--max-states',{min:0});num('maxMemoryMB','--max-memory',{min:1,max:4096});
+ num('seconds','--seconds',{int:false,min:0,max:86400});num('maxStates','--max-states',{min:0});num('maxMemoryMB','--max-memory',{min:1,max:3000});
  num('maxDepth','--max-depth',{min:1,max:100000});num('maxScore','--max-score',{min:-1e12,max:1e12});
  num('beamWidth','--beam-width',{min:1});num('seed','--seed',{min:0});
+ f.push('--threads',String(threadCount(o)));
  if(o.noGroups===true)f.push('--no-groups');
  if(o.difficulty===true)f.push('--difficulty');
  return f.join(' ');}
@@ -32,23 +41,24 @@ function parseProgress(line){const d=/\bdepth (\d+)/g;let depth=null,m;while((m=
  const f=/\bforward depth (\d+)/.exec(line),r=/\breverse depth (\d+)/.exec(line);
  return {line,depth,fwdDepth:f?+f[1]:null,revDepth:r?+r[1]:null,states:s?+s[1]:null,elapsed:e?+e[1]:null};}
 function solve(code,options,onProgress){
- let worker=null,url=null,settled=false,rejectFn;
- const cleanup=()=>{if(worker){worker.terminate();worker=null;}if(url){URL.revokeObjectURL(url);url=null;}};
- const promise=new Promise((resolve,reject)=>{rejectFn=reject;let flags;
-  try{flags=buildFlags(options||{});}catch(e){settled=true;reject(e);return;}
-  loadSource().then(src=>{if(settled)return;
-   const v=parseFloat(window.KUNSOLVE_VERSION||'');if(v<0.20){settled=true;reject(new Error('The solver bundle (v'+window.KUNSOLVE_VERSION+') still reads K3 boards. Rebuild it with node Solver/wasm/build.js (solver v0.20 or later).'));return;}
-   // v0.29 and older bundles do not know --difficulty; generator uses a replay-based estimate instead.
-   if(v<0.30&&options?.difficulty)flags=buildFlags({...options,difficulty:false});
-   url=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));worker=new Worker(url);
-   worker.onmessage=ev=>{const m=ev.data;
+ let worker=null,settled=false,rejectFn;
+ const cleanup=()=>{if(worker){worker.terminate();worker=null;}};
+ const promise=new Promise((resolve,reject)=>{rejectFn=reject;
+  let flags,threads;
+  try{const o=options||{};flags=buildFlags(o);threads=threadCount(o);if(!available())throw new Error('Solver unavailable');}
+  catch(e){settled=true;reject(e);return;}
+  const fail=e=>{if(settled)return;settled=true;cleanup();reject(e);};
+  loadSource().then(()=>{if(settled)return;
+   worker=new Worker(new URL('solver-worker.js',BASE_URL));
+   worker.onmessage=ev=>{if(settled)return;const m=ev.data;
     if(m.type==='progress'){if(onProgress)onProgress(parseProgress(m.line));}
-    else if(m.type==='result'){settled=true;cleanup();resolve(Object.assign({heapMB:m.heapMB},m.result));}
-    else if(m.type==='error'){settled=true;cleanup();reject(new Error(m.message));}};
-   worker.onerror=ev=>{settled=true;cleanup();reject(new Error(ev.message||'the solver worker failed'));};
-   worker.onmessageerror=()=>{settled=true;cleanup();reject(new Error('could not decode the solver worker message'));};
-   worker.postMessage({type:'solve',id:1,code:String(code),flags});
-  }).catch(e=>{settled=true;cleanup();reject(e);});});
+    else if(m.type==='result'){settled=true;cleanup();resolve(Object.assign({heapMB:m.heapMB,threads:m.threads},m.result));}
+    else if(m.type==='error')fail(new Error(m.message));};
+   worker.onerror=ev=>fail(new Error(ev.message||'the solver worker failed'));
+   worker.onmessageerror=()=>fail(new Error('could not decode the solver worker message'));
+   worker.postMessage({type:'solve',code:String(code),flags,threads});
+  }).catch(fail);
+ });
  const cancel=()=>{if(settled)return;settled=true;cleanup();const e=new Error('cancelled');e.cancelled=true;rejectFn(e);};
  return {promise,cancel};}
 // (`Codec` is a top-level const in codec.js: a global binding, not a window property.)
@@ -60,5 +70,5 @@ function verifyResult(result,code){if(!result||!result.hasSolution)return {ok:tr
   if(!Core.isComplete(state))throw new Error('The solver returned a route that does not finish the board.');
   return {ok:true,checked:true};
  }catch(e){return {ok:false,checked:true,error:e.message};}}
-window.KunSolver={solve,buildFlags,parseProgress,verifyResult,loadSource};
+window.KunSolver={solve,buildFlags,parseProgress,verifyResult,loadSource,available,maxThreads};
 })();

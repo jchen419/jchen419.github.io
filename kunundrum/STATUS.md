@@ -2,12 +2,12 @@
 
 *Living document: keep current state and actionable work here. Git records chronological changes; component documents explain implementation and research.*
 
-**Last updated:** 2026-12-12 · **App** 4.22.6 (`APP_VERSION` in `app.js`) · **Solver** v0.30 (native source and tracked WASM bundle) · **Parser** v0.13.17-js.1.
+**Last updated:** 2026-12-13 · **App** 4.23.0 (`APP_VERSION` in `app.js`) · **Solver** v0.31 (native source and tracked WASM bundle) · **Parser** v0.13.17-js.1.
 
 ## 1. Where the project stands
 
 - **Catalog complete:** 300 levels, each with an embedded solution; all 300 replay to completion (checked 2026-11-22, also covered by the current integrity suite).
-- **Web app:** all mechanics, editor, K4 import/export, replay and browser solver implemented. See [RULES.md](RULES.md), [K4.md](K4.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+- **Web app:** all mechanics, editor, K4 import/export, replay and browser solver implemented (isolated HTTP(S), optional threads, default 1). See [RULES.md](RULES.md), [K4.md](K4.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
 - **Generator:** tuned construction (70% rooms, 30% clumps); first qualifying replay-verified optimal route after pruning, targeting OPT ≥12 and decision density ≥2.0, with a best-certified fallback under a 4.5 s search budget. Parameters and experiments: [GENERATOR.md](GENERATOR.md).
 - **Solver:** exact forward/bidirectional search, beam search, depth and score bounds, native split/disk search, minimum-group optimization and decision density on supported boards. Native binaries are local build artifacts. See [Solver/README.md](Solver/README.md) and [Solver/RESEARCH.md](Solver/RESEARCH.md).
 - **Parser:** definitive JS parser and tracked template data, with human review and editor correction. Historical Python parser is not tracked; no further parser work is planned.
@@ -35,7 +35,7 @@ Certification arguments for the other difficult boards and the history of 10.10 
 ## 4. Outstanding work
 
 - **10.10:** improve the upper or lower bound. Board-specific relaxation and local route optimization are promising; remaining general solver ideas are in [Solver/README.md](Solver/README.md#optional-solver-improvements).
-- **Generator:** benchmark tuned construction in a real browser with WASM v0.30 and continue playtesting. Meaningful mechanic pruning and refinements to the difficulty metric are optional; no length-band filter or learned prefilter is planned.
+- **Generator:** benchmark tuned construction in a real browser with WASM v0.31 and continue playtesting. Meaningful mechanic pruning and refinements to the difficulty metric are optional; no length-band filter or learned prefilter is planned.
 
 ## 5. Verification and release checklist
 

@@ -10,6 +10,8 @@ const host = () => window.KunundrumHost;
 const dialog = $('solver-dialog');
 let info = null, job = null, runToken = 0, clientPromise = null, parsed = { error: 'No board.' }, lastRoute = null;
 const codeBox = $('solver-code');
+const threadBox = $('solver-threads');
+threadBox.max = String(Math.min(64, Math.max(1, navigator.hardwareConcurrency || 1)));
 const fmt = n => Number(n).toLocaleString('en-US');
 
 function loadClient() {
@@ -61,7 +63,7 @@ function setRunning(running) {
 
 function readOptions(certifying) {
   const num = id => { const v = $(id).value.trim(); return v === '' ? undefined : Number(v); };
-  const o = { algorithm: $('solver-algorithm').value, seconds: num('solver-seconds'), maxMemoryMB: Math.min(1500, num('solver-memory') || 1000),
+  const o = { algorithm: $('solver-algorithm').value, seconds: num('solver-seconds'), maxMemoryMB: Math.min(3000, num('solver-memory') || 1000), threads: $('solver-algorithm').value === 'beam' ? 1 : (num('solver-threads') ?? 1),
     maxStates: num('solver-max-states'), maxDepth: num('solver-max-depth'), maxScore: num('solver-max-score') };
   if (o.algorithm === 'beam') { o.beamWidth = num('solver-beam-width'); o.beamHeuristic = $('solver-beam-heuristic').value; }
   if (certifying) o.maxScore = info.route.score - 1;
@@ -109,7 +111,7 @@ function showResult(r, certifying) {
   $('solver-verdict').dataset.kind = v.kind;
   $('solver-note').textContent = v.note;
   $('solver-note').hidden = !v.note;
-  $('solver-stats').textContent = `${fmt(r.states)} states · ${r.elapsed.toFixed(1)} s · ${r.memoryMB} MB · ${r.algorithm}`;
+  $('solver-stats').textContent = `${fmt(r.states)} states · ${r.elapsed.toFixed(1)} s · ${r.memoryMB} MB · ${r.algorithm} · ${r.threads} thread${r.threads === 1 ? '' : 's'}`;
   $('solver-solution-box').hidden = !box;
   $('solver-solution').value = box ? r.solution : '';
 }
@@ -147,7 +149,7 @@ async function run(certifying) {
 }
 
 $('open-solver').addEventListener('click', () => {
-  if ($('open-solver').disabled || window.KunEditor?.active) return;
+  if ($('open-solver').disabled || window.KunEditor?.active || !window.KunIsolation.available()) return;
   const previous = info;
   info = host().prepareSolver();
   const sameBoard = previous && previous.code === info.code;
@@ -167,6 +169,7 @@ $('solver-stop').addEventListener('click', () => { if (job) job.cancel(); });
 $('solver-copy').addEventListener('click', () => host().copy($('solver-solution').value, 'Solution copied.'));
 $('solver-algorithm').addEventListener('change', () => {
   const beam = $('solver-algorithm').value === 'beam', locked = $('solver-stop').hidden === false;
+  threadBox.disabled = locked || beam;
   $('solver-beam-width').disabled = locked || !beam; $('solver-beam-heuristic').disabled = locked || !beam;
 });
 // Closing the dialog (button, Escape) hides it and abandons any running search; nothing is cleared.

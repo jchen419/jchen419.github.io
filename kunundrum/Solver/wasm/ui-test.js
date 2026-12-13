@@ -1,10 +1,10 @@
 'use strict';
-// Phase 3 check: the Solver dialog of the app in real Chromium from file:// (Playwright, dev only). Run from Solver/: node wasm/ui-test.js [screenshot.png]
+// Phase 3 check: the Solver dialog of the app in real Chromium from isolated HTTP (Playwright, dev only). Run from Solver/: node wasm/ui-test.js [screenshot.png]
 const path=require('path'),assert=require('assert');const {chromium}=require('playwright');
-const root=path.join(__dirname,'..','..');
-(async()=>{const browser=await chromium.launch();const page=await browser.newPage({viewport:{width:1280,height:900}});const errors=[];
+const {server}=require('./test-server');
+(async()=>{const s=await server();const browser=await chromium.launch();const page=await browser.newPage({viewport:{width:1280,height:900}});const errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
- const open=async (id,withRoute=false)=>{await page.goto('file://'+path.join(root,'index.html')+'#level='+id);await page.reload();await page.waitForSelector('#open-solver');if(withRoute)await page.keyboard.press('Shift+S');await page.click('#open-solver');await page.waitForSelector('#solver-dialog[open]');};
+ const open=async (id,withRoute=false)=>{await page.goto('http://127.0.0.1:'+s.address().port+'/index.html#level='+id);await page.reload();await page.waitForSelector('#open-solver');if(withRoute)await page.keyboard.press('Shift+S');await page.click('#open-solver');await page.waitForSelector('#solver-dialog[open]');};
  const text=id=>page.textContent(id);
  // 1. open on 6.6 with its saved solution loaded as the current route; without a route Certify is disabled
  await open('6.6');assert(/no complete route/.test(await text('#solver-code-help')));assert(await page.isDisabled('#solver-certify'));await page.keyboard.press('Escape');
@@ -66,4 +66,4 @@ const root=path.join(__dirname,'..','..');
  assert(!/Current route certified optimal/i.test(limited),limited);
  await page.keyboard.press('Escape');
  assert.deepStrictEqual(errors,[],'page errors: '+errors.join(' | '));
- console.log('ui-test: all checks pass');await browser.close();})().catch(e=>{console.log('FAIL',e.message);process.exit(1);});
+ console.log('ui-test: all checks pass');await browser.close();s.close();})().catch(e=>{console.log('FAIL',e.message);process.exit(1);});

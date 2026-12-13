@@ -26,7 +26,7 @@ Existing JSON / K4 --> Codec.decodeBoard --> Core.validateBoard
                        +<------ verified route <-- Core.applyMove
 ```
 
-No server or framework is required. The C++ solver is a command-line program and is also available through `Solver/wasm/` as a single tracked bundle with embedded WASM. `solver-client.js` runs it in a fresh Blob worker so it works offline from file:// and over HTTP(S); `solver-ui.js` owns the Solver dialog. Solver results are verified using the input K4 board and returned route in `Core.applyMove`. See [Solver/README.md](Solver/README.md) for algorithms and the JSON API. The old Python parser is not part of this checkout.
+No server or framework is required. The C++ solver is a command-line program and is also available through `Solver/wasm/` as one tracked pthread-enabled runtime. `solver-client.js` runs it in a fresh dedicated URL worker over cross-origin-isolated HTTP(S); `isolation.js` and `coi-serviceworker.js` establish isolation on GitHub Pages. Solver and generator are disabled from file://; `solver-ui.js` owns the Solver dialog. Solver results are verified using the input K4 board and returned route in `Core.applyMove`. See [Solver/README.md](Solver/README.md) for algorithms and the JSON API. The old Python parser is not part of this checkout.
 
 ## 2. Browser modules and responsibilities
 
@@ -38,7 +38,7 @@ No server or framework is required. The C++ solver is a command-line program and
 | `catalog.js` | Parse and validate catalog entries and IDs | global `Collection.entries` |
 | `app.js` | Render SVG board, play/move controls, replay history, import/export, URL and localStorage state | `window.KunundrumHost` for editor integration |
 | `generator.js` | Random board generator: engine-validated forward construction, solver-based decision-density selection, replay-verified saved routes; current parameters and research in [GENERATOR.md](GENERATOR.md) | `Generator` |
-| `solver-client.js`, `solver-ui.js`, `kunsolve-bundle.js` | Browser solver worker client, dialog, generated payload | `window.KunSolver` |
+| `solver-client.js`, `solver-ui.js`, `solver-worker.js`, `solver-runtime/`, `kunsolve-bundle.js` | Browser solver client, dialog, worker, generated runtime and version stamp | `window.KunSolver` |
 | `editor.js` | In-place board editing, object properties, drag/drop, undo/redo, validation, K4 export | `window.KunEditor` |
 | `styles.css` | Browser presentation, responsive layout | CSS |
 | `music.js` | Five-track music playlist; autoplays on load, or on the first user gesture if the browser blocks it; a manual pause is not stored | DOM audio controls and `Music/*.mp3` |
@@ -131,7 +131,7 @@ The original `parse.py`, template-generation and Python comparison tools are his
 
 The CLI and WASM share `solveBoard()` and the structured result. The solver re-simulates a route before returning it, and the client independently verifies it in the original JS engine. Only a valid `OPTIMAL` result or a corresponding exhaustive lower-bound certificate establishes optimality from the general solver. `INCONCLUSIVE` and a found-but-uncertified route do not. Depth limits alone cannot establish a global score bound on hex boards.
 
-See [Solver/README.md](Solver/README.md) for current flags, exact search guarantees, algorithm internals, build instructions and tests, and [Solver/RESEARCH.md](Solver/RESEARCH.md) for performance and proof history. The browser build remains single-threaded and cancellable via worker termination.
+See [Solver/README.md](Solver/README.md) for current flags, exact search guarantees, algorithm internals, build instructions and tests, and [Solver/RESEARCH.md](Solver/RESEARCH.md) for performance and proof history. The browser build supports optional threads for exact search (default 1; beam and generator use 1) and cancellation via worker termination.
 
 ## 7. Regression and compatibility contract
 

@@ -189,7 +189,11 @@ function refresh(){
  $('edit-mode-icon-play').hidden=!E.active;
  $('edit-mode-button').setAttribute('aria-pressed',String(E.active));
  document.body.classList.toggle('edit-mode',E.active);
- for(const id of ['open-levels','open-board-data','open-share','open-solver'])$(id).disabled=E.active;
+ for(const id of ['open-levels','open-board-data','open-share'])$(id).disabled=E.active;
+ const solverAvailable=window.KunIsolation.available();
+ $('open-solver').disabled=E.active||!solverAvailable;
+ $('editor-generate').disabled=generating||!solverAvailable;
+ if(!solverAvailable){$('open-solver').title='Solver unavailable';$('editor-generate').title='Generator unavailable';}
  $('editor-width').value=E.draft?.width??10;$('editor-height').value=E.draft?.height??7;
  $('editor-hex').value=E.hexValue;
  $('editor-rotating').checked=E.rotating;
@@ -447,12 +451,13 @@ function solverClient(){ // solver-client.js is loaded on first use (the Solver 
  return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='./solver-client.js';s.onload=()=>resolve(window.KunSolver);s.onerror=()=>reject(new Error('Could not load the solver files.'));document.head.append(s);});
 }
 async function generateResult(){ // shared with the New random button in the bottom bar (app.js)
+ if(!window.KunIsolation.available())throw new Error('Generator unavailable');
  const client=await solverClient();
  return Generator.generate({seconds:4.5,minMoves:12,minDensity:2,
-  solve:(code,options)=>{const job=client.solve(code,{algorithm:'auto',maxMemoryMB:1000,...options});return job.promise.then(r=>{const check=client.verifyResult(r,code);if(!check.ok)throw new Error(check.error);return r;});}});
+  solve:(code,options)=>{const job=client.solve(code,{algorithm:'auto',maxMemoryMB:1000,...options,threads:1});return job.promise.then(r=>{const check=client.verifyResult(r,code);if(!check.ok)throw new Error(check.error);return r;});}});
 }
 async function generateBoard(){
- if(generating)return;
+ if(generating||!window.KunIsolation.available())return;
  const link=$('editor-generate'),old=E.draft,before=snapshot();
  generating=true;link.disabled=true;setStatus('Generating a random board...');
  try{
@@ -463,7 +468,7 @@ async function generateBoard(){
   const prev=snapshot();setReview(null,false);E.draft=result.board;E.openSig=null;E.selected=null;remember(prev);refresh();renderDraft();
   setStatus(`Random ${result.board.width} x ${result.board.height} board generated, optimal route ${result.moves} moves`+(result.metrics?`, decision density ${result.metrics.exact?'':'≈'}${result.metrics.density.toFixed(2)}`:'')+(result.short?' (best found within 4.5 s; target 12 moves and density 2.0).':'.'));
  }catch(e){setStatus('Generating failed: '+e.message,true);}
- finally{generating=false;link.disabled=false;}
+ finally{generating=false;link.disabled=!window.KunIsolation.available();}
 }
 function ensureEditing(){if(!E.active)setMode(true);}
 const panel=document.getElementById('editor-panel');

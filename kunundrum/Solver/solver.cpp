@@ -25,12 +25,15 @@
 #include <vector>
 #include <sstream>
 #include <cstdio>
-#ifndef __EMSCRIPTEN__ // the WebAssembly build stays single-threaded
+#if !defined(__EMSCRIPTEN__) || defined(__EMSCRIPTEN_PTHREADS__)
 #include <atomic>
 #include <thread>
 #include <mutex>
-#include <filesystem>
 #define KUN_THREADS 1
+#endif
+#ifndef __EMSCRIPTEN__
+#include <filesystem>
+#define KUN_DISK 1
 #endif
 using namespace std;
 using Byte=uint8_t;
@@ -239,7 +242,7 @@ void successors(const Board&b,const State&s,Stats&stats,const function<void(Tran
  }
 }
 struct SearchResult{bool solved=false,exhaustive=false,boundProved=false,groupsOptimal=false;double decisionDensity=-1;vector<Move> path;uint64_t states=0,transitions=0,bytes=0;int depth=0;int provenMoves=0;/* balanced search: complete layers prove that no route of at most this many moves exists */string algorithm;};
-struct Limits{uint64_t maxStates=3000000;/* UINT64_MAX = unlimited */uint64_t maxBytes=0;/* 0 = unlimited */double seconds=60;/* 0 = unlimited */int maxDepth=0;/* 0 = unlimited */bool scoreCap=false;long long maxScore=0;/* --max-score: only routes with score <= maxScore matter */bool verbose=true;string algorithm="auto";bool beamDynamic=false;size_t beamWidth=200000;int threads=0;/* worker threads for the exact searches; 0 = all cores (the WebAssembly build always uses 1) */uint64_t seed=1;/* --algorithm beam: states kept per layer, tie-break seed */int splitDepth=0;/* --split-depth P: bidirectional search with a shared reverse set and one forward search per state at depth P (0 = off) */int diskBuckets=256;/* --disk-buckets */string diskDir;/* --disk-dir DIR: forward layers on disk */int reverseDepth=0;/* --reverse-depth R: depth of the shared reverse set (0 = grow to about 40% of the budget) */bool difficulty=false;/* --difficulty measures decision density on the complete optimal-route graph */bool minGroups=true;/* --no-groups turns the minimum-group pass off */size_t groupCap=10000000;/* --group-cap N: most states on optimal routes the minimum-group pass handles (0 = unlimited) */};
+struct Limits{uint64_t maxStates=3000000;/* UINT64_MAX = unlimited */uint64_t maxBytes=0;/* 0 = unlimited */double seconds=60;/* 0 = unlimited */int maxDepth=0;/* 0 = unlimited */bool scoreCap=false;long long maxScore=0;/* --max-score: only routes with score <= maxScore matter */bool verbose=true;string algorithm="auto";bool beamDynamic=false;size_t beamWidth=200000;int threads=0;/* worker threads for the exact searches; 0 = all cores in native builds; WASM defaults to 1 */uint64_t seed=1;/* --algorithm beam: states kept per layer, tie-break seed */int splitDepth=0;/* --split-depth P: bidirectional search with a shared reverse set and one forward search per state at depth P (0 = off) */int diskBuckets=256;/* --disk-buckets */string diskDir;/* --disk-dir DIR: forward layers on disk */int reverseDepth=0;/* --reverse-depth R: depth of the shared reverse set (0 = grow to about 40% of the budget) */bool difficulty=false;/* --difficulty measures decision density on the complete optimal-route graph */bool minGroups=true;/* --no-groups turns the minimum-group pass off */size_t groupCap=10000000;/* --group-cap N: most states on optimal routes the minimum-group pass handles (0 = unlimited) */};
 static ostream* g_log=&cerr; // progress/diagnostic stream: stderr for the CLI, a callback stream in the WebAssembly build
 #define LOG (*g_log)
 using Clock=chrono::steady_clock;
@@ -758,7 +761,7 @@ SearchResult bidirectional(const Board&b,const Limits&lim,ClockLimit&timer,const
  // against ALL its earlier layers (loaded into a hash table one bucket at a time) and the survivors form layer d+1. Only sequential file access; every state is expanded exactly once.
  // RAM = reverse set + per-thread bucket tables, so the forward side is limited by disk space only (about one packed key per state plus one layer of candidates).
  if(!lim.diskDir.empty()){
-#ifndef KUN_THREADS
+#ifndef KUN_DISK
   throw runtime_error("--disk-dir is not available in the WebAssembly build");
 #else
   namespace fs=std::filesystem;
@@ -1361,7 +1364,7 @@ Board parseCode(string code){
 }
 string readInput(const string& argument){ifstream f(argument,ios::binary);if(f.good()){string s((istreambuf_iterator<char>(f)),{});return trim(s);}return argument;}
 string catalogCode(const string& id,const string& filename){ifstream file(filename);if(!file)throw runtime_error("cannot open catalog: "+filename);string line;while(getline(file,line)){line=trim(line);string prefix=id+" = ";if(line.rfind(prefix,0)==0){string rest=trim(line.substr(prefix.size()));return rest.substr(0,rest.find_first_of(" \t"));}}throw runtime_error("level not found: "+id);}
-static const char* SOLVER_VERSION="0.30"; // Solver's own version, independent of the web app's APP_VERSION.
+static const char* SOLVER_VERSION="0.31"; // Solver's own version, independent of the web app's APP_VERSION.
 // ---- Core entry point (shared by the CLI and the WebAssembly build) ----
 struct Cli{Limits lim;string input,level,catalog="levels.js";bool version=false,help=false,json=false;};
 static const char* HELP_TEXT="Kunundrum exact C++ solver (K4)\nUsage: kunsolve BOARD_CODE_OR_FILE [--algorithm auto|forward|bidirectional|beam] [--beam-width N] [--beam-heuristic static|dynamic] [--seed N] [--split-depth P] [--reverse-depth R] [--disk-dir DIR] [--disk-buckets N] [--threads N] [--max-states N] [--seconds N] [--max-memory MB] [--max-depth N] [--max-score N] [--no-groups] [--group-cap N] [--difficulty] [--quiet] [--version]\n       kunsolve --level ID [--catalog levels.js] [options]\nOutput: lowest-score route (fewest moves among equal scores; on hex-free boards also the fewest groups among those, see --group-cap), its score, move and group count, and its K4 board code.\nauto = bidirectional search when applicable (no hexes, equal goals/balls, at least 3 balls), else forward.\nbeam = heuristic: certifies optimality (exit 0) only on hex-free boards when no state was ever dropped by the beam width, otherwise an upper bound (exit 2).\n0 = unlimited for --max-states, --seconds and --max-memory (memory is then the real limit).\nExit codes: 0 optimal, 2 inconclusive, 3 exhausted/unsolvable, 4 no solution within --max-depth or --max-score (proved bound), 1 error.\n";
@@ -1387,12 +1390,19 @@ static Outcome solveBoard(const string&input,Limits lim){
   if(lim.maxStates<2||lim.seconds<0)throw runtime_error("invalid resource limits");
   {int t=lim.threads;
 #ifdef KUN_THREADS
+   #ifdef __EMSCRIPTEN__
+   if(t<=0)t=1; // The JS caller sizes the pthread pool; do not infer a larger count.
+#else
    if(t<=0){t=(int)max(1u,thread::hardware_concurrency());}
+#endif
    t=min(t,64);
 #else
    t=1;
 #endif
-   lim.threads=t;}
+   lim.threads=lim.algorithm=="beam"?1:t;}
+#ifndef KUN_DISK
+  if(!lim.diskDir.empty())throw runtime_error("--disk-dir is not available in the WebAssembly build");
+#endif
   Board b=parseCode(input);LOG<<"board ("<<b.w<<"x"<<b.h<<") "<<b.n<<" balls, "<<b.hexes.size()<<" hexes, "<<b.switches.size()<<" switches\n";
   const int userDepth=lim.maxDepth;
   if(lim.scoreCap&&b.hexes.empty()&&lim.maxScore>=1){ // without hexes the score is the move count, so the score bound is a depth bound (also usable by the bidirectional search)

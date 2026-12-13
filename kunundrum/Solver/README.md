@@ -2,9 +2,9 @@
 
 A dependency-free C++17 exact search engine for the **K4 Kunundrum board code** (see [../K4.md](../K4.md)). The solver accepts a board code (or a file containing one), searches for the **lowest-score** solution (score = moves plus one-time hex bonuses and penalties; fewest moves among equal scores), checks the resulting path against its simulator, and prints the solution in text notation, score, move/group count and search statistics. It does not echo the input K4 code.
 
-**The native solver is independent of the JavaScript game engine, but is integrated into the Replay Lab through WebAssembly.** The solver core is `solveBoard()` (board code + limits in, structured `Outcome` out, progress lines to a log stream); `main()` is a thin CLI wrapper. `make wasm` builds a single-file Emscripten module, and `wasm/bundle.js` builds the browser worker payload consumed by `solver-client.js` and `solver-ui.js`. Changes to `solver.cpp` require rebuilding native binaries and the browser bundle.
+**The native solver is independent of the JavaScript game engine, but is integrated into the Replay Lab through WebAssembly.** The solver core is `solveBoard()` (board code + limits in, structured `Outcome` out, progress lines to a log stream); `main()` is a thin CLI wrapper. `make wasm` builds a pthread-enabled Emscripten module, and `wasm/bundle.js` publishes the browser runtime consumed by `solver-client.js` and `solver-ui.js`. Changes to `solver.cpp` require rebuilding native binaries and the browser bundle.
 
-Current source and tracked WASM bundle: v0.30. See [RESEARCH.md](RESEARCH.md) for historical benchmarks and difficult-board proofs.
+Current source and tracked WASM bundle: v0.31. See [RESEARCH.md](RESEARCH.md) for historical benchmarks and difficult-board proofs.
 
 ## Build
 
@@ -27,7 +27,7 @@ Windows with MinGW-w64:
 g++ -O3 -std=c++17 -DNDEBUG solver.cpp -o kunsolve.exe
 ```
 
-Native executables are **not committed**. Run `make` to build the development executable `kunsolve`; `make release` optionally builds `kunsolve-linux-x86_64`, a statically linked, stripped Linux x86-64 executable (useful for standalone distribution). Both are generated locally and ignored by Git. Run `make clean` to remove them. The browser uses the separately tracked `../kunsolve-bundle.js` WebAssembly bundle, not either native executable.
+Native executables are **not committed**. Run `make` to build the development executable `kunsolve`; `make release` optionally builds `kunsolve-linux-x86_64`, a statically linked, stripped Linux x86-64 executable (useful for standalone distribution). Both are generated locally and ignored by Git. Run `make clean` to remove them. The browser uses the separately tracked `../solver-runtime/` WebAssembly runtime, not either native executable.
 
 ## Run (from `Solver/`)
 
@@ -46,7 +46,7 @@ Options:
 
 - `--algorithm auto|forward|bidirectional|beam` — `bidirectional` is the [bidirectional search](#bidirectional-search); `auto` chooses it when there are no hexes and the terminal-state enumeration fits the seed limit, otherwise forward. The old `balanced` option is no longer accepted.
 - `--max-states N` — maximum combined stored states (forward + reverse), default 3,000,000; `0` = unlimited.
-- `--threads N` — worker threads for forward and bidirectional search (default 0 = all cores; beam search and the WASM build are single-threaded). Completed searches merge candidates deterministically; thread count affects speed, and wall-time cutoffs may change incomplete results.
+- `--threads N` — worker threads for forward and bidirectional search (default 0 = all cores; beam search is single-threaded; the WASM default is 1). Completed searches merge candidates deterministically; thread count affects speed, and wall-time cutoffs may change incomplete results.
 - `--max-memory MB` — search-storage budget in MB (default none; not a hard process-memory limit). A stored state costs its packed key (about 8 bytes for 8 balls) plus a 4-byte index-table slot at load 0.25–0.5. Routes are rebuilt rather than stored per state.
 - `--seconds S` — wall-clock search limit, default 60; `0` = unlimited.
 
@@ -132,7 +132,7 @@ The exact bidirectional search uses a shared budget (`--max-states`, `--max-memo
 
 - Certification: with the forward side complete to depth `fd` and the reverse side to depth `rd`, every route of at most `fd + rd` moves has been found, so the best candidate is optimal once `fd + rd >= best - 1`.
 - When a resource limit is reached, completed layers give `Lower bound: at least N moves` with `N = fd + rd + 1` when available. Forward and beam modes have their own bound-reporting conditions. An inconclusive result never establishes unsolvability.
-- Native parallel expansion uses read-only stores in workers (batches of up to 32 tasks × 1024 parents); candidate records are merged in task order. The hash table is rebuilt using parallel CAS slot claims. WASM remains single-threaded.
+- Parallel expansion uses read-only stores in workers (batches of up to 32 tasks × 1024 parents); candidate records are merged in task order. The hash table is rebuilt using parallel CAS slot claims. The WASM build uses the same parallel expansion and merging.
 - `--split-depth` and `--disk-dir` retain a shared reverse set and use separate forward subsearches or disk buckets respectively (see options above). Historical performance and proofs: [RESEARCH.md](RESEARCH.md).
 
 ## Minimum-group routes (v0.28)
@@ -180,9 +180,9 @@ The integrity suite checks representative invalid K4 inputs in JS and native bui
 
 ## WebAssembly integration
 
-The tracked `../kunsolve-bundle.js` is generated by Emscripten and the bundler. `../solver-client.js` runs each solve in a fresh Blob worker with its own heap; progress and structured JSON results are reported to the caller, and completion/cancellation terminates the worker. `../solver-ui.js` owns the Solver dialog. Routes are independently verified against the JavaScript engine. This works from file:// and HTTP(S).
+The tracked `../solver-runtime/` files contain the single pthread-enabled runtime; `../kunsolve-bundle.js` is its generated version stamp. `../solver-client.js` runs each solve in a fresh dedicated URL worker with its own shared heap. Routes are independently verified against the JavaScript engine. The solver and generator require cross-origin-isolated HTTP(S); GitHub Pages obtains isolation from a scoped service worker (no cache). Both are disabled under file://.
 
-The WASM build is single-threaded; its maximum heap is 2 GB, and the app's solver memory setting is capped at 1500 MB. Native disk search is unavailable in WASM. WASM threads are not planned: SharedArrayBuffer/cross-origin isolation would conflict with offline file:// operation.
+The maximum WASM heap is 4 GiB; the app's search-memory budget is capped at 3000 MB, with a 1000 MB default. This is a search-storage budget, not a hard heap limit. Threads default to 1 in WASM; beam and generator use 1. Native disk search remains unavailable in WASM.
 
 From Solver/ (Emscripten on PATH; Playwright/Chromium for browser tests):
 
@@ -192,9 +192,11 @@ make
 node wasm/api-test.js
 node wasm/browser-test.js
 node wasm/ui-test.js
+node wasm/isolation-test.js
+node wasm/thread-test.js
 ```
 
-See [wasm/README.md](wasm/README.md) for setup. The API test compares WASM JSON results with the native solver and replays routes; the browser test exercises the client on file:// and HTTP, and the UI test exercises the Solver dialog.
+See [wasm/README.md](wasm/README.md) for setup. The API test compares WASM JSON results with the native solver and replays routes; the browser test exercises the client on isolated HTTP, and the UI test exercises the Solver dialog.
 
 ## Known limits
 
@@ -203,7 +205,7 @@ See [wasm/README.md](wasm/README.md) for setup. The API test compares WASM JSON 
 - Memory usage is dominated by the graph of visited states. `--max-states` is a count, **not** a strict memory budget.
 - Native `parseCode` rejects incorrect goal counts, overlapping ball positions, balls inside walls/active gates, tunnel openings in walls and a lone universal teleport without a partner. K4 prevents overlapping floor-feature tokens and regenerates IDs by cell order. Validate custom boards with `Core.validateBoard` before invoking the solver (SOLVER-003).
 - Boards with many hexes still have a large search space, since every subset of consumed hexes is a distinct state, and the score bound is weak with large negative hexes (7.3 is inconclusive at small budgets; the project owner has since proven it optimal with a tight `--max-score`).
-- Forward and bidirectional search are multi-threaded (v0.19, `--threads`); beam search is not. The WASM build (`wasm/`) is single-threaded.
+- Forward and bidirectional search are multi-threaded (v0.19, `--threads`); beam search is not. The WASM build (`wasm/`) supports the same exact-search threads (default 1).
 
 ### Existing solutions as test inputs
 
