@@ -5,16 +5,20 @@
   const $=id=>document.getElementById(id);
   let state=E.newGame(),selectedAction=null,selected=[],timer=null,archive=[];
   const palette=["#c5ad53","#b09bc7","#ba5443","#d99b45","#7d9fc9","#87ae55","#d9a0c1"];
+  const itemNames=["Scroll","Flute","Fan","Shamisen","Umbrella","Tea set","Flowers"];
+  function actionIcon(n,k){n.style.setProperty("--action-position",((k-1)*100/3)+"%");}
   function paint(node,index){node.style.setProperty("--suit",palette[index]);node.style.setProperty("--art-position",(index*100/6)+"%");}
   const name=p=>p===0?"You":"Opponent";
-  const labels=cards=>cards.map(id=>E.suits[E.suitOf(id)].label).join(", ");
+  const labels=cards=>cards.map(id=>itemNames[E.suitOf(id)]).join(", ");
   function el(tag,cls,txt){const node=document.createElement(tag);if(cls)node.className=cls;if(txt!==undefined)node.textContent=txt;return node;}
   function card(id,opts={}){
     const s=E.suits[E.suitOf(id)],n=el(opts.click?"button":"span","card"+(opts.mini?" mini":"")+(opts.selected?" selected":""));
     paint(n,E.suitOf(id));
-    n.append(el("span","card-label",s.label),el("small","",s.value+" pts"));
+    const description=itemNames[E.suitOf(id)]+" · "+s.value+" points";
+    n.title=description;n.setAttribute("aria-label",description);
+    if(!opts.click)n.setAttribute("role","img");
     if(opts.badge)n.append(el("span","badge",opts.badge));
-    if(opts.click){n.type="button";n.setAttribute("aria-label",s.label+" card");n.setAttribute("aria-pressed",String(!!opts.selected));n.disabled=!!opts.disabled;n.addEventListener("click",opts.click);}
+    if(opts.click){n.type="button";n.setAttribute("aria-label",description+" card");n.setAttribute("aria-pressed",String(!!opts.selected));n.disabled=!!opts.disabled;n.addEventListener("click",opts.click);}
     return n;
   }
   const show=(id,yes)=>{$(id).hidden=!yes;};
@@ -36,14 +40,20 @@
     $("round").textContent=v.round;$("deck").textContent=v.deckSize;
     $("bot-hand").textContent="· "+v.handSizes[1]+" cards in hand";
     $("bot-score").textContent=scoreText(v,1);$("human-score").textContent=scoreText(v,0);
-    $("bot-actions").replaceChildren(...E.actions.slice(1).map((a,i)=>el("span","marker"+(v.used[1].includes(i+1)?" used":""),(i+1)+" "+a.name)));
+    $("bot-actions").replaceChildren(...E.actions.slice(1).map((a,i)=>{
+      const used=v.used[1].includes(i+1),m=el("span","marker"+(used?" used":""));
+      actionIcon(m,i+1);m.title=a.name+(used?" — used":" — available");
+      m.setAttribute("role","img");m.setAttribute("aria-label",m.title);return m;
+    }));
     const own=E.counts(v.table[0]),opp=E.counts(v.table[1]);
     $("board").replaceChildren(...E.suits.map((s,i)=>{
       const col=el("div","suit-column"),tile=el("div","suit-tile");
       paint(tile,i);
-      tile.append(el("strong","suit-label",s.label),marker(v.owners[i]));
+      tile.title=itemNames[i]+" · "+s.value+" points";
+      tile.append(marker(v.owners[i]));
       col.append(countRow(opp[i],opp[i]>own[i],false,s),tile,countRow(own[i],own[i]>opp[i],true,s));
-      col.setAttribute("aria-label",s.label+": opponent "+opp[i]+", you "+own[i]+", favor "+(v.owners[i]===null?"neutral":name(v.owners[i])));
+      col.setAttribute("role","group");
+      col.setAttribute("aria-label",itemNames[i]+" ("+s.value+" points): opponent "+opp[i]+", you "+own[i]+", favor "+(v.owners[i]===null?"neutral":name(v.owners[i])));
       return col;
     }));
   }
@@ -55,8 +65,9 @@
     $("actions").replaceChildren(...E.actions.slice(1).map((a,i)=>{
       const k=i+1,used=v.used[0].includes(k),b=el("button","action-btn"+(selectedAction===k?" selected":"")+(used?" used":""));
       b.type="button";b.disabled=!canAct||used||v.hand.length<k;b.setAttribute("aria-pressed",String(selectedAction===k));
-      b.title=used?"Used this round":a.description;
-      b.append(el("span","action-num",String(k)),el("strong","",a.name));
+      actionIcon(b,k);
+      b.title=a.name+" — "+(used?"Used this round":a.description);
+      b.setAttribute("aria-label",b.title);
       b.addEventListener("click",()=>{selectedAction=k;selected=[];render();});return b;
     }));
     $("hand-size").textContent="("+v.hand.length+")";
@@ -72,7 +83,7 @@
     const four=selectedAction===4&&canAct;show("pair-preview",four);
     if(four)$("pair-preview").replaceChildren(el("div","","Pair A · "+(labels(selected.slice(0,2))||"—")),el("div","","Pair B · "+(labels(selected.slice(2))||"—")));
     $("selection-info").textContent=selectedAction?selected.length+" / "+selectedAction+" selected":"";
-    $("hint").textContent=!canAct?"Opponent is deciding.":!selectedAction?"Select an unused action to begin.":four?"Select the two A cards first, then the two B cards.":E.actions[selectedAction].description;
+    $("hint").textContent=!canAct?"":!selectedAction?"Choose an action.":four?"Select pair A, then pair B.":"Select "+selectedAction+" card"+(selectedAction===1?"":"s")+".";
     $("clear").disabled=!canAct||!selected.length;$("submit").disabled=!canAct||!selectedAction||selected.length!==selectedAction;
     $("submit").textContent=selectedAction?"Play "+E.actions[selectedAction].name:"Confirm action";
   }
