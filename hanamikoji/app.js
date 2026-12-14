@@ -3,14 +3,16 @@
   "use strict";
   const E=globalThis.Hanamikoji,B=globalThis.HanamikojiBot;
   const $=id=>document.getElementById(id);
-  let state=E.newGame(),selectedAction=null,selected=[],timer=null;
+  let state=E.newGame(),selectedAction=null,selected=[],timer=null,archive=[];
+  const palette=["#c5ad53","#b09bc7","#ba5443","#d99b45","#7d9fc9","#87ae55","#d9a0c1"];
+  function paint(node,index){node.style.setProperty("--suit",palette[index]);node.style.setProperty("--art-position",(index*100/6)+"%");}
   const name=p=>p===0?"You":"Opponent";
   const labels=cards=>cards.map(id=>E.suits[E.suitOf(id)].label).join(", ");
   function el(tag,cls,txt){const node=document.createElement(tag);if(cls)node.className=cls;if(txt!==undefined)node.textContent=txt;return node;}
   function card(id,opts={}){
     const s=E.suits[E.suitOf(id)],n=el(opts.click?"button":"span","card"+(opts.mini?" mini":"")+(opts.selected?" selected":""));
-    n.style.setProperty("--suit",s.color);
-    n.append(el("span","",s.label),el("small","",s.value+" pt"+(s.value===1?"":"s")));
+    paint(n,E.suitOf(id));
+    n.append(el("span","card-label",s.label),el("small","",s.value+" pts"));
     if(opts.badge)n.append(el("span","badge",opts.badge));
     if(opts.click){n.type="button";n.setAttribute("aria-label",s.label+" card");n.setAttribute("aria-pressed",String(!!opts.selected));n.disabled=!!opts.disabled;n.addEventListener("click",opts.click);}
     return n;
@@ -19,10 +21,14 @@
   function clearSelection(){selectedAction=null;selected=[];}
   function replaceWithCards(id,cards){const box=$(id);box.replaceChildren();if(!cards.length)box.append(el("span","empty","—"));else cards.forEach(c=>box.append(card(c,{mini:true})));}
   function scoreText(v,p){const s=v.scores[p];return s.favors+"/4 favors · "+s.points+"/11 pts";}
-  function marker(o){return el("span","favor"+(o===0?" you":o===1?" bot":""),o===0?"You":o===1?"Bot":"—");}
+  function marker(o){
+    const m=el("span","favor"+(o===0?" you":o===1?" bot":""),"✿");
+    m.title=o===null?"Neutral":o===0?"Your favor":"Opponent's favor";
+    m.setAttribute("aria-label",m.title);return m;
+  }
   function countRow(count,ahead,human,suit){
     const n=el("div","row-count"+(ahead?" ahead":"")+(human?" human":""));
-    n.append(el("span","",String(count)));
+    n.append(el("span","count-number",String(count)));
     const dots=el("span","dots");for(let i=0;i<count;i++)dots.append(el("i","dot"));
     n.style.setProperty("--suit",suit.color);n.append(dots);return n;
   }
@@ -34,8 +40,8 @@
     const own=E.counts(v.table[0]),opp=E.counts(v.table[1]);
     $("board").replaceChildren(...E.suits.map((s,i)=>{
       const col=el("div","suit-column"),tile=el("div","suit-tile");
-      tile.style.setProperty("--suit",s.color);
-      tile.append(el("strong","",s.label),el("span","value",s.value+" points"),marker(v.owners[i]));
+      paint(tile,i);
+      tile.append(el("strong","suit-label",s.label),marker(v.owners[i]));
       col.append(countRow(opp[i],opp[i]>own[i],false,s),tile,countRow(own[i],own[i]>opp[i],true,s));
       col.setAttribute("aria-label",s.label+": opponent "+opp[i]+", you "+own[i]+", favor "+(v.owners[i]===null?"neutral":name(v.owners[i])));
       return col;
@@ -43,11 +49,14 @@
   }
   function renderAction(v){
     const canAct=v.phase==="act"&&v.turn===0;
-    show("action-panel",v.phase==="act");
+    show("action-panel",v.phase==="act"||v.phase==="choose");
+    show("action-selection",v.phase==="act");
+    show("play-controls",v.phase==="act");
     $("actions").replaceChildren(...E.actions.slice(1).map((a,i)=>{
       const k=i+1,used=v.used[0].includes(k),b=el("button","action-btn"+(selectedAction===k?" selected":"")+(used?" used":""));
       b.type="button";b.disabled=!canAct||used||v.hand.length<k;b.setAttribute("aria-pressed",String(selectedAction===k));
-      b.append(el("strong","",k+" · "+a.name),el("span","",used?"Used this round":a.description));
+      b.title=used?"Used this round":a.description;
+      b.append(el("span","action-num",String(k)),el("strong","",a.name));
       b.addEventListener("click",()=>{selectedAction=k;selected=[];render();});return b;
     }));
     $("hand-size").textContent="("+v.hand.length+")";
@@ -60,7 +69,7 @@
         render();
       }});
     }));
-    const four=selectedAction===4;show("pair-preview",four);
+    const four=selectedAction===4&&canAct;show("pair-preview",four);
     if(four)$("pair-preview").replaceChildren(el("div","","Pair A · "+(labels(selected.slice(0,2))||"—")),el("div","","Pair B · "+(labels(selected.slice(2))||"—")));
     $("selection-info").textContent=selectedAction?selected.length+" / "+selectedAction+" selected":"";
     $("hint").textContent=!canAct?"Opponent is deciding.":!selectedAction?"Select an unused action to begin.":four?"Select the two A cards first, then the two B cards.":E.actions[selectedAction].description;
@@ -86,17 +95,36 @@
     const won=v.winner===0,over=v.phase==="gameOver",s=$("result-panel");
     s.replaceChildren(el("h2","",over?(won?"You win!":"Opponent wins"):"Round complete"),el("p","",over?scoreText(v,v.winner)+" · All secrets revealed.":"Neither side has reached a winning condition. Favor markers carry over."));
     const b=el("button","primary",over?"Play again":"Next round");b.type="button";
-    b.addEventListener("click",()=>{state=over?E.newGame():E.nextRound(state);clearSelection();render();schedule();});s.append(b);
+    b.addEventListener("click",()=>{
+      if(over){archive=[];state=E.newGame();}
+      else{archive.push(E.view(state,0));state=E.nextRound(state);}
+      clearSelection();render();schedule();
+    });s.append(b);
+  }
+  function historyEntry(e,v){
+    const subject=e.player===0?"You":"Opponent";
+    if(e.kind==="hidden"){
+      let detail="";
+      if(e.player===0)detail=": "+labels(e.action===1?v.secret:v.discard);
+      return subject+" played "+E.actions[e.action].name+" (face down)"+detail+".";
+    }
+    if(e.kind==="offer")return subject+" offered "+e.groups.map(g=>"["+labels(g)+"]").join(" / ")+".";
+    if(e.kind==="choice")return subject+" took "+labels(e.taken)+"; "+(e.player===0?"opponent":"you")+" received "+labels(e.given)+".";
+    if(e.kind==="score")return "Secrets revealed: you "+labels(v.revealedSecrets[0])+"; opponent "+labels(v.revealedSecrets[1])+".";
+    return "";
   }
   function renderHistory(v){
-    const list=$("history");
-    list.replaceChildren(...v.events.map(e=>{
-      let message;
-      if(e.kind==="hidden")message=name(e.player)+" played "+E.actions[e.action].name+" (face down).";
-      else if(e.kind==="offer")message=name(e.player)+" offered "+e.groups.map(g=>"["+labels(g)+"]").join(" / ")+".";
-      else if(e.kind==="choice")message=name(e.player)+" took "+labels(e.taken)+"; "+name(1-e.player).toLowerCase()+" received "+labels(e.given)+".";
-      else message="Secrets revealed: you "+labels(v.revealedSecrets[0])+"; opponent "+labels(v.revealedSecrets[1])+".";
-      return el("li","",message);
+    const list=$("history"),rounds=[...archive,v].reverse();
+    list.replaceChildren(...rounds.map(r=>{
+      const complete=r.phase==="gameOver"||r.phase==="roundEnd";
+      const block=el("section","history-round");
+      const title=el("h3","","Round "+r.round+(complete?" · Complete":" · In progress"));
+      block.append(title,el("p","muted small",name(r.starter)+" started"+(complete?" · You "+r.scores[0].favors+" favors / "+r.scores[0].points+" pts · Bot "+r.scores[1].favors+" favors / "+r.scores[1].points+" pts":"")));
+      const events=el("ol","");
+      r.events.forEach(e=>events.append(el("li","",historyEntry(e,r))));
+      if(r.events.length===0)events.append(el("li","empty","No actions yet."));
+      block.append(events);
+      return block;
     }));
   }
   function render(){
@@ -131,11 +159,11 @@
   });
   $("clear").addEventListener("click",()=>{selected=[];render();});
   $("new-game").addEventListener("click",()=>{
-    if((state.phase==="act"||state.phase==="choose")&&!window.confirm("Start a new game? Your current game will be lost."))return;
-    state=E.newGame();clearSelection();render();schedule();
+    if(state.phase!=="gameOver"&&!window.confirm("Start a new game? The current match and its history will be lost."))return;
+    archive=[];state=E.newGame();clearSelection();render();schedule();
   });
-  $("rules-toggle").addEventListener("click",()=>{
-    const open=$("rules").hidden;show("rules",open);$("rules-toggle").setAttribute("aria-expanded",String(open));
-  });
+  $("rules-toggle").addEventListener("click",()=>{$("rules").showModal();});
+  $("history-toggle").addEventListener("click",()=>{$("history-dialog").showModal();});
+  document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>$(b.dataset.close).close()));
   render();schedule();
 })();

@@ -1,6 +1,6 @@
 # Hanamikoji / 21 Flowers
 
-A standalone, dependency-free browser prototype of the original base game by Kota Nakayama. Open `index.html` or serve the folder with any static HTTP server. No backend, build step, account, or external assets required.
+A standalone, dependency-free browser prototype of the original base game by Kota Nakayama. Open `index.html` or serve the folder with any static HTTP server. No backend, build step, account, or network dependencies required. The local portrait sprite is derived from the supplied reference screenshots.
 
 ## Files
 
@@ -13,4 +13,4 @@ A standalone, dependency-free browser prototype of the original base game by Kot
 
 Build a stronger policy against the same observation interface, add head-to-head benchmarking with matched seeds and side swapping, then explore hidden-state sampling, rollouts, information-set search, or offline self-play. The current heuristic models unknown cards independently and is not calibrated; no playing-strength claim is made.
 
-The 2A/2B/2C/3A/3B/4/5 artwork is intentionally abstract. Suit definitions and colors are centralized in the engine for replacement later.
+The seven portraits are arranged left-to-right in `portraits.webp`. The interface uses CSS sprite positions and matching numbered labels for character and item cards until individual item artwork is available. Favor blossoms sit at the top, center, or bottom of the character card according to ownership. Rules and match history open in dialogs to keep the board compact. Completed round observations remain in memory until a new game is started or the page is refreshed; opponent discards and the set-aside card are never exposed.
