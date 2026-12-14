@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f4f0e8">
+<title>Hanamikoji · 21 Flowers</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="engine.js"></script>
+<script defer src="bot.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<main class="shell">
+<header class="topbar">
+  <div><div class="eyebrow">A TWO-PLAYER GAME OF FAVORS</div><h1>Hanamikoji <span>21 Flowers</span></h1></div>
+  <div class="top-actions"><button id="rules-toggle" class="secondary" aria-controls="rules" aria-expanded="false">Rules</button><button id="new-game" class="secondary">New game</button></div>
+</header>
+<section id="rules" class="panel rules" hidden>
+  <h2>How to play</h2>
+  <p>Win the favor of at least four of the seven suits, or collect at least eleven points. Each suit has as many cards as its printed value. In each round, one random card is set aside and both players start with six cards. Draw one card before each turn.</p>
+  <p>Use each action exactly once per round, in any order. For Competition, choose four cards in order: the first two form pair A and the last two form pair B. At round end, reveal secrets and compare each suit's card counts. A tie keeps its previous favor marker. If neither player wins, all cards are shuffled for a new round and the starting player changes. Eleven points takes priority over four favors.</p>
+  <p class="muted">Numbered suits distinguish the equal-value characters. The current opponent uses a simple heuristic, not an optimal strategy.</p>
+</section>
+<section class="statusbar" aria-label="Game status">
+  <div><span class="label">ROUND</span><strong id="round">1</strong></div>
+  <div><span class="label">DECK</span><strong id="deck">7</strong></div>
+  <div class="status-text" id="status" role="status" aria-live="polite"></div>
+</section>
+<section class="panel board-panel" aria-label="Game board">
+  <div class="player-line"><div><span class="player-title">Opponent</span> <span id="bot-hand" class="muted small"></span></div><div id="bot-score" class="score"></div></div>
+  <div id="bot-actions" class="markers"></div>
+  <div id="board" class="board"></div>
+  <div class="board-key"><span>Top: opponent · Bottom: you</span><span>Favor markers change at scoring.</span></div>
+  <div class="player-line bottom-player"><span class="player-title">You</span><div id="human-score" class="score"></div></div>
+</section>
+<section class="panel interaction" aria-label="Your actions">
+  <div id="choice-panel" hidden></div>
+  <div id="action-panel">
+    <div class="section-heading"><h2>Choose an action</h2><span class="muted small">Once per round</span></div>
+    <div id="actions" class="action-grid"></div>
+    <div class="section-heading hand-heading"><h2>Your hand <span id="hand-size" class="muted small"></span></h2><span id="selection-info" class="muted small"></span></div>
+    <div id="hand" class="hand" aria-label="Your cards"></div>
+    <div id="pair-preview" class="pair-preview" hidden></div>
+    <div class="controls"><p id="hint" class="muted"></p><button id="clear" class="secondary">Clear</button><button id="submit" class="primary" disabled>Confirm action</button></div>
+  </div>
+  <div id="result-panel" class="result" hidden></div>
+  <div class="hidden-info"><div><span class="label">YOUR SECRET</span><div id="secret" class="mini-hand"></div></div><div><span class="label">YOUR DISCARDS</span><div id="discards" class="mini-hand"></div></div><div><span class="label">OPPONENT'S HIDDEN CARDS</span><div id="bot-hidden" class="small muted"></div></div></div>
+</section>
+<details class="panel history"><summary>Round history</summary><ol id="history"></ol></details>
+<footer>Prototype · Heuristic opponent v0.1 · Original game designed by Kota Nakayama</footer>
+</main>
+</body>
+</html>
