@@ -168,7 +168,7 @@ globalThis.HanamikojiTurnCodec=(function(E,S){
     return online?{...saved,online}:saved;
   }
   function readGame(text){
-    const m=text.trim().match(/(?:^|#)game=1\.([A-Za-z0-9_-]+)$/);
+    const m=text.trim().match(/(?:^|#)(?:game=)?1\.([A-Za-z0-9_-]+)$/);
     return m?decodeGame(m[1]):null;
   }
   return Object.freeze({encode,decode,encodeGame,decodeGame,readGame,base64});

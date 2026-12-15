@@ -35,3 +35,15 @@ for(let i=0;i<20;i++){
   r.clear();assert(r.locations().length===0,"New game clears replay");
 }
 console.log("Passed", {tested,scored,offers});
+
+
+const J=globalThis.HanamikojiReplay.jump;
+const positions=[{round:1,step:0},{round:1,step:5},{round:1,step:13},{round:2,step:0},{round:2,step:3},{round:2,step:13},{round:3,step:0},{round:3,step:4}];
+const j=(i,k)=>J(positions,positions[i],k);
+assert(j(4,"Home")===positions[0]&&j(0,"End")===positions[7],"Home/End");
+assert(j(4,"PageUp")===positions[3]&&j(3,"PageUp")===positions[0],"PageUp twice");
+assert(j(0,"PageUp")===positions[0]&&j(1,"PageUp")===positions[0],"First-round boundary");
+assert(j(1,"PageDown")===positions[3]&&j(3,"PageDown")===positions[6]&&j(7,"PageDown")===null,"Next round and last-round boundary");
+assert(j(7,"PageUp")===positions[6]&&j(6,"PageUp")===positions[3],"Incomplete last round");
+assert(J([],{round:1,step:0},"Home")===null&&J(positions,null,"End")===positions[7],"No positions / unopened replay");
+console.log("Passed replay jump tests.");

@@ -1,10 +1,10 @@
 [
-  {"game":1,"bot":"0.2","fragment":"#game=1.IAAAAALSSR9NGqXGfmENkQCrgoFnLCQQlBhryfBGCPoIS5AAAP-_","rounds":[{"scores":[9,5],"favors":[3,2],"winner":null},{"scores":[12,7],"favors":[4,2],"winner":0}]},
-  {"game":2,"bot":"0.2","fragment":"#game=1.IAAAAACYUrbLhtwLtuBAQFBAJDAgzZAYoJNCEFQsAiH8AozVpCBqXw","rounds":[{"scores":[4,5],"favors":[2,1],"winner":null},{"scores":[11,10],"favors":[4,3],"winner":0}]},
-  {"game":3,"bot":"0.3","fragment":"#game=1.QAAAAAKbxubLHkxTlGACAEAoGYHguioHOS5_FWfXFOB1C0BMVsAgN2w","rounds":[{"scores":[10,7],"favors":[3,3],"winner":null},{"scores":[12,5],"favors":[4,2],"winner":0}]},
-  {"game":4,"bot":"0.3","fragment":"#game=1.QAAAAAEWZaYh349tM2A5AEk0BIfhFqj_Pbd_geyjCFAdAAICXhROHQ","rounds":[{"scores":[10,8],"favors":[3,3],"winner":null},{"scores":[13,8],"favors":[4,3],"winner":0}]},
-  {"game":5,"bot":"0.3","fragment":"#game=1.QAAAAAMQf-SXQ5b8UWAABuA8jMQwi8g-F_VjVKvYAYo0BIIZBSQAlFs","rounds":[{"scores":[10,5],"favors":[3,2],"winner":null},{"scores":[12,7],"favors":[4,2],"winner":0}]},
-  {"game":6,"bot":"0.3","fragment":"#game=1.QAAAAAEQd2yi35-RBuDckwgNEGFABgE","rounds":[{"scores":[11,8],"favors":[4,2],"winner":0}]},
-  {"game":7,"bot":"0.3","fragment":"#game=1.QAAAAAKhgKUkJgvaruFohkQgIwBhOIF9CdC-OAl3AggGAIBml2QAAVY","rounds":[{"scores":[8,7],"favors":[3,2],"winner":null},{"scores":[12,9],"favors":[3,4],"winner":0}]},
-  {"game":8,"bot":"0.5","fragment":"#game=1.gAAAAAMbpkLtWpAJj-APBkAJvCMCECJkIWpFhF-HBmABEAb-nwD9qg","rounds":[{"scores":[7,6],"favors":[2,2],"winner":null},{"scores":[13,6],"favors":[4,2],"winner":0}]}
+  {"game":1,"bot":"0.2","fragment":"1.IAAAAALSSR9NGqXGfmENkQCrgoFnLCQQlBhryfBGCPoIS5AAAP-_","rounds":[{"scores":[9,5],"favors":[3,2],"winner":null},{"scores":[12,7],"favors":[4,2],"winner":0}]},
+  {"game":2,"bot":"0.2","fragment":"1.IAAAAACYUrbLhtwLtuBAQFBAJDAgzZAYoJNCEFQsAiH8AozVpCBqXw","rounds":[{"scores":[4,5],"favors":[2,1],"winner":null},{"scores":[11,10],"favors":[4,3],"winner":0}]},
+  {"game":3,"bot":"0.3","fragment":"1.QAAAAAKbxubLHkxTlGACAEAoGYHguioHOS5_FWfXFOB1C0BMVsAgN2w","rounds":[{"scores":[10,7],"favors":[3,3],"winner":null},{"scores":[12,5],"favors":[4,2],"winner":0}]},
+  {"game":4,"bot":"0.3","fragment":"1.QAAAAAEWZaYh349tM2A5AEk0BIfhFqj_Pbd_geyjCFAdAAICXhROHQ","rounds":[{"scores":[10,8],"favors":[3,3],"winner":null},{"scores":[13,8],"favors":[4,3],"winner":0}]},
+  {"game":5,"bot":"0.3","fragment":"1.QAAAAAMQf-SXQ5b8UWAABuA8jMQwi8g-F_VjVKvYAYo0BIIZBSQAlFs","rounds":[{"scores":[10,5],"favors":[3,2],"winner":null},{"scores":[12,7],"favors":[4,2],"winner":0}]},
+  {"game":6,"bot":"0.3","fragment":"1.QAAAAAEQd2yi35-RBuDckwgNEGFABgE","rounds":[{"scores":[11,8],"favors":[4,2],"winner":0}]},
+  {"game":7,"bot":"0.3","fragment":"1.QAAAAAKhgKUkJgvaruFohkQgIwBhOIF9CdC-OAl3AggGAIBml2QAAVY","rounds":[{"scores":[8,7],"favors":[3,2],"winner":null},{"scores":[12,9],"favors":[3,4],"winner":0}]},
+  {"game":8,"bot":"0.5","fragment":"1.gAAAAAMbpkLtWpAJj-APBkAJvCMCECJkIWpFhF-HBmABEAb-nwD9qg","rounds":[{"scores":[7,6],"favors":[2,2],"winner":null},{"scores":[13,6],"favors":[4,2],"winner":0}]}
 ]

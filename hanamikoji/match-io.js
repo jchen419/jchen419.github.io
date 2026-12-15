@@ -31,10 +31,10 @@ globalThis.HanamikojiIO=(function(E,S){
     const online=globalThis.HanamikojiOnline?.read(input);
     if(online)return online;
     if(input.startsWith("{")){const r=S.restore(input);check(r.level!=="human","multiplayer session metadata is missing");return r;}
-    throw Error("Invalid match: paste a compact game fragment or turn link. Old text histories are no longer supported.");
+    throw Error("Invalid match: paste a game code or turn link. Old text histories are no longer supported.");
   }
   function exportGame(level,state,archive,selected,seed,online=null){
-    return "#game=1."+globalThis.HanamikojiTurnCodec.encodeGame(level,state,archive,selected,seed,online);
+    return "1."+globalThis.HanamikojiTurnCodec.encodeGame(level,state,archive,selected,seed,online);
   }
   return Object.freeze({itemNames,scoreText,historyTitle,historySummary,describe,exportGame,restore});
 })(globalThis.Hanamikoji,globalThis.HanamikojiSave);

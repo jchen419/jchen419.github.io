@@ -33,5 +33,17 @@ globalThis.HanamikojiReplay=(function(E){
     function clear(){rounds.clear();}
     return Object.freeze({record,locations,get,clear});
   }
-  return Object.freeze({create});
+  // Jump to round starts; at a round start, PageUp goes to the prior round.
+  function jump(locations,at,key){
+    if(!locations.length)return null;
+    if(key==="Home")return locations[0];
+    if(key==="End")return locations.at(-1);
+    const starts=locations.filter(p=>p.step===0),current=at??locations[0];
+    if(key==="PageUp"){
+      return starts.find(p=>p.round===(current.step===0?current.round-1:current.round))??starts[0];
+    }
+    if(key==="PageDown")return starts.find(p=>p.round>current.round)??null;
+    return null;
+  }
+  return Object.freeze({create,jump});
 })(globalThis.Hanamikoji);

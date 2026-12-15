@@ -229,7 +229,7 @@
     field.focus();field.select();
     try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);copied=true;}}catch{}
     if(!copied)try{copied=document.execCommand("copy");}catch{}
-    if($("export-dialog").open&&field.value===text)status.textContent=copied?"Copied!":"Copy the selected fragment manually.";
+    if($("export-dialog").open&&field.value===text)status.textContent=copied?"Copied!":"Copy the selected game code manually.";
   }
   function openExport(){
     const status=$("export-status"),field=$("export-text"),dialog=$("export-dialog");
@@ -421,7 +421,7 @@
     const previous=transport;transport=null;networkReady=false;previous?.stop();
   }
   function pauseActions(){if(timer!==null){clearTimeout(timer);timer=null;}stopSearch();}
-  function clearLink(){try{if(/^#(?:room|turn|game)=/.test(location.hash))window.history.replaceState(null,"",location.href.split("#")[0]);}catch{}}
+  function clearLink(){try{if(/^#(?:(?:room|turn|game)=|1\.)/.test(location.hash))window.history.replaceState(null,"",location.href.split("#")[0]);}catch{}}
   function shareBase(){
     if(location.protocol==="file:")return "https://jchen419.github.io/hanamikoji/";
     return location.href.split("#")[0];
@@ -552,9 +552,9 @@
   });
   function handleGameLink(){
     const hash=location.hash;
-    if(!/^#(?:room|turn|game)=/.test(hash))return;
+    if(!/^#(?:(?:room|turn|game)=|1\.)/.test(hash))return;
     if(document.querySelector("dialog[open]"))return;
-    if(hash.startsWith("#game="))openImport(location.href);else openOnline(true,location.href);
+    if(/^#(?:game=|1\.)/.test(hash))openImport(location.href);else openOnline(true,location.href);
   }
   window.addEventListener("hashchange",handleGameLink);
 
@@ -616,14 +616,14 @@
   $("history-dialog").addEventListener("keydown",e=>{
     if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||editingText(e.target))return;
     const delta=e.key==="ArrowRight"||e.key==="ArrowDown"?1:e.key==="ArrowLeft"||e.key==="ArrowUp"?-1:0;
-    if(!delta)return;
+    const jumpKey=["Home","End","PageUp","PageDown"].includes(e.key);
+    if(!delta&&!jumpKey)return;
     e.preventDefault();
-    if(replayAt)stepReplay(delta);
-    else if(delta>0){
-      const list=$("history");
-      const button=e.target.closest?.("button[data-step]")||list.querySelector(".replay-start");
-      if(button&&list.contains(button))openReplay(Number(button.dataset.round),Number(button.dataset.step));
-    }
+    if(replayAt&&!jumpKey){stepReplay(delta);return;}
+    const list=$("history"),button=e.target.closest?.("button[data-step]")||list.querySelector(".replay-start");
+    const focused=button&&list.contains(button)?{round:Number(button.dataset.round),step:Number(button.dataset.step)}:null;
+    const target=jumpKey?globalThis.HanamikojiReplay.jump(replay.locations(),replayAt??focused,e.key):delta>0?focused:null;
+    if(target)openReplay(target.round,target.step);
   });
   document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>$(b.dataset.close).close()));
   // Side windows use the actual panel edge, including scrollbar and narrow layouts.
