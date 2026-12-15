@@ -1,0 +1,424 @@
+{
+  "games": 100,
+  "wins": 38,
+  "losses": 62,
+  "draws": 0,
+  "pairedBootstrap95": [
+    29,
+    47
+  ],
+  "pairedSignTestP": 0.028959274291992188,
+  "pairWins": [
+    19,
+    24,
+    7
+  ],
+  "starts": {
+    "wins": 18,
+    "total": 50
+  },
+  "second": {
+    "wins": 20,
+    "total": 50
+  },
+  "totalRounds": 184,
+  "avgRounds": 1.84,
+  "avgWinRounds": 2.1052631578947367,
+  "avgLossRounds": 1.6774193548387097,
+  "hist": {
+    "1": {
+      "wins": 8,
+      "losses": 25
+    },
+    "2": {
+      "wins": 20,
+      "losses": 32
+    },
+    "3": {
+      "wins": 9,
+      "losses": 5
+    },
+    "5": {
+      "wins": 1,
+      "losses": 0
+    }
+  },
+  "mean": {
+    "p": 9.55,
+    "b": 10.48,
+    "pf": 3.18,
+    "bf": 3.39,
+    "allP": 8.559782608695652,
+    "allB": 9.027173913043478
+  },
+  "byCriterion": {
+    "win": {
+      "points": 36,
+      "favors": 2,
+      "override": 5,
+      "both": 23
+    },
+    "loss": {
+      "points": 60,
+      "favors": 2,
+      "override": 11,
+      "both": 38
+    }
+  },
+  "opening": [
+    {
+      "action": "Secret",
+      "planner": 104,
+      "bot": 87
+    },
+    {
+      "action": "Discard",
+      "planner": 30,
+      "bot": 40
+    },
+    {
+      "action": "Gift",
+      "planner": 28,
+      "bot": 45
+    },
+    {
+      "action": "Competition",
+      "planner": 22,
+      "bot": 12
+    }
+  ],
+  "decisions": [
+    1104,
+    1104
+  ],
+  "examples": {
+    "longest": {
+      "game": 88,
+      "pair": 44,
+      "seat": 1,
+      "starts": true,
+      "result": "win",
+      "rounds": [
+        {
+          "p": 9,
+          "b": 7,
+          "pf": 3,
+          "bf": 3
+        },
+        {
+          "p": 10,
+          "b": 6,
+          "pf": 3,
+          "bf": 3
+        },
+        {
+          "p": 7,
+          "b": 9,
+          "pf": 3,
+          "bf": 3
+        },
+        {
+          "p": 7,
+          "b": 9,
+          "pf": 3,
+          "bf": 3
+        },
+        {
+          "p": 14,
+          "b": 7,
+          "pf": 4,
+          "bf": 3
+        }
+      ],
+      "openings": [
+        1,
+        1,
+        1,
+        2
+      ],
+      "botOpenings": [
+        2,
+        2,
+        1,
+        0
+      ],
+      "decisions": [
+        30,
+        30
+      ],
+      "code": "1.h7_LgqEuko7ECKXcx-A1QFAIAFKpAUklemAEeu6fMAAAgfsAmyYgYGUk8U-_CNhcAMIUASCHqDiIi6Dt7i6dkmR4AQo0CwEQhCBZcBgT5oEeq8wgkBQCPgCAAEYf"
+    },
+    "biggestWin": {
+      "game": 19,
+      "pair": 10,
+      "seat": 0,
+      "starts": false,
+      "result": "win",
+      "rounds": [
+        {
+          "p": 4,
+          "b": 6,
+          "pf": 2,
+          "bf": 2
+        },
+        {
+          "p": 9,
+          "b": 10,
+          "pf": 3,
+          "bf": 3
+        },
+        {
+          "p": 14,
+          "b": 7,
+          "pf": 4,
+          "bf": 3
+        }
+      ],
+      "openings": [
+        1,
+        2,
+        0,
+        0
+      ],
+      "botOpenings": [
+        0,
+        1,
+        2,
+        0
+      ],
+      "decisions": [
+        18,
+        18
+      ],
+      "code": "1.jUmze-IzhqaGdxozRuCAgOgIDAD7BDO476lOUExeGwCQMkCjRGYE5jDKvrUm9LHAVABEsAUaIEAAoEk"
+    },
+    "biggestLoss": {
+      "game": 62,
+      "pair": 31,
+      "seat": 1,
+      "starts": false,
+      "result": "loss",
+      "rounds": [
+        {
+          "p": 7,
+          "b": 8,
+          "pf": 2,
+          "bf": 2
+        },
+        {
+          "p": 3,
+          "b": 14,
+          "pf": 1,
+          "bf": 4
+        }
+      ],
+      "openings": [
+        0,
+        1,
+        1,
+        0
+      ],
+      "botOpenings": [
+        1,
+        0,
+        1,
+        0
+      ],
+      "decisions": [
+        12,
+        12
+      ],
+      "code": "1.j8CvYcItmcbu3X9SQOAFFHBbgECAyQa3POSUIfRAuWAIB8pKVwgA7ac"
+    },
+    "comeback": {
+      "game": 34,
+      "pair": 17,
+      "seat": 1,
+      "starts": false,
+      "result": "win",
+      "rounds": [
+        {
+          "p": 6,
+          "b": 10,
+          "pf": 2,
+          "bf": 3
+        },
+        {
+          "p": 9,
+          "b": 10,
+          "pf": 3,
+          "bf": 3
+        },
+        {
+          "p": 11,
+          "b": 8,
+          "pf": 3,
+          "bf": 3
+        }
+      ],
+      "openings": [
+        1,
+        1,
+        0,
+        1
+      ],
+      "botOpenings": [
+        1,
+        1,
+        1,
+        0
+      ],
+      "decisions": [
+        18,
+        18
+      ],
+      "code": "1.gh40h-J-bh2udS3QM-AWIcd0A0gNWqKE5rg8wuPACB6SygAgPCRW3cvJdfqg0QwAoDCzQAQrQAjD1g"
+    },
+    "lostLead": {
+      "game": 35,
+      "pair": 18,
+      "seat": 0,
+      "starts": false,
+      "result": "loss",
+      "rounds": [
+        {
+          "p": 9,
+          "b": 5,
+          "pf": 3,
+          "bf": 2
+        },
+        {
+          "p": 7,
+          "b": 14,
+          "pf": 3,
+          "bf": 4
+        }
+      ],
+      "openings": [
+        1,
+        1,
+        0,
+        0
+      ],
+      "botOpenings": [
+        1,
+        0,
+        1,
+        0
+      ],
+      "decisions": [
+        12,
+        12
+      ],
+      "code": "1.godznyK9PUZDHFwfuWACAIBcKCsJACglJtciX7-6K4AgUYAwFVCGEJOC"
+    },
+    "overrideWin": {
+      "game": 6,
+      "pair": 3,
+      "seat": 1,
+      "starts": false,
+      "result": "win",
+      "rounds": [
+        {
+          "p": 10,
+          "b": 9,
+          "pf": 3,
+          "bf": 3
+        },
+        {
+          "p": 11,
+          "b": 10,
+          "pf": 3,
+          "bf": 4
+        }
+      ],
+      "openings": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "botOpenings": [
+        1,
+        1,
+        0,
+        0
+      ],
+      "decisions": [
+        12,
+        12
+      ],
+      "code": "1.me3KSuKC3tvbAhlO9WAVKLAgACgQAQE80elhtF9iMAGAEAYDlJdkQQAW7A"
+    },
+    "overrideLoss": {
+      "game": 2,
+      "pair": 1,
+      "seat": 1,
+      "starts": false,
+      "result": "loss",
+      "rounds": [
+        {
+          "p": 9,
+          "b": 12,
+          "pf": 4,
+          "bf": 3
+        }
+      ],
+      "openings": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "botOpenings": [
+        0,
+        1,
+        0,
+        0
+      ],
+      "decisions": [
+        6,
+        6
+      ],
+      "code": "1.nZ9lXaIWGtqM9_EY6-APAGDE6cIggQD6ww"
+    },
+    "favorWin": {
+      "game": 37,
+      "pair": 19,
+      "seat": 0,
+      "starts": true,
+      "result": "win",
+      "rounds": [
+        {
+          "p": 4,
+          "b": 8,
+          "pf": 2,
+          "bf": 2
+        },
+        {
+          "p": 10,
+          "b": 9,
+          "pf": 4,
+          "bf": 2
+        }
+      ],
+      "openings": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "botOpenings": [
+        2,
+        0,
+        0,
+        0
+      ],
+      "decisions": [
+        12,
+        12
+      ],
+      "code": "1.ntRnyqCu-vfMLLA1WGADAEbcBYEFIRNgCJcKXhkdvmAFIaLDCMVYAKKx"
+    }
+  }
+}
