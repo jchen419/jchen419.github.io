@@ -2,7 +2,6 @@
 require("./engine.js");require("./replay.js");require("./match-save.js");require("./match-io.js");require("./turn-codec.js");require("./online-game.js");
 const E=globalThis.Hanamikoji,S=globalThis.HanamikojiSave,I=globalThis.HanamikojiIO,O=globalThis.HanamikojiOnline,C=globalThis.HanamikojiTurnCodec;
 const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),check=(x,m)=>{if(!x)throw Error(m);},rng=S.rng(78619);
-const names=["Heuristic v0.1","Action-aware v0.2","Search v0.3","Information-set v0.4","Adaptive search v0.5"];
 const room="a3ed31ef0d498c34f8e05b91f230d102";let bot=0,human=0,pending=0,multi=0,min=Infinity,max=0,total=0;
 const reject=(fn,m)=>{let failed=false;try{fn();}catch{failed=true;}check(failed,m);};
 function verify(level,state,archive,selected,seed,online){
@@ -13,7 +12,7 @@ function verify(level,state,archive,selected,seed,online){
   check(eq(old.state,r.state)&&eq(old.archive,r.archive),"Old autosaves");
   check(eq(I.restore("https://example.test/"+fragment).state,state),"Full URL import");
   check(eq(old.replay.locations(),r.replay.locations()),"Replay locations");
-  for(const p of old.replay.locations())check(eq(old.replay.get(p.round,p.step,true),r.replay.get(p.round,p.step,true)),"Replay frames");
+  for(const p of old.replay.locations())check(eq(old.replay.get(p.round,p.step),r.replay.get(p.round,p.step)),"Replay frames");
   check(I.exportGame(r.level,r.state,r.archive,r.selected,r.decisionSeed,r.online)===fragment,"Deterministic notation");
   if(online)human++;else{bot++;min=Math.min(min,fragment.length);max=Math.max(max,fragment.length);total+=fragment.length;}
   return fragment;
@@ -32,7 +31,6 @@ for(let g=0;g<35;g++){
     const i=fragment.length-4,bad=fragment.slice(0,i)+(fragment[i]==="A"?"B":"A")+fragment.slice(i+1);
     reject(()=>I.restore(bad),"Corrupted export rejected");
     reject(()=>I.restore(fragment.slice(0,-4)),"Truncated export rejected");
-    const older=I.restore(I.copy("1.2.0",names[g%5],level,s,archive,selection,seed));check(eq(older.state.owners,s.owners),"Older completed history");
     break;
   }
   if(s.phase==="roundEnd"){if(s.round===4)break;archive.push(E.view(s,0));s=E.nextRound(s,rng);continue;}

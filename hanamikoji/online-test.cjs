@@ -17,8 +17,8 @@ for(let g=0;g<35;g++){
   if(s.phase==="choose"){offers++;check(w.pending.actor===1-v.pending.actor,"Offer actor");}
   const localSave=O.encode(guest,r.state,r.archive,[],44),restored=I.restore(localSave);
   check(eq(restored.state,r.state)&&eq(restored.online,guest)&&restored.decisionSeed===44,"Online autosave");
-  const copied=I.restore(O.copy("1.3.0",guest,r.state,r.archive,[],71));
-  check(eq(copied.state,r.state)&&eq(copied.online,guest),"History Copy imports");
+  const copied=I.restore(I.exportGame("human",r.state,r.archive,[],71,guest));
+  check(eq(copied.state,r.state)&&eq(copied.online,guest),"Compact game export imports");
   const turnLink="https://example.test/#"+O.turn(host,s,archive).slice(1);
   const link=I.restore(turnLink);
   check(eq(link.state,r.state)&&eq(link.archive,r.archive)&&link.online.seat===1&&link.online.mode==="links","Turn link perspective");links++;
@@ -37,7 +37,7 @@ for(let g=0;g<35;g++){
     reject(()=>I.restore(token.slice(0,-4)),"Truncated link rejected");
   }
   for(const p of r.replay.locations()){
-   const h=O.fromCanonical(host,canonical).replay.get(p.round,p.step,true),j=r.replay.get(p.round,p.step,true);
+   const h=O.fromCanonical(host,canonical).replay.get(p.round,p.step),j=r.replay.get(p.round,p.step);
    check(eq(h.human.table.slice().reverse(),j.human.table)&&h.canReveal===j.canReveal,"Replay perspective");
    if(!j.canReveal)check(!j.bot,"Active-round hidden data not exposed in replay");
   }

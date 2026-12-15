@@ -6,7 +6,6 @@ globalThis.HanamikojiOnline=(function(E,S,IO,Codec){
   const check=(ok,msg)=>{if(!ok)throw Error(msg);};
   const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b),swap=a=>[a[1],a[0]];
   const prefix=(a,b)=>a.length<=b.length&&a.every((x,i)=>equal(x,b[i]));
-  const footer="Resume data (includes hidden cards): ";
   function metadata(m){
     check(m&&roomPattern.test(m.room)&&typeof m.room==="string"&&(m.seat===0||m.seat===1)&&["live","links"].includes(m.mode),"Invalid multiplayer session.");
     return {room:m.room,seat:m.seat,mode:m.mode};
@@ -57,9 +56,6 @@ globalThis.HanamikojiOnline=(function(E,S,IO,Codec){
     throw Error("Conflicting game histories. Keep one agreed copy; start a new room if needed.");
   }
   function nextActor(state){return state.phase==="act"?state.turn:state.phase==="choose"?1-state.pending.actor:state.phase==="roundEnd"?1-state.starter:null;}
-  function copy(version,m,state,archive,selected,seed){
-    return IO.historyText(version,"Human",state,archive,true)+"\n\n"+footer+encode(m,state,archive,selected,seed);
-  }
   // Legacy v1 links: keep the original ASCII JSON decoder for compatibility.
   function unpack(s){
     check(s.length>0&&s.length<=1500000&&s.length%4!==1&&/^[A-Za-z0-9_-]+$/.test(s),"Invalid turn link.");
@@ -79,11 +75,8 @@ globalThis.HanamikojiOnline=(function(E,S,IO,Codec){
     if(compact){const data=Codec.decode(compact[1]);return fromCanonical(data,data.rounds);}
     const link=input.match(/(?:^|#)turn=([A-Za-z0-9_-]+)$/);
     if(link){const r=restore(JSON.parse(unpack(link[1])));check(r.online.mode==="links","Invalid turn link mode.");return r;}
-    let raw=null;
-    if(input.startsWith("{"))raw=input;
-    else {const last=input.split(/\r?\n/).at(-1);if(last.startsWith(footer))raw=last.slice(footer.length);}
-    if(raw!==null){const data=JSON.parse(raw);if(data&&Object.hasOwn(data,"online"))return restore(data);}
+    if(input.startsWith("{")){const data=JSON.parse(input);if(data&&Object.hasOwn(data,"online"))return restore(data);}
     return null;
   }
-  return Object.freeze({protocol,metadata,newRoom,canonical,fromCanonical,encode,restore,compare,nextActor,copy,turn,invitation,read});
+  return Object.freeze({protocol,metadata,newRoom,canonical,fromCanonical,encode,restore,compare,nextActor,turn,invitation,read});
 })(globalThis.Hanamikoji,globalThis.HanamikojiSave,globalThis.HanamikojiIO,globalThis.HanamikojiTurnCodec);

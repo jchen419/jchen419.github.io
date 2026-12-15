@@ -88,8 +88,6 @@ body{color:var(--ink);line-height:1.3;background-color:var(--bg);background-imag
 #replay-offer-groups{display:flex;gap:8px;justify-content:center;margin:5px 0}
 .replay-offer-group{display:flex;gap:3px;background:#283b52;border:1px solid #647990;border-radius:6px;padding:4px}
 .replay-offer-group .card{width:clamp(26px,9vw,44px)}
-.replay-toggle{display:flex;align-items:center;gap:6px;font-size:.78rem;margin:5px 0;color:var(--ink)}
-.replay-toggle input{accent-color:#a5c6b8}
 @media(max-width:400px){.history .dialog-title{flex-wrap:wrap}.history-tools{gap:4px}.replay .secondary{padding:5px 6px;font-size:.72rem}#replay-position{font-size:.72rem}.replay-hidden .label{font-size:.54rem}}
 
 /* One taller dialog; independent scrolling keeps the board anchored while the
@@ -191,7 +189,6 @@ body{color:var(--ink);line-height:1.3;background-color:var(--bg);background-imag
 .replay-hidden .card{width:min(38px,100%)}
 .replay-hidden #replay-discards .card,.replay-hidden #replay-bot-discards .card{width:min(38px,calc((100% - 4px)/2))}
 .replay-event{margin:9px 0 7px;padding-top:8px}
-.replay-toggle{margin-top:9px}
 /* Painted cover-art lanterns. Fixed-size art is clipped by the real side
    gutters, rather than scaled down on narrow desktop windows. */
 :root{--side-gutter:max(12px,calc((100vw - 936px)/2));--lantern-gap:clamp(5px,calc(var(--side-gutter)*.08),12px);--outer-inset:min(8px,calc(var(--side-gutter)*.12));--board-height:186px}

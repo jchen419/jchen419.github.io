@@ -21,7 +21,7 @@ for(let g=0;g<35;g++){
     check(t.selectedAction===sel&&eq(t.selected,cards),"Human selection");
     check(eq(t.replay.locations(),r.locations()),"All replay locations");
     for(const p of r.locations()){
-      check(eq(t.replay.get(p.round,p.step,true),r.get(p.round,p.step,true)),"Exact historical frame and reveal gating");
+      check(eq(t.replay.get(p.round,p.step),r.get(p.round,p.step)),"Exact historical frame and reveal gating");
     }
     check(!t.replay.record(t.state),"Restored position already captured");
     tested++;if(s.round>1)multi++;

@@ -1,7 +1,7 @@
 "use strict";
 // Read-only replay snapshots of actual transitions, independent of the bot.
 // Both player views are recorded privately; the opponent view is exposed to
-// the replay UI only after that round has finished and reveal is requested.
+// the replay UI automatically, and only, after that round has finished.
 globalThis.HanamikojiReplay=(function(E){
   function create(){
     const rounds=new Map();
@@ -25,10 +25,10 @@ globalThis.HanamikojiReplay=(function(E){
     function locations(){
       return [...rounds].flatMap(([round,e])=>e.frames.map(f=>({round,step:f.human.events.length})));
     }
-    function get(round,step,reveal=false){
+    function get(round,step){
       const e=rounds.get(round),f=e?.frames.find(x=>x.human.events.length===step);
       if(!f)return null;
-      return {human:f.human,bot:e.complete&&reveal?f.bot:null,canReveal:e.complete};
+      return {human:f.human,bot:e.complete?f.bot:null,canReveal:e.complete};
     }
     function clear(){rounds.clear();}
     return Object.freeze({record,locations,get,clear});

@@ -300,12 +300,9 @@
   function renderReplay(){
     if(!replayAt)return;
     const {round,step}=replayAt,locs=replay.locations(),i=locs.findIndex(x=>x.round===round&&x.step===step);
-    let frame=replay.get(round,step,$("replay-reveal").checked);
+    const frame=replay.get(round,step);
     if(!frame)return;
     const v=frame.human,b=frame.bot;
-    $("replay-reveal").disabled=!frame.canReveal;
-    if(!frame.canReveal)$("replay-reveal").checked=false;
-    $("replay-reveal").title=frame.canReveal?"Show the opponent's cards at this position":"Opponent cards stay hidden until this round ends.";
     $("replay-prev").disabled=i<=0;$("replay-next").disabled=i>=locs.length-1;
     $("replay-position").textContent="Round "+round+" · "+(step?"Move "+step:"Start")+" ("+(i+1)+"/"+locs.length+")";
     const event=v.events.at(-1),caption=$("replay-event");caption.replaceChildren();
@@ -336,7 +333,7 @@
   function openReplay(round,step){
     if(!replay.get(round,step))return;
     const opening=!replayAt;
-    if(opening){$("replay-reveal").checked=false;historyScroll=$("history").scrollTop;}
+    if(opening)historyScroll=$("history").scrollTop;
     replayAt={round,step};
     const h=$("history-dialog");
     h.classList.add("history-expanded");
@@ -350,7 +347,7 @@
   function closeReplay(){
     const dialog=$("history-dialog"),wasExpanded=!!replayAt;
     dialog.classList.remove("history-expanded");
-    $("replay-panel").hidden=true;$("replay-reveal").checked=false;
+    $("replay-panel").hidden=true;
     $("history-replay").textContent="Replay";$("history-replay").setAttribute("aria-expanded","false");
     if(wasExpanded&&dialog.open&&narrowHistory()){
       $("history").scrollTop=historyScroll;markReplay(true);
@@ -615,7 +612,6 @@
   });
   $("replay-prev").addEventListener("click",()=>stepReplay(-1));
   $("replay-next").addEventListener("click",()=>stepReplay(1));
-  $("replay-reveal").addEventListener("change",renderReplay);
   $("history-dialog").addEventListener("close",closeReplay);
   $("history-dialog").addEventListener("keydown",e=>{
     if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||editingText(e.target))return;
