@@ -109,3 +109,7 @@ Bump the app's version on every app change: cosmetic changes increment the patch
 ## Replay keyboard navigation (app v1.1.0)
 
 Press H to open History when no other modal is open. History initially focuses Start in the first round. Right or Down opens the focused replay position (defaulting to the first round's Start), then steps forward; Left or Up steps back once replay is open. Arrow keys navigate replay rather than scrolling the dialog, except when editing or selecting text in a text field. Focus is preserved when a bot move refreshes the history list.
+
+## Import and portable matches (app v1.2.0)
+
+History → Import accepts the complete output of Copy and the existing schema-1 autosave JSON. Successful imports replace the current match, rebuild its replay from legal engine moves, restore the opponent version and resume pending turns on the main board. Invalid imports leave the current match unchanged. Finished-round exports remain readable, including deal and draw order; older complete histories with these details are supported (identical suit copies receive deterministic physical IDs). In-progress exports append a compact resume-data JSON line that includes hidden cards, remaining deck, selection order and the current bot decision seed. This data is not encrypted: keep unfinished exports private if you do not want hidden information exposed. Older incomplete histories without sufficient deal data cannot be faithfully imported. Run `node import-test.cjs` to check the shared restore path and portable history round trips.

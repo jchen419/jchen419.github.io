@@ -284,3 +284,9 @@ html,body{overflow-x:hidden;overflow-y:auto}
  .grouped .board-panel .player-title{font-size:.77rem}
  .grouped .board-panel .player-meta{font-size:.63rem}
 }
+/* Portable game import. Keep the history header compact on narrow screens. */
+#import-text{display:block;width:100%;min-height:100px;max-height:40vh;max-height:40dvh;resize:vertical;margin:5px 0 8px;padding:8px;color:var(--ink);background:#17253b;border:1px solid #697b94;border-radius:6px;font:inherit;font-size:.8rem}
+#import-text:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#import-status{color:#ffbdad;overflow-wrap:anywhere}
+#import-status:empty{display:none}
+@media(max-width:600px){#history-dialog .dialog-title{flex-wrap:wrap}#history-dialog .history-tools{max-width:100%;flex-wrap:wrap}}
