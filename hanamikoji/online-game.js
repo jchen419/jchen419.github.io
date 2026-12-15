@@ -1,7 +1,7 @@
 "use strict";
 // Both UIs retain their established local-player-zero perspective. Wire data
 // always uses the host's seats, independent of the sender or recipient.
-globalThis.HanamikojiOnline=(function(E,S,IO){
+globalThis.HanamikojiOnline=(function(E,S,IO,Codec){
   const protocol=1,roomPattern=/^[0-9a-f]{32}$/,alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
   const check=(ok,msg)=>{if(!ok)throw Error(msg);};
   const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b),swap=a=>[a[1],a[0]];
@@ -60,19 +60,7 @@ globalThis.HanamikojiOnline=(function(E,S,IO){
   function copy(version,m,state,archive,selected,seed){
     return IO.historyText(version,"Human",state,archive,true)+"\n\n"+footer+encode(m,state,archive,selected,seed);
   }
-  // ASCII JSON encoded as URL-safe Base64 without padding, for offline turn
-  // exchange. This is obfuscation, not a cryptographic protection mechanism.
-  function pack(s){
-    let n=0,bits=0,out="";
-    for(let i=0;i<s.length;i++){
-      const c=s.charCodeAt(i);check(c<128,"Unexpected link data.");
-      n=(n<<8)|c;bits+=8;
-      while(bits>=6){bits-=6;out+=alphabet[(n>>>bits)&63];}
-      n&=(1<<bits)-1;
-    }
-    if(bits)out+=alphabet[(n<<(6-bits))&63];
-    return out;
-  }
+  // Legacy v1 links: keep the original ASCII JSON decoder for compatibility.
   function unpack(s){
     check(s.length>0&&s.length<=1500000&&s.length%4!==1&&/^[A-Za-z0-9_-]+$/.test(s),"Invalid turn link.");
     let n=0,bits=0,out="";
@@ -80,15 +68,16 @@ globalThis.HanamikojiOnline=(function(E,S,IO){
     check(n===0,"Invalid turn link padding.");return out;
   }
   function turn(m,state,archive){
-    const recipient=fromCanonical({...m,seat:1-m.seat,mode:"links"},canonical(m,state,archive));
-    return "#turn="+pack(encode(recipient.online,recipient.state,recipient.archive,[],0));
+    return "#turn=2."+Codec.encode(m.room,1-m.seat,canonical(m,state,archive));
   }
   function invitation(text){
     const s=String(text||"").trim(),m=s.match(/(?:^|#)room=([0-9a-f]{32})$/);
     return m?m[1]:roomPattern.test(s)?s:null;
   }
   function read(text){
-    const input=text.trim(),link=input.match(/(?:^|#)turn=([A-Za-z0-9_-]+)$/);
+    const input=text.trim(),compact=input.match(/(?:^|#)turn=2\.([A-Za-z0-9_-]+)$/);
+    if(compact){const data=Codec.decode(compact[1]);return fromCanonical(data,data.rounds);}
+    const link=input.match(/(?:^|#)turn=([A-Za-z0-9_-]+)$/);
     if(link){const r=restore(JSON.parse(unpack(link[1])));check(r.online.mode==="links","Invalid turn link mode.");return r;}
     let raw=null;
     if(input.startsWith("{"))raw=input;
@@ -97,4 +86,4 @@ globalThis.HanamikojiOnline=(function(E,S,IO){
     return null;
   }
   return Object.freeze({protocol,metadata,newRoom,canonical,fromCanonical,encode,restore,compare,nextActor,copy,turn,invitation,read});
-})(globalThis.Hanamikoji,globalThis.HanamikojiSave,globalThis.HanamikojiIO);
+})(globalThis.Hanamikoji,globalThis.HanamikojiSave,globalThis.HanamikojiIO,globalThis.HanamikojiTurnCodec);

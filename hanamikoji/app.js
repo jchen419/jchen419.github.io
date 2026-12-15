@@ -4,7 +4,7 @@
   const E=globalThis.Hanamikoji,forcedFinal=globalThis.HanamikojiForcedAction,selection=globalThis.HanamikojiSelection;
   const bots={"0.1":globalThis.HanamikojiBotV01,"0.2":globalThis.HanamikojiBotV02,"0.3":globalThis.HanamikojiBotV03,"0.4":globalThis.HanamikojiBotV04,"0.5":globalThis.HanamikojiBotV05};
   const $=id=>document.getElementById(id),preferenceKey="hanamikoji.opponent";
-  const Save=globalThis.HanamikojiSave,IO=globalThis.HanamikojiIO,Online=globalThis.HanamikojiOnline,appVersion="1.3.0";
+  const Save=globalThis.HanamikojiSave,IO=globalThis.HanamikojiIO,Online=globalThis.HanamikojiOnline,appVersion="1.4.0";
   let level="0.5",restored=null,restoreIssue=false;
   try{
     const saved=localStorage.getItem(preferenceKey);if(Object.hasOwn(bots,saved))level=saved;
@@ -13,7 +13,7 @@
   }catch{restoreIssue=true;}
   if(restored)level=restored.level;
   const humanOpponent={name:"Human"};
-  let online=restored?.online??null,joining=null,transport=null,networkStatus="",networkReady=false,onlineSetup=false;
+  let online=restored?.online??null,joining=null,transport=null,networkStatus="",networkReady=false,onlineSetup=false,onlineFieldAuto="";
   let B=online?humanOpponent:bots[level],state=restored?restored.state:E.newGame(),
     selected=restored?.selected??[],timer=null,archive=restored?.archive??[],decisionSeed=restored?.decisionSeed??Save.randomSeed();
   let replay=restored?.replay??globalThis.HanamikojiReplay.create();
@@ -431,30 +431,44 @@
     if(location.protocol==="file:")return "https://jchen419.github.io/hanamikoji/";
     return location.href.split("#")[0];
   }
+  function outgoingLink(){
+    if(onlineSetup||joining||!online)return "";
+    if(online.mode==="links")return Online.nextActor(state)!==0?shareBase()+Online.turn(online,state,archive):"";
+    return shareBase()+"#room="+online.room;
+  }
+  function setOnlineField(value=""){
+    $("online-input").value=value;onlineFieldAuto=value;
+  }
   function renderOnline(){
     show("online-toggle",!!online||!!joining);
-    if(online)$("online-toggle").textContent=online.mode==="links"&&Online.nextActor(state)===1?"Send link":"Online";
+    if(online)$("online-toggle").textContent=online.mode==="links"&&Online.nextActor(state)!==0?"Send link":"Online";
     else $("online-toggle").textContent="Online";
-    show("online-setup",onlineSetup||!online);
-    show("online-session",!onlineSetup&&!!online);
-    $("online-connection").textContent=joining||online&&!onlineSetup?(online?.mode==="links"&&!joining?"Turn-link mode":networkStatus||"Disconnected"):"";
+    const setup=onlineSetup||!online,session=!setup&&!!online;
+    show("online-setup",setup);show("online-session",session);
+    $("online-connection").textContent=joining||session?(online?.mode==="links"&&!joining?"Turn-link mode":networkStatus||"Disconnected"):"";
     $("online-host").disabled=!!joining;$("online-join").disabled=!!joining;
-    if(online){
+    $("online-invite").hidden=!session||online.seat!==0||online.mode!=="live";
+    $("online-turn").hidden=!session||online.mode!=="links";
+    $("online-turn").disabled=!session||Online.nextActor(state)===0;
+    if(session){
       $("online-seat").textContent=online.seat===0?"Host":"Guest";
-      $("online-invite").hidden=online.seat!==0;
       $("online-reconnect").hidden=online.mode!=="live";
       $("online-mode").textContent=online.mode==="live"?"Use turn links":"Use live connection";
-      $("online-turn").hidden=online.mode!=="links";
-      $("online-turn").disabled=Online.nextActor(state)===0;
+    }
+    if($("online-dialog").open){
+      const field=$("online-input"),suggested=outgoingLink();
+      // Never erase a pasted incoming link as the network status updates.
+      if(field.value===onlineFieldAuto&&session&&!joining)setOnlineField(suggested);
+      $("online-link-label").textContent=setup?"INVITATION OR TURN LINK":online.mode==="live"?"ROOM INVITATION / PASTE A LINK":suggested?"TURN LINK TO SEND / PASTE A LINK":"PASTE THE OPPONENT'S TURN LINK";
     }
   }
   function openOnline(setup=false,input=""){
-    onlineSetup=setup;$("online-input").value=input;$("online-output").hidden=true;$("online-message").textContent="";
+    onlineSetup=setup;setOnlineField(input);$("online-message").textContent="";
     const d=$("online-dialog");if(!d.open)d.showModal();
     renderOnline();if(setup&&input)$("online-input").focus();
   }
   async function copyOnlineLink(url){
-    const out=$("online-output");out.value=url;out.hidden=false;out.focus();out.select();
+    setOnlineField(url);const out=$("online-input");out.focus();out.select();
     let copied=false;
     try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url);copied=true;}}catch{}
     if(!copied)try{copied=document.execCommand("copy");}catch{}
@@ -503,7 +517,7 @@
     if(joining)return;
     pauseActions();stopTransport();closeReplay();online={room:Online.newRoom(),seat:0,mode:"live"};
     level="human";B=humanOpponent;state=E.newGame();archive=[];replay=globalThis.HanamikojiReplay.create();clearSelection();
-    onlineSetup=false;clearLink();$("online-message").textContent="Share the invitation with one opponent.";
+    onlineSetup=false;setOnlineField();clearLink();$("online-message").textContent="Share the invitation with one opponent.";
     startTransport(online);
   }
   function joinOnline(){
@@ -518,7 +532,7 @@
     }
     if(online?.room===room){
       if(online.seat===0){$("online-message").textContent="This is your host invitation. Send it to your opponent.";return;}
-      online.mode="live";onlineSetup=false;clearLink();startTransport(online);return;
+      online.mode="live";onlineSetup=false;setOnlineField();clearLink();startTransport(online);return;
     }
     joining={room,seat:1,mode:"live"};$("online-message").textContent="Your current game is kept until the host connects.";
     startTransport(joining);
@@ -531,7 +545,7 @@
   $("online-reconnect").addEventListener("click",()=>{if(online?.mode==="live")startTransport(online);});
   $("online-mode").addEventListener("click",()=>{
     if(!online||joining)return;
-    $("online-output").hidden=true;
+    setOnlineField();
     if(online.mode==="live"){
       stopTransport();online.mode="links";networkStatus="";$("online-message").textContent="Play your turn and send the resulting link. Do not play the same game in multiple tabs.";render();schedule();
     }else{online.mode="live";$("online-message").textContent="Your opponent must also choose live connection.";startTransport(online);}
@@ -585,14 +599,16 @@
     }
   });
   $("history-copy").addEventListener("click",copyHistory);
-  $("history-import").addEventListener("click",()=>{
+  $("import-toggle").addEventListener("click",()=>{
     $("import-text").value="";$("import-status").textContent="";
     $("import-dialog").showModal();$("import-text").focus();
   });
   $("import-submit").addEventListener("click",()=>{
-    try{acceptImport(IO.restore($("import-text").value));}
+    const text=$("import-text").value.trim();
+    if(Online.invitation(text)){$("import-dialog").close();openOnline(true,text);return;}
+    try{acceptImport(IO.restore(text));}
     catch(e){$("import-status").textContent=e.message||"Unable to import this match.";return;}
-    $("import-dialog").close();$("history-dialog").close();
+    $("import-dialog").close();if($("history-dialog").open)$("history-dialog").close();
     $("import-text").value="";$("import-status").textContent="";
   });
   $("history-replay").addEventListener("click",()=>{

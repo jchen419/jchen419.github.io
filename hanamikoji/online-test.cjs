@@ -1,9 +1,9 @@
 "use strict";
-require("./engine.js");require("./replay.js");require("./match-save.js");require("./match-io.js");require("./online-game.js");require("./online-peer.js");
+require("./engine.js");require("./replay.js");require("./match-save.js");require("./match-io.js");require("./turn-codec.js");require("./online-game.js");require("./online-peer.js");
 const E=globalThis.Hanamikoji,S=globalThis.HanamikojiSave,I=globalThis.HanamikojiIO,O=globalThis.HanamikojiOnline,P=globalThis.HanamikojiPeer;
 const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),check=(x,m)=>{if(!x)throw Error(m);},rng=S.rng(168193);
 const room="0123456789abcdef0123456789abcdef",host={room,seat:0,mode:"live"},guest={room,seat:1,mode:"live"};
-let states=0,rounds=0,offers=0,links=0,roundTrips=0;
+let states=0,rounds=0,offers=0,links=0,roundTrips=0,oldChars=0,newChars=0,minChars=Infinity,maxChars=0;
 const reject=(fn,m)=>{let failed=false;try{fn();}catch{failed=true;}check(failed,m);};
 for(let g=0;g<35;g++){
  let s=E.newGame(rng,g%2),archive=[],prior=null;
@@ -21,7 +21,21 @@ for(let g=0;g<35;g++){
   check(eq(copied.state,r.state)&&eq(copied.online,guest),"History Copy imports");
   const turnLink="https://example.test/#"+O.turn(host,s,archive).slice(1);
   const link=I.restore(turnLink);
-  check(eq(link.state,r.state)&&link.online.seat===1&&link.online.mode==="links","Turn link perspective");links++;
+  check(eq(link.state,r.state)&&eq(link.archive,r.archive)&&link.online.seat===1&&link.online.mode==="links","Turn link perspective");links++;
+  check(eq(O.canonical(link.online,link.state,link.archive),canonical),"Compact exact history");
+  const legacy="#turn="+globalThis.HanamikojiTurnCodec.base64(Array.from(O.encode({...guest,mode:"links"},r.state,r.archive,[],0),c=>c.charCodeAt(0)));
+  const older=I.restore(legacy);
+  check(eq(older.state,link.state)&&eq(older.archive,link.archive),"Legacy link compatibility");
+  check(turnLink.length<legacy.length+21,"Compact notation reduces length");
+  const size=turnLink.split("#")[1].length+1;
+  oldChars+=legacy.length;newChars+=size;minChars=Math.min(minChars,size);maxChars=Math.max(maxChars,size);
+  if(s.phase==="gameOver"){
+    const token=O.turn(guest,r.state,r.archive),back=I.restore(token);
+    check(eq(back.state,s)&&back.online.seat===0,"Host recipient");
+    const i=token.length-4,broken=token.slice(0,i)+(token[i]==="A"?"B":"A")+token.slice(i+1);
+    reject(()=>I.restore(broken),"Checksum corruption rejected");
+    reject(()=>I.restore(token.slice(0,-4)),"Truncated link rejected");
+  }
   for(const p of r.replay.locations()){
    const h=O.fromCanonical(host,canonical).replay.get(p.round,p.step,true),j=r.replay.get(p.round,p.step,true);
    check(eq(h.human.table.slice().reverse(),j.human.table)&&h.canReveal===j.canReveal,"Replay perspective");
@@ -45,7 +59,7 @@ reject(()=>O.fromCanonical({...host,seat:2},base),"Invalid seat");
 reject(()=>I.restore("#turn=bad!"),"Malformed link rejected");
 check(O.invitation("https://example.test/#room="+room)===room,"Invitation parsing");
 check(states>0&&offers>0&&links>0&&roundTrips>0&&rounds>0,"Coverage");
-console.log("Passed online state tests",{states,rounds,offers,links,roundTrips});
+console.log("Passed online state tests",{states,rounds,offers,links,roundTrips,oldAverage:Math.round(oldChars/links),newAverage:Math.round(newChars/links),minChars,maxChars});
 
 
 async function connectionTests(){
