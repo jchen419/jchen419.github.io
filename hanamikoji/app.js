@@ -8,7 +8,8 @@
   try{const saved=localStorage.getItem(preferenceKey);if(Object.hasOwn(bots,saved))level=saved;}catch{}
   let B=bots[level],state=E.newGame(),selectedAction=null,selected=[],timer=null,archive=[];
   const replay=globalThis.HanamikojiReplay.create();
-  let replayAt=null;
+  let replayAt=null,historyScroll=0;
+  const narrowHistory=()=>typeof window.matchMedia==="function"&&window.matchMedia("(max-width:759px)").matches;
   let worker=null,workerJob=null,workerDisabled=false,requestId=0;
   function stopSearch(){
     const job=workerJob;workerJob=null;
@@ -333,7 +334,7 @@
   function openReplay(round,step){
     if(!replay.get(round,step))return;
     const opening=!replayAt;
-    if(opening)$("replay-reveal").checked=false;
+    if(opening){$("replay-reveal").checked=false;historyScroll=$("history").scrollTop;}
     replayAt={round,step};
     const h=$("history-dialog");
     h.classList.add("history-expanded");
@@ -341,13 +342,17 @@
     $("history-replay").textContent="Hide replay";$("history-replay").setAttribute("aria-expanded","true");
     if(opening)$("replay-panel").scrollTop=0;
     renderReplay();markReplay(true);
+    if(opening&&narrowHistory())$("replay-panel").focus({preventScroll:true});
   }
   function closeReplay(){
-    replayAt=null;
-    $("history-dialog").classList.remove("history-expanded");
+    const dialog=$("history-dialog"),wasExpanded=!!replayAt;
+    dialog.classList.remove("history-expanded");
     $("replay-panel").hidden=true;$("replay-reveal").checked=false;
     $("history-replay").textContent="Replay";$("history-replay").setAttribute("aria-expanded","false");
-    markReplay(false);
+    if(wasExpanded&&dialog.open&&narrowHistory()){
+      $("history").scrollTop=historyScroll;markReplay(true);
+    }
+    replayAt=null;markReplay(false);
   }
   function stepReplay(delta){
     if(!replayAt)return;
