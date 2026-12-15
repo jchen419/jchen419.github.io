@@ -1,0 +1,16 @@
+{
+  "training_matches": 3200,
+  "heldout_matches": 800,
+  "training_positions": 4454,
+  "heldout_positions": 1127,
+  "degree": 1,
+  "C": 2,
+  "shrink": 80,
+  "model_brier": 0.24086277295630898,
+  "old_brier": 0.24898444432120675,
+  "model_logloss": 0.6750199661688341,
+  "old_logloss": 0.6913153914064728,
+  "unique_training_configs": 272,
+  "draws": 0,
+  "canonical_states": 274
+}
