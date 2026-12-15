@@ -239,7 +239,7 @@
   const historyTitle=r=>"Round "+r.round+(roundComplete(r)?" · Complete":" · In progress");
   const historySummary=r=>name(r.starter)+" started"+(roundComplete(r)?" · You: "+scoreText(r,0)+" · Bot: "+scoreText(r,1):"");
   function historyText(v){
-    const heading="Hanamikoji · v1.0.12"+(B.name?" · Bot: "+B.name:"");
+    const heading="Hanamikoji · v1.1.0"+(B.name?" · Bot: "+B.name:"");
     const rounds=[...archive,v].map(r=>[
       historyTitle(r),historySummary(r),
       ...(r.events.length?r.events.map((e,i)=>(i+1)+". "+historyEntry(e,r,true).textContent):["No actions yet."]),
@@ -268,6 +268,8 @@
   function renderHistory(v){
     const list=$("history"),rounds=[...archive,v],dialog=$("history-dialog");
     const oldTop=list.scrollTop;
+    const focused=list.contains(document.activeElement)?document.activeElement.closest("button[data-step]"):null;
+    const focusRound=focused?.dataset.round,focusStep=focused?.dataset.step;
     const atBottom=list.scrollHeight-list.clientHeight-oldTop<40;
     list.replaceChildren(...rounds.map(r=>{
       const block=el("section","history-round");
@@ -291,7 +293,11 @@
       block.append(events);
       return block;
     }));
-    if(dialog.open)list.scrollTop=atBottom&&!replayAt?list.scrollHeight:oldTop;
+    if(dialog.open){
+      // Bot turns rebuild the list; keep the user's keyboard position.
+      if(focused)list.querySelector('button[data-round="'+focusRound+'"][data-step="'+focusStep+'"]')?.focus({preventScroll:true});
+      list.scrollTop=atBottom&&!replayAt&&!focused?list.scrollHeight:oldTop;
+    }
     markReplay(false);
   }
   function markReplay(scroll){
@@ -364,7 +370,8 @@
     $("history-replay").textContent="Hide replay";$("history-replay").setAttribute("aria-expanded","true");
     if(opening)$("replay-panel").scrollTop=0;
     renderReplay();markReplay(true);
-    if(opening&&narrowHistory())$("replay-panel").focus({preventScroll:true});
+    // The active history step is indicated by markReplay, not lingering focus.
+    $("replay-panel").focus({preventScroll:true});
   }
   function closeReplay(){
     const dialog=$("history-dialog"),wasExpanded=!!replayAt;
@@ -443,11 +450,24 @@
     $("new-game-dialog").close();render();schedule();
   });
   $("rules-toggle").addEventListener("click",()=>{$("rules").showModal();});
-  $("history-toggle").addEventListener("click",()=>{
+  function openHistory(){
     const dialog=$("history-dialog");
+    if(dialog.open)return;
     $("history-copy-status").textContent="";
     $("history-copy-text").hidden=true;$("history-copy-text").value="";
-    closeReplay();dialog.showModal();$("history").scrollTop=$("history").scrollHeight;
+    closeReplay();dialog.showModal();
+    const list=$("history");
+    list.scrollTop=0;list.querySelector(".replay-start")?.focus({preventScroll:true});
+  }
+  function editingText(target){
+    return !!target?.closest?.("textarea,input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]),select,[contenteditable]:not([contenteditable=false])");
+  }
+  $("history-toggle").addEventListener("click",openHistory);
+  document.addEventListener("keydown",e=>{
+    if(e.defaultPrevented||e.repeat||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||editingText(e.target))return;
+    if(e.key.toLowerCase()==="h"&&!document.querySelector("dialog[open]")){
+      e.preventDefault();openHistory();
+    }
   });
   $("history-copy").addEventListener("click",copyHistory);
   $("history-replay").addEventListener("click",()=>{
@@ -459,8 +479,15 @@
   $("replay-reveal").addEventListener("change",renderReplay);
   $("history-dialog").addEventListener("close",closeReplay);
   $("history-dialog").addEventListener("keydown",e=>{
-    if(replayAt&&(e.key==="ArrowLeft"||e.key==="ArrowRight")&&e.target.tagName!=="TEXTAREA"){
-      e.preventDefault();stepReplay(e.key==="ArrowLeft"?-1:1);
+    if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||editingText(e.target))return;
+    const delta=e.key==="ArrowRight"||e.key==="ArrowDown"?1:e.key==="ArrowLeft"||e.key==="ArrowUp"?-1:0;
+    if(!delta)return;
+    e.preventDefault();
+    if(replayAt)stepReplay(delta);
+    else if(delta>0){
+      const list=$("history");
+      const button=e.target.closest?.("button[data-step]")||list.querySelector(".replay-start");
+      if(button&&list.contains(button))openReplay(Number(button.dataset.round),Number(button.dataset.step));
     }
   });
   document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>$(b.dataset.close).close()));

@@ -105,3 +105,7 @@ Commit completed, appropriately tested Hanamikoji changes directly to `main` by 
 Commit messages must include `[skip pages]` by default. The user pulls commits locally and tests via `file://`, then deploys GitHub Pages manually using the Pages workflow's `workflow_dispatch` trigger. Do not trigger a deployment unless explicitly requested.
 
 Bump the app's version on every app change: cosmetic changes increment the patch (third) number, functionality changes increment the minor (second) number and reset the patch to zero, and major changes increment the major (first) number and reset the minor and patch to zero. Keep the app title tooltip and history export version consistent; refresh cache keys for changed assets and scripts.
+
+## Replay keyboard navigation (app v1.1.0)
+
+Press H to open History when no other modal is open. History initially focuses Start in the first round. Right or Down opens the focused replay position (defaulting to the first round's Start), then steps forward; Left or Up steps back once replay is open. Arrow keys navigate replay rather than scrolling the dialog, except when editing or selecting text in a text field. Focus is preserved when a bot move refreshes the history list.
