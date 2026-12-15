@@ -101,3 +101,7 @@ Toggle cards in your hand, then activate the matching unused action icon to play
 ## Development workflow
 
 Commit completed, appropriately tested Hanamikoji changes directly to `main` by default, in a single coherent commit per requested update. Do not create preview branches or require a separate approval step unless the user explicitly requests a preview. Keep changes focused, preserve unrelated repository files, and verify the final branch head. Report any testing limitations or blockers; avoid unnecessary repository operations and follow-up commits.
+
+Commit messages must include `[skip pages]` by default. The user pulls commits locally and tests via `file://`, then deploys GitHub Pages manually using the Pages workflow's `workflow_dispatch` trigger. Do not trigger a deployment unless explicitly requested.
+
+Bump the app's version on every app change: cosmetic changes increment the patch (third) number, functionality changes increment the minor (second) number and reset the patch to zero, and major changes increment the major (first) number and reset the minor and patch to zero. Keep the app title tooltip and history export version consistent; refresh cache keys for changed assets and scripts.
