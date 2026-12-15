@@ -13,6 +13,14 @@ const runTests = function runTests(E,B){
       const v=E.view(s,p);
       assert(!("hands" in v)&&!("deck" in v)&&!("removed" in v),"Observation leaks hidden state");
       assert(v.secret.length===s.secret[p].length,"Own secret mismatch");
+      const revealed=s.phase==="roundEnd"||s.phase==="gameOver";
+      if(revealed){
+        assert(JSON.stringify(v.revealedDiscards)===JSON.stringify(s.discard),"Discards not revealed at round end");
+        assert(JSON.stringify(v.revealedSecrets)===JSON.stringify(s.secret),"Secrets not revealed at round end");
+        assert(v.revealedDiscards.every((cards,i)=>cards!==s.discard[i]),"Discard reveal aliases hidden state");
+      }else{
+        assert(v.revealedDiscards===null&&v.revealedSecrets===null,"Premature hidden-card reveal");
+      }
     }
   }
   assert(E.winnerOf([{favors:4,points:10},{favors:3,points:11}])===1,"Points take priority");
