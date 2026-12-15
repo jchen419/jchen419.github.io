@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#292630">
+<meta name="theme-color" content="#0e1729">
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji · 21 Flowers</title>
-<link rel="stylesheet" href="style.css?v=5">
-<script defer src="engine.js?v=5"></script>
+<link rel="stylesheet" href="style.css?v=6">
+<script defer src="engine.js?v=6"></script>
 <script defer src="bot.js"></script>
-<script defer src="app.js?v=5"></script>
+<script defer src="app.js?v=6"></script>
 </head>
 <body>
 <main class="shell">
@@ -21,7 +21,7 @@
 <dialog id="rules" class="overlay rules" aria-labelledby="rules-title">
   <div class="dialog-title"><h2 id="rules-title">How to play</h2><button class="secondary" data-close="rules" aria-label="Close rules">Close</button></div>
   <p>Collect at least eleven points, or win the favor of at least four of the seven suits. Eleven points takes priority over four favors. Each suit has as many cards as its printed value. In each round, one random card is set aside and both players start with six cards. Draw one card before each turn.</p>
-  <p>Use each action exactly once per round, in any order. For Competition, choose four cards in order: the first two form pair A and the last two form pair B. At round end, reveal secrets and discards, then compare each suit's card counts including secrets but excluding discards. A tie keeps its previous favor marker. If neither player wins, all cards are shuffled for a new round and the starting player changes.</p>
+  <p>Use each action exactly once per round, in any order. For Competition, choose four cards in order: the first two form pair A and the last two form pair B. At round end, reveal secrets, discards, and the unused card. Compare each suit's card counts including secrets, but excluding discards and the unused card. A tie keeps its previous favor marker. If neither player wins, all cards are shuffled for a new round and the starting player changes.</p>
   <p class="muted">The blossom position shows carried-over favor. Counts above and below each character show this round's public cards, including secrets once revealed. Each illustrated item matches the character with the same number and color.</p>
 </dialog>
 <section class="statusbar" aria-label="Game status">
@@ -50,8 +50,11 @@
   <div id="result-panel" class="result" hidden></div>
   </div>
   <div class="hidden-info">
-    <div class="hidden-player"><div><span class="label">YOUR SECRET</span><div id="secret" class="mini-hand"></div></div><div><span class="label">YOUR DISCARDS</span><div id="discards" class="mini-hand"></div></div></div>
-    <div class="hidden-player"><div><span class="label">BOT SECRET</span><div id="bot-secret" class="mini-hand"></div></div><div><span class="label">BOT DISCARDS</span><div id="bot-discards" class="mini-hand"></div></div></div>
+    <div class="hidden-group"><span class="label">YOUR SECRET</span><div id="secret" class="mini-hand"></div></div>
+    <div class="hidden-group"><span class="label">YOUR DISCARDS</span><div id="discards" class="mini-hand"></div></div>
+    <div class="hidden-group unused"><span class="label">UNUSED</span><div id="unused" class="mini-hand"></div></div>
+    <div class="hidden-group"><span class="label">BOT SECRET</span><div id="bot-secret" class="mini-hand"></div></div>
+    <div class="hidden-group"><span class="label">BOT DISCARDS</span><div id="bot-discards" class="mini-hand"></div></div>
   </div>
 </section>
 <dialog id="history-dialog" class="overlay history" aria-labelledby="history-title">

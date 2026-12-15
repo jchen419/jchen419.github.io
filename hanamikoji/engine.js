@@ -110,6 +110,7 @@ globalThis.Hanamikoji = (function makeEngine() {
       secretSizes:s.secret.map(a=>a.length),discardSizes:s.discard.map(a=>a.length),
       revealedSecrets:revealed?s.secret.map(a=>[...a]):null,
       revealedDiscards:revealed?s.discard.map(a=>[...a]):null,
+      revealedUnused:revealed?s.removed:null,
       pending:s.pending?{...s.pending,groups:s.pending.groups.map(g=>[...g])}:null,
       events:s.events.map(e=>JSON.parse(JSON.stringify(e)))};
   }

@@ -17,9 +17,11 @@ const runTests = function runTests(E,B){
       if(revealed){
         assert(JSON.stringify(v.revealedDiscards)===JSON.stringify(s.discard),"Discards not revealed at round end");
         assert(JSON.stringify(v.revealedSecrets)===JSON.stringify(s.secret),"Secrets not revealed at round end");
+        assert(v.revealedUnused===s.removed,"Unused card not revealed at round end");
+        assert(v.table.every(cards=>!cards.includes(v.revealedUnused)),"Unused card counted as a gift");
         assert(v.revealedDiscards.every((cards,i)=>cards!==s.discard[i]),"Discard reveal aliases hidden state");
       }else{
-        assert(v.revealedDiscards===null&&v.revealedSecrets===null,"Premature hidden-card reveal");
+        assert(v.revealedDiscards===null&&v.revealedSecrets===null&&v.revealedUnused===null,"Premature hidden-card reveal");
       }
     }
   }

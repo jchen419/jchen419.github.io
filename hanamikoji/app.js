@@ -124,7 +124,7 @@
     const ended=v.phase==="gameOver"||v.phase==="roundEnd";show("result-panel",ended);
     if(!ended)return;
     const won=v.winner===0,over=v.phase==="gameOver",s=$("result-panel");
-    s.replaceChildren(el("h2","",over?(won?"You win!":"Opponent wins"):"Round complete"),el("p","",over?scoreText(v,v.winner)+" · Secrets and discards revealed.":"Neither side has reached a winning condition. Favor markers carry over."));
+    s.replaceChildren(el("h2","",over?(won?"You win!":"Opponent wins"):"Round complete"),el("p","",over?scoreText(v,v.winner)+" · All hidden cards revealed.":"Neither side has reached a winning condition. Favor markers carry over."));
     const b=el("button","primary",over?"Play again":"Next round");b.type="button";
     b.addEventListener("click",()=>{
       if(over){archive=[];state=E.newGame();}
@@ -155,7 +155,7 @@
       words(subject+" took ");cards(e.taken);
       words("; "+(e.player===0?"opponent":"you")+" received ");cards(e.given);words(".");
     }else if(e.kind==="score"){
-      words("Secrets revealed: you ");cards(v.revealedSecrets[0]);words("; opponent ");cards(v.revealedSecrets[1]);words(". Discards revealed: you ");cards(v.revealedDiscards[0]);words("; opponent ");cards(v.revealedDiscards[1]);words(".");
+      words("Secrets revealed: you ");cards(v.revealedSecrets[0]);words("; opponent ");cards(v.revealedSecrets[1]);words(". Discards revealed: you ");cards(v.revealedDiscards[0]);words("; opponent ");cards(v.revealedDiscards[1]);words(". Unused card: ");cards([v.revealedUnused]);words(".");
     }
     return line;
   }
@@ -187,6 +187,8 @@
     $("play-area").dataset.phase=v.phase;
     renderBoard(v);renderAction(v);renderChoice(v);renderResult(v);
     replaceWithCards("secret",v.secret);replaceWithCards("discards",v.discard);
+    if(v.revealedUnused!==null)replaceWithCards("unused",[v.revealedUnused]);
+    else replaceWithBacks("unused",1,"Unused card (face down)");
     if(v.revealedSecrets)replaceWithCards("bot-secret",v.revealedSecrets[1]);
     else replaceWithBacks("bot-secret",v.secretSizes[1],"Opponent's unrevealed secret");
     if(v.revealedDiscards)replaceWithCards("bot-discards",v.revealedDiscards[1]);
