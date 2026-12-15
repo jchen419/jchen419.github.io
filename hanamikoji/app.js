@@ -4,10 +4,23 @@
   const E=globalThis.Hanamikoji;
   const bots={"0.1":globalThis.HanamikojiBotV01,"0.2":globalThis.HanamikojiBotV02,"0.3":globalThis.HanamikojiBotV03};
   const $=id=>document.getElementById(id),preferenceKey="hanamikoji.opponent";
-  let level="0.3";
-  try{const saved=localStorage.getItem(preferenceKey);if(Object.hasOwn(bots,saved))level=saved;}catch{}
-  let B=bots[level],state=E.newGame(),selectedAction=null,selected=[],timer=null,archive=[];
-  const replay=globalThis.HanamikojiReplay.create();
+  const Save=globalThis.HanamikojiSave;
+  let level="0.3",restored=null,restoreIssue=false;
+  try{
+    const saved=localStorage.getItem(preferenceKey);if(Object.hasOwn(bots,saved))level=saved;
+    const match=localStorage.getItem(Save.key);
+    if(match!==null)restored=Save.restore(match);
+  }catch{restoreIssue=true;}
+  if(restored)level=restored.level;
+  let B=bots[level],state=restored?restored.state:E.newGame(),selectedAction=restored?.selectedAction??null,
+    selected=restored?.selected??[],timer=null,archive=restored?.archive??[],decisionSeed=restored?.decisionSeed??Save.randomSeed();
+  const replay=restored?.replay??globalThis.HanamikojiReplay.create();
+  function persist(){
+    try{
+      localStorage.setItem(Save.key,Save.encode(level,state,archive,selectedAction,selected,decisionSeed));
+      return true;
+    }catch{return false;}
+  }
   let replayAt=null,historyScroll=0;
   const narrowHistory=()=>typeof window.matchMedia==="function"&&window.matchMedia("(max-width:759px)").matches;
   let worker=null,workerJob=null,workerDisabled=false,requestId=0;
@@ -21,11 +34,11 @@
     if(worker){worker.terminate();worker=null;}
     if(job)job.reject(new Error("Search worker unavailable"));
   }
-  function workerDecision(v){
+  function workerDecision(v,seed){
     return new Promise((resolve,reject)=>{
       try{
         if(!worker){
-          worker=new Worker("bot-worker.js?v=0.3");
+          worker=new Worker("bot-worker.js?v=1.0.6");
           worker.onmessage=e=>{
             const job=workerJob;if(!job||e.data.id!==job.id)return;
             workerJob=null;
@@ -36,15 +49,16 @@
         }
         const id=++requestId;
         workerJob={id,resolve,reject};
-        worker.postMessage({id,view:v});
+        worker.postMessage({id,view:v,seed});
       }catch(e){workerFailure();reject(e);}
     });
   }
-  async function decision(v,bot,acting,target){
+  async function decision(v,bot,acting,target,seed){
     if(bot===bots["0.3"]&&!workerDisabled&&typeof Worker==="function"){
-      try{return await workerDecision(v);}catch(e){workerFailure();if(state!==target)return null;}
+      try{return await workerDecision(v,seed);}catch(e){workerFailure();if(state!==target)return null;}
     }
-    return acting?bot.move(v):bot.choose(v);
+    const rng=Save.rng(seed);
+    return acting?bot.move(v,rng):bot.choose(v,rng);
   }
   const palette=["#c5ad53","#b09bc7","#ba5443","#d99b45","#7d9fc9","#87ae55","#d9a0c1"];
   const itemNames=["Scroll","Flute","Fan","Shamisen","Umbrella","Tea set","Flowers"];
@@ -217,7 +231,7 @@
   const historyTitle=r=>"Round "+r.round+(roundComplete(r)?" · Complete":" · In progress");
   const historySummary=r=>name(r.starter)+" started"+(roundComplete(r)?" · You: "+scoreText(r,0)+" · Bot: "+scoreText(r,1):"");
   function historyText(v){
-    const heading="Hanamikoji · v1.0.5"+(B.name?" · Bot: "+B.name:"");
+    const heading="Hanamikoji · v1.0.6"+(B.name?" · Bot: "+B.name:"");
     const rounds=[...archive,v].map(r=>[
       historyTitle(r),historySummary(r),
       ...(r.events.length?r.events.map((e,i)=>(i+1)+". "+historyEntry(e,r,true).textContent):["No actions yet."]),
@@ -361,13 +375,16 @@
   }
   function render(){
     const changed=replay.record(state);
-    const v=E.view(state,0);
+    if(changed)decisionSeed=Save.randomSeed();
+    const saved=persist(),v=E.view(state,0);
     let status;
     if(v.phase==="gameOver")status=v.winner===0?"You won the game":"Opponent won the game";
     else if(v.phase==="roundEnd")status="Round scored · next round available";
     else if(v.phase==="choose")status=v.pending.actor===1?"Your choice":"Opponent is choosing…";
     else status=v.turn===0?"Your turn":"Opponent is thinking…";
-    $("status").textContent=status;
+    $("status").textContent=status+(!saved?" · Not saved":restoreIssue?" · Previous save unavailable":"");
+    $("status").title=!saved?"Browser storage unavailable; a reload may lose this match.":restoreIssue?"The previous match could not be restored.":"Match saved locally";
+    restoreIssue=false;
     $("play-area").dataset.phase=v.phase;
     renderBoard(v);renderAction(v);renderChoice(v);renderResult(v);
     replaceWithCards("secret",v.secret);replaceWithCards("discards",v.discard);
@@ -384,10 +401,10 @@
     if(timer!==null){clearTimeout(timer);timer=null;}
     const acting=state.phase==="act"&&state.turn===1,choosing=state.phase==="choose"&&state.pending.actor===0;
     if(!acting&&!choosing)return;
-    const target=state,bot=B;
+    const target=state,bot=B,seed=decisionSeed;
     timer=setTimeout(async()=>{
       timer=null;if(state!==target)return;
-      const v=E.view(state,1),m=await decision(v,bot,acting,target);
+      const v=E.view(state,1),m=await decision(v,bot,acting,target,seed);
       if(state!==target||m===null)return;
       if(acting)E.play(state,1,m.action,m.cards);
       else E.choose(state,1,m);
