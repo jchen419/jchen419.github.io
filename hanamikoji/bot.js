@@ -2,7 +2,7 @@
 // Observation-consistent planning with uniform hidden-card beliefs.
 // Small endgames: exact planning if the opponent has no choices; otherwise CFR.
 // Other positions: multi-observer information-set Monte Carlo tree search.
-globalThis.HanamikojiBotV04=(function(E,H){
+globalThis.HanamikojiBotV04=(function(E,H,V3){
   const {suits,suitOf,counts,legalMoves}=E,values=suits.map(s=>s.value),ids=Array.from({length:21},(_,i)=>i);
   const sum=a=>a.reduce((s,x)=>s+x,0),slots=[null,[1,0,0],[0,0,2],[2,1,0],[2,2,0]];
   const actor=s=>s.phase==="act"?s.turn:1-s.pending.actor;
@@ -238,7 +238,7 @@ globalThis.HanamikojiBotV04=(function(E,H){
       return value;
     }
     // Use CFR+ style nonnegative cumulative regret with linear averaging.
-    const iterations=48;
+    const iterations=Math.max(12,Math.min(48,Math.floor(2400000/budget.nodes)));
     for(let iter=1;iter<=iterations;iter++){
       for(const w of forest)update(w.node,1,1,w.w,iter);
       for(const a of all){
@@ -321,7 +321,7 @@ globalThis.HanamikojiBotV04=(function(E,H){
     const remaining=8-v.used[0].length-v.used[1].length;
     let set=null;if(remaining<=4)set=enumerate(v,unknownCards(v).length<=6?480:160);
     if(set){
-      const budget={nodes:0,limit:55000};
+      const budget={nodes:0,limit:125000};
       try{
         const c=regretPlan(set,r,v.player,budget);
         if(c){
@@ -332,10 +332,31 @@ globalThis.HanamikojiBotV04=(function(E,H){
         return {move:scored[0].m,mode:"exact information-set best response",exact:true,worlds:set.length,nodes:budget.nodes,rank:scored};
       }catch(e){if(e!==budget)throw e;}
     }
-    const root=shortlist(r,remaining<=4?7:4),t=treeSearch(v,root,rng,remaining);
+    const prior=V3.analyze(v,rng);
+    const byKey=new Map(r.map(o=>[moveKey(o.m),o]));
+    const root=shortlist(r,remaining<=4?7:4).slice(),present=new Set(root.map(o=>moveKey(o.m)));
+    for(const o of prior.rank.slice(0,3)){
+      const k=moveKey(o.m);if(!present.has(k)&&byKey.has(k)){root.push(byKey.get(k));present.add(k);}
+    }
+    const baseKey=moveKey(prior.move),t=treeSearch(v,root,rng,remaining);
+    const old=new Map(prior.rank.map(o=>[moveKey(o.m),o.score??o.x]));
+    const base=old.get(baseKey)??0;
+    for(const o of t.rank){
+      const k=moveKey(o.m),tactical=old.get(k);
+      // An unexamined move cannot inherit the baseline's full search value.
+      o.tactical=tactical??Math.min(base-.15,o.x);
+      o.informationScore=o.score;
+      const blend=remaining>=5?.28:.38;
+      o.score=(1-blend)*o.tactical+blend*o.informationScore;
+    }
     t.rank.sort((a,b)=>b.score-a.score||b.x-a.x||moveKey(a.m).localeCompare(moveKey(b.m)));
-    return {move:t.rank[0].m,mode:"information-set MCTS",exact:false,worlds:0,...t};
+    const baseline=t.rank.find(o=>moveKey(o.m)===baseKey);
+    const best=t.rank[0];
+    // Keep a strong tactical policy unless the independent information-set
+    // estimate supplies a material improvement. No generic risk penalty.
+    const chosen=baseline&&best.score-baseline.score<(remaining>=5?.065:.045)?baseline:best;
+    return {move:chosen.m,mode:"hybrid information-set MCTS",exact:false,worlds:0,...t};
   }
   return Object.freeze({move:(v,rng)=>analyze(v,rng).move,choose:(v,rng)=>analyze(v,rng).move,analyze,observationKey,name:"Information-set v0.4"});
-})(globalThis.Hanamikoji,globalThis.HanamikojiBotV02);
+})(globalThis.Hanamikoji,globalThis.HanamikojiBotV02,globalThis.HanamikojiBotV03);
 globalThis.HanamikojiBot=globalThis.HanamikojiBotV04;
