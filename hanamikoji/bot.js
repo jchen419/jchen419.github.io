@@ -1,6 +1,6 @@
 "use strict";
 // Observation-consistent planning with uniform hidden-card beliefs.
-// Small exact endgames: best response to a fixed observation-only policy.
+// Small endgames: exact planning if the opponent has no choices; otherwise CFR.
 // Other positions: multi-observer information-set Monte Carlo tree search.
 globalThis.HanamikojiBotV04=(function(E,H){
   const {suits,suitOf,counts,legalMoves}=E,values=suits.map(s=>s.value),ids=Array.from({length:21},(_,i)=>i);
@@ -160,8 +160,8 @@ globalThis.HanamikojiBotV04=(function(E,H){
     return a;
   }
   function publicRank(s,full=false){
-    const p=actor(s),opts=moves(s);
-    return opts.length===1?[{m:canonical(opts[0]),x:0}]:rank(E.view(s,p),opts,full);
+    const p=actor(s),opts=moves(s),late=8-s.used[0].length-s.used[1].length<=3;
+    return opts.length===1?[{m:canonical(opts[0]),x:0}]:rank(E.view(s,p),opts,full||s.phase==="choose"||late);
   }
   function tally(){return {value:0,wins:0,losses:0,continues:0};}
   function add(a,b,w=1){for(const k of Object.keys(b))a[k]+=b[k]*w;return a;}
@@ -197,6 +197,77 @@ globalThis.HanamikojiBotV04=(function(E,H){
       const a=solve(set.map(w=>advanceWorld(w,o.m)));
       return {...o,...a,score:a.value};
     });
+  }
+  // Compile small conditional games, coupling BOTH players' actions across
+  // their respective observations. Counterfactual regret matching is used
+  // to approximate an adversarial strategy, rather than a fixed response.
+  // The conditional game assumes the root observation when training both
+  // players; this is conservative about what an opponent may infer.
+  function regretPlan(set,root,me,budget){
+    const infos=new Map(),all=[];
+    let opponentBranches=0;
+    function options(s){return moves(s).map(canonical).sort((a,b)=>moveKey(a).localeCompare(moveKey(b)));}
+    function compile(s){
+      if(++budget.nodes>budget.limit)throw budget;
+      if(ended(s))return {value:terminal(s,me)};
+      const p=actor(s),k=observationKey(s,p);
+      let info=infos.get(k);
+      if(!info){
+        const ms=options(s),n=ms.length;
+        info={p,ms,regret:new Float64Array(n),delta:new Float64Array(n),strategy:new Float64Array(n).fill(1/n),avg:new Float64Array(n)};
+        infos.set(k,info);all.push(info);
+        if(p!==me&&n>1)opponentBranches++;
+      }
+      return {info,children:info.ms.map(m=>compile(advance(s,m)))};
+    }
+    // Avoid compiling identical root actions repeatedly in the exact
+    // best-response solver when the opponent cannot make any decision.
+    const forest=set.map(w=>({node:compile(w.s),w:w.w}));
+    if(!opponentBranches)return null;
+    function update(n,rMe,rOpp,w,iter){
+      if(!n.info)return n.value;
+      const a=n.info,max=a.p===me,st=a.strategy,reach=max?rMe:rOpp,counter=max?rOpp:rMe;
+      const xs=new Float64Array(st.length);let value=0;
+      for(let i=0;i<st.length;i++){
+        const p=st[i];
+        xs[i]=update(n.children[i],max?rMe*p:rMe,max?rOpp:rOpp*p,w,iter);
+        value+=p*xs[i];
+        a.avg[i]+=iter*w*reach*p;
+      }
+      for(let i=0;i<st.length;i++)a.delta[i]+=w*counter*(max?xs[i]-value:value-xs[i]);
+      return value;
+    }
+    // Use CFR+ style nonnegative cumulative regret with linear averaging.
+    const iterations=48;
+    for(let iter=1;iter<=iterations;iter++){
+      for(const w of forest)update(w.node,1,1,w.w,iter);
+      for(const a of all){
+        let total=0;
+        for(let i=0;i<a.regret.length;i++){a.regret[i]=Math.max(0,a.regret[i]+a.delta[i]);a.delta[i]=0;total+=a.regret[i];}
+        for(let i=0;i<a.regret.length;i++)a.strategy[i]=total?a.regret[i]/total:1/a.regret.length;
+      }
+    }
+    for(const a of all){
+      const z=sum(a.avg);
+      for(let i=0;i<a.avg.length;i++)a.avg[i]=z?a.avg[i]/z:1/a.avg.length;
+    }
+    function evaluate(node,w){
+      if(!node.info)return result(node.value,w);
+      const a=tally();
+      for(let i=0;i<node.children.length;i++)if(node.info.avg[i]>1e-15)add(a,evaluate(node.children[i],w*node.info.avg[i]));
+      return a;
+    }
+    const scores=root.map(o=>{
+      const a=tally();let probability=0;
+      for(const w of forest){
+        const j=w.node.info.ms.findIndex(m=>moveKey(m)===moveKey(o.m));
+        if(j<0)throw Error("Missing root action");
+        probability+=w.w*w.node.info.avg[j];
+        add(a,evaluate(w.node.children[j],w.w));
+      }
+      return {...o,...a,score:a.value,probability};
+    });
+    return {scores,infoSets:infos.size,iterations};
   }
   // Multi-observer ISMCTS: action statistics shared by each acting player's
   // observation, with public-only rollout policy. Root candidates share
@@ -234,12 +305,12 @@ globalThis.HanamikojiBotV04=(function(E,H){
       return back(terminal(s,me));
     }
     function trial(o,s){const x=simulate(advance(s,o.m));o.n++;add(o,result(x));simulations++;}
-    const first=remaining>=6?8:10;
+    const first=remaining>=6?10:12;
     for(let i=0;i<first;i++){const s=sample(v,rng);for(const o of stats)trial(o,s);}
-    const weight=remaining>=7?.48:remaining>=5?.60:.82;
+    const weight=remaining>=7?.32:remaining>=5?.50:.72;
     const score=o=>weight*o.value/o.n+(1-weight)*o.x;
     const finalists=stats.slice().sort((a,b)=>score(b)-score(a)).slice(0,Math.min(3,stats.length));
-    const extra=remaining>=5?8:14;
+    const extra=remaining>=5?10:16;
     for(let i=0;i<extra;i++){const s=sample(v,rng);for(const o of finalists)trial(o,s);}
     return {rank:stats.map(o=>({...o,value:o.value/o.n,wins:o.wins/o.n,losses:o.losses/o.n,continues:o.continues/o.n,score:score(o)})),
       nodes,simulations,infoSets:tree.size};
@@ -248,10 +319,15 @@ globalThis.HanamikojiBotV04=(function(E,H){
     const opts=v.phase==="choose"?v.pending.groups.map((_,i)=>i):legalMoves(v),r=rank(v,opts,true);
     if(r.length===1)return {move:r[0].m,mode:"forced",worlds:0,nodes:0,rank:r};
     const remaining=8-v.used[0].length-v.used[1].length;
-    let set=null;if(remaining<=4)set=enumerate(v,160);
+    let set=null;if(remaining<=4)set=enumerate(v,unknownCards(v).length<=6?480:160);
     if(set){
-      const budget={nodes:0,limit:95000};
+      const budget={nodes:0,limit:55000};
       try{
+        const c=regretPlan(set,r,v.player,budget);
+        if(c){
+          const scored=c.scores.sort((a,b)=>b.probability-a.probability||b.score-a.score||b.x-a.x);
+          return {move:scored[0].m,mode:"enumerated information-set CFR",exact:true,worlds:set.length,nodes:budget.nodes,infoSets:c.infoSets,iterations:c.iterations,rank:scored};
+        }
         const scored=exactPlan(set,r,v.player,budget).sort((a,b)=>b.score-a.score||b.x-a.x||moveKey(a.m).localeCompare(moveKey(b.m)));
         return {move:scored[0].m,mode:"exact information-set best response",exact:true,worlds:set.length,nodes:budget.nodes,rank:scored};
       }catch(e){if(e!==budget)throw e;}
