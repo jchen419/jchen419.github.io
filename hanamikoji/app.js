@@ -58,7 +58,7 @@
   }
   function renderBoard(v){
     $("round").textContent=v.round;$("deck").textContent=v.deckSize;
-    $("bot-hand").textContent="· "+v.handSizes[1]+" cards in hand";
+    $("bot-hand").textContent="("+v.handSizes[1]+")";
     $("bot-score").textContent=scoreText(v,1);$("human-score").textContent=scoreText(v,0);
     $("bot-actions").replaceChildren(...E.actions.slice(1).map((a,i)=>{
       const used=v.used[1].includes(i+1),m=el("span","marker"+(used?" used":""));
