@@ -64,3 +64,30 @@ body{color:var(--ink);line-height:1.3;background-color:var(--bg);background-imag
 .new-game select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .new-game #start-game{display:block;margin-left:auto}
 #bot-version{white-space:nowrap;color:#a5b9cd}
+
+/* Read-only history navigation. The main game layout is not changed. */
+.history-round-heading{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.replay-start,.history-event{background:transparent;border:0;color:inherit;text-align:left;font:inherit}
+.replay-start{padding:3px 6px;font-size:.75rem;color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+.history-event{display:block;width:100%;line-height:inherit;padding:3px 4px;border-radius:4px}
+.history-event:hover,.replay-start:hover{background:#40536f}
+.replay{width:min(690px,calc(100% - 24px))}
+.replay-nav{display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:8px}
+#replay-position{text-align:center;font-size:.8rem}
+.replay-event{min-height:1.4em;color:#f8e9d2}
+.replay-player{display:grid;gap:5px;padding:5px 0}
+.replay-player .markers{justify-content:center}
+.replay-cards{display:flex;align-items:center;justify-content:center;gap:4px;min-height:22px;min-width:0}
+.replay-cards .card{width:min(44px,calc((100% - 24px)/7));flex:none}
+#replay-board{height:clamp(105px,calc((100vw - 64px)*.204 + 2 * var(--counter-h)),170px);max-width:620px}
+.replay-hidden{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr) minmax(0,2fr) minmax(0,1fr);gap:4px;border-top:1px solid #465b7799;padding:8px 0 6px;text-align:center}
+.replay-hidden .label{font-size:.62rem;min-height:2.4em;display:flex;align-items:center;justify-content:center}
+.replay-hidden .card{width:min(34px,100%)}
+.replay-hidden #replay-discards .card,.replay-hidden #replay-bot-discards .card{width:min(34px,calc((100% - 4px)/2))}
+#replay-offer{text-align:center;margin:5px 0}
+#replay-offer-groups{display:flex;gap:8px;justify-content:center;margin:5px 0}
+.replay-offer-group{display:flex;gap:3px;background:#283b52;border:1px solid #647990;border-radius:6px;padding:4px}
+.replay-offer-group .card{width:clamp(26px,9vw,44px)}
+.replay-toggle{display:flex;align-items:center;gap:6px;font-size:.78rem;margin:5px 0;color:var(--ink)}
+.replay-toggle input{accent-color:#a5c6b8}
+@media(max-width:400px){.history .dialog-title{flex-wrap:wrap}.history-tools{gap:4px}.replay .secondary{padding:5px 6px;font-size:.72rem}#replay-position{font-size:.72rem}.replay-hidden .label{font-size:.54rem}}

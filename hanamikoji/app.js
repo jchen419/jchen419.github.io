@@ -7,6 +7,8 @@
   let level="0.3";
   try{const saved=localStorage.getItem(preferenceKey);if(Object.hasOwn(bots,saved))level=saved;}catch{}
   let B=bots[level],state=E.newGame(),selectedAction=null,selected=[],timer=null,archive=[];
+  const replay=globalThis.HanamikojiReplay.create();
+  let replayAt=null,historyScroll=0;
   let worker=null,workerJob=null,workerDisabled=false,requestId=0;
   function stopSearch(){
     const job=workerJob;workerJob=null;
@@ -100,14 +102,20 @@
     $("round").textContent=v.round;$("deck").textContent=v.deckSize;
     $("bot-hand").textContent="("+v.handSizes[1]+")";
     $("bot-score").textContent=scoreText(v,1);$("human-score").textContent=scoreText(v,0);
-    $("bot-actions").replaceChildren(...E.actions.slice(1).map((a,i)=>{
-      const used=v.used[1].includes(i+1),latest=v.used[1][v.used[1].length-1]===i+1;
+    $("bot-actions").replaceChildren(...actionMarkers(v,1));
+    $("board").replaceChildren(...boardColumns(v));
+  }
+  function actionMarkers(v,p){
+    return E.actions.slice(1).map((a,i)=>{
+      const used=v.used[p].includes(i+1),latest=v.used[p][v.used[p].length-1]===i+1;
       const m=el("span","marker"+(used?" used":"")+(latest?" latest":""));
       actionIcon(m,i+1);m.title=a.name+(latest?" — last action":used?" — used":" — available");
       m.setAttribute("role","img");m.setAttribute("aria-label",m.title);return m;
-    }));
+    });
+  }
+  function boardColumns(v){
     const own=E.counts(v.table[0]),opp=E.counts(v.table[1]);
-    $("board").replaceChildren(...E.suits.map((s,i)=>{
+    return E.suits.map((s,i)=>{
       const col=el("div","suit-column"),tile=el("div","suit-tile");
       paint(tile,i);
       tile.title=s.value+" · "+itemNames[i];
@@ -116,7 +124,7 @@
       col.setAttribute("role","group");
       col.setAttribute("aria-label",itemNames[i]+" ("+s.value+"): opponent "+opp[i]+", you "+own[i]+", favor "+(v.owners[i]===null?"neutral":name(v.owners[i])));
       return col;
-    }));
+    });
   }
   function renderAction(v){
     const canAct=v.phase==="act"&&v.turn===0;
@@ -168,7 +176,7 @@
     s.replaceChildren(el("h2","",over?(won?"You win!":"Opponent wins"):"Round complete"),el("p","",over?scoreText(v,v.winner)+" · All hidden cards revealed.":"Neither side has reached a winning condition. Favor markers carry over."));
     const b=el("button","primary",over?"Play again":"Next round");b.type="button";
     b.addEventListener("click",()=>{
-      if(over){archive=[];state=E.newGame();}
+      if(over){archive=[];replay.clear();state=E.newGame();}
       else{archive.push(E.view(state,0));state=E.nextRound(state);}
       clearSelection();render();schedule();
     });s.append(b);
@@ -208,7 +216,7 @@
   const historyTitle=r=>"Round "+r.round+(roundComplete(r)?" · Complete":" · In progress");
   const historySummary=r=>name(r.starter)+" started"+(roundComplete(r)?" · You: "+scoreText(r,0)+" · Bot: "+scoreText(r,1):"");
   function historyText(v){
-    const heading="Hanamikoji · v1.0.3"+(B.name?" · Bot: "+B.name:"");
+    const heading="Hanamikoji · v1.0.4"+(B.name?" · Bot: "+B.name:"");
     const rounds=[...archive,v].map(r=>[
       historyTitle(r),historySummary(r),
       ...(r.events.length?r.events.map((e,i)=>(i+1)+". "+historyEntry(e,r,true).textContent):["No actions yet."]),
@@ -240,17 +248,83 @@
     const atBottom=dialog.scrollHeight-dialog.clientHeight-oldTop<40;
     list.replaceChildren(...rounds.map(r=>{
       const block=el("section","history-round");
-      const title=el("h3","",historyTitle(r));
-      block.append(title,el("p","muted small",historySummary(r)));
+      const title=el("h3","",historyTitle(r)),start=el("button","replay-start","Start");
+      start.type="button";start.title="Replay from the start of round "+r.round;
+      start.addEventListener("click",()=>openReplay(r.round,0));
+      const heading=el("div","history-round-heading");heading.append(title,start);
+      block.append(heading,el("p","muted small",historySummary(r)));
       const events=el("ol","");
-      r.events.forEach(e=>events.append(historyEntry(e,r)));
+      r.events.forEach((e,i)=>{
+        const line=historyEntry(e,r),b=el("button","history-event");
+        b.type="button";b.title="Replay this position";
+        b.setAttribute("aria-label","Replay round "+r.round+", move "+(i+1)+": "+historyEntry(e,r,true).textContent);
+        b.append(...Array.from(line.childNodes));line.append(b);
+        b.addEventListener("click",()=>openReplay(r.round,i+1));events.append(line);
+      });
       if(r.events.length===0)events.append(el("li","empty","No actions yet."));
       block.append(events);
       return block;
     }));
     if(dialog.open)dialog.scrollTop=atBottom?dialog.scrollHeight:oldTop;
   }
+  function replayCards(id,ids,count,description){
+    const box=$(id);box.replaceChildren();
+    if(ids){ids.slice().sort((a,b)=>a-b).forEach(c=>box.append(card(c)));}
+    else for(let i=0;i<count;i++){
+      const n=el("span","card back");n.setAttribute("role","img");n.setAttribute("aria-label",description);n.title=description;box.append(n);
+    }
+    if(!box.childNodes.length)box.append(el("span","empty","—"));
+  }
+  function renderReplay(){
+    if(!replayAt)return;
+    const {round,step}=replayAt,locs=replay.locations(),i=locs.findIndex(x=>x.round===round&&x.step===step);
+    let frame=replay.get(round,step,$("replay-reveal").checked);
+    if(!frame)return;
+    const v=frame.human,b=frame.bot;
+    $("replay-reveal").disabled=!frame.canReveal;
+    if(!frame.canReveal)$("replay-reveal").checked=false;
+    $("replay-reveal-note").textContent=frame.canReveal?"Optional hindsight: cards at this move, not future draws.":"Opponent cards stay hidden until this round ends.";
+    $("replay-prev").disabled=i<=0;$("replay-next").disabled=i>=locs.length-1;
+    $("replay-position").textContent="Round "+round+" · "+(step?"Move "+step:"Start")+" ("+(i+1)+"/"+locs.length+")";
+    const event=v.events.at(-1),caption=$("replay-event");caption.replaceChildren();
+    if(event)caption.append(...Array.from(historyEntry(event,v).childNodes));else caption.textContent=name(v.starter)+" started.";
+    const phase=v.phase==="scoring"?"Before reveal":v.phase==="gameOver"?"Game over":v.phase==="roundEnd"?"Round complete":
+      v.phase==="choose"?name(1-v.pending.actor)+" to choose":name(v.turn)+" to play";
+    $("replay-state").textContent=phase+" · Deck: "+v.deckSize;
+    $("replay-human-score").textContent=scoreText(v,0);$("replay-bot-score").textContent=scoreText(v,1);
+    $("replay-board").replaceChildren(...boardColumns(v));
+    $("replay-bot-actions").replaceChildren(...actionMarkers(v,1));$("replay-human-actions").replaceChildren(...actionMarkers(v,0));
+    $("replay-human-hand-label").textContent="Your hand ("+v.handSizes[0]+")";
+    $("replay-bot-hand-label").textContent="Opponent hand ("+v.handSizes[1]+")";
+    replayCards("replay-human-hand",v.hand,0,"");
+    replayCards("replay-bot-hand",b?b.hand:null,v.handSizes[1],"Hidden opponent card");
+    replayCards("replay-secret",v.secret,0,"");
+    replayCards("replay-discards",v.discard,0,"");
+    replayCards("replay-bot-secret",v.revealedSecrets?v.revealedSecrets[1]:b?b.secret:null,v.secretSizes[1],"Hidden opponent secret");
+    replayCards("replay-bot-discards",v.revealedDiscards?v.revealedDiscards[1]:b?b.discard:null,v.discardSizes[1],"Hidden opponent discard");
+    replayCards("replay-unused",v.revealedUnused===null?null:[v.revealedUnused],1,"Unused card");
+    show("replay-offer",!!v.pending);
+    if(v.pending){
+      $("replay-offer-title").textContent=name(v.pending.actor)+" offered";
+      $("replay-offer-groups").replaceChildren(...v.pending.groups.map(g=>{
+        const box=el("div","replay-offer-group");g.forEach(id=>box.append(card(id)));return box;
+      }));
+    }
+  }
+  function openReplay(round,step){
+    if(!replay.get(round,step))return;
+    replayAt={round,step};$("replay-reveal").checked=false;
+    const h=$("history-dialog");historyScroll=h.scrollTop;
+    if(h.open)h.close();
+    renderReplay();$("replay-dialog").showModal();
+  }
+  function stepReplay(delta){
+    if(!replayAt)return;
+    const locs=replay.locations(),i=locs.findIndex(x=>x.round===replayAt.round&&x.step===replayAt.step);
+    if(locs[i+delta]){replayAt=locs[i+delta];renderReplay();}
+  }
   function render(){
+    const changed=replay.record(state);
     const v=E.view(state,0);
     let status;
     if(v.phase==="gameOver")status=v.winner===0?"You won the game":"Opponent won the game";
@@ -268,6 +342,7 @@
     if(v.revealedDiscards)replaceWithCards("bot-discards",v.revealedDiscards[1]);
     else replaceWithBacks("bot-discards",v.discardSizes[1],"Opponent's face-down discard");
     renderHistory(v);
+    if(changed&&$("replay-dialog").open)renderReplay();
   }
   function schedule(){
     if(timer!==null){clearTimeout(timer);timer=null;}
@@ -298,7 +373,7 @@
     if(!Object.hasOwn(bots,next))return;
     level=next;B=bots[level];
     try{localStorage.setItem(preferenceKey,level);}catch{}
-    archive=[];state=E.newGame();stopSearch();clearSelection();
+    archive=[];replay.clear();state=E.newGame();stopSearch();clearSelection();
     $("new-game-dialog").close();render();schedule();
   });
   $("rules-toggle").addEventListener("click",()=>{$("rules").showModal();});
@@ -309,6 +384,18 @@
     dialog.showModal();dialog.scrollTop=dialog.scrollHeight;
   });
   $("history-copy").addEventListener("click",copyHistory);
+  $("history-replay").addEventListener("click",()=>{
+    const last=replay.locations().at(-1);if(last)openReplay(last.round,last.step);
+  });
+  $("replay-prev").addEventListener("click",()=>stepReplay(-1));
+  $("replay-next").addEventListener("click",()=>stepReplay(1));
+  $("replay-reveal").addEventListener("change",renderReplay);
+  $("replay-history").addEventListener("click",()=>{
+    $("replay-dialog").close();$("history-dialog").showModal();$("history-dialog").scrollTop=historyScroll;
+  });
+  $("replay-dialog").addEventListener("keydown",e=>{
+    if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();stepReplay(e.key==="ArrowLeft"?-1:1);}
+  });
   document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>$(b.dataset.close).close()));
   render();schedule();
 })();

@@ -61,3 +61,7 @@ All runs used the same final search policy; each deal was played twice with seat
 | v0.1 | 829103 | 12 | 24 | 16 | 8 | 66.7% |
 
 No game reached the round cap. These are initial limited-sample comparisons, not ratings or guarantees of human playing strength. The 20-world regression took about 214 ms and 32,882 search nodes in the development runtime; browser/device timings differ. The UI uses a worker when supported, with a synchronous fallback. The old policies retain their decision functions unchanged.
+
+## Match replay (app v1.0.4)
+
+History now opens a read-only graphical replay from a round's Start link, any event, or the Replay button. Previous / Next (and left / right arrow keys) traverse the original positions across rounds, including pending offers and separate final reveal frames. The replay records both player observations at each real transition, but exposes the opponent hand and hidden cards only via an optional checkbox after that round has completed. It never changes a live game, its random decisions, or the copied history; a pending opponent turn may finish in the background. Replay snapshots are in memory and cleared with a new game, just like match history. No bot algorithm or rules changes in v1.0.4.

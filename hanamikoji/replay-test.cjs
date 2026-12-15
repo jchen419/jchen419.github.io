@@ -1,5 +1,5 @@
 "use strict";
-// User-supplied suit-equivalent v0.2 game histories. h=initial hands,
+// User-supplied suit-equivalent v0.2 and v0.3 game histories. h=initial hands,
 // d=draw order; move tuples are [player, action, suit indices] or
 // [player, 0, chosen group index]. No private identities or actual card IDs.
 const records=[
@@ -550,7 +550,11 @@ const records=[
       3
     ],
     "winner": 0
-  }
+  },
+  {"game":3,"round":1,"starter":1,"h":[[4,2,5,4,6,3],[3,0,5,6,3,0]],"d":[[5,4,2,6],[1,1,6,5]],"moves":[[1,1,[5]],[0,1,[5]],[1,2,[0,1]],[0,3,[4,4,4]],[1,0,0],[1,3,[6,0,1]],[0,0,0],[0,4,[6,2,5,3]],[1,0,1],[1,4,[3,6,3,5]],[0,0,1],[0,2,[2,6]]],"unused":6,"scores":[10,7],"favors":[3,3],"winner":null},
+  {"game":3,"round":2,"starter":0,"h":[[0,4,5,5,6,2],[2,4,1,3,5,3]],"d":[[4,5,3,6],[6,6,1,6]],"moves":[[0,3,[5,4,2]],[1,0,0],[1,4,[2,6,4,3]],[0,0,0],[0,2,[4,6]],[1,2,[1,3]],[0,4,[5,5,3,0]],[1,0,1],[1,1,[5]],[0,1,[6]],[1,3,[6,1,6]],[0,0,1]],"unused":0,"scores":[12,5],"favors":[4,2],"winner":0},
+  {"game":4,"round":1,"starter":0,"h":[[6,4,6,5,1,6],[3,6,2,0,3,5]],"d":[[4,2,6,5],[0,4,1,3]],"moves":[[0,3,[6,6,6]],[1,0,0],[1,2,[3,0]],[0,4,[4,4,5,2]],[1,0,1],[1,1,[3]],[0,1,[6]],[1,3,[2,0,1]],[0,0,2],[0,2,[1,5]],[1,4,[6,3,5,4]],[0,0,0]],"unused":5,"scores":[10,8],"favors":[3,3],"winner":null},
+  {"game":4,"round":2,"starter":1,"h":[[5,5,4,3,4,3],[0,3,6,4,6,2]],"d":[[2,6,1,5],[0,1,5,6]],"moves":[[1,4,[0,3,4,0]],[0,0,0],[0,3,[5,4,2]],[1,0,0],[1,1,[6]],[0,1,[6]],[1,2,[6,1]],[0,4,[3,5,3,1]],[1,0,0],[1,3,[2,5,6]],[0,0,2],[0,2,[5,4]]],"unused":6,"scores":[13,8],"favors":[4,3],"winner":0}
 ];
 function run(E,observe=()=>{}){
   const assert=(x,m)=>{if(!x)throw Error(m);};
@@ -583,6 +587,6 @@ function run(E,observe=()=>{}){
 }
 if(require.main===module){
   require("./engine.js");run(globalThis.Hanamikoji);
-  console.log("Passed all four rounds of the two v0.2 match replays.");
+  console.log("Passed eight rounds of four v0.2/v0.3 match replays.");
 }
 module.exports={records,run};
