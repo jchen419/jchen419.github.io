@@ -290,3 +290,14 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #import-status{color:#ffbdad;overflow-wrap:anywhere}
 #import-status:empty{display:none}
 @media(max-width:600px){#history-dialog .dialog-title{flex-wrap:wrap}#history-dialog .history-tools{max-width:100%;flex-wrap:wrap}}
+
+/* Human opponents: controls are absent from the regular bot-game layout. */
+#online-toggle{flex:none;padding:4px 7px;font-size:.72rem}
+#online-dialog{width:min(470px,calc(100% - 24px))}
+#online-dialog .label{display:block;margin:12px 0 4px}
+#online-input,#online-output{display:block;width:100%;padding:8px;margin:5px 0 9px;color:var(--ink);background:#17253b;border:1px solid #697b94;border-radius:6px;font:inherit;font-size:1rem}
+#online-output{font-size:.8rem;resize:vertical}
+.online-buttons{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
+#online-connection{font-weight:750;color:var(--accent)}
+#online-connection:empty,#online-message:empty{display:none}
+#online-message{overflow-wrap:anywhere}

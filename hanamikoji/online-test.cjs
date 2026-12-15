@@ -1,0 +1,109 @@
+"use strict";
+require("./engine.js");require("./replay.js");require("./match-save.js");require("./match-io.js");require("./online-game.js");require("./online-peer.js");
+const E=globalThis.Hanamikoji,S=globalThis.HanamikojiSave,I=globalThis.HanamikojiIO,O=globalThis.HanamikojiOnline,P=globalThis.HanamikojiPeer;
+const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),check=(x,m)=>{if(!x)throw Error(m);},rng=S.rng(168193);
+const room="0123456789abcdef0123456789abcdef",host={room,seat:0,mode:"live"},guest={room,seat:1,mode:"live"};
+let states=0,rounds=0,offers=0,links=0,roundTrips=0;
+const reject=(fn,m)=>{let failed=false;try{fn();}catch{failed=true;}check(failed,m);};
+for(let g=0;g<35;g++){
+ let s=E.newGame(rng,g%2),archive=[],prior=null;
+ while(true){
+  const canonical=O.canonical(host,s,archive),r=O.fromCanonical(guest,canonical),v=E.view(s,1),w=E.view(r.state,0);
+  check(eq(v.hand,w.hand)&&eq(v.table.slice().reverse(),w.table)&&eq(v.used.slice().reverse(),w.used)&&eq(v.scores.slice().reverse(),w.scores),"Guest perspective");
+  check(eq(v.owners.map(x=>x===null?null:1-x),w.owners)&&w.turn===1-v.turn,"Favor and turn perspective");
+  check(eq(O.canonical(guest,r.state,r.archive),canonical),"Seat swap is involutive");
+  check(O.compare(canonical,canonical)===0,"Identical snapshot");
+  if(prior){check(O.compare(prior,canonical)===1&&O.compare(canonical,prior)===-1,"Monotone synchronization");}
+  if(s.phase==="choose"){offers++;check(w.pending.actor===1-v.pending.actor,"Offer actor");}
+  const localSave=O.encode(guest,r.state,r.archive,[],44),restored=I.restore(localSave);
+  check(eq(restored.state,r.state)&&eq(restored.online,guest)&&restored.decisionSeed===44,"Online autosave");
+  const copied=I.restore(O.copy("1.3.0",guest,r.state,r.archive,[],71));
+  check(eq(copied.state,r.state)&&eq(copied.online,guest),"History Copy imports");
+  const turnLink="https://example.test/#"+O.turn(host,s,archive).slice(1);
+  const link=I.restore(turnLink);
+  check(eq(link.state,r.state)&&link.online.seat===1&&link.online.mode==="links","Turn link perspective");links++;
+  for(const p of r.replay.locations()){
+   const h=O.fromCanonical(host,canonical).replay.get(p.round,p.step,true),j=r.replay.get(p.round,p.step,true);
+   check(eq(h.human.table.slice().reverse(),j.human.table)&&h.canReveal===j.canReveal,"Replay perspective");
+   if(!j.canReveal)check(!j.bot,"Active-round hidden data not exposed in replay");
+  }
+  states++;prior=canonical;
+  if(s.phase==="gameOver")break;
+  if(s.phase==="roundEnd"){rounds++;if(s.round>=3)break;archive.push(E.view(s,0));s=E.nextRound(s,rng);continue;}
+  // Alternate between applying a move in host orientation and guest orientation.
+  const actor=O.nextActor(s),local=actor===0?s:r.state;
+  if(local.phase==="choose")E.choose(local,0,Math.floor(rng()*local.pending.groups.length));
+  else{const m=E.legalMoves(E.view(local,0));const move=m[Math.floor(rng()*m.length)];E.play(local,0,move.action,move.cards);}
+  if(actor===1){const back=O.fromCanonical(host,O.canonical(guest,local,r.archive));s=back.state;archive=back.archive;roundTrips++;}
+ }
+}
+const a=E.newGame(rng,0),base=O.canonical(host,a,[]),b=O.fromCanonical(host,base).state,c=O.fromCanonical(host,base).state;
+const ms=E.legalMoves(E.view(a,0));E.play(b,0,ms[0].action,ms[0].cards);const other=ms.find(m=>m.action!==ms[0].action);E.play(c,0,other.action,other.cards);
+reject(()=>O.compare(O.canonical(host,b,[]),O.canonical(host,c,[])),"Conflicting legal forks rejected");
+reject(()=>O.compare(base,O.canonical(host,E.newGame(rng,0),[])),"Changed deal rejected");
+reject(()=>O.fromCanonical({...host,seat:2},base),"Invalid seat");
+reject(()=>I.restore("#turn=bad!"),"Malformed link rejected");
+check(O.invitation("https://example.test/#room="+room)===room,"Invitation parsing");
+check(states>0&&offers>0&&links>0&&roundTrips>0&&rounds>0,"Coverage");
+console.log("Passed online state tests",{states,rounds,offers,links,roundTrips});
+
+
+async function connectionTests(){
+  // In-memory PeerJS-style event emitters with separate message and timeout
+  // queues: no network, CDN, browser globals, or real timers are needed.
+  const messages=[],timers=new Map(),peers=new Map();let timerId=0,connects=0;
+  const later=fn=>messages.push(fn);
+  const setTimer=(fn,ms)=>{const id=++timerId;timers.set(id,{fn,ms});return id;};
+  const clearTimer=id=>timers.delete(id);
+  class Emitter{
+    constructor(){this.handlers={};}
+    on(k,fn){(this.handlers[k]??=[]).push(fn);}
+    emit(k,v){for(const fn of this.handlers[k]||[])fn(v);}
+  }
+  class Channel extends Emitter{
+    constructor(peer,metadata){super();this.peer=peer;this.metadata=metadata;this.open=false;this.closed=false;}
+    send(data){if(!this.open)throw Error("Channel closed");const remote=this.remote;later(()=>{if(remote.open)remote.emit("data",JSON.parse(JSON.stringify(data)));});}
+    close(){if(this.closed)return;this.closed=true;this.open=false;const remote=this.remote;later(()=>this.emit("close"));if(remote&&!remote.closed){remote.closed=true;remote.open=false;later(()=>remote.emit("close"));}}
+  }
+  class FakePeer extends Emitter{
+    constructor(id){super();this.id=id;this.channels=[];this.destroyed=false;
+      if(peers.has(id)){later(()=>this.emit("error",{type:"unavailable-id"}));return;}
+      peers.set(id,this);later(()=>{if(!this.destroyed)this.emit("open",id);});
+    }
+    connect(id,opts){
+      const c=new Channel(id,opts.metadata),p=peers.get(id);this.channels.push(c);connects++;
+      if(!p){later(()=>this.emit("error",{type:"peer-unavailable"}));return c;}
+      const d=new Channel(this.id,opts.metadata);c.remote=d;d.remote=c;p.channels.push(d);
+      later(()=>{if(!c.closed&&!d.closed)p.emit("connection",d);});
+      later(()=>{if(!c.closed&&!d.closed){c.open=d.open=true;c.emit("open");d.emit("open");}});
+      return c;
+    }
+    destroy(){if(this.destroyed)return;this.destroyed=true;if(peers.get(this.id)===this)peers.delete(this.id);for(const c of this.channels)c.close();later(()=>this.emit("close"));}
+  }
+  async function flush(){for(let i=0;i<20;i++){await Promise.resolve();while(messages.length)messages.shift()();}}
+  function retry(){const due=[...timers].filter(([,t])=>t.ms===4000);for(const [id,t] of due){if(timers.delete(id))t.fn();}return due.length;}
+  const opts={load:async()=>FakePeer,setTimeout:setTimer,clearTimeout:clearTimer};
+  let hostState=base,guestState=null,hs="",gs="",hostReceived=0,guestReceived=0;
+  const A=P.create(host,{snapshot:()=>hostState,receive:r=>{hostReceived++;if(O.compare(hostState,r)>0)hostState=r;},status:s=>hs=s},opts);
+  const B=P.create(guest,{snapshot:()=>guestState,receive:r=>{guestReceived++;if(!guestState||O.compare(guestState,r)>0)guestState=r;},status:s=>gs=s},opts);
+  await A.start();await flush();check(!A.ready()&&hs.includes("Waiting"),"Host waits");
+  await B.start();await flush();check(A.ready()&&B.ready()&&eq(hostState,guestState)&&hs==="Connected"&&gs==="Connected","Join handshake");
+  hostState=O.canonical(host,b,[]);A.publish();await flush();check(eq(hostState,guestState),"Host move delivered");
+  const next=O.fromCanonical(host,hostState).state;const actor=O.nextActor(next);
+  if(next.phase==="choose")E.choose(next,actor,0);else{const m=E.legalMoves(E.view(next,actor))[0];E.play(next,actor,m.action,m.cards);}
+  guestState=O.canonical(host,next,[]);B.publish();await flush();check(eq(hostState,guestState),"Guest move delivered");
+  const beforeReconnect=connects,guestPeer=peers.get("hanamikoji-"+room+"-1");guestPeer.channels[0].close();await flush();
+  check(!A.ready()&&!B.ready()&&retry()===2,"Disconnect pauses both and schedules retry");
+  await flush();check(A.ready()&&B.ready()&&eq(hostState,guestState)&&connects>beforeReconnect,"Reconnect synchronizes");
+  // A reconnecting peer may have an older saved position; the newer valid
+  // history wins, with no rollback of the current peer.
+  B.stop();await flush();check(!A.ready(),"Host detects guest closure");
+  guestState=base;const C=P.create(guest,{snapshot:()=>guestState,receive:r=>{if(O.compare(guestState,r)>0)guestState=r;},status:s=>gs=s},opts);
+  check(retry()===1,"Host schedules reconnect");await flush();await C.start();await flush();
+  check(A.ready()&&C.ready()&&eq(hostState,guestState),"Stale saved guest catches up");
+  // A conflicting but legal branch must not silently replace our match.
+  guestState=O.canonical(host,c,[]);C.publish();await flush();check(!A.ready()&&hs.includes("Conflicting"),"Conflicting incoming state rejected");
+  A.stop();C.stop();await flush();check(!peers.size&&!timers.size,"Connections and timers cleaned up");
+  console.log("Passed simulated live connection tests",{connects,hostReceived,guestReceived});
+}
+connectionTests().catch(e=>{throw e;});

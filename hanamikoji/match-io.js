@@ -6,7 +6,7 @@ globalThis.HanamikojiIO=(function(E,S){
   const scoreText=(v,p)=>v.scores[p].favors+" favor"+(v.scores[p].favors===1?"":"s")+" · "+v.scores[p].points+" pts";
   const complete=v=>v.phase==="roundEnd"||v.phase==="gameOver";
   const historyTitle=r=>"Round "+r.round+(complete(r)?" · Complete":" · In progress");
-  const historySummary=r=>person(r.starter)+" started"+(complete(r)?" · You: "+scoreText(r,0)+" · Bot: "+scoreText(r,1):"");
+  const historySummary=(r,opponent="Bot")=>person(r.starter)+" started"+(complete(r)?" · You: "+scoreText(r,0)+" · "+opponent+": "+scoreText(r,1):"");
   const suitLabels=E.suits.map((s,i)=>s.label+" ("+itemNames[i]+")");
   const cardText=ids=>ids.map(id=>suitLabels[E.suitOf(id)]).join(", ");
   function describe(e,v,words,cards){
@@ -26,13 +26,14 @@ globalThis.HanamikojiIO=(function(E,S){
     }
   }
   function eventText(e,v){let text="";describe(e,v,s=>text+=s,ids=>text+=cardText(ids));return text;}
-  function historyText(version,botName,state,archive){
+  function historyText(version,botName,state,archive,human=false){
+    const opponent=human?"Opponent":"Bot";
     const rounds=[...archive,E.view(state,0)].map(r=>[
-      historyTitle(r),historySummary(r),
+      historyTitle(r),historySummary(r,opponent),
       ...(r.events.length?r.events.map((e,i)=>(i+1)+". "+eventText(e,r)):["No actions yet."]),
-      ...(r.revealedDeal?["Initial hands (6 cards each):","You: "+cardText(r.revealedDeal.initialHands[0]),"Bot: "+cardText(r.revealedDeal.initialHands[1]),"Draw order (one card per turn; first draw included):","You: "+cardText(r.revealedDeal.draws[0]),"Bot: "+cardText(r.revealedDeal.draws[1])]:[])
+      ...(r.revealedDeal?["Initial hands (6 cards each):","You: "+cardText(r.revealedDeal.initialHands[0]),opponent+": "+cardText(r.revealedDeal.initialHands[1]),"Draw order (one card per turn; first draw included):","You: "+cardText(r.revealedDeal.draws[0]),opponent+": "+cardText(r.revealedDeal.draws[1])]:[])
     ].join("\n"));
-    return ["Hanamikoji · v"+version+" · Bot: "+botName,...rounds].join("\n\n");
+    return ["Hanamikoji · v"+version+" · "+opponent+": "+botName,...rounds].join("\n\n");
   }
   const resumePrefix="Resume data (includes hidden cards): ";
   function copy(version,botName,level,state,archive,selected,seed){
@@ -123,14 +124,15 @@ globalThis.HanamikojiIO=(function(E,S){
   }
   function restore(text){
     check(typeof text==="string"&&text.trim(),"paste a match first");
-    const input=text.trim();
-    if(input.startsWith("{"))return S.restore(input);
+    const input=text.trim(),online=globalThis.HanamikojiOnline?.read(input);
+    if(online)return online;
+    if(input.startsWith("{")){const r=S.restore(input);check(r.level!=="human","multiplayer session metadata is missing");return r;}
     const lines=input.split(/\r?\n/),footers=lines.filter(s=>s.startsWith(resumePrefix));
     if(footers.length){
       check(footers.length===1&&lines.at(-1)===footers[0],"invalid resume data footer");
       check(/^Hanamikoji · v/.test(input),"missing history heading");
       // Resume data is authoritative; never fill in missing hidden cards.
-      return S.restore(footers[0].slice(resumePrefix.length));
+      const r=S.restore(footers[0].slice(resumePrefix.length));check(r.level!=="human","multiplayer session metadata is missing");return r;
     }
     return legacy(input);
   }

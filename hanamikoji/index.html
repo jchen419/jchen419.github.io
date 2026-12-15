@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji · 21 Flowers</title>
-<link rel="stylesheet" href="style.css?v=1.2.0">
+<link rel="stylesheet" href="style.css?v=1.3.0">
 <script defer src="engine.js?v=1.0.2"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -15,17 +15,19 @@
 <script defer src="bot.js?v=0.4"></script>
 <script defer src="bot-v0.5.js?v=0.5"></script>
 <script defer src="replay.js?v=1.0.4"></script>
-<script defer src="match-save.js?v=1.0.10"></script>
-<script defer src="match-io.js?v=1.2.0"></script>
+<script defer src="match-save.js?v=1.3.0"></script>
+<script defer src="match-io.js?v=1.3.0"></script>
+<script defer src="online-game.js?v=1.3.0"></script>
+<script defer src="online-peer.js?v=1.3.0"></script>
 <script defer src="forced-action.js?v=1.0.9"></script>
 <script defer src="selection.js?v=1.0.10"></script>
-<script defer src="app.js?v=1.2.0"></script>
+<script defer src="app.js?v=1.3.0"></script>
 <script defer src="music.js?v=1.0.9"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v1.2.0">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v1.3.0">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="music-toggle" type="button" class="secondary music-toggle" title="Play music" aria-label="Background music" aria-pressed="false"><svg class="music-note" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M10 4.2 20 2v13.1a3.7 3.7 0 1 1-2-3.3V6.4l-6 1.3v10.4a3.7 3.7 0 1 1-2-3.3V4.2Z"/></svg><svg class="music-pause" viewBox="0 0 24 24" aria-hidden="true" focusable="false" hidden><path fill="currentColor" d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg></button><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="history-toggle" class="secondary" title="History (H)" aria-keyshortcuts="H" aria-haspopup="dialog" aria-controls="history-dialog">History</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -37,10 +39,34 @@
     <option value="0.3">Search · v0.3</option>
     <option value="0.4">Information-set · v0.4</option>
     <option value="0.5" selected>Adaptive search · v0.5</option>
+    <option value="human">Human · online</option>
   </select>
   <p class="muted small">Classic evaluates individual favors. Action-aware considers remaining actions and victory conditions. Search simulates future play. Information-set also models decisions under uncertainty. Adaptive search uses a faster tactical simulator and allocates more samples to close decisions.</p>
   <p id="new-game-warning" class="muted small">Starting a new game discards the current match and its history.</p>
   <button id="start-game" class="primary" type="button">Start game</button>
+</dialog>
+<dialog id="online-dialog" class="overlay" aria-labelledby="online-title">
+  <div class="dialog-title"><h2 id="online-title">Online game</h2><button class="secondary close" data-close="online-dialog" aria-label="Close online game controls"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <p id="online-connection" role="status"></p>
+  <section id="online-setup">
+    <p class="muted">Host a new game, or join a friend using their invitation or turn link. Starting or joining replaces your current match.</p>
+    <button id="online-host" class="primary" type="button">Host game</button>
+    <label for="online-input" class="label">INVITATION OR TURN LINK</label>
+    <input id="online-input" type="text" autocomplete="off" spellcheck="false" placeholder="Paste link or room code">
+    <button id="online-join" class="primary" type="button">Join / load game</button>
+  </section>
+  <section id="online-session" hidden>
+    <p><span id="online-seat"></span> · Play with one trusted opponent. Live play uses a peer-to-peer connection. Turn links work without it.</p>
+    <div class="online-buttons">
+      <button id="online-invite" class="secondary" type="button">Copy invitation</button>
+      <button id="online-reconnect" class="secondary" type="button">Reconnect</button>
+      <button id="online-mode" class="secondary" type="button">Use turn links</button>
+      <button id="online-turn" class="primary" type="button" hidden>Copy turn link</button>
+    </div>
+    <p class="muted small">Game data contains hidden cards. Only share links and saves with trusted players; the game is not cheat-proof.</p>
+  </section>
+  <p id="online-message" role="status"></p>
+  <textarea id="online-output" rows="3" readonly hidden aria-label="Link to copy"></textarea>
 </dialog>
 <dialog id="rules" class="overlay rules" aria-labelledby="rules-title">
   <div class="dialog-title"><h2 id="rules-title">How to play</h2><button class="secondary close" data-close="rules" aria-label="Close rules"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
@@ -52,6 +78,7 @@
   <div><span class="label">ROUND</span><strong id="round">1</strong></div>
   <div><span class="label">DECK</span><strong id="deck">7</strong></div>
   <div class="status-text" id="status" role="status" aria-live="polite"></div>
+  <button id="online-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="online-dialog" hidden>Online</button>
 </section>
 <section class="panel board-panel" aria-label="Game board">
   <div class="player-rail bot-rail"><div class="rail-left"><div class="player-id"><span class="player-title">Opponent</span><span class="player-meta"><span id="bot-hand"></span> <span id="bot-version">· v0.5</span></span></div></div><div id="bot-actions" class="markers rail-actions" aria-label="Opponent's actions"></div><div id="bot-score" class="score rail-right"></div></div>
@@ -77,7 +104,7 @@
 </section>
 <dialog id="import-dialog" class="overlay" aria-labelledby="import-title">
   <div class="dialog-title"><h2 id="import-title">Import game</h2><button class="secondary close" data-close="import-dialog" aria-label="Cancel import"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-  <p class="muted">Paste a copied match history or autosave. A successful import replaces your current match and opens the main board. Copy your current match first if you want to keep it.</p>
+  <p class="muted">Paste a copied match history, autosave, or multiplayer turn link. A successful import replaces your current match and opens the main board. Copy your current match first if you want to keep it.</p>
   <label for="import-text" class="label">MATCH DATA</label>
   <textarea id="import-text" rows="9" spellcheck="false" autocomplete="off" placeholder="Paste match history here…"></textarea>
   <p id="import-status" role="alert"></p>
