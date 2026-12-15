@@ -1,7 +1,7 @@
 "use strict";
 (function appMain(){
   "use strict";
-  const E=globalThis.Hanamikoji;
+  const E=globalThis.Hanamikoji,forcedFinal=globalThis.HanamikojiForcedAction;
   const bots={"0.1":globalThis.HanamikojiBotV01,"0.2":globalThis.HanamikojiBotV02,"0.3":globalThis.HanamikojiBotV03,"0.4":globalThis.HanamikojiBotV04,"0.5":globalThis.HanamikojiBotV05};
   const $=id=>document.getElementById(id),preferenceKey="hanamikoji.opponent";
   const Save=globalThis.HanamikojiSave;
@@ -69,7 +69,7 @@
   const labels=cards=>cards.map(id=>itemNames[E.suitOf(id)]).join(", ");
   function el(tag,cls,txt){const node=document.createElement(tag);if(cls)node.className=cls;if(txt!==undefined)node.textContent=txt;return node;}
   function card(id,opts={}){
-    const s=E.suits[E.suitOf(id)],n=el(opts.click?"button":"span","card"+(opts.mini?" mini":"")+(opts.selected?" selected":""));
+    const s=E.suits[E.suitOf(id)],n=el(opts.click?"button":"span","card"+(opts.mini?" mini":"")+(opts.selected?" selected":"")+(opts.badge?" pair-"+opts.badge.toLowerCase():""));
     paint(n,E.suitOf(id));
     const description=s.value+" · "+itemNames[E.suitOf(id)];
     n.title=description;n.setAttribute("aria-label",description);
@@ -91,6 +91,14 @@
     }
   }
   function scoreText(v,p){const s=v.scores[p];return s.favors+" favor"+(s.favors===1?"":"s")+" · "+s.points+" pts";}
+  function renderScore(id,v,p){
+    const box=$(id),s=v.scores[p],label=scoreText(v,p);
+    box.title=label;box.setAttribute("aria-label",label);
+    const group=el("span","score-group"),favor=el("span","favor-score"),icon=el("span","score-blossom");
+    icon.setAttribute("aria-hidden","true");favor.append(icon,el("b","",String(s.favors)));
+    const rule=el("span","score-rule");rule.setAttribute("aria-hidden","true");
+    group.append(favor,rule,el("span","points-score",String(s.points)));box.replaceChildren(group);
+  }
   function marker(o){
     const m=el("span","favor"+(o===0?" you":o===1?" bot":""));
     m.title=o===null?"Neutral":o===0?"Your favor":"Opponent's favor";
@@ -117,7 +125,7 @@
     $("bot-version").textContent="· v"+level;$("bot-version").title=B.name;
     $("round").textContent=v.round;$("deck").textContent=v.deckSize;
     $("bot-hand").textContent="("+v.handSizes[1]+")";
-    $("bot-score").textContent=scoreText(v,1);$("human-score").textContent=scoreText(v,0);
+    renderScore("bot-score",v,1);renderScore("human-score",v,0);
     $("bot-actions").replaceChildren(...actionMarkers(v,1));
     $("board").replaceChildren(...boardColumns(v));
   }
@@ -143,12 +151,11 @@
     });
   }
   function renderAction(v){
-    const canAct=v.phase==="act"&&v.turn===0;
+    const forced=forcedFinal(v),canAct=v.phase==="act"&&v.turn===0&&!forced;
     show("action-panel",v.phase==="act"||v.phase==="choose");
-    show("action-selection",v.phase==="act");
-    show("play-controls",v.phase==="act");
+    show("play-controls",canAct);
     $("actions").replaceChildren(...E.actions.slice(1).map((a,i)=>{
-      const k=i+1,used=v.used[0].includes(k),b=el("button","action-btn"+(selectedAction===k?" selected":"")+(used?" used":""));
+      const k=i+1,used=v.used[0].includes(k),b=el("button","action-btn"+(selectedAction===k&&canAct?" selected":"")+(used?" used":""));
       b.type="button";b.disabled=!canAct||used||v.hand.length<k;b.setAttribute("aria-pressed",String(selectedAction===k));
       actionIcon(b,k);
       b.title=a.name+" — "+(used?"Used this round":a.description);
@@ -158,17 +165,15 @@
     $("hand-size").textContent="("+v.hand.length+")";
     $("hand").replaceChildren(...v.hand.slice().sort((a,b)=>a-b).map(id=>{
       const index=selected.indexOf(id);
-      return card(id,{selected:index>=0,disabled:!canAct||!selectedAction,badge:index>=0&&selectedAction===4?(index<2?"A":"B"):null,click:()=>{
+      return card(id,{selected:canAct&&index>=0,disabled:!canAct||!selectedAction,badge:canAct&&index>=0&&selectedAction===4?(index<2?"A":"B"):null,click:()=>{
         if(!canAct||!selectedAction)return;
         if(selected.includes(id))selected=selected.filter(c=>c!==id);
         else if(selected.length<selectedAction)selected.push(id);
         render();
       }});
     }));
-    const four=selectedAction===4&&canAct;show("pair-preview",four);
-    if(four)$("pair-preview").replaceChildren(el("div","","Pair A · "+(labels(selected.slice(0,2))||"—")),el("div","","Pair B · "+(labels(selected.slice(2))||"—")));
-    $("selection-info").textContent=selectedAction?selected.length+" / "+selectedAction+" selected":"";
-    $("hint").textContent=!canAct?"":!selectedAction?"Choose an action.":four?"Select pair A, then pair B.":"Select "+selectedAction+" card"+(selectedAction===1?"":"s")+".";
+    const four=selectedAction===4&&canAct;
+    $("hint").textContent=forced?"Playing final "+E.actions[forced.action].name+"…":!canAct?"":!selectedAction?"Choose an action.":four?"Select pair A, then pair B.":"Select "+selectedAction+" card"+(selectedAction===1?"":"s")+".";
     $("clear").disabled=!canAct||!selected.length;$("submit").disabled=!canAct||!selectedAction||selected.length!==selectedAction;
     $("submit").textContent=selectedAction?"Play "+E.actions[selectedAction].name:"Confirm action";
   }
@@ -232,7 +237,7 @@
   const historyTitle=r=>"Round "+r.round+(roundComplete(r)?" · Complete":" · In progress");
   const historySummary=r=>name(r.starter)+" started"+(roundComplete(r)?" · You: "+scoreText(r,0)+" · Bot: "+scoreText(r,1):"");
   function historyText(v){
-    const heading="Hanamikoji · v1.0.8"+(B.name?" · Bot: "+B.name:"");
+    const heading="Hanamikoji · v1.0.9"+(B.name?" · Bot: "+B.name:"");
     const rounds=[...archive,v].map(r=>[
       historyTitle(r),historySummary(r),
       ...(r.events.length?r.events.map((e,i)=>(i+1)+". "+historyEntry(e,r,true).textContent):["No actions yet."]),
@@ -326,7 +331,7 @@
     const phase=v.phase==="scoring"?"Before reveal":v.phase==="gameOver"?"Game over":v.phase==="roundEnd"?"Round complete":
       v.phase==="choose"?name(1-v.pending.actor)+" to choose":name(v.turn)+" to play";
     $("replay-state").textContent=phase+" · Deck: "+v.deckSize;
-    $("replay-human-score").textContent=scoreText(v,0);$("replay-bot-score").textContent=scoreText(v,1);
+    renderScore("replay-human-score",v,0);renderScore("replay-bot-score",v,1);
     $("replay-board").replaceChildren(...boardColumns(v));
     $("replay-bot-actions").replaceChildren(...actionMarkers(v,1));$("replay-human-actions").replaceChildren(...actionMarkers(v,0));
     $("replay-human-hand-label").textContent="Your hand ("+v.handSizes[0]+")";
@@ -382,7 +387,7 @@
     if(v.phase==="gameOver")status=v.winner===0?"You won the game":"Opponent won the game";
     else if(v.phase==="roundEnd")status="Round scored · next round available";
     else if(v.phase==="choose")status=v.pending.actor===1?"Your choice":"Opponent is choosing…";
-    else status=v.turn===0?"Your turn":"Opponent is thinking…";
+    else status=v.turn===0?(forcedFinal(v)?"Playing final action…":"Your turn"):"Opponent is thinking…";
     $("status").textContent=status+(!saved?" · Not saved":restoreIssue?" · Previous save unavailable":"");
     $("status").title=!saved?"Browser storage unavailable; a reload may lose this match.":restoreIssue?"The previous match could not be restored.":"Match saved locally";
     restoreIssue=false;
@@ -400,6 +405,16 @@
   }
   function schedule(){
     if(timer!==null){clearTimeout(timer);timer=null;}
+    const forced=forcedFinal(E.view(state,0));
+    if(forced){
+      const target=state,step=state.events.length;
+      timer=setTimeout(()=>{
+        timer=null;if(state!==target||state.events.length!==step)return;
+        const m=forcedFinal(E.view(state,0));if(!m)return;
+        E.play(state,0,m.action,m.cards);clearSelection();render();schedule();
+      },300);
+      return;
+    }
     const acting=state.phase==="act"&&state.turn===1,choosing=state.phase==="choose"&&state.pending.actor===0;
     if(!acting&&!choosing)return;
     const target=state,bot=B,seed=decisionSeed;
@@ -413,7 +428,7 @@
     },550);
   }
   $("submit").addEventListener("click",()=>{
-    if(state.phase!=="act"||state.turn!==0||!selectedAction||selected.length!==selectedAction)return;
+    if(state.phase!=="act"||state.turn!==0||forcedFinal(E.view(state,0))||!selectedAction||selected.length!==selectedAction)return;
     E.play(state,0,selectedAction,selected);clearSelection();render();schedule();
   });
   $("clear").addEventListener("click",()=>{selected=[];render();});
@@ -452,5 +467,13 @@
     }
   });
   document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>$(b.dataset.close).close()));
+  // Side windows use the actual panel edge, including scrollbar and narrow layouts.
+  const boardPanel=document.querySelector(".shell .board-panel");
+  function measureLanterns(){
+    const r=boardPanel.getBoundingClientRect(),root=document.documentElement;
+    root.style.setProperty("--side-gutter",Math.max(0,Math.min(r.left,root.clientWidth-r.right))+"px");
+    root.style.setProperty("--board-height",Math.max(0,r.height)+"px");
+  }
+  if(boardPanel){window.addEventListener("resize",measureLanterns);if(typeof ResizeObserver==="function")new ResizeObserver(measureLanterns).observe(boardPanel);measureLanterns();}
   render();schedule();
 })();

@@ -4,10 +4,8 @@
   const audio=document.getElementById("background-music");
   const note=button.querySelector(".music-note"),pause=button.querySelector(".music-pause");
   const track=new URL("Shakuhachi_in_the_Moonlight.ogg?v=9debd73b56d0",document.baseURI).href;
-  const cacheName="hanamikoji-music-v1",preferenceKey="hanamikoji.music.enabled";
+  const cacheName="hanamikoji-music-v1";
   let enabled=true,ready=false,preparing=null,retryOnGesture=true,attempt=0;
-  try{enabled=localStorage.getItem(preferenceKey)!=="off";}catch(_){/* Storage may be disabled. */}
-  function remember(){try{localStorage.setItem(preferenceKey,enabled?"on":"off");}catch(_){}}
   function update(){
     const playing=!audio.paused&&!audio.ended;
     button.setAttribute("aria-pressed",String(playing));
@@ -56,9 +54,9 @@
   }
   function toggle(){
     if(!audio.paused&&!audio.ended){
-      enabled=false;retryOnGesture=false;++attempt;audio.pause();remember();update();
+      enabled=false;retryOnGesture=false;++attempt;audio.pause();update();
     }else{
-      enabled=true;remember();start();
+      enabled=true;start();
     }
   }
   function onGesture(event){
