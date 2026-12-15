@@ -61,8 +61,9 @@
     $("bot-hand").textContent="("+v.handSizes[1]+")";
     $("bot-score").textContent=scoreText(v,1);$("human-score").textContent=scoreText(v,0);
     $("bot-actions").replaceChildren(...E.actions.slice(1).map((a,i)=>{
-      const used=v.used[1].includes(i+1),m=el("span","marker"+(used?" used":""));
-      actionIcon(m,i+1);m.title=a.name+(used?" — used":" — available");
+      const used=v.used[1].includes(i+1),latest=v.used[1][v.used[1].length-1]===i+1;
+      const m=el("span","marker"+(used?" used":"")+(latest?" latest":""));
+      actionIcon(m,i+1);m.title=a.name+(latest?" — last action":used?" — used":" — available");
       m.setAttribute("role","img");m.setAttribute("aria-label",m.title);return m;
     }));
     const own=E.counts(v.table[0]),opp=E.counts(v.table[1]);
@@ -137,12 +138,15 @@
     for(const id of cards)group.append(counter(E.suitOf(id)));
     return group;
   }
-  function historyEntry(e,v){
+  function historyEntry(e,v,plain=false){
     const subject=e.player===0?"You":"Opponent",line=el("li","");
     const words=text=>line.append(document.createTextNode(text));
-    const cards=ids=>line.append(historyCards(ids));
+    const cards=ids=>{
+      if(plain)words(ids.map(id=>{const i=E.suitOf(id);return E.suits[i].label+" ("+itemNames[i]+")";}).join(", "));
+      else line.append(historyCards(ids));
+    };
     if(e.kind==="hidden"){
-      words(subject+" played "+E.actions[e.action].name+" (face down)");
+      words(subject+" played "+E.actions[e.action].name);
       if(e.player===0){words(": ");cards(e.action===1?v.secret:v.discard);}
       words(".");
     }else if(e.kind==="offer"){
@@ -159,15 +163,43 @@
     }
     return line;
   }
+  const roundComplete=r=>r.phase==="gameOver"||r.phase==="roundEnd";
+  const historyTitle=r=>"Round "+r.round+(roundComplete(r)?" · Complete":" · In progress");
+  const historySummary=r=>name(r.starter)+" started"+(roundComplete(r)?" · You: "+scoreText(r,0)+" · Bot: "+scoreText(r,1):"");
+  function historyText(v){
+    const heading="Hanamikoji · v1.0.1"+(B.name?" · Bot: "+B.name:"");
+    const rounds=[...archive,v].map(r=>[
+      historyTitle(r),historySummary(r),
+      ...(r.events.length?r.events.map((e,i)=>(i+1)+". "+historyEntry(e,r,true).textContent):["No actions yet."])
+    ].join("\n"));
+    return [heading,...rounds].join("\n\n");
+  }
+  async function copyHistory(){
+    const button=$("history-copy"),status=$("history-copy-status"),manual=$("history-copy-text");
+    const text=historyText(E.view(state,0));
+    manual.hidden=true;manual.value="";status.textContent="";
+    let copied=false;
+    try{
+      if(navigator.clipboard&&navigator.clipboard.writeText){
+        await navigator.clipboard.writeText(text);copied=true;
+      }
+    }catch{}
+    if(!copied){
+      manual.value=text;manual.hidden=false;manual.focus();manual.select();
+      manual.setSelectionRange(0,text.length);
+      try{copied=document.execCommand("copy");}catch{}
+      if(copied){manual.hidden=true;manual.value="";button.focus();}
+    }
+    status.textContent=copied?"Copied!":"Copy the selected text manually.";
+  }
   function renderHistory(v){
     const list=$("history"),rounds=[...archive,v],dialog=$("history-dialog");
     const oldTop=dialog.scrollTop;
     const atBottom=dialog.scrollHeight-dialog.clientHeight-oldTop<40;
     list.replaceChildren(...rounds.map(r=>{
-      const complete=r.phase==="gameOver"||r.phase==="roundEnd";
       const block=el("section","history-round");
-      const title=el("h3","","Round "+r.round+(complete?" · Complete":" · In progress"));
-      block.append(title,el("p","muted small",name(r.starter)+" started"+(complete?" · You "+scoreText(r,0)+" · Bot "+scoreText(r,1):"")));
+      const title=el("h3","",historyTitle(r));
+      block.append(title,el("p","muted small",historySummary(r)));
       const events=el("ol","");
       r.events.forEach(e=>events.append(historyEntry(e,r)));
       if(r.events.length===0)events.append(el("li","empty","No actions yet."));
@@ -219,8 +251,12 @@
   });
   $("rules-toggle").addEventListener("click",()=>{$("rules").showModal();});
   $("history-toggle").addEventListener("click",()=>{
-    const dialog=$("history-dialog");dialog.showModal();dialog.scrollTop=dialog.scrollHeight;
+    const dialog=$("history-dialog");
+    $("history-copy-status").textContent="";
+    $("history-copy-text").hidden=true;$("history-copy-text").value="";
+    dialog.showModal();dialog.scrollTop=dialog.scrollHeight;
   });
+  $("history-copy").addEventListener("click",copyHistory);
   document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>$(b.dataset.close).close()));
   render();schedule();
 })();
