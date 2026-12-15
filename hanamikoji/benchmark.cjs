@@ -5,9 +5,13 @@ require("./bot-v0.1.js");
 require("./bot-v0.2.js");
 require("./bot-v0.3.js");
 require("./bot.js");
-const versions={"0.1":globalThis.HanamikojiBotV01,"0.2":globalThis.HanamikojiBotV02,"0.3":globalThis.HanamikojiBotV03,"0.4":globalThis.HanamikojiBotV04};
-const baseline=versions[process.argv[4]||"0.3"],candidate=versions[process.argv[5]||"0.4"];
 const E=globalThis.Hanamikoji;
+const odd={name:"Lowest-number chooser / random actions",
+  move(v,rng){const ms=E.legalMoves(v);return ms[Math.floor(rng()*ms.length)];},
+  choose(v,rng){const vals=v.pending.groups.map(g=>g.reduce((a,id)=>a+E.suits[E.suitOf(id)].value,0));
+    const min=Math.min(...vals),idx=vals.map((x,i)=>x===min?i:-1).filter(i=>i>=0);return idx[Math.floor(rng()*idx.length)];}};
+const versions={"0.1":globalThis.HanamikojiBotV01,"0.2":globalThis.HanamikojiBotV02,"0.3":globalThis.HanamikojiBotV03,"0.4":globalThis.HanamikojiBotV04,odd};
+const baseline=versions[process.argv[4]||"0.3"],candidate=versions[process.argv[5]||"0.4"];
 const rng=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
 function mix(seed,n){
   let x=(seed^Math.imul(n+1,0x9e3779b9))>>>0;
@@ -54,7 +58,7 @@ function benchmark(E,baseline,candidate,pairs,seed){
 if(require.main===module){
   const pairs=Number(process.argv[2]||200),seed=Number(process.argv[3]||20261214);
   if(!Number.isInteger(pairs)||pairs<1||!Number.isInteger(seed))throw Error("Use positive integer pairs and integer seed");
-  if(!baseline||!candidate)throw Error("Bot versions: 0.1, 0.2, 0.3, 0.4");
+  if(!baseline||!candidate)throw Error("Bot versions: 0.1, 0.2, 0.3, 0.4, odd");
   console.log(JSON.stringify({baseline:baseline.name,candidate:candidate.name,...benchmark(E,baseline,candidate,pairs,seed)},null,2));
 }
 module.exports={rng,mix,play,benchmark};

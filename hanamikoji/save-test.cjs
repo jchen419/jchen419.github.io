@@ -3,6 +3,7 @@ require("./engine.js");
 require("./replay.js");
 require("./match-save.js");
 require("./bot-v0.2.js");
+require("./bot-v0.3.js");
 require("./bot.js");
 const E=globalThis.Hanamikoji,S=globalThis.HanamikojiSave,R=globalThis.HanamikojiReplay,B=globalThis.HanamikojiBotV03;
 const check=(x,m)=>{if(!x)throw Error(m);},eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),rng=S.rng(10732);
@@ -12,9 +13,9 @@ for(let g=0;g<35;g++){
   while(true){
     r.record(s);
     const v=E.view(s,0),available=E.legalMoves(v),sel=available.length?available[0].action:null,cards=available.length?available[0].cards.slice(0,1):[];
-    const text=S.encode(["0.1","0.2","0.3"][g%3],s,archive,sel,cards,seed);
+    const text=S.encode(["0.1","0.2","0.3","0.4"][g%4],s,archive,sel,cards,seed);
     const t=S.restore(text);
-    check(t.level===["0.1","0.2","0.3"][g%3]&&t.decisionSeed===seed,"Opponent and decision seed");
+    check(t.level===["0.1","0.2","0.3","0.4"][g%4]&&t.decisionSeed===seed,"Opponent and decision seed");
     check(eq(t.state,s)&&eq(t.archive,archive),"Exact state and archive");
     check(t.selectedAction===sel&&eq(t.selected,cards),"Human selection");
     check(eq(t.replay.locations(),r.locations()),"All replay locations");
@@ -40,4 +41,6 @@ for(const broken of ["not JSON",JSON.stringify({schema:2}),JSON.stringify({...JS
   JSON.stringify({...JSON.parse(text),rounds:[{...JSON.parse(text).rounds[0],events:[{kind:"score"}]}]})]){
   let rejected=false;try{S.restore(broken);}catch{rejected=true;}check(rejected,"Corrupt save rejected");
 }
+const fresh=S.restore(S.encode("0.4",initial,[],null,[],934)),next=globalThis.HanamikojiBotV04;
+check(eq(next.move(E.view(initial,1),S.rng(934)),next.move(E.view(fresh.state,1),S.rng(fresh.decisionSeed))),"v0.4 pending decision reproducible");
 console.log("Passed",{tested,choices,botTurns,roundEnds,gameEnds,multi});

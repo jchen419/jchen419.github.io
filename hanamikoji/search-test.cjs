@@ -2,7 +2,7 @@
 require("./engine.js");
 require("./bot-v0.1.js");
 require("./bot-v0.2.js");
-require("./bot.js");
+require("./bot-v0.3.js");
 const E=globalThis.Hanamikoji, B=globalThis.HanamikojiBotV03, prior=globalThis.HanamikojiBotV02;
 const {rng}=require("./benchmark.cjs");
 const assert=(x,m)=>{if(!x)throw Error(m);};

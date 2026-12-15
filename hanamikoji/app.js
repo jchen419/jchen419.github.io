@@ -2,10 +2,10 @@
 (function appMain(){
   "use strict";
   const E=globalThis.Hanamikoji;
-  const bots={"0.1":globalThis.HanamikojiBotV01,"0.2":globalThis.HanamikojiBotV02,"0.3":globalThis.HanamikojiBotV03};
+  const bots={"0.1":globalThis.HanamikojiBotV01,"0.2":globalThis.HanamikojiBotV02,"0.3":globalThis.HanamikojiBotV03,"0.4":globalThis.HanamikojiBotV04};
   const $=id=>document.getElementById(id),preferenceKey="hanamikoji.opponent";
   const Save=globalThis.HanamikojiSave;
-  let level="0.3",restored=null,restoreIssue=false;
+  let level="0.4",restored=null,restoreIssue=false;
   try{
     const saved=localStorage.getItem(preferenceKey);if(Object.hasOwn(bots,saved))level=saved;
     const match=localStorage.getItem(Save.key);
@@ -34,11 +34,11 @@
     if(worker){worker.terminate();worker=null;}
     if(job)job.reject(new Error("Search worker unavailable"));
   }
-  function workerDecision(v,seed){
+  function workerDecision(v,seed,version){
     return new Promise((resolve,reject)=>{
       try{
         if(!worker){
-          worker=new Worker("bot-worker.js?v=1.0.6");
+          worker=new Worker("bot-worker.js?v=1.0.7");
           worker.onmessage=e=>{
             const job=workerJob;if(!job||e.data.id!==job.id)return;
             workerJob=null;
@@ -49,13 +49,14 @@
         }
         const id=++requestId;
         workerJob={id,resolve,reject};
-        worker.postMessage({id,view:v,seed});
+        worker.postMessage({id,view:v,seed,version});
       }catch(e){workerFailure();reject(e);}
     });
   }
   async function decision(v,bot,acting,target,seed){
-    if(bot===bots["0.3"]&&!workerDisabled&&typeof Worker==="function"){
-      try{return await workerDecision(v,seed);}catch(e){workerFailure();if(state!==target)return null;}
+    if((bot===bots["0.3"]||bot===bots["0.4"])&&!workerDisabled&&typeof Worker==="function"){
+      const version=bot===bots["0.4"]?"0.4":"0.3";
+      try{return await workerDecision(v,seed,version);}catch(e){workerFailure();if(state!==target)return null;}
     }
     const rng=Save.rng(seed);
     return acting?bot.move(v,rng):bot.choose(v,rng);
@@ -231,7 +232,7 @@
   const historyTitle=r=>"Round "+r.round+(roundComplete(r)?" · Complete":" · In progress");
   const historySummary=r=>name(r.starter)+" started"+(roundComplete(r)?" · You: "+scoreText(r,0)+" · Bot: "+scoreText(r,1):"");
   function historyText(v){
-    const heading="Hanamikoji · v1.0.6"+(B.name?" · Bot: "+B.name:"");
+    const heading="Hanamikoji · v1.0.7"+(B.name?" · Bot: "+B.name:"");
     const rounds=[...archive,v].map(r=>[
       historyTitle(r),historySummary(r),
       ...(r.events.length?r.events.map((e,i)=>(i+1)+". "+historyEntry(e,r,true).textContent):["No actions yet."]),

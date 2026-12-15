@@ -67,7 +67,7 @@ globalThis.HanamikojiSave=(function(E){
   }
   function restore(text){
     const data=JSON.parse(text);
-    check(data&&data.schema===1&&["0.1","0.2","0.3"].includes(data.level)&&isSeed(data.decisionSeed),"schema or opponent");
+    check(data&&data.schema===1&&["0.1","0.2","0.3","0.4"].includes(data.level)&&isSeed(data.decisionSeed),"schema or opponent");
     check(Array.isArray(data.rounds)&&data.rounds.length>0,"rounds");
     const replay=globalThis.HanamikojiReplay.create(),archive=[];
     let owners=Array(7).fill(null),state=null;
