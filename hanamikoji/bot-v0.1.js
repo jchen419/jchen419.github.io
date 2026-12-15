@@ -70,3 +70,5 @@ globalThis.HanamikojiBot = (function makeBot(E){
   }
   return Object.freeze({move,choose,name:"Heuristic v0.1"});
 })(globalThis.Hanamikoji);
+
+globalThis.HanamikojiBotV01=globalThis.HanamikojiBot;

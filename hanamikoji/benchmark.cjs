@@ -2,9 +2,10 @@
 // node benchmark.cjs [paired deals=200] [seed=20261214]
 require("./engine.js");
 require("./bot-v0.1.js");
-const baseline=globalThis.HanamikojiBot;
+require("./bot-v0.2.js");
 require("./bot.js");
-const candidate=globalThis.HanamikojiBot;
+const versions={"0.1":globalThis.HanamikojiBotV01,"0.2":globalThis.HanamikojiBotV02,"0.3":globalThis.HanamikojiBotV03};
+const baseline=versions[process.argv[4]||"0.2"],candidate=versions[process.argv[5]||"0.3"];
 const E=globalThis.Hanamikoji;
 const rng=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
 function mix(seed,n){
@@ -52,6 +53,7 @@ function benchmark(E,baseline,candidate,pairs,seed){
 if(require.main===module){
   const pairs=Number(process.argv[2]||200),seed=Number(process.argv[3]||20261214);
   if(!Number.isInteger(pairs)||pairs<1||!Number.isInteger(seed))throw Error("Use positive integer pairs and integer seed");
+  if(!baseline||!candidate)throw Error("Bot versions: 0.1, 0.2, 0.3");
   console.log(JSON.stringify({baseline:baseline.name,candidate:candidate.name,...benchmark(E,baseline,candidate,pairs,seed)},null,2));
 }
 module.exports={rng,mix,play,benchmark};
