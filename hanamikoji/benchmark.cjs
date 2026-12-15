@@ -1,5 +1,5 @@
 "use strict";
-// node benchmark.cjs [paired deals=200] [seed=20261214]
+// node benchmark.cjs [paired deals=200] [seed=20261214] [baseline=0.2] [candidate=0.3]
 require("./engine.js");
 require("./bot-v0.1.js");
 require("./bot-v0.2.js");

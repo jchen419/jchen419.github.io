@@ -45,3 +45,19 @@ New game opens an opponent picker (Classic v0.1, Action-aware v0.2, Search v0.3)
 Early decisions rank legal moves using v0.2, shortlist up to seven moves (all options for a choice), sample six uniformly shuffled hidden assignments, and roll out each using an inexpensive action-aware policy within the hypothetical full-information deal. Offers consider the worst immediate opponent response. The rollouts are blended with the original evaluator (32% search with at least seven actions left, 50% otherwise). With four or fewer unplayed actions across both players, v0.3 considers all legal root candidates and uses alpha-beta minimax to the end of the round, either enumerating up to 48 distinct suit-level hidden assignments (weighted for unordered groups) or sampling twelve. A 180,000-node cap triggers a bounded rollout fallback. Forced moves are played immediately. Search evaluates only observations; the actual hidden state is not used. Perfect-information determinizations permit future decisions to depend on the assumed hidden deal, so their results are not information-set guarantees; the model also does not infer how past moves affect the posterior. Continuation value is an approximation, as in v0.2.
 
 Run `node search-test.cjs` to reproduce the user's 20-world example: v0.2's chosen Competition loses in 13/20 perfect-information worlds; v0.3 selects Gift [2C]/[3B]/[2B], with no losses in the twenty worlds under perfect-information optimal continuation. The test also checks that two distinct actual hidden deals with the same player observation lead to the same search result with the same random seed.
+
+Run `node replay-test.cjs` to verify both supplied v0.2 match histories (four rounds) and use their suit-equivalent decisions as development fixtures.
+
+### Initial v0.3 benchmark results
+
+All runs used the same final search policy; each deal was played twice with seats exchanged.
+
+| Opponent | Seed | Pairs | Games | v0.3 wins | Losses | Win rate |
+|---|---:|---:|---:|---:|---:|---:|
+| v0.2 | 20261214 | 4 | 8 | 5 | 3 | 62.5% |
+| v0.2 | 278391 | 12 | 24 | 18 | 6 | 75.0% |
+| v0.2 | 976512 | 12 | 24 | 16 | 8 | 66.7% |
+| v0.2 total | | 28 | 56 | 39 | 17 | 69.6% |
+| v0.1 | 829103 | 12 | 24 | 16 | 8 | 66.7% |
+
+No game reached the round cap. These are initial limited-sample comparisons, not ratings or guarantees of human playing strength. The 20-world regression took about 214 ms and 32,882 search nodes in the development runtime; browser/device timings differ. The UI uses a worker when supported, with a synchronous fallback. The old policies retain their decision functions unchanged.
