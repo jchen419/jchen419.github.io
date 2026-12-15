@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji · 21 Flowers</title>
-<link rel="stylesheet" href="style.css?v=1.4.0">
+<link rel="stylesheet" href="style.css?v=1.5.0">
 <script defer src="engine.js?v=1.0.2"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -16,20 +16,20 @@
 <script defer src="bot-v0.5.js?v=0.5"></script>
 <script defer src="replay.js?v=1.0.4"></script>
 <script defer src="match-save.js?v=1.3.0"></script>
-<script defer src="match-io.js?v=1.3.0"></script>
-<script defer src="turn-codec.js?v=1.4.0"></script>
+<script defer src="match-io.js?v=1.5.0"></script>
+<script defer src="turn-codec.js?v=1.5.0"></script>
 <script defer src="online-game.js?v=1.4.0"></script>
 <script defer src="online-peer.js?v=1.3.0"></script>
 <script defer src="forced-action.js?v=1.0.9"></script>
 <script defer src="selection.js?v=1.0.10"></script>
-<script defer src="app.js?v=1.4.0"></script>
+<script defer src="app.js?v=1.5.0"></script>
 <script defer src="music.js?v=1.0.9"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v1.4.0">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
-  <div class="top-actions"><button id="music-toggle" type="button" class="secondary music-toggle" title="Play music" aria-label="Background music" aria-pressed="false"><svg class="music-note" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M10 4.2 20 2v13.1a3.7 3.7 0 1 1-2-3.3V6.4l-6 1.3v10.4a3.7 3.7 0 1 1-2-3.3V4.2Z"/></svg><svg class="music-pause" viewBox="0 0 24 24" aria-hidden="true" focusable="false" hidden><path fill="currentColor" d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg></button><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="history-toggle" class="secondary" title="History (H)" aria-keyshortcuts="H" aria-haspopup="dialog" aria-controls="history-dialog">History</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button></div>
+  <div class="brand"><h1 title="v1.5.0">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="top-actions"><button id="music-toggle" type="button" class="secondary music-toggle" title="Play music" aria-label="Background music" aria-pressed="false"><svg class="music-note" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M10 4.2 20 2v13.1a3.7 3.7 0 1 1-2-3.3V6.4l-6 1.3v10.4a3.7 3.7 0 1 1-2-3.3V4.2Z"/></svg><svg class="music-pause" viewBox="0 0 24 24" aria-hidden="true" focusable="false" hidden><path fill="currentColor" d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg></button><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="history-toggle" class="secondary" title="History (H)" aria-keyshortcuts="H" aria-haspopup="dialog" aria-controls="history-dialog">History</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
   <div class="dialog-title"><h2 id="new-game-title">New game</h2><button class="secondary close" data-close="new-game-dialog" aria-label="Cancel new game"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
@@ -107,15 +107,21 @@
 </section>
 <dialog id="import-dialog" class="overlay" aria-labelledby="import-title">
   <div class="dialog-title"><h2 id="import-title">Import game</h2><button class="secondary close" data-close="import-dialog" aria-label="Cancel import"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-  <p class="muted">Paste a copied match history, autosave, invitation, or multiplayer turn link. A successful import replaces your current match and opens the main board. Copy your current match first if you want to keep it.</p>
+  <p class="muted">Paste an exported game fragment or link. Older histories and autosaves are also accepted. Import replaces the current match; use Export first to keep a copy.</p>
   <label for="import-text" class="label">MATCH DATA</label>
-  <textarea id="import-text" rows="9" spellcheck="false" autocomplete="off" placeholder="Paste match history here…"></textarea>
+  <textarea id="import-text" rows="9" spellcheck="false" autocomplete="off" placeholder="Paste game fragment or link…"></textarea>
   <p id="import-status" role="alert"></p>
   <div class="controls"><button class="secondary" type="button" data-close="import-dialog">Cancel</button><button id="import-submit" class="primary" type="button">Import game</button></div>
 </dialog>
+<dialog id="export-dialog" class="overlay" aria-labelledby="export-title">
+  <div class="dialog-title"><h2 id="export-title">Export game</h2><button class="secondary close" data-close="export-dialog" aria-label="Close export"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <label for="export-text" class="label">GAME FRAGMENT</label>
+  <textarea id="export-text" rows="3" readonly spellcheck="false"></textarea>
+  <p class="muted small">Unfinished game data contains hidden cards. Keep it private.</p>
+  <div class="controls"><p id="export-status" role="status"></p><button id="export-copy" class="primary" type="button">Copy</button></div>
+</dialog>
 <dialog id="history-dialog" class="overlay history" aria-labelledby="history-title">
-  <div class="dialog-title"><div><h2 id="history-title">Match history</h2><p class="muted small">All rounds of the current game. Select a move to replay it, or use the arrow keys.</p><p id="history-copy-status" class="small" role="status"></p></div><div class="history-tools"><button id="history-replay" class="secondary" type="button" aria-controls="replay-panel" aria-expanded="false">Replay</button><button id="history-copy" type="button" class="secondary" title="Copy match history and resume data (unfinished matches include hidden cards)">Copy</button><button class="secondary close" data-close="history-dialog" aria-label="Close history"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div></div>
-  <textarea id="history-copy-text" rows="7" readonly hidden aria-label="Match history text to copy"></textarea>
+  <div class="dialog-title"><div><h2 id="history-title">Match history</h2><p class="muted small">All rounds of the current game. Select a move to replay it, or use the arrow keys.</p></div><div class="history-tools"><button id="history-replay" class="secondary" type="button" aria-controls="replay-panel" aria-expanded="false">Replay</button><button class="secondary close" data-close="history-dialog" aria-label="Close history"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div></div>
   <div id="history-layout">
     <div id="history" class="history-rounds" aria-label="Move list"></div>
     <section id="replay-panel" class="replay" aria-label="Read-only match replay" tabindex="-1" hidden>

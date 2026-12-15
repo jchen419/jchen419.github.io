@@ -4,7 +4,7 @@
   const E=globalThis.Hanamikoji,forcedFinal=globalThis.HanamikojiForcedAction,selection=globalThis.HanamikojiSelection;
   const bots={"0.1":globalThis.HanamikojiBotV01,"0.2":globalThis.HanamikojiBotV02,"0.3":globalThis.HanamikojiBotV03,"0.4":globalThis.HanamikojiBotV04,"0.5":globalThis.HanamikojiBotV05};
   const $=id=>document.getElementById(id),preferenceKey="hanamikoji.opponent";
-  const Save=globalThis.HanamikojiSave,IO=globalThis.HanamikojiIO,Online=globalThis.HanamikojiOnline,appVersion="1.4.0";
+  const Save=globalThis.HanamikojiSave,IO=globalThis.HanamikojiIO,Online=globalThis.HanamikojiOnline;
   let level="0.5",restored=null,restoreIssue=false;
   try{
     const saved=localStorage.getItem(preferenceKey);if(Object.hasOwn(bots,saved))level=saved;
@@ -223,23 +223,21 @@
     });
     return line;
   }
-  async function copyHistory(){
-    const button=$("history-copy"),status=$("history-copy-status"),manual=$("history-copy-text");
-    const text=online?Online.copy(appVersion,online,state,archive,selected,decisionSeed):IO.copy(appVersion,B.name,level,state,archive,selected,decisionSeed);
-    manual.hidden=true;manual.value="";status.textContent="";
+  async function copyExport(){
+    const field=$("export-text"),status=$("export-status"),text=field.value;
     let copied=false;
-    try{
-      if(navigator.clipboard&&navigator.clipboard.writeText){
-        await navigator.clipboard.writeText(text);copied=true;
-      }
-    }catch{}
-    if(!copied){
-      manual.value=text;manual.hidden=false;manual.focus();manual.select();
-      manual.setSelectionRange(0,text.length);
-      try{copied=document.execCommand("copy");}catch{}
-      if(copied){manual.hidden=true;manual.value="";button.focus();}
-    }
-    status.textContent=copied?(state.phase==="act"||state.phase==="choose"?"Copied! Includes hidden resume data.":"Copied!"):"Copy the selected text manually.";
+    field.focus();field.select();
+    try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);copied=true;}}catch{}
+    if(!copied)try{copied=document.execCommand("copy");}catch{}
+    if($("export-dialog").open&&field.value===text)status.textContent=copied?"Copied!":"Copy the selected fragment manually.";
+  }
+  function openExport(){
+    const status=$("export-status"),field=$("export-text"),dialog=$("export-dialog");
+    field.value="";status.textContent="";
+    try{field.value=IO.exportGame(level,state,archive,selected,decisionSeed,online);}
+    catch(e){status.textContent=e.message||"Unable to export this match.";}
+    $("export-copy").disabled=!field.value;
+    dialog.showModal();if(field.value)copyExport();
   }
   function renderHistory(v){
     const list=$("history"),rounds=[...archive,v],dialog=$("history-dialog");
@@ -426,7 +424,7 @@
     const previous=transport;transport=null;networkReady=false;previous?.stop();
   }
   function pauseActions(){if(timer!==null){clearTimeout(timer);timer=null;}stopSearch();}
-  function clearLink(){try{if(/^#(?:room|turn)=/.test(location.hash))window.history.replaceState(null,"",location.href.split("#")[0]);}catch{}}
+  function clearLink(){try{if(/^#(?:room|turn|game)=/.test(location.hash))window.history.replaceState(null,"",location.href.split("#")[0]);}catch{}}
   function shareBase(){
     if(location.protocol==="file:")return "https://jchen419.github.io/hanamikoji/";
     return location.href.split("#")[0];
@@ -525,7 +523,7 @@
     const text=$("online-input").value.trim(),room=Online.invitation(text);
     if(!room){
       try{
-        const r=Online.read(text);if(!r)throw Error("Paste a valid invitation or turn link.");
+        const r=IO.restore(text);if(!r.online)throw Error("This is a bot game. Use Import from the main toolbar.");
         acceptImport(r);onlineSetup=false;$("online-dialog").close();
       }catch(err){$("online-message").textContent=err.message;}
       return;
@@ -557,9 +555,9 @@
   });
   function handleGameLink(){
     const hash=location.hash;
-    if(!/^#(?:room|turn)=/.test(hash))return;
+    if(!/^#(?:room|turn|game)=/.test(hash))return;
     if(document.querySelector("dialog[open]"))return;
-    openOnline(true,location.href);
+    if(hash.startsWith("#game="))openImport(location.href);else openOnline(true,location.href);
   }
   window.addEventListener("hashchange",handleGameLink);
 
@@ -582,8 +580,6 @@
   function openHistory(){
     const dialog=$("history-dialog");
     if(dialog.open)return;
-    $("history-copy-status").textContent="";
-    $("history-copy-text").hidden=true;$("history-copy-text").value="";
     closeReplay();dialog.showModal();
     const list=$("history");
     list.scrollTop=0;list.querySelector(".replay-start")?.focus({preventScroll:true});
@@ -598,11 +594,13 @@
       e.preventDefault();openHistory();
     }
   });
-  $("history-copy").addEventListener("click",copyHistory);
-  $("import-toggle").addEventListener("click",()=>{
-    $("import-text").value="";$("import-status").textContent="";
+  $("export-toggle").addEventListener("click",openExport);
+  $("export-copy").addEventListener("click",copyExport);
+  function openImport(text=""){
+    $("import-text").value=text;$("import-status").textContent="";
     $("import-dialog").showModal();$("import-text").focus();
-  });
+  }
+  $("import-toggle").addEventListener("click",()=>openImport());
   $("import-submit").addEventListener("click",()=>{
     const text=$("import-text").value.trim();
     if(Online.invitation(text)){$("import-dialog").close();openOnline(true,text);return;}

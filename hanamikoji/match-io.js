@@ -124,7 +124,9 @@ globalThis.HanamikojiIO=(function(E,S){
   }
   function restore(text){
     check(typeof text==="string"&&text.trim(),"paste a match first");
-    const input=text.trim(),online=globalThis.HanamikojiOnline?.read(input);
+    const input=text.trim(),game=globalThis.HanamikojiTurnCodec?.readGame(input);
+    if(game)return game;
+    const online=globalThis.HanamikojiOnline?.read(input);
     if(online)return online;
     if(input.startsWith("{")){const r=S.restore(input);check(r.level!=="human","multiplayer session metadata is missing");return r;}
     const lines=input.split(/\r?\n/),footers=lines.filter(s=>s.startsWith(resumePrefix));
@@ -136,5 +138,8 @@ globalThis.HanamikojiIO=(function(E,S){
     }
     return legacy(input);
   }
-  return Object.freeze({itemNames,scoreText,historyTitle,historySummary,describe,historyText,copy,restore});
+  function exportGame(level,state,archive,selected,seed,online=null){
+    return "#game=1."+globalThis.HanamikojiTurnCodec.encodeGame(level,state,archive,selected,seed,online);
+  }
+  return Object.freeze({itemNames,scoreText,historyTitle,historySummary,describe,historyText,copy,exportGame,restore});
 })(globalThis.Hanamikoji,globalThis.HanamikojiSave);

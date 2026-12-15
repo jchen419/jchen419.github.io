@@ -1,6 +1,6 @@
 "use strict";
-// Turn notation v2: room + recipient + initial starter, then exact deals
-// and ranked legal decisions. Redundant state is reconstructed by the engine.
+// Shared compact game notation: exact deals and ranked legal decisions.
+// Turn v2 transfers the seat; Game v1 preserves the exporting player and save metadata.
 globalThis.HanamikojiTurnCodec=(function(E,S){
   const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_",check=(ok,m)=>{if(!ok)throw Error("Invalid compact turn link: "+m);};
   const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),width=n=>Math.ceil(Math.log2(n));
@@ -99,11 +99,18 @@ globalThis.HanamikojiTurnCodec=(function(E,S){
     const b=blocks.find(b=>index>=b.start&&index<b.start+b.size);
     E.play(s,p,b.k,unrankMove(h,b.k,index-b.start));
   }
-  function encode(room,seat,rounds){
-    check(/^[0-9a-f]{32}$/.test(room)&&(seat===0||seat===1)&&rounds.length>0,"session");
-    const w=writer();
+  function writeRoom(w,room,seat){
+    check(typeof room==="string"&&/^[0-9a-f]{32}$/.test(room)&&(seat===0||seat===1),"session");
     for(let i=0;i<32;i+=2)w.put(parseInt(room.slice(i,i+2),16),8);
-    w.put(seat,1);let starter=rounds[0].starter,owners=Array(7).fill(null),previous=null;w.put(starter,1);
+    w.put(seat,1);
+  }
+  function readRoom(r){
+    let room="";for(let i=0;i<16;i++)room+=r.num(8).toString(16).padStart(2,"0");
+    return {room,seat:r.num(1)};
+  }
+  function writeRounds(w,rounds){
+    check(Array.isArray(rounds)&&rounds.length>0,"missing rounds");
+    let starter=rounds[0].starter,owners=Array(7).fill(null),previous=null;w.put(starter,1);
     for(let i=0;i<rounds.length;i++){
       const r=rounds[i];check(r.round===i+1&&r.starter===starter&&(!previous||previous.phase==="roundEnd"),"round transition");
       const deal=fullDeal(r),s=initial(deal,i+1,starter,owners),events=r.events.filter(e=>e.kind!=="score");
@@ -112,20 +119,57 @@ globalThis.HanamikojiTurnCodec=(function(E,S){
       check(eq(record(s),r),"history does not match deal and decisions");
       w.put(i+1<rounds.length?1:0,1);owners=s.owners;starter=1-starter;previous=s;
     }
+  }
+  function seal(w){
     const c=crc(w.bytes);return base64([...w.bytes,c>>8,c&255]);
   }
-  function decode(token){
-    const bytes=unbase64(token);check(bytes.length>=28,"truncated data");
+  function open(token){
+    const bytes=unbase64(token);check(bytes.length>=3,"truncated data");
     const data=bytes.slice(0,-2),checksum=(bytes[bytes.length-2]<<8)|bytes[bytes.length-1];check(crc(data)===checksum,"checksum mismatch");
-    const r=reader(data);let room="";for(let i=0;i<16;i++)room+=r.num(8).toString(16).padStart(2,"0");
-    const seat=r.num(1),rounds=[];let starter=r.num(1),owners=Array(7).fill(null),previous=null,more=true;
+    return reader(data);
+  }
+  function readRounds(r){
+    const rounds=[];let starter=r.num(1),owners=Array(7).fill(null),previous=null,more=true;
     while(more){
       check(!previous||previous.phase==="roundEnd","round after game end");
       const s=initial(unrankDeal(r.get(66)),rounds.length+1,starter,owners),n=r.num(4);check(n<=12,"invalid event count");
       for(let i=0;i<n;i++)readDecision(r,s);
       rounds.push(record(s));more=!!r.num(1);owners=s.owners;starter=1-starter;previous=s;
     }
-    r.end();return {room,seat,mode:"links",rounds};
+    return rounds;
   }
-  return Object.freeze({encode,decode,base64});
+  // The existing turn-v2 binary layout is unchanged.
+  function encode(room,seat,rounds){
+    const w=writer();writeRoom(w,room,seat);writeRounds(w,rounds);return seal(w);
+  }
+  function decode(token){
+    const r=open(token),m=readRoom(r),rounds=readRounds(r);r.end();return {...m,mode:"links",rounds};
+  }
+  const levels=["0.1","0.2","0.3","0.4","0.5","human"];
+  function encodeGame(level,state,archive,selected,seed,online=null){
+    const w=writer(),index=levels.indexOf(level);
+    check(index>=0&&Number.isInteger(seed)&&seed>=0&&seed<=0xffffffff,"save metadata");
+    check((level==="human")===!!online,"missing or unexpected room");
+    w.put(index,3);
+    if(online){check(["live","links"].includes(online.mode),"transport mode");writeRoom(w,online.room,online.seat);w.put(online.mode==="links"?1:0,1);}
+    w.put(seed,32);
+    check(Array.isArray(selected)&&selected.length<=4&&new Set(selected).size===selected.length&&selected.every(id=>Number.isInteger(id)&&id>=0&&id<21),"invalid selection");
+    w.put(selected.length,3);for(const id of selected)w.put(id,5);
+    writeRounds(w,JSON.parse(S.encode(level,state,archive,null,selected,seed)).rounds);
+    return seal(w);
+  }
+  function decodeGame(token){
+    const r=open(token),level=levels[r.num(3)];check(level,"unknown opponent");
+    const online=level==="human"?{...readRoom(r),mode:r.num(1)?"links":"live"}:null;
+    const decisionSeed=r.num(32),n=r.num(3);check(n<=4,"invalid selection count");
+    const selected=Array.from({length:n},()=>r.num(5)),rounds=readRounds(r);r.end();
+    const saved=S.restore(JSON.stringify({schema:1,level,decisionSeed,selectedAction:null,selected,rounds}));
+    check(eq(saved.selected,selected),"selection inconsistent with match");
+    return online?{...saved,online}:saved;
+  }
+  function readGame(text){
+    const m=text.trim().match(/(?:^|#)game=1\.([A-Za-z0-9_-]+)$/);
+    return m?decodeGame(m[1]):null;
+  }
+  return Object.freeze({encode,decode,encodeGame,decodeGame,readGame,base64});
 })(globalThis.Hanamikoji,globalThis.HanamikojiSave);
