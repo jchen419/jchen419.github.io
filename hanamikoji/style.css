@@ -45,3 +45,6 @@ body{color:var(--ink);line-height:1.3;background-color:var(--bg);background-imag
 
 @media(max-width:600px){.hidden-info{gap:4px}.hidden-info .label{min-height:2.5em;display:flex;align-items:center;justify-content:center;line-height:1.15}.play-area:is([data-phase=roundEnd],[data-phase=gameOver])+.hidden-info{--mini-w:min(56px,calc((100cqw - 25px)/7),max(18px,calc((100cqh - 96px)*101/138)));padding-top:5px;padding-bottom:2px}.mini-hand{gap:2px}}
 @media(max-height:520px) and (min-width:601px){.hidden-info{gap:4px}.hidden-info .label{min-height:2.5em;display:flex;align-items:center;justify-content:center;line-height:1.1}.play-area:is([data-phase=roundEnd],[data-phase=gameOver])+.hidden-info{--mini-w:min(56px,calc((100cqw - 25px)/7),max(18px,calc((100cqh - 110px)*101/138)));padding-top:4px}.mini-hand{gap:2px}}
+
+.music-toggle{width:34px;display:grid;place-items:center;flex:none;padding:4px;color:#f8e9d2}.music-toggle svg{width:17px;height:17px;display:block}
+@media(max-width:600px){.music-toggle{width:30px}.music-toggle svg{width:15px;height:15px}}
