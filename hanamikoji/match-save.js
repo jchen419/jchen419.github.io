@@ -82,6 +82,10 @@ globalThis.HanamikojiSave=(function(E){
     if(state.phase==="act"&&state.turn===0&&Number.isInteger(a)&&a>=1&&a<=4&&!state.used[0].includes(a)&&
       state.hands[0].length>=a&&Array.isArray(c)&&c.length<=a&&new Set(c).size===c.length&&c.every(x=>state.hands[0].includes(x))){
       selectedAction=a;selected=c.slice();
+    }else if(a===null&&state.phase==="act"&&state.turn===0&&Array.isArray(c)){
+      // Card-first saves retain selection order, without a preselected action.
+      const max=Math.max(0,...[1,2,3,4].filter(k=>!state.used[0].includes(k)&&state.hands[0].length>=k));
+      if(c.length<=max&&new Set(c).size===c.length&&c.every(x=>state.hands[0].includes(x)))selected=c.slice();
     }
     return {level:data.level,decisionSeed:data.decisionSeed,state,archive,replay,selectedAction,selected};
   }

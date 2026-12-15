@@ -93,3 +93,11 @@ The frozen compact adaptive candidate passed the primary release criterion again
 ## Compact layout (app v1.0.9)
 
 The approved grouped-score layout uses centered action rails, compact numeric scores, enlarged hidden-card artwork, and painted lanterns cropped from the supplied box cover. Desktop gutters clip the inner portions of lanterns; on mobile their extra scroll area is capped at the measured board height. Replay mirrors hand/action rows around the board, with its header centered independently of button widths. Close controls use an accessible × icon. Music playback state is no longer persisted (the audio file cache is retained). When the human's sole remaining action is Secret, Discard or Gift, the interface automatically spends the remaining hand; Competition and offer choices still require user input. Each automatic move follows the same engine, replay and save path as a manual move. No bot algorithms or save schema changes. Run `node forced-action-test.cjs` for the forced-move and save/replay regression.
+
+## Card-first actions (app v1.0.10)
+
+Toggle cards in your hand, then activate the matching unused action icon to play. Competition takes the first two selected cards as pair A and the next two as pair B; deselecting and reselecting a card moves it to the end of that order. Selected cards persist through reloads with the existing save schema; older action-first saves remain readable. Automatic final actions and incoming offer choices are unchanged. On mobile the lanterns determine their own footer height and the snow background fills at least the visible viewport. Run `node selection-test.cjs` for the card-first and save regression tests.
+
+## Development workflow
+
+Commit completed, appropriately tested Hanamikoji changes directly to `main` by default, in a single coherent commit per requested update. Do not create preview branches or require a separate approval step unless the user explicitly requests a preview. Keep changes focused, preserve unrelated repository files, and verify the final branch head. Report any testing limitations or blockers; avoid unnecessary repository operations and follow-up commits.

@@ -1,7 +1,7 @@
 "use strict";
 (function appMain(){
   "use strict";
-  const E=globalThis.Hanamikoji,forcedFinal=globalThis.HanamikojiForcedAction;
+  const E=globalThis.Hanamikoji,forcedFinal=globalThis.HanamikojiForcedAction,selection=globalThis.HanamikojiSelection;
   const bots={"0.1":globalThis.HanamikojiBotV01,"0.2":globalThis.HanamikojiBotV02,"0.3":globalThis.HanamikojiBotV03,"0.4":globalThis.HanamikojiBotV04,"0.5":globalThis.HanamikojiBotV05};
   const $=id=>document.getElementById(id),preferenceKey="hanamikoji.opponent";
   const Save=globalThis.HanamikojiSave;
@@ -12,12 +12,12 @@
     if(match!==null)restored=Save.restore(match);
   }catch{restoreIssue=true;}
   if(restored)level=restored.level;
-  let B=bots[level],state=restored?restored.state:E.newGame(),selectedAction=restored?.selectedAction??null,
+  let B=bots[level],state=restored?restored.state:E.newGame(),
     selected=restored?.selected??[],timer=null,archive=restored?.archive??[],decisionSeed=restored?.decisionSeed??Save.randomSeed();
   const replay=restored?.replay??globalThis.HanamikojiReplay.create();
   function persist(){
     try{
-      localStorage.setItem(Save.key,Save.encode(level,state,archive,selectedAction,selected,decisionSeed));
+      localStorage.setItem(Save.key,Save.encode(level,state,archive,null,selected,decisionSeed));
       return true;
     }catch{return false;}
   }
@@ -79,7 +79,7 @@
     return n;
   }
   const show=(id,yes)=>{$(id).hidden=!yes;};
-  function clearSelection(){selectedAction=null;selected=[];}
+  function clearSelection(){selected=[];}
   function replaceWithCards(id,cards){const box=$(id);box.replaceChildren();if(!cards.length)box.append(el("span","empty","—"));else cards.forEach(c=>box.append(card(c,{mini:true})));}
   function replaceWithBacks(id,count,description){
     const box=$(id);box.replaceChildren();
@@ -152,30 +152,32 @@
   }
   function renderAction(v){
     const forced=forcedFinal(v),canAct=v.phase==="act"&&v.turn===0&&!forced;
+    const limit=selection.limit(v),ready=selection.action(v,selected);
     show("action-panel",v.phase==="act"||v.phase==="choose");
-    show("play-controls",canAct);
     $("actions").replaceChildren(...E.actions.slice(1).map((a,i)=>{
-      const k=i+1,used=v.used[0].includes(k),b=el("button","action-btn"+(selectedAction===k&&canAct?" selected":"")+(used?" used":""));
-      b.type="button";b.disabled=!canAct||used||v.hand.length<k;b.setAttribute("aria-pressed",String(selectedAction===k));
+      const k=i+1,used=v.used[0].includes(k),enabled=ready===k,b=el("button","action-btn"+(enabled?" selected":"")+(used?" used":""));
+      b.type="button";b.disabled=!enabled;
       actionIcon(b,k);
-      b.title=a.name+" — "+(used?"Used this round":a.description);
-      b.setAttribute("aria-label",b.title);
-      b.addEventListener("click",()=>{selectedAction=k;selected=[];render();});return b;
+      b.title=a.name+" — "+(used?"Used this round":enabled?"Play now: "+a.description:a.description);
+      b.setAttribute("aria-label",enabled?"Play "+a.name:b.title);
+      b.addEventListener("click",()=>{
+        const current=E.view(state,0);
+        if(selection.action(current,selected)!==k)return;
+        E.play(state,0,k,selected.slice());clearSelection();render();schedule();
+      });return b;
     }));
     $("hand-size").textContent="("+v.hand.length+")";
-    $("hand").replaceChildren(...v.hand.slice().sort((a,b)=>a-b).map(id=>{
-      const index=selected.indexOf(id);
-      return card(id,{selected:canAct&&index>=0,disabled:!canAct||!selectedAction,badge:canAct&&index>=0&&selectedAction===4?(index<2?"A":"B"):null,click:()=>{
-        if(!canAct||!selectedAction)return;
-        if(selected.includes(id))selected=selected.filter(c=>c!==id);
-        else if(selected.length<selectedAction)selected.push(id);
-        render();
+    $("hand").replaceChildren(...v.hand.slice().sort((a,b)=>a-b).map((id,i)=>{
+      const index=selected.indexOf(id),marked=canAct&&index>=0;
+      return card(id,{selected:marked,disabled:!canAct||(!marked&&selected.length>=limit),badge:marked&&selected.length===4?(index<2?"A":"B"):null,click:event=>{
+        const next=selection.toggle(E.view(state,0),selected,id);
+        if(next===selected)return;
+        const focused=document.activeElement===event.currentTarget;
+        selected=next;render();
+        if(focused)$("hand").children[i]?.focus({preventScroll:true});
       }});
     }));
-    const four=selectedAction===4&&canAct;
-    $("hint").textContent=forced?"Playing final "+E.actions[forced.action].name+"…":!canAct?"":!selectedAction?"Choose an action.":four?"Select pair A, then pair B.":"Select "+selectedAction+" card"+(selectedAction===1?"":"s")+".";
-    $("clear").disabled=!canAct||!selected.length;$("submit").disabled=!canAct||!selectedAction||selected.length!==selectedAction;
-    $("submit").textContent=selectedAction?"Play "+E.actions[selectedAction].name:"Confirm action";
+    $("hint").textContent=forced?"Playing final "+E.actions[forced.action].name+"…":!canAct?"":!selected.length?"Select cards, then an action.":ready===4?"Pairs A and B · tap Competition":ready?"Tap "+E.actions[ready].name:"Select or deselect cards.";
   }
   function renderChoice(v){
     show("choice-panel",v.phase==="choose");
@@ -237,7 +239,7 @@
   const historyTitle=r=>"Round "+r.round+(roundComplete(r)?" · Complete":" · In progress");
   const historySummary=r=>name(r.starter)+" started"+(roundComplete(r)?" · You: "+scoreText(r,0)+" · Bot: "+scoreText(r,1):"");
   function historyText(v){
-    const heading="Hanamikoji · v1.0.9"+(B.name?" · Bot: "+B.name:"");
+    const heading="Hanamikoji · v1.0.10"+(B.name?" · Bot: "+B.name:"");
     const rounds=[...archive,v].map(r=>[
       historyTitle(r),historySummary(r),
       ...(r.events.length?r.events.map((e,i)=>(i+1)+". "+historyEntry(e,r,true).textContent):["No actions yet."]),
@@ -427,11 +429,6 @@
       clearSelection();render();schedule();
     },550);
   }
-  $("submit").addEventListener("click",()=>{
-    if(state.phase!=="act"||state.turn!==0||forcedFinal(E.view(state,0))||!selectedAction||selected.length!==selectedAction)return;
-    E.play(state,0,selectedAction,selected);clearSelection();render();schedule();
-  });
-  $("clear").addEventListener("click",()=>{selected=[];render();});
   $("new-game").addEventListener("click",()=>{
     $("bot-level").value=level;
     $("new-game-warning").hidden=state.phase==="gameOver";
