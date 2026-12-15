@@ -14,7 +14,7 @@
   function card(id,opts={}){
     const s=E.suits[E.suitOf(id)],n=el(opts.click?"button":"span","card"+(opts.mini?" mini":"")+(opts.selected?" selected":""));
     paint(n,E.suitOf(id));
-    const description=itemNames[E.suitOf(id)]+" · "+s.value+" points";
+    const description=s.value+" · "+itemNames[E.suitOf(id)];
     n.title=description;n.setAttribute("aria-label",description);
     if(!opts.click)n.setAttribute("role","img");
     if(opts.badge)n.append(el("span","badge",opts.badge));
@@ -24,17 +24,37 @@
   const show=(id,yes)=>{$(id).hidden=!yes;};
   function clearSelection(){selectedAction=null;selected=[];}
   function replaceWithCards(id,cards){const box=$(id);box.replaceChildren();if(!cards.length)box.append(el("span","empty","—"));else cards.forEach(c=>box.append(card(c,{mini:true})));}
-  function scoreText(v,p){const s=v.scores[p];return s.favors+"/4 favors · "+s.points+"/11 pts";}
-  function marker(o){
-    const m=el("span","favor"+(o===0?" you":o===1?" bot":""),"✿");
-    m.title=o===null?"Neutral":o===0?"Your favor":"Opponent's favor";
-    m.setAttribute("aria-label",m.title);return m;
+  function replaceWithBacks(id,count,description){
+    const box=$(id);box.replaceChildren();
+    if(!count)box.append(el("span","empty","—"));
+    for(let i=0;i<count;i++){
+      const back=el("span","card mini back");
+      back.title=description;back.setAttribute("role","img");back.setAttribute("aria-label",description);
+      box.append(back);
+    }
   }
-  function countRow(count,ahead,human,suit){
-    const n=el("div","row-count"+(ahead?" ahead":"")+(human?" human":""));
-    n.append(el("span","count-number",String(count)));
-    const dots=el("span","dots");for(let i=0;i<count;i++)dots.append(el("i","dot"));
-    n.style.setProperty("--suit",suit.color);n.append(dots);return n;
+  function scoreText(v,p){const s=v.scores[p];return s.favors+" favor"+(s.favors===1?"":"s")+" · "+s.points+" pts";}
+  function marker(o){
+    const m=el("span","favor"+(o===0?" you":o===1?" bot":""));
+    m.title=o===null?"Neutral":o===0?"Your favor":"Opponent's favor";
+    m.setAttribute("role","img");m.setAttribute("aria-label",m.title);return m;
+  }
+  function counter(index){
+    const n=el("span","counter");
+    paint(n,index);
+    n.title=E.suits[index].value+" · "+itemNames[index];
+    n.setAttribute("role","img");n.setAttribute("aria-label",n.title);
+    return n;
+  }
+  function countRow(count,index){
+    const n=el("div","row-count");
+    n.style.setProperty("--share",(100/Math.max(1,count))+"%");
+    n.style.setProperty("--overlap-offset",(3*Math.max(0,count-1)/Math.max(1,count))+"px");
+    // One matching numbered token for each face-up item; no zero indicator.
+    for(let i=0;i<count;i++){
+      const c=counter(index);c.setAttribute("aria-hidden","true");n.append(c);
+    }
+    return n;
   }
   function renderBoard(v){
     $("round").textContent=v.round;$("deck").textContent=v.deckSize;
@@ -49,11 +69,11 @@
     $("board").replaceChildren(...E.suits.map((s,i)=>{
       const col=el("div","suit-column"),tile=el("div","suit-tile");
       paint(tile,i);
-      tile.title=itemNames[i]+" · "+s.value+" points";
+      tile.title=s.value+" · "+itemNames[i];
       tile.append(marker(v.owners[i]));
-      col.append(countRow(opp[i],opp[i]>own[i],false,s),tile,countRow(own[i],own[i]>opp[i],true,s));
+      col.append(countRow(opp[i],i),tile,countRow(own[i],i));
       col.setAttribute("role","group");
-      col.setAttribute("aria-label",itemNames[i]+" ("+s.value+" points): opponent "+opp[i]+", you "+own[i]+", favor "+(v.owners[i]===null?"neutral":name(v.owners[i])));
+      col.setAttribute("aria-label",itemNames[i]+" ("+s.value+"): opponent "+opp[i]+", you "+own[i]+", favor "+(v.owners[i]===null?"neutral":name(v.owners[i])));
       return col;
     }));
   }
@@ -112,31 +132,49 @@
       clearSelection();render();schedule();
     });s.append(b);
   }
+  function historyCards(cards){
+    const group=el("span","history-cards");
+    for(const id of cards)group.append(counter(E.suitOf(id)));
+    return group;
+  }
   function historyEntry(e,v){
-    const subject=e.player===0?"You":"Opponent";
+    const subject=e.player===0?"You":"Opponent",line=el("li","");
+    const words=text=>line.append(document.createTextNode(text));
+    const cards=ids=>line.append(historyCards(ids));
     if(e.kind==="hidden"){
-      let detail="";
-      if(e.player===0)detail=": "+labels(e.action===1?v.secret:v.discard);
-      return subject+" played "+E.actions[e.action].name+" (face down)"+detail+".";
+      words(subject+" played "+E.actions[e.action].name+" (face down)");
+      if(e.player===0){words(": ");cards(e.action===1?v.secret:v.discard);}
+      words(".");
+    }else if(e.kind==="offer"){
+      words(subject+" offered ");
+      e.groups.forEach((g,i)=>{
+        if(i)words(" / ");
+        words("[");cards(g);words("]");
+      });words(".");
+    }else if(e.kind==="choice"){
+      words(subject+" took ");cards(e.taken);
+      words("; "+(e.player===0?"opponent":"you")+" received ");cards(e.given);words(".");
+    }else if(e.kind==="score"){
+      words("Secrets revealed: you ");cards(v.revealedSecrets[0]);words("; opponent ");cards(v.revealedSecrets[1]);words(".");
     }
-    if(e.kind==="offer")return subject+" offered "+e.groups.map(g=>"["+labels(g)+"]").join(" / ")+".";
-    if(e.kind==="choice")return subject+" took "+labels(e.taken)+"; "+(e.player===0?"opponent":"you")+" received "+labels(e.given)+".";
-    if(e.kind==="score")return "Secrets revealed: you "+labels(v.revealedSecrets[0])+"; opponent "+labels(v.revealedSecrets[1])+".";
-    return "";
+    return line;
   }
   function renderHistory(v){
-    const list=$("history"),rounds=[...archive,v].reverse();
+    const list=$("history"),rounds=[...archive,v],dialog=$("history-dialog");
+    const oldTop=dialog.scrollTop;
+    const atBottom=dialog.scrollHeight-dialog.clientHeight-oldTop<40;
     list.replaceChildren(...rounds.map(r=>{
       const complete=r.phase==="gameOver"||r.phase==="roundEnd";
       const block=el("section","history-round");
       const title=el("h3","","Round "+r.round+(complete?" · Complete":" · In progress"));
-      block.append(title,el("p","muted small",name(r.starter)+" started"+(complete?" · You "+r.scores[0].favors+" favors / "+r.scores[0].points+" pts · Bot "+r.scores[1].favors+" favors / "+r.scores[1].points+" pts":"")));
+      block.append(title,el("p","muted small",name(r.starter)+" started"+(complete?" · You "+scoreText(r,0)+" · Bot "+scoreText(r,1):"")));
       const events=el("ol","");
-      r.events.forEach(e=>events.append(el("li","",historyEntry(e,r))));
+      r.events.forEach(e=>events.append(historyEntry(e,r)));
       if(r.events.length===0)events.append(el("li","empty","No actions yet."));
       block.append(events);
       return block;
     }));
+    if(dialog.open)dialog.scrollTop=atBottom?dialog.scrollHeight:oldTop;
   }
   function render(){
     const v=E.view(state,0);
@@ -148,7 +186,9 @@
     $("status").textContent=status;
     renderBoard(v);renderAction(v);renderChoice(v);renderResult(v);
     replaceWithCards("secret",v.secret);replaceWithCards("discards",v.discard);
-    $("bot-hidden").textContent=v.revealedSecrets?"Secret: "+labels(v.revealedSecrets[1])+" · "+v.discardSizes[1]+" discarded":v.secretSizes[1]+" secret · "+v.discardSizes[1]+" discarded";
+    if(v.revealedSecrets)replaceWithCards("bot-secret",v.revealedSecrets[1]);
+    else replaceWithBacks("bot-secret",v.secretSizes[1],"Opponent's unrevealed secret");
+    replaceWithBacks("bot-discards",v.discardSizes[1],"Opponent's face-down discard");
     renderHistory(v);
   }
   function schedule(){
@@ -174,7 +214,9 @@
     archive=[];state=E.newGame();clearSelection();render();schedule();
   });
   $("rules-toggle").addEventListener("click",()=>{$("rules").showModal();});
-  $("history-toggle").addEventListener("click",()=>{$("history-dialog").showModal();});
+  $("history-toggle").addEventListener("click",()=>{
+    const dialog=$("history-dialog");dialog.showModal();dialog.scrollTop=dialog.scrollHeight;
+  });
   document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>$(b.dataset.close).close()));
   render();schedule();
 })();
