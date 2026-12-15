@@ -88,7 +88,7 @@ body{color:var(--ink);line-height:1.3;background-color:var(--bg);background-imag
 #replay-offer-groups{display:flex;gap:8px;justify-content:center;margin:5px 0}
 .replay-offer-group{display:flex;gap:3px;background:#283b52;border:1px solid #647990;border-radius:6px;padding:4px}
 .replay-offer-group .card{width:clamp(26px,9vw,44px)}
-@media(max-width:400px){.history .dialog-title{flex-wrap:wrap}.history-tools{gap:4px}.replay .secondary{padding:5px 6px;font-size:.72rem}#replay-position{font-size:.72rem}.replay-hidden .label{font-size:.54rem}}
+@media(max-width:400px){.history .dialog-title{flex-wrap:nowrap}.history-tools{gap:4px}.replay .secondary{padding:5px 6px;font-size:.72rem}#replay-position{font-size:.72rem}.replay-hidden .label{font-size:.54rem}}
 
 /* One taller dialog; independent scrolling keeps the board anchored while the
    move list scrolls. All variable-length event/offer details sit below it. */
@@ -282,7 +282,9 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #import-text:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #import-status{color:#ffbdad;overflow-wrap:anywhere}
 #import-status:empty{display:none}
-@media(max-width:600px){#history-dialog .dialog-title{flex-wrap:wrap}#history-dialog .history-tools{max-width:100%;flex-wrap:wrap}}
+#history-dialog>.dialog-title{flex-wrap:nowrap}
+#history-dialog>.dialog-title>div:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+#history-dialog .history-tools{flex:none;flex-wrap:nowrap;white-space:nowrap;align-self:flex-start}
 
 /* Human opponents: controls are absent from the regular bot-game layout. */
 #online-toggle{flex:none;padding:4px 7px;font-size:.72rem}

@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji · 21 Flowers</title>
-<link rel="stylesheet" href="style.css?v=1.6.0">
+<link rel="stylesheet" href="style.css?v=1.7.2">
 <script defer src="engine.js?v=1.0.2"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -28,7 +28,7 @@
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v1.7.1">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v1.7.2">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="music-toggle" type="button" class="secondary music-toggle" title="Play music" aria-label="Background music" aria-pressed="false"><svg class="music-note" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M10 4.2 20 2v13.1a3.7 3.7 0 1 1-2-3.3V6.4l-6 1.3v10.4a3.7 3.7 0 1 1-2-3.3V4.2Z"/></svg><svg class="music-pause" viewBox="0 0 24 24" aria-hidden="true" focusable="false" hidden><path fill="currentColor" d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg></button><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="history-toggle" class="secondary" title="History (H)" aria-keyshortcuts="H" aria-haspopup="dialog" aria-controls="history-dialog">History</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -121,7 +121,7 @@
   <div class="controls"><p id="export-status" role="status"></p><button id="export-copy" class="primary" type="button">Copy</button></div>
 </dialog>
 <dialog id="history-dialog" class="overlay history" aria-labelledby="history-title">
-  <div class="dialog-title"><div><h2 id="history-title">Match history</h2><p class="muted small">Select a move, or use arrows, Home/End and PgUp/PgDn to navigate replay.</p></div><div class="history-tools"><button id="history-replay" class="secondary" type="button" aria-controls="replay-panel" aria-expanded="false">Replay</button><button class="secondary close" data-close="history-dialog" aria-label="Close history"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div></div>
+  <div class="dialog-title"><div><h2 id="history-title">Match history</h2><p class="muted small">Select a move to open replay</p></div><div class="history-tools"><button id="history-replay" class="secondary" type="button" aria-controls="replay-panel" aria-expanded="false">Replay</button><button class="secondary close" data-close="history-dialog" aria-label="Close history"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div></div>
   <div id="history-layout">
     <div id="history" class="history-rounds" aria-label="Move list"></div>
     <section id="replay-panel" class="replay" aria-label="Read-only match replay" tabindex="-1" hidden>
