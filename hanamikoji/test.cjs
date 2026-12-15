@@ -1,5 +1,7 @@
 "use strict";
 require("./engine.js");
+require("./bot-v0.1.js");
+require("./bot-v0.2.js");
 require("./bot.js");
 const runTests = function runTests(E,B){
   const assert=(x,m)=>{if(!x)throw Error(m);};

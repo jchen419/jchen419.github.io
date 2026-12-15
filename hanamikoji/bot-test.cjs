@@ -2,8 +2,8 @@
 require("./engine.js");
 require("./bot-v0.1.js");
 const baseline=globalThis.HanamikojiBot;
-require("./bot.js");
-const E=globalThis.Hanamikoji,B=globalThis.HanamikojiBot;
+require("./bot-v0.2.js");
+const E=globalThis.Hanamikoji,B=globalThis.HanamikojiBotV02;
 const {benchmark}=require("./benchmark.cjs");
 const assert=(x,m)=>{if(!x)throw Error(m);};
 function position(){

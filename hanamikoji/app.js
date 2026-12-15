@@ -1,9 +1,48 @@
 "use strict";
 (function appMain(){
   "use strict";
-  const E=globalThis.Hanamikoji,B=globalThis.HanamikojiBot;
-  const $=id=>document.getElementById(id);
-  let state=E.newGame(),selectedAction=null,selected=[],timer=null,archive=[];
+  const E=globalThis.Hanamikoji;
+  const bots={"0.1":globalThis.HanamikojiBotV01,"0.2":globalThis.HanamikojiBotV02,"0.3":globalThis.HanamikojiBotV03};
+  const $=id=>document.getElementById(id),preferenceKey="hanamikoji.opponent";
+  let level="0.3";
+  try{const saved=localStorage.getItem(preferenceKey);if(Object.hasOwn(bots,saved))level=saved;}catch{}
+  let B=bots[level],state=E.newGame(),selectedAction=null,selected=[],timer=null,archive=[];
+  let worker=null,workerJob=null,workerDisabled=false,requestId=0;
+  function stopSearch(){
+    const job=workerJob;workerJob=null;
+    if(worker){worker.terminate();worker=null;}
+    if(job)job.resolve(null);
+  }
+  function workerFailure(){
+    workerDisabled=true;const job=workerJob;workerJob=null;
+    if(worker){worker.terminate();worker=null;}
+    if(job)job.reject(new Error("Search worker unavailable"));
+  }
+  function workerDecision(v){
+    return new Promise((resolve,reject)=>{
+      try{
+        if(!worker){
+          worker=new Worker("bot-worker.js?v=0.3");
+          worker.onmessage=e=>{
+            const job=workerJob;if(!job||e.data.id!==job.id)return;
+            workerJob=null;
+            if(e.data.error)job.reject(new Error(e.data.error));else job.resolve(e.data.move);
+          };
+          worker.onerror=workerFailure;
+          worker.onmessageerror=workerFailure;
+        }
+        const id=++requestId;
+        workerJob={id,resolve,reject};
+        worker.postMessage({id,view:v});
+      }catch(e){workerFailure();reject(e);}
+    });
+  }
+  async function decision(v,bot,acting,target){
+    if(bot===bots["0.3"]&&!workerDisabled&&typeof Worker==="function"){
+      try{return await workerDecision(v);}catch(e){workerFailure();if(state!==target)return null;}
+    }
+    return acting?bot.move(v):bot.choose(v);
+  }
   const palette=["#c5ad53","#b09bc7","#ba5443","#d99b45","#7d9fc9","#87ae55","#d9a0c1"];
   const itemNames=["Scroll","Flute","Fan","Shamisen","Umbrella","Tea set","Flowers"];
   function actionIcon(n,k){n.style.setProperty("--action-position",((k-1)*100/3)+"%");}
@@ -57,6 +96,7 @@
     return n;
   }
   function renderBoard(v){
+    $("bot-version").textContent="· v"+level;$("bot-version").title=B.name;
     $("round").textContent=v.round;$("deck").textContent=v.deckSize;
     $("bot-hand").textContent="("+v.handSizes[1]+")";
     $("bot-score").textContent=scoreText(v,1);$("human-score").textContent=scoreText(v,0);
@@ -168,7 +208,7 @@
   const historyTitle=r=>"Round "+r.round+(roundComplete(r)?" · Complete":" · In progress");
   const historySummary=r=>name(r.starter)+" started"+(roundComplete(r)?" · You: "+scoreText(r,0)+" · Bot: "+scoreText(r,1):"");
   function historyText(v){
-    const heading="Hanamikoji · v1.0.2"+(B.name?" · Bot: "+B.name:"");
+    const heading="Hanamikoji · v1.0.3"+(B.name?" · Bot: "+B.name:"");
     const rounds=[...archive,v].map(r=>[
       historyTitle(r),historySummary(r),
       ...(r.events.length?r.events.map((e,i)=>(i+1)+". "+historyEntry(e,r,true).textContent):["No actions yet."]),
@@ -233,12 +273,13 @@
     if(timer!==null){clearTimeout(timer);timer=null;}
     const acting=state.phase==="act"&&state.turn===1,choosing=state.phase==="choose"&&state.pending.actor===0;
     if(!acting&&!choosing)return;
-    const target=state;
-    timer=setTimeout(()=>{
+    const target=state,bot=B;
+    timer=setTimeout(async()=>{
       timer=null;if(state!==target)return;
-      const v=E.view(state,1);
-      if(acting){const m=B.move(v);E.play(state,1,m.action,m.cards);}
-      else E.choose(state,1,B.choose(v));
+      const v=E.view(state,1),m=await decision(v,bot,acting,target);
+      if(state!==target||m===null)return;
+      if(acting)E.play(state,1,m.action,m.cards);
+      else E.choose(state,1,m);
       clearSelection();render();schedule();
     },550);
   }
@@ -248,8 +289,17 @@
   });
   $("clear").addEventListener("click",()=>{selected=[];render();});
   $("new-game").addEventListener("click",()=>{
-    if(state.phase!=="gameOver"&&!window.confirm("Start a new game? The current match and its history will be lost."))return;
-    archive=[];state=E.newGame();clearSelection();render();schedule();
+    $("bot-level").value=level;
+    $("new-game-warning").hidden=state.phase==="gameOver";
+    $("new-game-dialog").showModal();
+  });
+  $("start-game").addEventListener("click",()=>{
+    const next=$("bot-level").value;
+    if(!Object.hasOwn(bots,next))return;
+    level=next;B=bots[level];
+    try{localStorage.setItem(preferenceKey,level);}catch{}
+    archive=[];state=E.newGame();stopSearch();clearSelection();
+    $("new-game-dialog").close();render();schedule();
   });
   $("rules-toggle").addEventListener("click",()=>{$("rules").showModal();});
   $("history-toggle").addEventListener("click",()=>{
