@@ -18,10 +18,14 @@ const runTests = function runTests(E,B){
         assert(JSON.stringify(v.revealedDiscards)===JSON.stringify(s.discard),"Discards not revealed at round end");
         assert(JSON.stringify(v.revealedSecrets)===JSON.stringify(s.secret),"Secrets not revealed at round end");
         assert(v.revealedUnused===s.removed,"Unused card not revealed at round end");
+        assert(v.revealedDeal.initialHands.every(h=>h.length===6)&&v.revealedDeal.draws.every(h=>h.length===4),"Deal record size");
+        const deal=[...v.revealedDeal.initialHands.flat(),...v.revealedDeal.draws.flat(),v.revealedUnused];
+        assert(deal.length===21&&new Set(deal).size===21,"Deal record card conservation");
+        assert(v.revealedDeal.initialHands[0]!==s.initialHands[0]&&v.revealedDeal.draws[0]!==s.draws[0],"Deal snapshot aliases state");
         assert(v.table.every(cards=>!cards.includes(v.revealedUnused)),"Unused card counted as a gift");
         assert(v.revealedDiscards.every((cards,i)=>cards!==s.discard[i]),"Discard reveal aliases hidden state");
       }else{
-        assert(v.revealedDiscards===null&&v.revealedSecrets===null&&v.revealedUnused===null,"Premature hidden-card reveal");
+        assert(v.revealedDiscards===null&&v.revealedSecrets===null&&v.revealedUnused===null&&v.revealedDeal===null,"Premature hidden-card reveal");
       }
     }
   }

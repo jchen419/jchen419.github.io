@@ -138,11 +138,12 @@
     for(const id of cards)group.append(counter(E.suitOf(id)));
     return group;
   }
+  const cardText=ids=>ids.map(id=>{const i=E.suitOf(id);return E.suits[i].label+" ("+itemNames[i]+")";}).join(", ");
   function historyEntry(e,v,plain=false){
     const subject=e.player===0?"You":"Opponent",line=el("li","");
     const words=text=>line.append(document.createTextNode(text));
     const cards=ids=>{
-      if(plain)words(ids.map(id=>{const i=E.suitOf(id);return E.suits[i].label+" ("+itemNames[i]+")";}).join(", "));
+      if(plain)words(cardText(ids));
       else line.append(historyCards(ids));
     };
     if(e.kind==="hidden"){
@@ -167,10 +168,11 @@
   const historyTitle=r=>"Round "+r.round+(roundComplete(r)?" · Complete":" · In progress");
   const historySummary=r=>name(r.starter)+" started"+(roundComplete(r)?" · You: "+scoreText(r,0)+" · Bot: "+scoreText(r,1):"");
   function historyText(v){
-    const heading="Hanamikoji · v1.0.1"+(B.name?" · Bot: "+B.name:"");
+    const heading="Hanamikoji · v1.0.2"+(B.name?" · Bot: "+B.name:"");
     const rounds=[...archive,v].map(r=>[
       historyTitle(r),historySummary(r),
-      ...(r.events.length?r.events.map((e,i)=>(i+1)+". "+historyEntry(e,r,true).textContent):["No actions yet."])
+      ...(r.events.length?r.events.map((e,i)=>(i+1)+". "+historyEntry(e,r,true).textContent):["No actions yet."]),
+      ...(r.revealedDeal?["Initial hands (6 cards each):", "You: "+cardText(r.revealedDeal.initialHands[0]),"Bot: "+cardText(r.revealedDeal.initialHands[1]),"Draw order (one card per turn; first draw included):","You: "+cardText(r.revealedDeal.draws[0]),"Bot: "+cardText(r.revealedDeal.draws[1])]:[])
     ].join("\n"));
     return [heading,...rounds].join("\n\n");
   }

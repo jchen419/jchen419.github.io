@@ -41,13 +41,14 @@ globalThis.Hanamikoji = (function makeEngine() {
   }
   function draw(s,p) {
     check(s.deck.length>0,"Deck is empty");
-    s.hands[p].push(s.deck.pop());
+    const card=s.deck.pop();s.hands[p].push(card);s.draws[p].push(card);
   }
   function deal(round,starter,owners,rng) {
     const deck=shuffled(rng), removed=deck.pop();
     const s={round,starter,turn:starter,owners:[...owners],hands:[deck.splice(0,6),deck.splice(0,6)],
       deck,removed,used:[[],[]],table:[[],[]],secret:[[],[]],discard:[[],[]],
-      pending:null,phase:"act",winner:null,events:[]};
+      pending:null,phase:"act",winner:null,events:[],initialHands:null,draws:[[],[]]};
+    s.initialHands=s.hands.map(h=>[...h]);
     draw(s,starter);
     return s;
   }
@@ -111,6 +112,7 @@ globalThis.Hanamikoji = (function makeEngine() {
       revealedSecrets:revealed?s.secret.map(a=>[...a]):null,
       revealedDiscards:revealed?s.discard.map(a=>[...a]):null,
       revealedUnused:revealed?s.removed:null,
+      revealedDeal:revealed?{initialHands:s.initialHands.map(h=>[...h]),draws:s.draws.map(h=>[...h])}:null,
       pending:s.pending?{...s.pending,groups:s.pending.groups.map(g=>[...g])}:null,
       events:s.events.map(e=>JSON.parse(JSON.stringify(e)))};
   }
