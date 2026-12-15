@@ -8,7 +8,7 @@
   try{const saved=localStorage.getItem(preferenceKey);if(Object.hasOwn(bots,saved))level=saved;}catch{}
   let B=bots[level],state=E.newGame(),selectedAction=null,selected=[],timer=null,archive=[];
   const replay=globalThis.HanamikojiReplay.create();
-  let replayAt=null,historyScroll=0;
+  let replayAt=null;
   let worker=null,workerJob=null,workerDisabled=false,requestId=0;
   function stopSearch(){
     const job=workerJob;workerJob=null;
@@ -176,7 +176,7 @@
     s.replaceChildren(el("h2","",over?(won?"You win!":"Opponent wins"):"Round complete"),el("p","",over?scoreText(v,v.winner)+" · All hidden cards revealed.":"Neither side has reached a winning condition. Favor markers carry over."));
     const b=el("button","primary",over?"Play again":"Next round");b.type="button";
     b.addEventListener("click",()=>{
-      if(over){archive=[];replay.clear();state=E.newGame();}
+      if(over){archive=[];replay.clear();closeReplay();state=E.newGame();}
       else{archive.push(E.view(state,0));state=E.nextRound(state);}
       clearSelection();render();schedule();
     });s.append(b);
@@ -216,7 +216,7 @@
   const historyTitle=r=>"Round "+r.round+(roundComplete(r)?" · Complete":" · In progress");
   const historySummary=r=>name(r.starter)+" started"+(roundComplete(r)?" · You: "+scoreText(r,0)+" · Bot: "+scoreText(r,1):"");
   function historyText(v){
-    const heading="Hanamikoji · v1.0.4"+(B.name?" · Bot: "+B.name:"");
+    const heading="Hanamikoji · v1.0.5"+(B.name?" · Bot: "+B.name:"");
     const rounds=[...archive,v].map(r=>[
       historyTitle(r),historySummary(r),
       ...(r.events.length?r.events.map((e,i)=>(i+1)+". "+historyEntry(e,r,true).textContent):["No actions yet."]),
@@ -244,12 +244,13 @@
   }
   function renderHistory(v){
     const list=$("history"),rounds=[...archive,v],dialog=$("history-dialog");
-    const oldTop=dialog.scrollTop;
-    const atBottom=dialog.scrollHeight-dialog.clientHeight-oldTop<40;
+    const oldTop=list.scrollTop;
+    const atBottom=list.scrollHeight-list.clientHeight-oldTop<40;
     list.replaceChildren(...rounds.map(r=>{
       const block=el("section","history-round");
       const title=el("h3","",historyTitle(r)),start=el("button","replay-start","Start");
       start.type="button";start.title="Replay from the start of round "+r.round;
+      start.dataset.round=r.round;start.dataset.step=0;
       start.addEventListener("click",()=>openReplay(r.round,0));
       const heading=el("div","history-round-heading");heading.append(title,start);
       block.append(heading,el("p","muted small",historySummary(r)));
@@ -258,14 +259,32 @@
         const line=historyEntry(e,r),b=el("button","history-event");
         b.type="button";b.title="Replay this position";
         b.setAttribute("aria-label","Replay round "+r.round+", move "+(i+1)+": "+historyEntry(e,r,true).textContent);
-        b.append(...Array.from(line.childNodes));line.append(b);
+        const text=el("span","history-event-text");
+        text.append(...Array.from(line.childNodes));b.append(text);line.append(b);
+        b.dataset.round=r.round;b.dataset.step=i+1;
         b.addEventListener("click",()=>openReplay(r.round,i+1));events.append(line);
       });
       if(r.events.length===0)events.append(el("li","empty","No actions yet."));
       block.append(events);
       return block;
     }));
-    if(dialog.open)dialog.scrollTop=atBottom?dialog.scrollHeight:oldTop;
+    if(dialog.open)list.scrollTop=atBottom&&!replayAt?list.scrollHeight:oldTop;
+    markReplay(false);
+  }
+  function markReplay(scroll){
+    const list=$("history");
+    for(const b of list.querySelectorAll("[data-step]")){
+      const active=!!replayAt&&Number(b.dataset.round)===replayAt.round&&Number(b.dataset.step)===replayAt.step;
+      b.classList.toggle("replay-selected",active);
+      if(active){
+        b.setAttribute("aria-current","step");
+        if(scroll&&list.clientHeight>0){
+          const a=b.getBoundingClientRect(),r=list.getBoundingClientRect();
+          if(a.top<r.top)list.scrollTop+=a.top-r.top-6;
+          else if(a.bottom>r.bottom)list.scrollTop+=a.bottom-r.bottom+6;
+        }
+      }else b.removeAttribute("aria-current");
+    }
   }
   function replayCards(id,ids,count,description){
     const box=$(id);box.replaceChildren();
@@ -283,7 +302,7 @@
     const v=frame.human,b=frame.bot;
     $("replay-reveal").disabled=!frame.canReveal;
     if(!frame.canReveal)$("replay-reveal").checked=false;
-    $("replay-reveal-note").textContent=frame.canReveal?"Optional hindsight: cards at this move, not future draws.":"Opponent cards stay hidden until this round ends.";
+    $("replay-reveal").title=frame.canReveal?"Show the opponent's cards at this position":"Opponent cards stay hidden until this round ends.";
     $("replay-prev").disabled=i<=0;$("replay-next").disabled=i>=locs.length-1;
     $("replay-position").textContent="Round "+round+" · "+(step?"Move "+step:"Start")+" ("+(i+1)+"/"+locs.length+")";
     const event=v.events.at(-1),caption=$("replay-event");caption.replaceChildren();
@@ -313,15 +332,27 @@
   }
   function openReplay(round,step){
     if(!replay.get(round,step))return;
-    replayAt={round,step};$("replay-reveal").checked=false;
-    const h=$("history-dialog");historyScroll=h.scrollTop;
-    if(h.open)h.close();
-    renderReplay();$("replay-dialog").showModal();
+    const opening=!replayAt;
+    if(opening)$("replay-reveal").checked=false;
+    replayAt={round,step};
+    const h=$("history-dialog");
+    h.classList.add("history-expanded");
+    $("replay-panel").hidden=false;
+    $("history-replay").textContent="Hide replay";$("history-replay").setAttribute("aria-expanded","true");
+    if(opening)$("replay-panel").scrollTop=0;
+    renderReplay();markReplay(true);
+  }
+  function closeReplay(){
+    replayAt=null;
+    $("history-dialog").classList.remove("history-expanded");
+    $("replay-panel").hidden=true;$("replay-reveal").checked=false;
+    $("history-replay").textContent="Replay";$("history-replay").setAttribute("aria-expanded","false");
+    markReplay(false);
   }
   function stepReplay(delta){
     if(!replayAt)return;
     const locs=replay.locations(),i=locs.findIndex(x=>x.round===replayAt.round&&x.step===replayAt.step);
-    if(locs[i+delta]){replayAt=locs[i+delta];renderReplay();}
+    if(locs[i+delta]){replayAt=locs[i+delta];renderReplay();markReplay(true);}
   }
   function render(){
     const changed=replay.record(state);
@@ -342,7 +373,7 @@
     if(v.revealedDiscards)replaceWithCards("bot-discards",v.revealedDiscards[1]);
     else replaceWithBacks("bot-discards",v.discardSizes[1],"Opponent's face-down discard");
     renderHistory(v);
-    if(changed&&$("replay-dialog").open)renderReplay();
+    if(changed&&replayAt&&$("history-dialog").open)renderReplay();
   }
   function schedule(){
     if(timer!==null){clearTimeout(timer);timer=null;}
@@ -373,7 +404,7 @@
     if(!Object.hasOwn(bots,next))return;
     level=next;B=bots[level];
     try{localStorage.setItem(preferenceKey,level);}catch{}
-    archive=[];replay.clear();state=E.newGame();stopSearch();clearSelection();
+    archive=[];replay.clear();closeReplay();state=E.newGame();stopSearch();clearSelection();
     $("new-game-dialog").close();render();schedule();
   });
   $("rules-toggle").addEventListener("click",()=>{$("rules").showModal();});
@@ -381,20 +412,21 @@
     const dialog=$("history-dialog");
     $("history-copy-status").textContent="";
     $("history-copy-text").hidden=true;$("history-copy-text").value="";
-    dialog.showModal();dialog.scrollTop=dialog.scrollHeight;
+    closeReplay();dialog.showModal();$("history").scrollTop=$("history").scrollHeight;
   });
   $("history-copy").addEventListener("click",copyHistory);
   $("history-replay").addEventListener("click",()=>{
+    if(replayAt){closeReplay();return;}
     const last=replay.locations().at(-1);if(last)openReplay(last.round,last.step);
   });
   $("replay-prev").addEventListener("click",()=>stepReplay(-1));
   $("replay-next").addEventListener("click",()=>stepReplay(1));
   $("replay-reveal").addEventListener("change",renderReplay);
-  $("replay-history").addEventListener("click",()=>{
-    $("replay-dialog").close();$("history-dialog").showModal();$("history-dialog").scrollTop=historyScroll;
-  });
-  $("replay-dialog").addEventListener("keydown",e=>{
-    if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();stepReplay(e.key==="ArrowLeft"?-1:1);}
+  $("history-dialog").addEventListener("close",closeReplay);
+  $("history-dialog").addEventListener("keydown",e=>{
+    if(replayAt&&(e.key==="ArrowLeft"||e.key==="ArrowRight")&&e.target.tagName!=="TEXTAREA"){
+      e.preventDefault();stepReplay(e.key==="ArrowLeft"?-1:1);
+    }
   });
   document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>$(b.dataset.close).close()));
   render();schedule();

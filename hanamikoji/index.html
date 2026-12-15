@@ -7,19 +7,19 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji · 21 Flowers</title>
-<link rel="stylesheet" href="style.css?v=1.0.4">
+<link rel="stylesheet" href="style.css?v=1.0.5">
 <script defer src="engine.js?v=1.0.2"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
 <script defer src="bot.js?v=0.3"></script>
 <script defer src="replay.js?v=1.0.4"></script>
-<script defer src="app.js?v=1.0.4"></script>
+<script defer src="app.js?v=1.0.5"></script>
 <script defer src="music.js?v=1.0"></script>
 </head>
 <body>
 <main class="shell">
 <header class="topbar">
-  <div class="brand"><h1 title="v1.0.4">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v1.0.5">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="music-toggle" type="button" class="secondary music-toggle" title="Play music" aria-label="Background music" aria-pressed="false"><svg class="music-note" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M10 4.2 20 2v13.1a3.7 3.7 0 1 1-2-3.3V6.4l-6 1.3v10.4a3.7 3.7 0 1 1-2-3.3V4.2Z"/></svg><svg class="music-pause" viewBox="0 0 24 24" aria-hidden="true" focusable="false" hidden><path fill="currentColor" d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg></button><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="history-toggle" class="secondary" aria-haspopup="dialog" aria-controls="history-dialog">History</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -74,14 +74,12 @@
   </div>
 </section>
 <dialog id="history-dialog" class="overlay history" aria-labelledby="history-title">
-  <div class="dialog-title"><div><h2 id="history-title">Match history</h2><p class="muted small">All rounds of the current game. Select a move to replay it.</p><p id="history-copy-status" class="small" role="status"></p></div><div class="history-tools"><button id="history-replay" class="secondary" type="button">Replay</button><button id="history-copy" type="button" class="secondary" title="Copy match history as text">Copy</button><button class="secondary" data-close="history-dialog" aria-label="Close history">Close</button></div></div>
+  <div class="dialog-title"><div><h2 id="history-title">Match history</h2><p class="muted small">All rounds of the current game. Select a move to replay it.</p><p id="history-copy-status" class="small" role="status"></p></div><div class="history-tools"><button id="history-replay" class="secondary" type="button" aria-controls="replay-panel" aria-expanded="false">Replay</button><button id="history-copy" type="button" class="secondary" title="Copy match history as text">Copy</button><button class="secondary" data-close="history-dialog" aria-label="Close history">Close</button></div></div>
   <textarea id="history-copy-text" rows="7" readonly hidden aria-label="Match history text to copy"></textarea>
-  <div id="history" class="history-rounds"></div>
-</dialog>
-<dialog id="replay-dialog" class="overlay replay" aria-labelledby="replay-title">
-  <div class="dialog-title replay-heading"><div><h2 id="replay-title">Match replay</h2><p class="muted small">Read-only · Live game is unchanged by replay</p></div><div class="history-tools"><button id="replay-history" class="secondary" type="button">History</button><button class="secondary" data-close="replay-dialog">Close</button></div></div>
+  <div id="history-layout">
+    <div id="history" class="history-rounds" aria-label="Move list"></div>
+    <section id="replay-panel" class="replay" aria-label="Read-only match replay" hidden>
   <div class="replay-nav"><button id="replay-prev" class="secondary" type="button" aria-label="Previous position">‹ Previous</button><strong id="replay-position" role="status" aria-live="polite"></strong><button id="replay-next" class="secondary" type="button" aria-label="Next position">Next ›</button></div>
-  <p id="replay-event" class="replay-event"></p>
   <p id="replay-state" class="muted small"></p>
   <section class="replay-player">
     <div class="player-line"><h3 id="replay-bot-hand-label">Opponent hand</h3><span id="replay-bot-score" class="score"></span></div>
@@ -92,6 +90,7 @@
     <div class="player-line"><h3 id="replay-human-hand-label">Your hand</h3><span id="replay-human-score" class="score"></span></div>
     <div id="replay-human-actions" class="markers"></div><div id="replay-human-hand" class="replay-cards"></div>
   </section>
+  <p id="replay-event" class="replay-event"></p>
   <section id="replay-offer" hidden><h3 id="replay-offer-title">Offer</h3><div id="replay-offer-groups"></div></section>
   <div class="replay-hidden">
     <div><span class="label">YOUR SECRET</span><div id="replay-secret" class="replay-cards"></div></div>
@@ -101,8 +100,8 @@
     <div><span class="label">BOT SECRET</span><div id="replay-bot-secret" class="replay-cards"></div></div>
   </div>
   <label class="replay-toggle"><input type="checkbox" id="replay-reveal"> Show opponent cards (completed rounds)</label>
-  <p id="replay-reveal-note" class="muted small"></p>
-  <p class="muted small">Use ← / → or Previous / Next. The live opponent may finish a pending turn while you review.</p>
+    </section>
+  </div>
 </dialog>
 </main>
 <audio id="background-music" loop preload="auto" hidden></audio>

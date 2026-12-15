@@ -65,3 +65,7 @@ No game reached the round cap. These are initial limited-sample comparisons, not
 ## Match replay (app v1.0.4)
 
 History now opens a read-only graphical replay from a round's Start link, any event, or the Replay button. Previous / Next (and left / right arrow keys) traverse the original positions across rounds, including pending offers and separate final reveal frames. The replay records both player observations at each real transition, but exposes the opponent hand and hidden cards only via an optional checkbox after that round has completed. It never changes a live game, its random decisions, or the copied history; a pending opponent turn may finish in the background. Replay snapshots are in memory and cleared with a new game, just like match history. No bot algorithm or rules changes in v1.0.4.
+
+## Split-pane history (app v1.0.5)
+
+History opens as a taller move list; selecting a move expands it to the right on screens at least 760px wide, or switches to the replay on narrower screens. Hover/focus arrows and a persistent selection mark indicate which position is being reviewed. Both panes scroll independently; the selected move stays visible during navigation. The board and its surrounding hand/action rows have fixed vertical geometry at a given viewport size, with the variable-length event description and offer below the board. Hide replay returns to the move list. The keyboard shortcuts, full history copy and completed-round-only reveal remain unchanged. The bot is unchanged. The additional v0.3 game has been added to the match replay fixtures.
