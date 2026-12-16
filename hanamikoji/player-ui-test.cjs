@@ -124,6 +124,23 @@ module.exports=(async()=>{
   check(eq(r.players,["0.1","0.2"])&&r.state.starter===0&&timers.size===0,"Spectator starts paused");
   check(eq(cardIds("hand"),sorted(r.state.hands[0]))&&eq(cardIds("spectator-hand"),sorted(r.state.hands[1]))&&eq(cardIds("unused"),[r.state.removed]),"Both spectator hands and unused card visible");
   check(!$("spectator-hand").hidden&&$("board-panel").classList.contains("spectating"),"Active spectator hand row is expanded");
+  // A paused, unfinished game can preview the same cosmetic renderer.
+  const previewBefore=JSON.stringify(current().state);
+  const restoreAnimationSetting=$("animation-toggle").getAttribute("aria-pressed")==="false";
+  if(restoreAnimationSetting)press("a");
+  check(window.HanamikojiFireworks.preview(3)===true&&frames.size===1,"Console preview can run before a win");
+  runFrame(100);runFrame(850);
+  const previewCanvas=document.body.children.find(n=>n.className==="victory-fireworks");
+  check(previewCanvas.context.strokes.length===6&&previewCanvas.context.strokes.filter((_,i)=>i%2===1).every(s=>s.width===3),"Custom spark width used");
+  check(previewCanvas.context.strokes.filter((_,i)=>i%2===0).every(s=>Math.abs(s.width-3*5/1.8)<1e-9),"Glow scales proportionally");
+  check(window.HanamikojiFireworks.preview()===true&&frames.size===1&&document.body.children.filter(n=>n.className==="victory-fireworks").length===1,"Replacing preview does not leak canvas or frames");
+  runFrame(100);runFrame(850);
+  const defaultPreview=document.body.children.find(n=>n.className==="victory-fireworks");
+  check(defaultPreview.context.strokes.filter((_,i)=>i%2===1).every(s=>s.width===1.8),"Default width unchanged by custom preview");
+  window.HanamikojiFireworks.stop();
+  check(frames.size===0&&!document.body.children.some(n=>n.className==="victory-fireworks")&&JSON.stringify(current().state)===previewBefore&&timers.size===0,"Stopping preview leaves match and scheduler unchanged");
+  for(const bad of [0,-1,Infinity,NaN,13,"3"]){let rejected=false;try{window.HanamikojiFireworks.preview(bad);}catch(e){rejected=e instanceof RangeError;}check(rejected,"Invalid preview width rejected");}
+  if(restoreAnimationSetting)press("a");
   clicks("history-toggle");clicks("history-replay");check(eq(cardIds("replay-unused"),[r.state.removed])&&eq(cardIds("replay-bot-hand"),sorted(r.state.hands[1])),"Active spectator replay reveals both hands and unused card");$("history-dialog").close();
   check(document.title==="Hanamikoji · v0.1 vs. v0.2"&&!$("spectator-controls").hidden,"Spectator title and controls");
   await oneStep();check(current().state.events.length===1&&timers.size===0,"Single step commits one action");
@@ -284,6 +301,7 @@ module.exports=(async()=>{
   paste(I.exportGame(["local","0.1"],wins[1],[],[],17));chooseLast();await settleToFireworks(false);
   paste(I.exportGame(["local","local"],wins[0],[],[],17));clicks("handover-continue");chooseLast();await settleToFireworks(false);
   press("a");paste(I.exportGame(["local","0.1"],wins[0],[],[],17));chooseLast();check(!fireworks()&&timers.size===0,"Animations off suppress celebration");
+  check(window.HanamikojiFireworks.preview(3)===false&&!fireworks(),"Preview respects disabled animations");
   press("a");window.matchMedia=()=>({matches:true});
   paste(I.exportGame(["local","0.1"],wins[0],[],[],17));chooseLast();check(!fireworks()&&timers.size===0,"Reduced motion suppresses celebration");
   window.matchMedia=()=>({matches:false});

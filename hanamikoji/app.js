@@ -549,14 +549,19 @@
   function celebrateWin(){
     // Only celebrate a newly animated match result, never an import/repaint.
     // Spectator wins and local human wins against a bot qualify.
-    if(state.phase!=="gameOver"||!(spectator()||!online&&players[0]==="local"&&isBot(1)&&state.winner===0)||!shouldAnimate())return;
+    if(state.phase!=="gameOver"||!(spectator()||!online&&players[0]==="local"&&isBot(1)&&state.winner===0))return;
+    startFireworks();
+  }
+  function startFireworks(particleWidth=1.8){
+    if(!Number.isFinite(particleWidth)||particleWidth<=0||particleWidth>12)throw new RangeError("Particle width must be greater than 0 and at most 12 CSS pixels.");
+    if(!shouldAnimate())return false;
     clearFireworks();
     // One transparent canvas and batched strokes, rather than hundreds of
     // independently composited glowing DOM elements. All animation uses
     // elapsed time, so dropped frames do not lengthen the fade.
-    if(typeof window.requestAnimationFrame!=="function"||typeof window.cancelAnimationFrame!=="function")return;
+    if(typeof window.requestAnimationFrame!=="function"||typeof window.cancelAnimationFrame!=="function")return false;
     const canvas=el("canvas","victory-fireworks");canvas.setAttribute("aria-hidden","true");
-    const ctx=canvas.getContext?.("2d",{alpha:true});if(!ctx)return;
+    const ctx=canvas.getContext?.("2d",{alpha:true});if(!ctx)return false;
     // Celebration-only PRNG: choose new centers and colors once per cycle,
     // independently of deal/decision randomness. Keep the three bursts apart
     // and their centers far enough from screen edges for the full radius.
@@ -622,16 +627,18 @@
         }
         // Two strokes per burst give a soft halo without per-particle
         // shadowBlur or hundreds of opacity/compositing layers.
-        ctx.strokeStyle=color;ctx.globalAlpha=alpha*.19;ctx.lineWidth=5;ctx.stroke();
-        ctx.globalAlpha=alpha;ctx.lineWidth=1.8;ctx.stroke();
+        ctx.strokeStyle=color;ctx.globalAlpha=alpha*.19;ctx.lineWidth=particleWidth*(5/1.8);ctx.stroke();
+        ctx.globalAlpha=alpha;ctx.lineWidth=particleWidth;ctx.stroke();
       }
       ctx.globalAlpha=1;
       fireworksFrame=window.requestAnimationFrame(frame);
     }
     document.body.append(canvas);fireworks=canvas;
     fireworksFrame=window.requestAnimationFrame(frame);
-
+    return true;
   }
+  // Console-only cosmetic preview: no match, score, save or bot changes.
+  window.HanamikojiFireworks=Object.freeze({preview:startFireworks,stop:clearFireworks});
   function settleAnimation(){finishAnimation();render();celebrateWin();schedule();}
   function shouldAnimate(){return animations&&!document.hidden&&!document.querySelector("dialog[open]")&&typeof document.body?.append==="function"&&!(typeof window.matchMedia==="function"&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)&&typeof Element!=="undefined"&&typeof Element.prototype.animate==="function";}
   function rect(n){if(!n?.getBoundingClientRect)return null;const r=n.getBoundingClientRect();return r.width&&r.height?r:null;}
