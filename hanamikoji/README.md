@@ -161,3 +161,7 @@ New game selects two controllers in starting order; Swap exchanges them. Two loc
 ## Staged move animation and status shortcuts (app v1.11.0)
 
 Moves are saved immediately but their display is staged: offers arrive in empty slots, choices move to the appropriate suit before counters change, and a face-down draw arrives before its identity appears in the hand. Scoring first reveals Secrets, then moves Victory markers and updates points. Disabling motion or opening a dialog settles the committed position immediately. Status-bar controls are small icon/text links on wider screens and icon-only on narrow screens. M toggles music, A toggles animation, Space plays or pauses spectator mode, and N steps a single decision. The shortcuts do not intercept text editing or select controls. Save and game-code formats are unchanged.
+
+## Dotted arrival slots and sequential scoring (app v1.12.0)
+
+Draws briefly show a dotted empty hand slot before the card flies from the deck; offer and choice placeholders use the same outline. At scoring, all seven suits are evaluated left to right, for 500 ms each. Changed Victory markers move; unchanged markers pulse in place. Scores update after each suit is awarded, and the result appears only after the sequence. Disabling animations or interrupting the sequence settles to the committed result immediately. Hidden hands remain private and game-code formats are unchanged.

@@ -10,7 +10,7 @@ for(const version of ["01","02","03","04","05"])globalThis["HanamikojiBotV"+vers
   choose(v){observed.push(v);return 0;}
 };
 const nodes=new Map(),storage=new Map(),timers=new Map(),workers=[];
-let timerId=0;const docEvents={};
+let timerId=0;const docEvents={},markerOrder=[];
 globalThis.setTimeout=(fn,delay)=>{const id=++timerId;timers.set(id,{fn,delay});return id;};
 globalThis.clearTimeout=id=>timers.delete(id);
 function runTimer(){const next=timers.entries().next().value;check(next,"Expected a scheduled task");const [id,{fn}]=next;timers.delete(id);return fn();}
@@ -32,10 +32,19 @@ class FakeElement{
   close(){if(this.open){this.open=false;this.fire("close");}}
   focus(){document.activeElement=this;}
   contains(){return false;}
-  querySelector(sel){const m=sel.match(/^\[data-card-id="(\d+)"\]$/);if(m)return this.childNodes.flatMap(n=>[n,...(n.childNodes??[])]).find(n=>n.dataset?.cardId===m[1])??null;return null;}
-  querySelectorAll(){return [];}
+  querySelector(sel){return this.querySelectorAll(sel)[0]??null;}
+  querySelectorAll(sel){const m=sel?.match(/^\[data-card-id="(\d+)"\]$/),cls=sel?.startsWith(".")?sel.slice(1):null;
+    const all=n=>n.childNodes?.flatMap(x=>[x,...all(x)])??[];
+    return all(this).filter(n=>m?n.dataset?.cardId===m[1]:cls?n.className?.split(" ").includes(cls):false);
+  }
   getBoundingClientRect(){return {left:10,top:20,width:50,height:70,right:60,bottom:90};}
-  animate(frames){check(!JSON.stringify(frames).includes("NaN"),"Animation has valid coordinates");return {cancel(){}};}
+  animate(frames,opts){check(!JSON.stringify(frames).includes("NaN"),"Animation has valid coordinates");
+    if(this.className.split(" ").includes("favor")){
+      const i=$("board").children.findIndex(c=>c.children[1].children[0]===this);
+      check(i>=0&&opts.duration===500,"Victory marker animates for half a second");markerOrder.push(i);
+    }
+    return {cancel(){}};
+  }
   remove(){document.body.childNodes=document.body.childNodes.filter(n=>n!==this);}
 }
 globalThis.Element=FakeElement;
@@ -107,25 +116,36 @@ module.exports=(async()=>{
   check(document.body.children.length>0&&$("playback-step").disabled,"Animated step holds playback through flight");
   check(cardIds("discards").length===0&&eq(cardIds("spectator-hand"),sorted(beforeTrade.hands[1]))&&Number($("deck").textContent)===beforeTrade.deck.length,"Trade-off and draw remain hidden during outgoing flight");
   await tick();check(eq(cardIds("discards"),sorted(afterTrade.discard[0]))&&!cardIds("spectator-hand").includes(newCard)&&Number($("deck").textContent)===beforeTrade.deck.length,"Discard lands before next draw is revealed");
-  await tick();check(eq(cardIds("spectator-hand"),sorted(afterTrade.hands[1]))&&Number($("deck").textContent)===afterTrade.deck.length,"Draw only appears on landing");
+  check($("spectator-hand").querySelectorAll(".arrival-slot").length===1&&document.body.children.length===0,"Empty draw slot appears before flight");
+  await tick();check($("spectator-hand").querySelectorAll(".arrival-slot").length===1&&document.body.children.length===1&&!cardIds("spectator-hand").includes(newCard),"Dotted draw destination persists during flight");
+  await tick();check(eq(cardIds("spectator-hand"),sorted(afterTrade.hands[1]))&&Number($("deck").textContent)===afterTrade.deck.length&&$("spectator-hand").querySelectorAll(".arrival-slot").length===0,"Draw only appears on landing");
   await remaining();check(document.body.children.length===0&&!$("playback-step").disabled,"Animation completes without another decision");
   await oneStep();await remaining(); // Other player's Trade-off.
   const beforeOffer=current().state;await oneStep();
-  const pendingOffer=current().state;check(pendingOffer.phase==="choose"&&offerIds().length===0,"Offer destination starts empty");
+  const pendingOffer=current().state;check(pendingOffer.phase==="choose"&&offerIds().length===0&&$("choice-panel").querySelectorAll(".arrival-slot").length===pendingOffer.pending.groups.flat().length,"Offer has one empty destination per card");
   check(eq(tableCounts(),beforeOffer.table.map(E.counts)),"No table changes while offer flies");
   await tick();check(eq(offerIds(),sorted(pendingOffer.pending.groups.flat())),"Offer shown only on arrival");await remaining();
   await oneStep();const chosen=current().state;
   check(offerIds().length===0&&eq(tableCounts(),pendingOffer.table.map(E.counts)),"Choice flies from empty offer slots before table counters change");
   await tick();check(eq(tableCounts(),chosen.table.map(E.counts)),"Choice allocation appears at landing");
   await remaining();
-  clicks("playback-toggle");let guard=0,scoring=false;
+  clicks("playback-toggle");let guard=0,scoring=false,previousOwners=null,checkedAwards=0;
+  const displayedOwners=()=>$("board").children.map(c=>{const cls=c.children[1].children[0].className;return cls.includes(" you")?0:cls.includes(" bot")?1:null;});
   while(timers.size&&guard++<100){
     const prior=current().state;await tick();const after=current().state;
     if(!scoring&&["roundEnd","gameOver"].includes(after.phase)){
-      scoring=true;check($("result-panel").hidden,"Round result not shown at start of scoring flight");
+      scoring=true;previousOwners=prior.owners.slice();check($("result-panel").hidden,"Round result not shown at start of scoring flight");
       check(eq(tableCounts(),prior.table.map(E.counts))||eq(tableCounts(),after.table.map(E.counts)),"Secret counters withheld before reveal");
     }
+    if(markerOrder.length>checkedAwards){
+      check(markerOrder.length===checkedAwards+1&&markerOrder.at(-1)===checkedAwards,"One marker at a time, left to right");
+      const partial=previousOwners.map((o,i)=>i<checkedAwards?after.owners[i]:o);
+      check(eq(displayedOwners(),partial),"Later markers keep previous owners until their turn");
+      for(const p of [0,1])check($(p===0?"human-score":"bot-score").getAttribute("aria-label")===I.scoreText({scores:E.score(partial)},p),"Scores follow each completed award");
+      check($("result-panel").hidden,"Result waits for final award");checkedAwards++;
+    }
   }
+  check(checkedAwards===7&&eq(displayedOwners(),current().state.owners),"All seven suits settle in board order");
   check(scoring&&["roundEnd","gameOver"].includes(current().state.phase)&&timers.size===0&&!$("result-panel").hidden,"Continuous playback settles then stops at scoring");
   press("a");
   const fixture=require("./recorded-games.json").find(f=>f.rounds.length>1),finished=I.restore(fixture.fragment);

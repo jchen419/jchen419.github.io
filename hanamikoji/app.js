@@ -533,7 +533,7 @@
     const box=handBox(p);
     return rect(box.querySelector?.('[data-card-id="'+id+'"]'))||rect(box)||rect($("deck"));
   }
-  function fly(id,from,to,back=false,duration=680,delay=0){
+  function fly(id,from,to,back=false,duration=680,delay=0,fillSlot=false){
     if(!from||!to)return;
     const n=back?el("span","card back"):card(id);
     n.classList.add("flight-card");n.setAttribute("aria-hidden","true");
@@ -542,7 +542,7 @@
     n.style.left=x+"px";n.style.top=y+"px";n.style.width=width+"px";n.style.height=height+"px";
     document.body.append(n);flights.push(n);
     const dx=to.left+to.width/2-x-width/2,dy=to.top+to.height/2-y-height/2;
-    const scale=Math.min(1.25,Math.max(.3,Math.min(to.width/width,to.height/height)));
+    const fit=Math.min(to.width/width,to.height/height),scale=fillSlot?fit:Math.min(1.25,Math.max(.3,fit));
     n.animate([{transform:"translate(0,0)",opacity:1},{transform:"translate(0,0)",opacity:1,offset:.16},{transform:"translate("+dx+"px,"+dy+"px) scale("+scale+")",opacity:1}],{duration,delay,fill:"both",easing:"ease-in-out"});
   }
   function tableTarget(p,id){
@@ -579,15 +579,25 @@
         const awarded=snapshot(base);
         awarded.table=state.table.map((cards,q)=>cards.concat(state.secret[q]));
         renderPosition(awarded,{caption:"Awarding suits…",maskSecrets:true});
-        let moving=false;
-        state.owners.forEach((owner,i)=>{
-          if(owner===before.owners[i])return;
-          const tile=$("board").children[i]?.children[1],m=tile?.children[0],r=rect(m),t=rect(tile);
-          if(!r||!t||!m?.animate)return;
-          const center=owner===null?t.top+t.height/2:owner===viewer?t.top+t.height-r.height/2-1:t.top+r.height/2+1;
-          markerMotions.push(m.animate([{translate:"0px 0px"},{translate:"0px "+(center-r.top-r.height/2)+"px"}],{duration:320,fill:"forwards",easing:"ease-in-out"}));moving=true;
-        });
-        later(moving?320:100,hold);
+        // Adjudicate in board order, leaving later markers and scores at
+        // their previous values. A tied suit gets a gentle pulse, not a move.
+        function award(i){
+          if(i===state.owners.length){hold();return;}
+          const owner=state.owners[i],tile=$("board").children[i]?.children[1],m=tile?.children[0],r=rect(m),t=rect(tile);
+          if(r&&t&&m?.animate){
+            const center=owner===null?t.top+t.height/2:owner===viewer?t.top+t.height-r.height/2-1:t.top+r.height/2+1;
+            const frames=owner===awarded.owners[i]
+              ?[{opacity:1},{opacity:.55},{opacity:1}]
+              :[{translate:"0px 0px"},{translate:"0px "+(center-r.top-r.height/2)+"px"}];
+            markerMotions.push(m.animate(frames,{duration:500,fill:"forwards",easing:"ease-in-out"}));
+          }
+          later(500,()=>{
+            awarded.owners[i]=owner;
+            renderPosition(awarded,{caption:"Awarding suits…",maskSecrets:true});
+            award(i+1);
+          });
+        }
+        award(0);
       });
     }
     function landed(){
@@ -595,9 +605,12 @@
       if(scored){reveal();return;}
       if(draw){
         renderPosition(base,{caption:name(draw.player^viewer)+" drawing…",draw});
-        const box=handBox(draw.player),target=rect(box.querySelector?.(".arrival-slot"))||rect(box);
-        fly(draw.id,rect($("deck")),target,true,430);
-        later(430,hold);
+        // Let the dotted destination register before moving the face-down card.
+        later(140,()=>{
+          const box=handBox(draw.player),slot=box.querySelector?.(".arrival-slot"),target=rect(slot)||rect(box);
+          fly(draw.id,rect($("deck")),target,true,430,0,!!slot);
+          later(430,hold);
+        });
       }else hold();
     }
     let moving=snapshot(base),caption;
@@ -616,7 +629,7 @@
       caption=name(p^viewer)+" · "+E.actions[kind].name;
       renderPosition(moving,{caption,maskOffer:true});
       const slots=$("choice-panel").querySelectorAll?.(".arrival-slot")??[];
-      ids.forEach((id,i)=>fly(id,from[i],rect(slots[i])||rect($("choice-panel")),p!==viewer&&!spectator(),680,i*25));
+      ids.forEach((id,i)=>fly(id,from[i],rect(slots[i])||rect($("choice-panel")),p!==viewer&&!spectator(),680,i*25,!!slots[i]));
     }
     later(680+Math.max(0,ids.length-1)*25,landed);return true;
   }
