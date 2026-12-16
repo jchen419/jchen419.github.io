@@ -105,7 +105,7 @@ module.exports=(async()=>{
   await tick();check(observed.at(-1).player===1&&current().state.turn===0,"Upper bot acts first");
   start("local","local");
   check(eq(current().players,["local","local"])&&$("handover-dialog").open&&cardIds("hand").length===0,"First local hand hidden");
-  check($("handover-title").textContent==="Player 1 — play an action"&&$("handover-instructions").textContent.includes("Player 2, look away")&&$("handover-continue").textContent.includes("Player 1"),"Handoff identifies recipient, task and privacy instructions");
+  check($("handover-title").textContent==="Player 1 — play an action"&&$("handover-instructions").textContent==="Player 2: pass the device to Player 1."&&$("handover-continue").textContent.includes("Player 1"),"Handoff identifies recipient, task and privacy instructions");
   clicks("handover-continue");let r=current();
   check($("bottom-name").textContent==="Player 1"&&eq(cardIds("hand"),sorted(r.state.hands[0])),"First player sees only own hand");
   play(1);r=current();

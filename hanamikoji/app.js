@@ -437,7 +437,7 @@
       const task=choosing?(state.pending.action===3?"choose a card":"choose a pair"):"play an action";
       $("handover-title").textContent=next+" — "+task;
       $("handover-detail").textContent=choosing?other+" played "+E.actions[state.pending.action].name+". Choose "+(state.pending.action===3?"one of the three offered cards.":"one of the two offered pairs."):"Round "+state.round+" · It is "+next+"’s turn.";
-      $("handover-instructions").textContent="Pass the device to "+next+". "+other+", look away before the hand is revealed.";
+      $("handover-instructions").textContent=other+": pass the device to "+next+".";
       $("handover-continue").textContent="I'm "+next+" — reveal my hand";
       if(!d.open&&!document.querySelector("dialog[open]"))d.showModal();
     }else if(d.open)d.close();
