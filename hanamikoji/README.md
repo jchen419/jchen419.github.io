@@ -169,3 +169,5 @@ Draws briefly show a dotted empty hand slot before the card flies from the deck;
 The arrival-slot outline was changed from dotted to dashed in app v1.12.1. Timing and scoring behavior are unchanged.
 
 In app v1.12.2, offer outlines appear only while cards are arriving. Allocation uses invisible placeholders to preserve the offer layout without flashing dashed borders.
+
+In app v1.12.3, the draw placeholder reserves the drawn card's sorted position in each visible hand, so the arriving card stays in the same position when revealed. Hidden opponent hands still use the card-count destination.

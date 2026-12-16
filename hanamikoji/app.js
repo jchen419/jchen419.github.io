@@ -152,7 +152,9 @@
   function arrivalSlot(departing=false){const n=el("span",departing===true?"card departure-slot":"card arrival-slot");n.setAttribute("aria-hidden","true");return n;}
   function handWithArrival(ids,draw,p,make){
     const slot=draw?.player===p?draw.id:null;
-    return [...ids.slice().sort((a,b)=>a-b).map(make),...(slot===null?[]:[arrivalSlot()])];
+    // Reserve the exact sorted position, but do not paint or expose the drawn ID.
+    const order=slot===null?ids.slice():ids.concat(slot);
+    return order.sort((a,b)=>a-b).map(id=>id===slot?arrivalSlot():make(id));
   }
   function renderBoard(v,position=state,draw=null){
     document.title="Hanamikoji · "+(online?(online.mode==="live"?"Online (live)":"Online (turn links)"):localTwo()?"Local 2-player":spectator()?"v"+players[0]+" vs. v"+players[1]:"Bot v"+players[1]);
@@ -606,7 +608,7 @@
       if(scored){reveal();return;}
       if(draw){
         renderPosition(base,{caption:name(draw.player^viewer)+" drawing…",draw});
-        // Let the dotted destination register before moving the face-down card.
+        // Let the dashed destination register before moving the face-down card.
         later(140,()=>{
           const box=handBox(draw.player),slot=box.querySelector?.(".arrival-slot"),target=rect(slot)||rect(box);
           fly(draw.id,rect($("deck")),target,true,430,0,!!slot);

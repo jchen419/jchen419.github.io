@@ -65,6 +65,13 @@ require("./app.js");
 const current=()=>I.restore(storage.get(S.key));
 const clicks=id=>$(id).fire("click"),cardIds=id=>$(id).children.filter(n=>n.dataset?.cardId!==undefined).map(n=>Number(n.dataset.cardId)).sort((a,b)=>a-b);
 const sorted=a=>a.slice().sort((a,b)=>a-b);
+const handOrder=id=>$(id).children.map(n=>n.className.split(" ").includes("arrival-slot")?null:Number(n.dataset.cardId));
+function checkArrival(id,hand,drawn){
+  const expected=sorted(hand).map(c=>c===drawn?null:c);
+  check(eq(handOrder(id),expected),"Draw placeholder occupies its final sorted position");
+  const slot=$(id).children[expected.indexOf(null)];
+  check(slot.dataset.cardId===undefined&&slot.getAttribute("aria-hidden")==="true","Placeholder exposes no card ID or accessible identity");
+}
 const press=(key,extra={})=>{const event={key,preventDefault(){this.defaultPrevented=true;},...extra};for(const f of docEvents.keydown??[])f(event);return event;};
 const descendants=n=>n.children.flatMap(c=>c.children?[c,...descendants(c)]:[c]);
 const offerIds=()=>descendants($("choice-panel")).filter(n=>n.dataset?.cardId!==undefined).map(n=>Number(n.dataset.cardId)).sort((a,b)=>a-b);
@@ -117,10 +124,13 @@ module.exports=(async()=>{
   check(cardIds("discards").length===0&&eq(cardIds("spectator-hand"),sorted(beforeTrade.hands[1]))&&Number($("deck").textContent)===beforeTrade.deck.length,"Trade-off and draw remain hidden during outgoing flight");
   await tick();check(eq(cardIds("discards"),sorted(afterTrade.discard[0]))&&!cardIds("spectator-hand").includes(newCard)&&Number($("deck").textContent)===beforeTrade.deck.length,"Discard lands before next draw is revealed");
   check($("spectator-hand").querySelectorAll(".arrival-slot").length===1&&document.body.children.length===0,"Empty draw slot appears before flight");
-  await tick();check($("spectator-hand").querySelectorAll(".arrival-slot").length===1&&document.body.children.length===1&&!cardIds("spectator-hand").includes(newCard),"Dotted draw destination persists during flight");
+  checkArrival("spectator-hand",afterTrade.hands[1],newCard);
+  await tick();check($("spectator-hand").querySelectorAll(".arrival-slot").length===1&&document.body.children.length===1&&!cardIds("spectator-hand").includes(newCard),"Dashed draw destination persists during flight");
   await tick();check(eq(cardIds("spectator-hand"),sorted(afterTrade.hands[1]))&&Number($("deck").textContent)===afterTrade.deck.length&&$("spectator-hand").querySelectorAll(".arrival-slot").length===0,"Draw only appears on landing");
   await remaining();check(document.body.children.length===0&&!$("playback-step").disabled,"Animation completes without another decision");
-  await oneStep();await remaining(); // Other player's Trade-off.
+  await oneStep();const lowerDraw=current().state;
+  await tick();checkArrival("hand",lowerDraw.hands[0],lowerDraw.draws[0].at(-1));
+  await remaining(); // Other player's Trade-off.
   const beforeOffer=current().state;await oneStep();
   const pendingOffer=current().state;check(pendingOffer.phase==="choose"&&offerIds().length===0&&$("choice-panel").querySelectorAll(".arrival-slot").length===pendingOffer.pending.groups.flat().length,"Offer has one empty destination per card");
   check(eq(tableCounts(),beforeOffer.table.map(E.counts)),"No table changes while offer flies");
@@ -160,6 +170,27 @@ module.exports=(async()=>{
   start("local","0.1",true);clicks("animation-toggle");await tick();
   check(document.body.children.some(n=>n.className==="card back"&&n.dataset.cardId===undefined),"Hidden opponent move animates face down");
   clicks("animation-toggle");check(document.body.children.length===0,"Animation toggle cancels existing flights");
+  // Exercise left, middle and right insertion positions in both visible hands
+  // with reproducible legal deals, rather than relying on a random shuffle.
+  clicks("animation-toggle");
+  for(const starter of [0,1]){
+    const receiver=1-starter,box=receiver===0?"hand":"spectator-hand";
+    for(const desired of [0,3,6]){
+      let s,drawn,rank;
+      for(let seed=1;seed<10000;seed++){
+        s=E.newGame(S.rng(seed),starter);drawn=s.deck.at(-1);
+        rank=sorted(s.hands[receiver].concat(drawn)).indexOf(drawn);
+        if(rank===desired)break;
+      }
+      check(rank===desired,"Found deterministic draw-position fixture");
+      paste(I.exportGame(["0.1","0.2"],s,[],[],17));
+      await oneStep();const after=current().state;
+      await tick();checkArrival(box,after.hands[receiver],drawn);
+      await tick();checkArrival(box,after.hands[receiver],drawn);
+      await tick();check(eq(handOrder(box),sorted(after.hands[receiver]))&&Number($(box).children[desired].dataset.cardId)===drawn,"Draw reveals in the exact reserved slot");
+      await remaining();
+    }
+  }
   for(const players of [["local","local"],["0.1","0.5"],["0.5","0.5"],["local","0.3"]]){
     const s=E.newGame(S.rng(8),1),selected=players[1]==="local"?s.hands[1].slice(0,2):[],x=I.exportGame(players,s,[],selected,9),back=I.restore(x);
     check(x.startsWith("2.")&&eq(back.players,players)&&eq(back.state,s)&&eq(back.selected,selected),"Independent controller code round trip");
