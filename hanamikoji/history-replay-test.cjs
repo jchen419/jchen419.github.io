@@ -20,6 +20,11 @@ for(let i=0;i<20;i++){
       assert(before.human.phase==="scoring"&&before.human.revealedSecrets===null&&before.human.revealedDeal===null,"Separate pre-score snapshot");
       assert(before.human.table.flat().length===14&&frame.human.table.flat().length===16,"Secrets only added at scoring");
       assert(frame.bot&&frame.canReveal&&before.bot,"Retrospective opponent view available");
+      for(const p of r.locations().filter(x=>x.round===s.round)){
+        const f=r.get(p.round,p.step);
+        assert(f.unused===s.removed,"Unused card revealed at every completed-round position");
+        if(p.step<step)assert(f.human.revealedUnused===null&&f.bot.revealedUnused===null,"Original player observations unchanged");
+      }
       assert(r.get(s.round,0).bot.hand.length===s.initialHands[1].length+Number(s.starter===1),"Opponent hand automatically visible throughout completed round");
       assert(r.locations().filter(x=>x.round===s.round).length===step+1,"One frame per event plus round start");
       scored++;
@@ -27,7 +32,11 @@ for(let i=0;i<20;i++){
       break;
     }
     assert(!frame.bot&&!frame.canReveal&&frame.human.revealedDeal===null&&!r.get(s.round,0).bot,"Active-round opponent data never exposed, including start");
-    if(s.round>1)assert(r.get(s.round-1,0).bot&&r.get(s.round-1,0).canReveal,"Prior completed rounds remain visible");
+    assert(frame.unused===null&&r.get(s.round,0).unused===null,"Active-round unused card never exposed");
+    if(s.round>1){
+      const prior=r.get(s.round-1,0),end=r.get(s.round-1,13);
+      assert(prior.bot&&prior.canReveal&&prior.unused===end.human.revealedUnused,"Prior completed rounds remain visible, including their own unused card");
+    }
     if(s.phase==="choose"){offers++;E.choose(s,1-s.pending.actor,0);}
     else{const m=E.legalMoves(E.view(s,s.turn));const x=m[Math.floor(rng()*m.length)];E.play(s,s.turn,x.action,x.cards);}
     tested++;

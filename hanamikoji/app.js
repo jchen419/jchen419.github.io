@@ -321,7 +321,7 @@
     replayCards("replay-discards",v.discard,0,"");
     replayCards("replay-bot-secret",v.revealedSecrets?v.revealedSecrets[1]:b?b.secret:null,v.secretSizes[1],"Hidden opponent secret");
     replayCards("replay-bot-discards",v.revealedDiscards?v.revealedDiscards[1]:b?b.discard:null,v.discardSizes[1],"Hidden opponent discard");
-    replayCards("replay-unused",v.revealedUnused===null?null:[v.revealedUnused],1,"Unused card");
+    replayCards("replay-unused",frame.unused===null?null:[frame.unused],1,"Unused card");
     show("replay-offer",!!v.pending);
     if(v.pending){
       $("replay-offer-title").textContent=name(v.pending.actor)+" offered";
@@ -484,6 +484,14 @@
     pauseActions();stopTransport();joining=null;installMatch(r);networkStatus="";
     clearLink();render();if(online?.mode==="live"&&state.phase!=="gameOver")startTransport(online);else schedule();
   }
+  function finishImport(dialogId){
+    $(dialogId).close();
+    if(state.phase==="gameOver"){
+      openHistory();
+      const first=replay.locations()[0];
+      if(first)openReplay(first.round,first.step);
+    }else if($("history-dialog").open)$("history-dialog").close();
+  }
   function startTransport(meta){
     stopTransport();pauseActions();
     networkStatus="Connecting…";
@@ -521,7 +529,7 @@
     if(!room){
       try{
         const r=IO.restore(text);if(!r.online)throw Error("This is a bot game. Use Import from the main toolbar.");
-        acceptImport(r);onlineSetup=false;$("online-dialog").close();
+        acceptImport(r);onlineSetup=false;finishImport("online-dialog");
       }catch(err){$("online-message").textContent=err.message;}
       return;
     }
@@ -603,8 +611,8 @@
     if(Online.invitation(text)){$("import-dialog").close();openOnline(true,text);return;}
     try{acceptImport(IO.restore(text));}
     catch(e){$("import-status").textContent=e.message||"Unable to import this match.";return;}
-    $("import-dialog").close();if($("history-dialog").open)$("history-dialog").close();
     $("import-text").value="";$("import-status").textContent="";
+    finishImport("import-dialog");
   });
   $("history-replay").addEventListener("click",()=>{
     if(replayAt){closeReplay();return;}

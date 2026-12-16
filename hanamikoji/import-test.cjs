@@ -16,6 +16,8 @@ for(let g=0;g<60;g++){
     const frame=r.replay.get(p.round,p.step);
     check(eq(frame,replay.get(p.round,p.step)),"Exact replay");
     check(!!frame.bot===(p.round<s.round||s.phase==="roundEnd"||s.phase==="gameOver"),"Automatic reveal only for completed rounds");
+    const expectedUnused=p.round<s.round?archive[p.round-1].revealedUnused:frame.canReveal?s.removed:null;
+    check(frame.unused===expectedUnused,"Imported replay unused card is revealed only for completed rounds");
   }
   check(eq(I.restore(S.encode(level,s,archive,null,selected,seed)).state,s),"Raw autosave");
   if(s.round>1)multi++;
