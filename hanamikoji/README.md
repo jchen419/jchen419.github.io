@@ -187,3 +187,5 @@ App v1.13.4 randomizes the three firework centers, launch order, and colors once
 App v1.13.5 collapses the empty upper spectator hand row on round and match results, restoring it when the next round or game is dealt. The row stays in place during move and scoring animations. The Rules dialog separates the winning conditions into their own paragraph.
 
 App v1.13.6 exposes a cosmetic DevTools preview: `HanamikojiFireworks.preview()` starts the normal effect, `HanamikojiFireworks.preview(3)` tries a wider 3-CSS-pixel spark (default 1.8; positive widths up to 12), and `HanamikojiFireworks.stop()` stops it. The glow scales proportionally. Previewing requires animations enabled and no open dialog, follows the normal dismissal/reduced-motion rules, and never changes the match or default spark width.
+
+App v1.13.7 sets the default firework spark width to 6 CSS pixels, matching `HanamikojiFireworks.preview(6)`, while retaining the proportional glow and custom preview control.

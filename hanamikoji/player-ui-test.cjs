@@ -136,7 +136,7 @@ module.exports=(async()=>{
   check(window.HanamikojiFireworks.preview()===true&&frames.size===1&&document.body.children.filter(n=>n.className==="victory-fireworks").length===1,"Replacing preview does not leak canvas or frames");
   runFrame(100);runFrame(850);
   const defaultPreview=document.body.children.find(n=>n.className==="victory-fireworks");
-  check(defaultPreview.context.strokes.filter((_,i)=>i%2===1).every(s=>s.width===1.8),"Default width unchanged by custom preview");
+  check(defaultPreview.context.strokes.filter((_,i)=>i%2===1).every(s=>s.width===6),"Default width unchanged by custom preview");
   window.HanamikojiFireworks.stop();
   check(frames.size===0&&!document.body.children.some(n=>n.className==="victory-fireworks")&&JSON.stringify(current().state)===previewBefore&&timers.size===0,"Stopping preview leaves match and scheduler unchanged");
   for(const bad of [0,-1,Infinity,NaN,13,"3"]){let rejected=false;try{window.HanamikojiFireworks.preview(bad);}catch(e){rejected=e instanceof RangeError;}check(rejected,"Invalid preview width rejected");}

@@ -552,7 +552,7 @@
     if(state.phase!=="gameOver"||!(spectator()||!online&&players[0]==="local"&&isBot(1)&&state.winner===0))return;
     startFireworks();
   }
-  function startFireworks(particleWidth=1.8){
+  function startFireworks(particleWidth=6){
     if(!Number.isFinite(particleWidth)||particleWidth<=0||particleWidth>12)throw new RangeError("Particle width must be greater than 0 and at most 12 CSS pixels.");
     if(!shouldAnimate())return false;
     clearFireworks();
