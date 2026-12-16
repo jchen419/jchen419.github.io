@@ -30,7 +30,7 @@
   const actor=()=>state.phase==="act"?state.turn:state.phase==="choose"?1-state.pending.actor:null;
   const playerNumber=p=>p===firstStarter()?1:2;
   let viewer=0,handover=localTwo()&&actor()!==null,paused=true,stepPending=false,animating=false,animationTimer=null,flights=[],markerMotions=[],lastSaved=true,epoch=0;
-  let fireworks=null,fireworksTimer=null;
+  let fireworks=null,fireworksTimer=null,fireworksFrame=null;
   function orient(v,seat){
     if(seat===0)return v;
     const swap=x=>[x[1],x[0]],flip=x=>x===null?null:1-x;
@@ -541,6 +541,7 @@
   }
   function clearFireworks(){
     if(fireworksTimer!==null){clearTimeout(fireworksTimer);fireworksTimer=null;}
+    if(fireworksFrame!==null){window.cancelAnimationFrame(fireworksFrame);fireworksFrame=null;}
     fireworks?.remove();fireworks=null;
   }
   function celebrateWin(){
@@ -548,29 +549,65 @@
     // Spectator wins and local human wins against a bot qualify.
     if(state.phase!=="gameOver"||!(spectator()||!online&&players[0]==="local"&&isBot(1)&&state.winner===0)||!shouldAnimate())return;
     clearFireworks();
-    const overlay=el("div","victory-fireworks");overlay.setAttribute("aria-hidden","true");
-    const bursts=[[25,27,"#f6d27d",0],[74,35,"#f39bc2",170],[48,63,"#9adfe0",340]];
-    for(const [x,y,color,delay] of bursts){
-      const burst=el("span","firework-burst");
-      burst.style.setProperty("--cx",x+"%");burst.style.setProperty("--cy",y+"%");
-      burst.style.setProperty("--spark-color",color);burst.style.setProperty("--burst-delay",delay+"ms");
-      // Four irregular radial rings, with denser outer rings.
-      // No game RNG calls or full-screen flash.
-      const rings=[[56,.78,.22],[40,.57,.20],[28,.36,.21],[16,.16,.20]];
-      for(let ring=0;ring<rings.length;ring++){
-        const [count,radius,spread]=rings[ring];
-        for(let i=0;i<count;i++){
-          const spark=el("span","firework-spark"),angle=360*i/count+ring*7.5;
-          const variation=((i*7+ring*3)%11)/10,reach=radius+variation*spread;
-          spark.style.setProperty("--angle",angle+"deg");
-          spark.style.setProperty("--reach","min("+(15*reach).toFixed(2)+"vw, "+(22*reach).toFixed(2)+"vh)");
-          spark.style.setProperty("--spark-delay",((i*13)%37)+"ms");
-          burst.append(spark);
-        }
+    // One transparent canvas and batched strokes, rather than hundreds of
+    // independently composited glowing DOM elements. All animation uses
+    // elapsed time, so dropped frames do not lengthen the fade.
+    if(typeof window.requestAnimationFrame!=="function"||typeof window.cancelAnimationFrame!=="function")return;
+    const canvas=el("canvas","victory-fireworks");canvas.setAttribute("aria-hidden","true");
+    const ctx=canvas.getContext?.("2d",{alpha:true});if(!ctx)return;
+    const bursts=[[.25,.27,"#f6d27d",0],[.74,.35,"#f39bc2",170],[.48,.63,"#9adfe0",340]];
+    const rings=[[56,.78,.22],[40,.57,.20],[28,.36,.21],[16,.16,.20]],rays=[];
+    // Share deterministic geometry between the three bursts; no game RNG.
+    for(let ring=0;ring<rings.length;ring++){
+      const [count,radius,spread]=rings[ring];
+      for(let i=0;i<count;i++){
+        const angle=(360*i/count+ring*7.5)*Math.PI/180;
+        const variation=((i*7+ring*3)%11)/10;
+        rays.push({x:Math.cos(angle),y:Math.sin(angle),reach:radius+variation*spread});
       }
-      overlay.append(burst);
     }
-    document.body.append(overlay);fireworks=overlay;
+    let width=0,height=0,scale=0,start=null;
+    const smooth=t=>t*t*(3-2*t);
+    function frame(now){
+      fireworksFrame=null;
+      if(fireworks!==canvas)return;
+      if(!animations||document.hidden||window.matchMedia?.("(prefers-reduced-motion: reduce)").matches){clearFireworks();return;}
+      if(start===null)start=now;
+      const elapsed=now-start;
+      if(elapsed>=2050){clearFireworks();return;}
+      // Cap backing-store pixels as well as device-pixel ratio; a 4K or
+      // high-DPI display need not rasterize a full-resolution overlay.
+      const w=Math.max(1,window.innerWidth||1),h=Math.max(1,window.innerHeight||1);
+      const dpr=Math.min(window.devicePixelRatio||1,1.5,Math.sqrt(1800000/(w*h)));
+      if(width!==w||height!==h||scale!==dpr){
+        width=w;height=h;scale=dpr;
+        canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
+        ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);
+        ctx.lineCap="round";
+      }
+      ctx.clearRect(0,0,width,height);
+      const radius=Math.min(width*.15,height*.22),length=Math.max(3,Math.min(7,width*.0055));
+      for(const [x,y,color,delay] of bursts){
+        const t=(elapsed-delay)/1550;if(t<=0||t>=1)continue;
+        const progress=1-Math.pow(1-t,1.65);
+        const alpha=.9*(t<.14?smooth(t/.14):t>.70?smooth((1-t)/.30):1);
+        const trail=length*(.35+Math.sin(Math.PI*t));
+        ctx.beginPath();
+        for(const ray of rays){
+          const distance=radius*ray.reach*progress,px=x*width+ray.x*distance,py=y*height+ray.y*distance;
+          ctx.moveTo(px,py);ctx.lineTo(px+ray.x*trail,py+ray.y*trail);
+        }
+        // Two strokes per burst give a soft halo without per-particle
+        // shadowBlur or hundreds of opacity/compositing layers.
+        ctx.strokeStyle=color;ctx.globalAlpha=alpha*.19;ctx.lineWidth=5;ctx.stroke();
+        ctx.globalAlpha=alpha;ctx.lineWidth=1.8;ctx.stroke();
+      }
+      ctx.globalAlpha=1;
+      fireworksFrame=window.requestAnimationFrame(frame);
+    }
+    document.body.append(canvas);fireworks=canvas;
+    fireworksFrame=window.requestAnimationFrame(frame);
+    // Also clean up if animation frames are suspended in a background tab.
     fireworksTimer=setTimeout(clearFireworks,2050);
   }
   function settleAnimation(){finishAnimation();render();celebrateWin();schedule();}

@@ -10,7 +10,8 @@ for(const version of ["01","02","03","04","05"])globalThis["HanamikojiBotV"+vers
   choose(v){observed.push(v);return 0;}
 };
 const nodes=new Map(),storage=new Map(),timers=new Map(),workers=[];
-let timerId=0;const docEvents={},markerOrder=[];
+let timerId=0,frameId=0;const docEvents={},markerOrder=[],frames=new Map();
+const runFrame=now=>{const pending=[...frames.values()];frames.clear();for(const f of pending)f(now);};
 globalThis.setTimeout=(fn,delay)=>{const id=++timerId;timers.set(id,{fn,delay});return id;};
 globalThis.clearTimeout=id=>timers.delete(id);
 function runTimer(){const next=timers.entries().next().value;check(next,"Expected a scheduled task");const [id,{fn}]=next;timers.delete(id);return fn();}
@@ -37,6 +38,10 @@ class FakeElement{
     const all=n=>n.childNodes?.flatMap(x=>[x,...all(x)])??[];
     return all(this).filter(n=>m?n.dataset?.cardId===m[1]:cls?n.className?.split(" ").includes(cls):false);
   }
+  getContext(type){
+    if(this.tag!=="canvas"||type!=="2d")return null;
+    return this.context??=(new FakeContext());
+  }
   getBoundingClientRect(){return {left:10,top:20,width:50,height:70,right:60,bottom:90};}
   animate(frames,opts){check(!JSON.stringify(frames).includes("NaN"),"Animation has valid coordinates");
     if(this.className.split(" ").includes("favor")){
@@ -47,11 +52,19 @@ class FakeElement{
   }
   remove(){document.body.childNodes=document.body.childNodes.filter(n=>n!==this);}
 }
+class FakeContext{
+  setTransform(...m){check(m.every(Number.isFinite),"Finite canvas scale");}
+  clearRect(){this.strokes=[];}
+  beginPath(){this.segments=0;}
+  moveTo(x,y){check(Number.isFinite(x)&&Number.isFinite(y),"Finite spark origin");}
+  lineTo(x,y){check(Number.isFinite(x)&&Number.isFinite(y),"Finite spark endpoint");this.segments++;}
+  stroke(){this.strokes.push({segments:this.segments,alpha:this.globalAlpha,color:this.strokeStyle,width:this.lineWidth});}
+}
 globalThis.Element=FakeElement;
 function $(id){if(!nodes.has(id))nodes.set(id,new FakeElement());return nodes.get(id);}
 globalThis.document={body:new FakeElement("body"),getElementById:$,createElement:tag=>new FakeElement(tag),createTextNode:text=>({textContent:text}),activeElement:null,
   addEventListener(k,f){(docEvents[k]??=[]).push(f);},querySelectorAll(){return [];},querySelector(sel){return sel==="dialog[open]"?[...nodes.values()].find(x=>x.open)??null:null;}};
-globalThis.window={addEventListener(){},matchMedia:()=>({matches:false}),history:{replaceState(){location.hash="";}}};
+globalThis.window={innerWidth:1920,innerHeight:1080,devicePixelRatio:3,requestAnimationFrame:f=>{const id=++frameId;frames.set(id,f);return id;},cancelAnimationFrame:id=>frames.delete(id),addEventListener(){},matchMedia:()=>({matches:false}),history:{replaceState(){location.hash="";}}};
 globalThis.location={hash:"",href:"file:///hanamikoji/index.html",protocol:"file:"};
 Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
 globalThis.Worker=class{
@@ -225,18 +238,25 @@ module.exports=(async()=>{
     if(expected){
       const f=fireworks();
       check(!$("result-panel").hidden&&current().state.phase==="gameOver","Fireworks follow displayed match result");
-      check(f.getAttribute("aria-hidden")==="true"&&f.children.length===3&&f.children.every(b=>b.children.length===140),"Three dense decorative fireworks with four rings each");
+      check(f.getAttribute("aria-hidden")==="true"&&f.tag==="canvas"&&f.children.length===0&&frames.size===1,"One decorative canvas with one scheduled animation frame");
       check(timers.size===1&&[...timers.values()][0].delay===2050,"Fireworks have a short independent cleanup timer");
+      runFrame(100);runFrame(850);
+      check(f.width*f.height<=1802000,"Canvas backing-store resolution is capped");
+      const strokes=f.context.strokes;
+      check(strokes.length===6&&strokes.every(s=>s.segments===140)&&new Set(strokes.map(s=>s.color)).size===3,"Three 140-spark bursts rendered in six batched strokes");
+      runFrame(1250);const bright=f.context.strokes[1].alpha;
+      runFrame(1500);check(f.context.strokes[1].alpha<bright&&f.context.strokes[1].alpha>0,"Elapsed-time fade decreases smoothly");
+      check(frames.size===1,"Only one animation frame pending");
     }
   }
   paste(I.exportGame(["0.1","0.2"],wins[1],[],[],17));
   await oneStep();check(!fireworks(),"No celebration during scoring");
   await settleToFireworks(true);
   check($("playback-toggle").disabled&&$("playback-step").disabled,"Completed match stops spectator controls");
-  await tick();check(!fireworks()&&timers.size===0,"Fireworks clean up automatically");
+  await tick();check(!fireworks()&&timers.size===0&&frames.size===0,"Fireworks clean up automatically and cancel frame");
   clicks("history-toggle");$("history-dialog").close();check(!fireworks(),"Repainting a final result does not celebrate again");
   paste(I.exportGame(["local","0.1"],wins[0],[],[],17));chooseLast();await settleToFireworks(true);
-  press("a");check(!fireworks()&&timers.size===0,"Disabling animations removes celebration");
+  press("a");check(!fireworks()&&timers.size===0&&frames.size===0,"Disabling animations removes celebration and cancels frame");
   press("a");paste(I.exportGame(["local","0.1"],wins[1],[],[],17));chooseLast();await settleToFireworks(false);
   paste(I.exportGame(["local","local"],wins[0],[],[],17));clicks("handover-continue");chooseLast();await settleToFireworks(false);
   press("a");paste(I.exportGame(["local","0.1"],wins[0],[],[],17));chooseLast();check(!fireworks()&&timers.size===0,"Animations off suppress celebration");
