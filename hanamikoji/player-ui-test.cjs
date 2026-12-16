@@ -10,7 +10,7 @@ for(const version of ["01","02","03","04","05"])globalThis["HanamikojiBotV"+vers
   choose(v){observed.push(v);return 0;}
 };
 const nodes=new Map(),storage=new Map(),timers=new Map(),workers=[];
-let timerId=0,frameId=0;const docEvents={},markerOrder=[],frames=new Map();
+let timerId=0,frameId=0,handoffCount=0;const docEvents={},markerOrder=[],frames=new Map();
 const runFrame=now=>{const pending=[...frames.values()];frames.clear();for(const f of pending)f(now);};
 globalThis.setTimeout=(fn,delay)=>{const id=++timerId;timers.set(id,{fn,delay});return id;};
 globalThis.clearTimeout=id=>timers.delete(id);
@@ -29,7 +29,7 @@ class FakeElement{
   append(...xs){this.childNodes.push(...xs);}
   replaceChildren(...xs){this.childNodes=xs;}
   get children(){return this.childNodes;}
-  showModal(){this.open=true;}
+  showModal(){if(this===nodes.get("handover-dialog"))handoffCount++;this.open=true;}
   close(){if(this.open){this.open=false;this.fire("close");}}
   focus(){document.activeElement=this;}
   contains(){return false;}
@@ -105,6 +105,7 @@ module.exports=(async()=>{
   await tick();check(observed.at(-1).player===1&&current().state.turn===0,"Upper bot acts first");
   start("local","local");
   check(eq(current().players,["local","local"])&&$("handover-dialog").open&&cardIds("hand").length===0,"First local hand hidden");
+  check($("handover-title").textContent==="Player 1 — play an action"&&$("handover-instructions").textContent.includes("Player 2, look away")&&$("handover-continue").textContent.includes("Player 1"),"Handoff identifies recipient, task and privacy instructions");
   clicks("handover-continue");let r=current();
   check($("bottom-name").textContent==="Player 1"&&eq(cardIds("hand"),sorted(r.state.hands[0])),"First player sees only own hand");
   play(1);r=current();
@@ -115,11 +116,68 @@ module.exports=(async()=>{
   check(eq(cardIds("replay-human-hand"),sorted(r.state.hands[1]))&&cardIds("replay-bot-hand").length===0&&cardIds("replay-bot-secret").length===0,"Active replay respects second player's perspective");
   $("history-dialog").close();play(3);
   check($("handover-dialog").open&&current().state.phase==="choose","Offer requires handover to chooser");
+  check($("handover-title").textContent==="Player 1 — choose a card"&&$("handover-detail").textContent.includes("Player 2 played Gift"),"Gift handoff identifies the offer and choice");
   clicks("handover-continue");const offer=$("choice-panel").children[2].children[0];check(!offer.disabled,"Local opponent may choose");offer.fire("click");
   check(!$("handover-dialog").open&&current().state.turn===0,"Same player choosing then acting needs no second handover");
   const seat1=E.newGame(S.rng(22),1),code=I.exportGame(["local","local"],seat1,[],[seat1.hands[1][0]],12);
   paste(code);check($("handover-dialog").open&&cardIds("hand").length===0&&eq(current().selected,[seat1.hands[1][0]]),"Local import hides private hand and preserves active selection");
   clicks("handover-continue");check(eq(cardIds("hand"),sorted(seat1.hands[1])),"Imported active hand belongs to correct seat");
+  // Test each combination of final actions, both starting seats, and
+  // count actual modal openings against the minimum for manual decisions.
+  const forcedAction=s=>s.phase==="act"&&s.used[s.turn].length===3?[1,2,3,4].find(k=>!s.used[s.turn].includes(k)):null;
+  let automaticOtherSeat=0,automaticGiftChoice=0,sameSeatNextRound=0,otherSeatNextRound=0,forcedImport=null;
+  for(const starter of [0,1])for(const last0 of [1,2,3,4])for(const last1 of [1,2,3,4]){
+    const initial=E.newGame(S.rng(400+starter*100+last0*10+last1),starter);
+    const orders=[last0,last1].map(last=>[...[1,2,3,4].filter(k=>k!==last),last]);
+    const baseline=handoffCount;
+    paste(I.exportGame(["local","local"],initial,[],[],1));
+    let lastViewer=null,expectedHandoffs=0,guard=0;
+    while(["act","choose"].includes(current().state.phase)&&guard++<20){
+      const s=current().state,p=s.phase==="act"?s.turn:1-s.pending.actor,k=forcedAction(s);
+      const forced=k!==null&&k<4;
+      if(forced){
+        check(!$("handover-dialog").open&&timers.size===1,"No handoff before any forced final action");
+        check(lastViewer!==null&&$("bottom-name").textContent==="Player "+(lastViewer===starter?1:2),"Forced action keeps last confirmed perspective");
+        if(p!==lastViewer){
+          automaticOtherSeat++;
+          check(cardIds("bot-secret").length===0&&cardIds("bot-discards").length===0,"Opposing forced action keeps private piles hidden");
+          if(!forcedImport)forcedImport=JSON.parse(JSON.stringify(s));
+        }
+        const expected=JSON.parse(JSON.stringify(s));E.play(expected,p,k,expected.hands[p]);
+        await tick();check(eq(current().state,expected),"Automatic action uses exactly the forced cards");
+        if(k===3){automaticGiftChoice++;check(current().state.phase==="choose","Forced Gift still creates a choice");}
+        continue;
+      }
+      const needed=lastViewer!==p;
+      check($("handover-dialog").open===needed,"Handoff iff the next manual decision belongs to a different or unconfirmed viewer");
+      if(needed){expectedHandoffs++;clicks("handover-continue");lastViewer=p;}
+      check(eq(cardIds("hand"),sorted(s.hands[p])),"Manual decision sees only the acting seat's hand");
+      if(s.phase==="act")play(orders[p][s.used[p].length]);
+      else $("choice-panel").children[2].children[0].fire("click");
+    }
+    check(guard<20&&["roundEnd","gameOver"].includes(current().state.phase)&&!$("handover-dialog").open,"Round completes without extra handoff");
+    check(handoffCount-baseline===expectedHandoffs,"Actual handoff count equals the minimum for manual decisions");
+    const end=current().state;
+    if(end.phase==="roundEnd"){
+      const nextStarter=1-end.starter,same=lastViewer===nextStarter;
+      if(same){sameSeatNextRound++;check($("result-panel").children.at(-1).textContent.includes("Player "+(lastViewer===starter?1:2)),"Same player gets a named next-round button");}
+      else otherSeatNextRound++;
+      const beforeCount=handoffCount;
+      $("result-panel").children.at(-1).fire("click");
+      check(current().state.round===2&&$("handover-dialog").open===!same&&handoffCount-beforeCount===(same?0:1),"New round hands off only if the starter changes viewer");
+      if(!same)clicks("handover-continue");
+    }
+  }
+  check(automaticOtherSeat>0&&automaticGiftChoice>0&&sameSeatNextRound>0&&otherSeatNextRound>0&&forcedImport,"Exercised forced actions, choices and both next-round paths");
+  // Import/reload at an automatic action has no confirmed viewer. Nothing
+  // private should be displayed before it executes or the next manual prompt.
+  paste(I.exportGame(["local","local"],forcedImport,[],[],1));
+  check(!$("handover-dialog").open&&cardIds("hand").length===0&&cardIds("secret").length===0&&$("history").children.length===0,"Unconfirmed forced import stays private without modal");
+  clicks("history-toggle");check(!$("history-dialog").open,"Unconfirmed viewer cannot open private history");
+  await tick();
+  if($("handover-dialog").open)clicks("handover-continue");
+  while(timers.size)await tick();
+  if($("handover-dialog").open)clicks("handover-continue");
   start("0.1","0.2");r=current();
   check(eq(r.players,["0.1","0.2"])&&r.state.starter===0&&timers.size===0,"Spectator starts paused");
   check(eq(cardIds("hand"),sorted(r.state.hands[0]))&&eq(cardIds("spectator-hand"),sorted(r.state.hands[1]))&&eq(cardIds("unused"),[r.state.removed]),"Both spectator hands and unused card visible");

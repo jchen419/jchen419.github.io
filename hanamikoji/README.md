@@ -189,3 +189,7 @@ App v1.13.5 collapses the empty upper spectator hand row on round and match resu
 App v1.13.6 exposes a cosmetic DevTools preview: `HanamikojiFireworks.preview()` starts the normal effect, `HanamikojiFireworks.preview(3)` tries a wider 3-CSS-pixel spark (default 1.8; positive widths up to 12), and `HanamikojiFireworks.stop()` stops it. The glow scales proportionally. Previewing requires animations enabled and no open dialog, follows the normal dismissal/reduced-motion rules, and never changes the match or default spark width.
 
 App v1.13.7 sets the default firework spark width to 6 CSS pixels, matching `HanamikojiFireworks.preview(6)`, while retaining the proportional glow and custom preview control.
+
+## Decision-based local handoffs (app v1.14.0)
+
+In local two-player games, the device stays with the last confirmed viewer until the other player has a decision requiring input. Automatic final Secret, Trade-off and Gift actions execute for either seat without revealing that seat's private hand or requiring a handoff. Gift and Competition offer choices still require input, and Competition is never automatically formed. An unconfirmed session (new game, reload or import) hides private information until the first actual decision is acknowledged. A subsequent round retains the last confirmed viewer, with a player-specific next-round button when that player starts. The handoff dialog names the recipient, explains the task and asks the other player to look away before the recipient reveals their hand.

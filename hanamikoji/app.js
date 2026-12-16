@@ -29,7 +29,7 @@
   const firstStarter=()=>state.starter^((state.round-1)%2),orderedPlayers=()=>firstStarter()===0?players.slice():players.slice().reverse();
   const actor=()=>state.phase==="act"?state.turn:state.phase==="choose"?1-state.pending.actor:null;
   const playerNumber=p=>p===firstStarter()?1:2;
-  let viewer=0,handover=localTwo()&&actor()!==null,paused=true,stepPending=false,animating=false,animationTimer=null,flights=[],markerMotions=[],lastSaved=true,epoch=0;
+  let viewer=0,viewerConfirmed=!localTwo(),handover=false,paused=true,stepPending=false,animating=false,animationTimer=null,flights=[],markerMotions=[],lastSaved=true,epoch=0;
   let fireworks=null,fireworksFrame=null;
   function orient(v,seat){
     if(seat===0)return v;
@@ -43,6 +43,10 @@
       events:v.events.map(e=>e.kind==="score"?e:{...e,player:flip(e.player)})};
   }
   const ownView=()=>orient(E.view(state,viewer),viewer);
+  // A forced action needs no new viewer. Use the acting seat's private
+  // observation only for the engine decision, never for rendering.
+  const forcedFor=p=>p===null?null:forcedFinal(orient(E.view(state,p),p));
+  const privacyLocked=()=>localTwo()&&actor()!==null&&(!viewerConfirmed||handover);
   function persist(){
     try{
       localStorage.setItem(Save.key,online?Online.encode(online,state,archive,selected,decisionSeed):Save.encode(players,state,archive,null,selected,decisionSeed));
@@ -204,7 +208,7 @@
     });
   }
   function renderAction(v,draw=null){
-    const allowed=canPlay()&&players[viewer]==="local",forced=allowed&&forcedFinal(v),canAct=allowed&&v.phase==="act"&&v.turn===0&&!forced;
+    const allowed=canPlay()&&!privacyLocked()&&players[viewer]==="local",forced=allowed&&forcedFinal(v),canAct=allowed&&v.phase==="act"&&v.turn===0&&!forced;
     const limit=selection.limit(v),ready=allowed?selection.action(v,selected):null;
     show("action-panel",v.phase==="act"||v.phase==="choose");
     $("actions").replaceChildren(...E.actions.slice(1).map((a,i)=>{
@@ -215,7 +219,7 @@
       b.setAttribute("aria-label",enabled?"Play "+a.name:b.title);
       b.addEventListener("click",()=>{
         const current=ownView();
-        if(!canPlay()||players[viewer]!=="local"||selection.action(current,selected)!==k)return;
+        if(!canPlay()||privacyLocked()||players[viewer]!=="local"||selection.action(current,selected)!==k)return;
         commitMove(viewer,k,selected.slice());
       });return b;
     }));
@@ -223,7 +227,7 @@
     $("hand").replaceChildren(...handWithArrival(v.hand,draw,viewer,id=>{
       const index=selected.indexOf(id),marked=canAct&&index>=0;
       return card(id,{selected:marked,disabled:!canAct||(!marked&&selected.length>=limit),badge:marked&&selected.length===4?(index<2?"A":"B"):null,click:event=>{
-        if(!canPlay()||players[viewer]!=="local")return;
+        if(!canPlay()||privacyLocked()||players[viewer]!=="local")return;
         const next=selection.toggle(ownView(),selected,id);
         if(next===selected)return;
         const focused=document.activeElement===event.currentTarget;
@@ -237,7 +241,7 @@
     const maskOffer=offerStage==="arriving"||offerStage==="departing";
     show("choice-panel",v.phase==="choose");
     if(v.phase!=="choose")return;
-    const human=v.pending.actor===1&&players[viewer]==="local",box=$("choice-panel"),gift=v.pending.action===3;
+    const human=v.pending.actor===1&&players[viewer]==="local"&&!privacyLocked(),box=$("choice-panel"),gift=v.pending.action===3;
     box.replaceChildren(el("h2","",maskOffer?caption:human?(gift?"Choose one card":"Choose one pair"):name(v.pending.actor)+" offered"),el("p","muted small",maskOffer?"":human?"Your selection goes to your side; the opponent receives the rest.":name(1-v.pending.actor)+" to choose."));
     const grid=el("div","offer-grid");
     v.pending.groups.forEach((g,i)=>{
@@ -250,7 +254,7 @@
   function advanceRound(continuous=false){
     if(state.phase!=="roundEnd"||!canPlay()||online&&Online.nextActor(state)!==0)return;
     pauseActions();paused=!continuous;stepPending=false;
-    archive.push(E.view(state,0));state=E.nextRound(state);if(localTwo())handover=true;
+    archive.push(E.view(state,0));state=E.nextRound(state);
     afterMove();
   }
   function renderResult(v){
@@ -259,14 +263,14 @@
     const over=v.phase==="gameOver",s=$("result-panel");
     s.replaceChildren(el("h2","",over?(name(v.winner)==="You"?"You win!":name(v.winner)+" wins"):"Round complete"),el("p","",over?scoreText(v,v.winner)+" · All hidden cards revealed.":"Neither side has reached a winning condition. Victory markers carry over."));
     const waiting=online&&!over&&Online.nextActor(state)!==0;
-    const b=el("button","primary",over?"Play again":waiting?"Waiting for opponent":"Next round");b.type="button";
+    const b=el("button","primary",over?"Play again":waiting?"Waiting for opponent":localTwo()&&viewerConfirmed&&viewer===1-state.starter?seatName(viewer)+" — start next round":"Next round");b.type="button";
     b.disabled=!over&&(waiting||!canPlay());
     b.addEventListener("click",()=>{
       if(!over){advanceRound();return;}
       if(online){hostStarter=firstStarter();openOnline(true);return;}
       if(!canPlay())return;
       pauseActions();paused=true;stepPending=false;
-      const starter=firstStarter();archive=[];replay.clear();closeReplay();state=E.newGame(Math.random,starter);if(localTwo())handover=true;
+      const starter=firstStarter();archive=[];replay.clear();closeReplay();state=E.newGame(Math.random,starter);if(localTwo())viewerConfirmed=false;
       afterMove();
     });s.append(b);
   }
@@ -292,7 +296,7 @@
     if($("export-dialog").open&&field.value===text)status.textContent=copied?"Copied!":"Copy the selected game code manually.";
   }
   function openExport(){
-    if(handover)return;pauseSpectator();
+    if(privacyLocked())return;pauseSpectator();
     const status=$("export-status"),field=$("export-text"),dialog=$("export-dialog");
     field.value="";status.textContent="";
     try{field.value=IO.exportGame(players,state,archive,selected,decisionSeed,online);}
@@ -302,7 +306,7 @@
   }
   function renderHistory(v){
     const list=$("history"),rounds=[...archive.map(r=>orient(replay.get(r.round,r.events.length,viewer).human,viewer)),v],dialog=$("history-dialog");
-    if(handover){list.replaceChildren();return;}
+    if(privacyLocked()){list.replaceChildren();return;}
     const oldTop=list.scrollTop;
     const focused=list.contains(document.activeElement)?document.activeElement.closest("button[data-step]"):null;
     const focusRound=focused?.dataset.round,focusStep=focused?.dataset.step;
@@ -394,7 +398,7 @@
     }
   }
   function openReplay(round,step){
-    if(handover||!replay.get(round,step,viewer,spectator()))return;
+    if(privacyLocked()||!replay.get(round,step,viewer,spectator()))return;
     const opening=!replayAt;
     if(opening)historyScroll=$("history").scrollTop;
     replayAt={round,step};
@@ -423,13 +427,18 @@
     if(locs[i+delta]){replayAt=locs[i+delta];renderReplay();markReplay(true);}
   }
   function updateHandover(){
-    if(!localTwo()||actor()===null){handover=false;return;}
-    if(viewer!==actor())handover=true;
+    const p=actor();
+    handover=localTwo()&&p!==null&&!forcedFor(p)&&(!viewerConfirmed||viewer!==p);
   }
   function syncHandover(){
     const d=$("handover-dialog");
     if(handover){
-      $("handover-title").textContent=seatName(actor())+" — your decision";
+      const p=actor(),next=seatName(p),other=seatName(1-p),choosing=state.phase==="choose";
+      const task=choosing?(state.pending.action===3?"choose a card":"choose a pair"):"play an action";
+      $("handover-title").textContent=next+" — "+task;
+      $("handover-detail").textContent=choosing?other+" played "+E.actions[state.pending.action].name+". Choose "+(state.pending.action===3?"one of the three offered cards.":"one of the two offered pairs."):"Round "+state.round+" · It is "+next+"’s turn.";
+      $("handover-instructions").textContent="Pass the device to "+next+". "+other+", look away before the hand is revealed.";
+      $("handover-continue").textContent="I'm "+next+" — reveal my hand";
       if(!d.open&&!document.querySelector("dialog[open]"))d.showModal();
     }else if(d.open)d.close();
   }
@@ -462,13 +471,16 @@
   // Render a presentation snapshot, never mutate the authoritative state.
   // During a flight the next observation is not yet painted or described.
   function renderPosition(position,stage=null){
-    const raw=orient(E.view(position,viewer),viewer),v=handover?{...raw,hand:[],secret:[],discard:[]}:raw;
+    const locked=privacyLocked(),raw=orient(E.view(position,viewer),viewer),v=locked?{...raw,hand:[],secret:[],discard:[]}:raw;
     let status;
     if(v.phase==="gameOver")status=name(v.winner)+(name(v.winner)==="You"?" won the game":" wins");
     else if(v.phase==="roundEnd")status="Round scored · next round available";
     else if(handover)status="Pass to "+seatName(actor());
     else if(spectator())status=name(v.phase==="choose"?1-v.pending.actor:v.turn)+(v.phase==="choose"?" to choose":" to play")+(paused?" · Paused":"");
-    else if(localTwo())status=name(0)+(v.phase==="choose"?" to choose":" to play");
+    else if(localTwo()){
+      const p=actor(),forced=forcedFor(p);
+      status=forced?seatName(p)+" · automatic "+E.actions[forced.action].name:name(0)+(v.phase==="choose"?" to choose":" to play");
+    }
     else if(v.phase==="choose")status=v.pending.actor===1?"Your choice":"Opponent is choosing…";
     else status=v.turn===0?(forcedFinal(v)&&canPlay()?"Playing final action…":"Your turn"):online?"Opponent’s turn":"Opponent is thinking…";
     if(online&&v.phase!=="gameOver"&&online.mode==="live"&&!networkReady)status=networkStatus||"Connecting…";
@@ -481,7 +493,7 @@
     if(!stage)renderOnline();
     renderPlayback();
     renderBoard(v,position,stage?.draw);renderAction(v,stage?.draw);renderChoice(v,stage?.offerStage,stage?.caption);renderResult(v);
-    if(handover){
+    if(locked){
       replaceWithBacks("secret",raw.secretSizes[0],"Hidden secret");
       replaceWithBacks("discards",raw.discardSizes[0],"Hidden discards");
       for(const id of ["replay-human-hand","replay-bot-hand","replay-secret","replay-discards","replay-bot-secret","replay-bot-discards","replay-unused","replay-event","replay-offer-groups"])$(id).replaceChildren();
@@ -500,7 +512,7 @@
     }
     if(!stage){
       renderHistory(v);
-      if(replayAt&&$("history-dialog").open&&!handover)renderReplay();
+      if(replayAt&&$("history-dialog").open&&!locked)renderReplay();
       syncHandover();
     }
   }
@@ -512,8 +524,8 @@
     const acting=state.phase==="act",target=state,step=state.events.length,run=epoch,seed=decisionSeed;
     const valid=()=>state===target&&state.events.length===step&&run===epoch&&canPlay()&&actor()===p&&(!localTwo()||!document.querySelector("dialog[open]"));
     if(players[p]==="local"){
-      if(p!==viewer||localTwo()&&document.querySelector("dialog[open]"))return;
-      const forced=forcedFinal(ownView());if(!forced)return;
+      if(localTwo()?document.querySelector("dialog[open]"):p!==viewer)return;
+      const forced=forcedFor(p);if(!forced)return;
       timer=setTimeout(()=>{timer=null;if(valid())commitMove(p,forced.action,forced.cards);},animations?200:0);
       return;
     }
@@ -667,7 +679,7 @@
   }
   const snapshot=s=>JSON.parse(JSON.stringify(s));
   function animationOrigins(kind,p,ids){
-    if(!shouldAnimate())return null;
+    if(!shouldAnimate()||localTwo()&&!viewerConfirmed)return null;
     return {kind,p,ids,before:snapshot(state),from:ids.map(id=>kind==="choice"?rect($("choice-panel").querySelector?.('[data-card-id="'+id+'"]'))||rect($("choice-panel")):handOrigin(p,id))};
   }
   function animateTransition(info){
@@ -818,7 +830,7 @@
   function installMatch(r){
     closeReplay();state=r.state;archive=r.archive;replay=r.replay;players=r.players.slice();
     online=r.online??null;selected=r.selected;decisionSeed=r.decisionSeed;restoreIssue=false;
-    viewer=0;paused=true;stepPending=false;handover=localTwo()&&actor()!==null;
+    viewer=0;viewerConfirmed=!localTwo();paused=true;stepPending=false;handover=false;
   }
   function ensureCompatible(r){
     if(!online||!r.online||online.room!==r.online.room)return;
@@ -880,7 +892,7 @@
   function hostOnline(){
     if(joining)return;
     pauseActions();stopTransport();closeReplay();online={room:Online.newRoom(),seat:0,mode:"live"};
-    players=["local","remote"];viewer=0;handover=false;paused=true;stepPending=false;state=E.newGame(Math.random,hostStarter);archive=[];replay=globalThis.HanamikojiReplay.create();clearSelection();
+    players=["local","remote"];viewer=0;viewerConfirmed=true;handover=false;paused=true;stepPending=false;state=E.newGame(Math.random,hostStarter);archive=[];replay=globalThis.HanamikojiReplay.create();clearSelection();
     onlineSetup=false;setOnlineField();clearLink();$("online-message").textContent="Share the invitation with one opponent.";
     startTransport(online);
   }
@@ -949,14 +961,14 @@
     try{localStorage.setItem(preferenceKey,JSON.stringify(order));}catch{}
     if(order.includes("remote")){hostStarter=c.starter;$("new-game-dialog").close();openOnline(true);return;}
     pauseActions();stopTransport();joining=online=null;networkStatus="";
-    players=c.players;viewer=0;paused=true;stepPending=false;handover=localTwo();
+    players=c.players;viewer=0;viewerConfirmed=!localTwo();paused=true;stepPending=false;handover=false;
     archive=[];replay=globalThis.HanamikojiReplay.create();closeReplay();state=E.newGame(Math.random,c.starter);clearSelection();
     $("new-game-dialog").close();render();schedule();
   });
   $("handover-dialog").addEventListener("cancel",e=>e.preventDefault());
   $("handover-continue").addEventListener("click",()=>{
     if(!handover||actor()===null)return;
-    viewer=actor();handover=false;$("handover-dialog").close();render();schedule();
+    viewer=actor();viewerConfirmed=true;handover=false;$("handover-dialog").close();render();schedule();
   });
   $("animation-toggle").addEventListener("click",()=>{
     animations=!animations;try{localStorage.setItem("hanamikoji.animations",animations?"on":"off");}catch{}
@@ -976,7 +988,7 @@
   });
   $("rules-toggle").addEventListener("click",()=>{pauseSpectator();$("rules").showModal();});
   function openHistory(){
-    if(handover)return;pauseSpectator();
+    if(privacyLocked())return;pauseSpectator();
     const dialog=$("history-dialog");
     if(dialog.open)return;
     closeReplay();dialog.showModal();
