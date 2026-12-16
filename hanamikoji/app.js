@@ -30,7 +30,7 @@
   const actor=()=>state.phase==="act"?state.turn:state.phase==="choose"?1-state.pending.actor:null;
   const playerNumber=p=>p===firstStarter()?1:2;
   let viewer=0,handover=localTwo()&&actor()!==null,paused=true,stepPending=false,animating=false,animationTimer=null,flights=[],markerMotions=[],lastSaved=true,epoch=0;
-  let fireworks=null,fireworksTimer=null,fireworksFrame=null;
+  let fireworks=null,fireworksFrame=null;
   function orient(v,seat){
     if(seat===0)return v;
     const swap=x=>[x[1],x[0]],flip=x=>x===null?null:1-x;
@@ -540,7 +540,6 @@
     if(spectator()&&actor()===null){paused=true;stepPending=false;}
   }
   function clearFireworks(){
-    if(fireworksTimer!==null){clearTimeout(fireworksTimer);fireworksTimer=null;}
     if(fireworksFrame!==null){window.cancelAnimationFrame(fireworksFrame);fireworksFrame=null;}
     fireworks?.remove();fireworks=null;
   }
@@ -569,12 +568,12 @@
     let width=0,height=0,scale=0,start=null;
     const smooth=t=>t*t*(3-2*t);
     function frame(now){
-      fireworksFrame=null;
       if(fireworks!==canvas)return;
+      fireworksFrame=null;
       if(!animations||document.hidden||window.matchMedia?.("(prefers-reduced-motion: reduce)").matches){clearFireworks();return;}
       if(start===null)start=now;
-      const elapsed=now-start;
-      if(elapsed>=2050){clearFireworks();return;}
+      // Reuse the same canvas and particle geometry for each cycle.
+      const elapsed=(now-start)%2050;
       // Cap backing-store pixels as well as device-pixel ratio; a 4K or
       // high-DPI display need not rasterize a full-resolution overlay.
       const w=Math.max(1,window.innerWidth||1),h=Math.max(1,window.innerHeight||1);
@@ -607,8 +606,7 @@
     }
     document.body.append(canvas);fireworks=canvas;
     fireworksFrame=window.requestAnimationFrame(frame);
-    // Also clean up if animation frames are suspended in a background tab.
-    fireworksTimer=setTimeout(clearFireworks,2050);
+
   }
   function settleAnimation(){finishAnimation();render();celebrateWin();schedule();}
   function shouldAnimate(){return animations&&!document.hidden&&!document.querySelector("dialog[open]")&&typeof document.body?.append==="function"&&!(typeof window.matchMedia==="function"&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)&&typeof Element!=="undefined"&&typeof Element.prototype.animate==="function";}
@@ -958,7 +956,11 @@
     return !!target?.closest?.("textarea,input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]),select,[contenteditable]:not([contenteditable=false])");
   }
   $("history-toggle").addEventListener("click",openHistory);
+  // Dismiss without intercepting the underlying click, including controls.
+  document.addEventListener("click",()=>{if(fireworks)clearFireworks();},true);
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)clearFireworks();});
   document.addEventListener("keydown",e=>{
+    if(e.key==="Escape"&&fireworks){clearFireworks();return;}
     if(e.defaultPrevented||e.repeat||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||editingText(e.target))return;
     const key=e.key.toLowerCase();
     if(key==="a"||key==="m"){

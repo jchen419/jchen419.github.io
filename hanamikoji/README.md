@@ -179,3 +179,5 @@ At a nonterminal round boundary, Play (Space) deals the next round and resumes a
 App v1.13.1 increases each firework from 48 to 140 sparks across four radial rings, with a longer fade-out (about 2 seconds total for the celebration).
 
 App v1.13.2 renders the same three 140-spark bursts on a single transparent canvas, using elapsed-time animation frames and two batched strokes per burst instead of independently animated DOM elements and per-spark shadows. A capped canvas resolution reduces high-DPI rendering cost; duration and cancellation behavior are unchanged.
+
+App v1.13.3 loops the same three-burst canvas sequence until the next click/tap or Escape. The click still reaches the underlying control; hiding the page, disabling animations, or leaving the result stops the loop and releases the canvas. The density, backing-store cap, and per-burst timing remain unchanged. No fireworks run in a background tab.
