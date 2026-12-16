@@ -436,7 +436,11 @@
       const p=actor(),next=seatName(p),other=seatName(1-p),choosing=state.phase==="choose";
       const task=choosing?(state.pending.action===3?"choose a card":"choose a pair"):"play an action";
       $("handover-title").textContent=next+" — "+task;
-      $("handover-detail").textContent=choosing?other+" played "+E.actions[state.pending.action].name+". Choose "+(state.pending.action===3?"one of the three offered cards.":"one of the two offered pairs."):"Round "+state.round+" · It is "+next+"’s turn.";
+      // History indexes each engine event, including choices and automatic
+      // actions. Show the next event's number rather than the last completed one.
+      $("handover-position").textContent="Round "+state.round+" · Move "+(state.events.length+1);
+      show("handover-detail",choosing);
+      $("handover-detail").textContent=choosing?other+" played "+E.actions[state.pending.action].name+". Choose "+(state.pending.action===3?"one of the three offered cards.":"one of the two offered pairs."):"";
       $("handover-instructions").textContent=other+": pass the device to "+next+".";
       $("handover-continue").textContent="I'm "+next+" — reveal my hand";
       if(!d.open&&!document.querySelector("dialog[open]"))d.showModal();

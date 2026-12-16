@@ -23,6 +23,8 @@ for(let i=0;i<20;i++){
       for(const p of r.locations().filter(x=>x.round===s.round)){
         const f=r.get(p.round,p.step);
         assert(f.unused===s.removed,"Unused card revealed at every completed-round position");
+        const swapped=r.get(p.round,p.step,1);
+        assert(swapped.canReveal&&swapped.unused===s.removed&&JSON.stringify(swapped.human)===JSON.stringify(f.bot)&&JSON.stringify(swapped.bot)===JSON.stringify(f.human),"Completed-round replay reveals both perspectives for either viewer");
         if(p.step<step)assert(f.human.revealedUnused===null&&f.bot.revealedUnused===null,"Original player observations unchanged");
       }
       assert(r.get(s.round,0).bot.hand.length===s.initialHands[1].length+Number(s.starter===1),"Opponent hand automatically visible throughout completed round");
@@ -33,6 +35,14 @@ for(let i=0;i<20;i++){
     }
     assert(!frame.bot&&!frame.canReveal&&frame.human.revealedDeal===null&&!r.get(s.round,0).bot,"Active-round opponent data never exposed, including start");
     assert(frame.unused===null&&r.get(s.round,0).unused===null,"Active-round unused card never exposed");
+    for(const viewer of [0,1]){
+      assert(JSON.stringify(r.get(s.round,step,viewer).human)===JSON.stringify(E.view(s,viewer)),"Exact observation for either seat");
+      for(const loc of r.locations().filter(x=>x.round===s.round)){
+        const f=r.get(loc.round,loc.step,viewer);
+        assert(f.human.player===viewer&&!f.bot&&!f.canReveal&&f.unused===null,"Every active frame is restricted to the selected viewer");
+        assert(f.human.revealedSecrets===null&&f.human.revealedDiscards===null&&f.human.revealedDeal===null&&f.human.revealedUnused===null,"No active-frame reveal fields");
+      }
+    }
     if(s.round>1){
       const prior=r.get(s.round-1,0),end=r.get(s.round-1,13);
       assert(prior.bot&&prior.canReveal&&prior.unused===end.human.revealedUnused,"Prior completed rounds remain visible, including their own unused card");

@@ -27,7 +27,9 @@ class FakeElement{
   }
   click(){this.fire('click');}
   append(...xs){this.childNodes.push(...xs);}
-  replaceChildren(...xs){this.childNodes=xs;}
+  replaceChildren(...xs){this._textContent="";this.childNodes=xs;}
+  get textContent(){return (this._textContent??"")+(this.childNodes??[]).map(n=>n.textContent??"").join("");}
+  set textContent(value){this._textContent=String(value);this.childNodes=[];}
   get children(){return this.childNodes;}
   showModal(){if(this===nodes.get("handover-dialog"))handoffCount++;this.open=true;}
   close(){if(this.open){this.open=false;this.fire("close");}}
@@ -106,6 +108,7 @@ module.exports=(async()=>{
   start("local","local");
   check(eq(current().players,["local","local"])&&$("handover-dialog").open&&cardIds("hand").length===0,"First local hand hidden");
   check($("handover-title").textContent==="Player 1 — play an action"&&$("handover-instructions").textContent==="Player 2: pass the device to Player 1."&&$("handover-continue").textContent.includes("Player 1"),"Handoff identifies recipient, task and privacy instructions");
+  check($("handover-position").textContent==="Round 1 · Move 1"&&$("handover-detail").hidden,"Initial handoff shows next move without redundant turn text");
   clicks("handover-continue");let r=current();
   check($("bottom-name").textContent==="Player 1"&&eq(cardIds("hand"),sorted(r.state.hands[0])),"First player sees only own hand");
   play(1);r=current();
@@ -126,6 +129,41 @@ module.exports=(async()=>{
   // count actual modal openings against the minimum for manual decisions.
   const forcedAction=s=>s.phase==="act"&&s.used[s.turn].length===3?[1,2,3,4].find(k=>!s.used[s.turn].includes(k)):null;
   let automaticOtherSeat=0,automaticGiftChoice=0,sameSeatNextRound=0,otherSeatNextRound=0,forcedImport=null;
+  const auditedHidden=new Set();
+  const suitNames=ids=>ids.map(id=>{const i=E.suitOf(id);return E.suits[i].value+" · "+I.itemNames[i];});
+  const plainNames=ids=>ids.map(id=>{const i=E.suitOf(id);return E.suits[i].label+" ("+I.itemNames[i]+")";}).join(", ");
+  function auditHistory(s,p){
+    const label=seat=>"Player "+(seat===(s.starter^((s.round-1)%2))?1:2);
+    const rows=$("history").children.at(-1).children[2].children;
+    check(s.events.length===0||rows.length===s.events.length,"History event count matches engine");
+    clicks("history-toggle");check($("history-dialog").open,"Current player may open history");
+    const snapshots=current().replay;
+    function assertFrame(step){
+      const expected=snapshots.get(s.round,step,p).human;
+      check(eq(cardIds("replay-human-hand"),sorted(expected.hand))&&eq(cardIds("replay-secret"),sorted(expected.secret))&&eq(cardIds("replay-discards"),sorted(expected.discard)),"Replay shows only current viewer's exact historical private cards");
+      for(const [id,count] of [["replay-bot-hand",expected.handSizes[1-p]],["replay-bot-secret",expected.secretSizes[1-p]],["replay-bot-discards",expected.discardSizes[1-p]],["replay-unused",1]]){
+        check(cardIds(id).length===0&&$(id).children.filter(n=>n.className==="card back").length===count,"Active replay hides opposing hand, hidden piles and unused card");
+      }
+    }
+    $("history").children.at(-1).children[0].children[1].fire("click");assertFrame(0);
+    s.events.forEach((e,i)=>{
+      const b=rows[i].children.find(n=>n.className==="history-event");
+      check(!!b,"History row contains replay button");
+      if(e.kind==="hidden"){
+        const ids=e.player===p?(e.action===1?s.secret[p]:s.discard[p]):[];
+        const text=label(e.player)+" played "+E.actions[e.action].name+(ids.length?": "+plainNames(ids):"")+".";
+        check(eq(b.querySelectorAll(".counter").map(n=>n.title),suitNames(ids)),"History hidden-action counters respect viewer");
+        check(b.getAttribute("aria-label")==="Replay round "+s.round+", move "+(i+1)+": "+text,"History accessibility label respects viewer");
+        auditedHidden.add(p+":"+e.player+":"+e.action);
+      }
+      b.fire("click");assertFrame(i+1);
+      if(e.kind==="hidden"){
+        const ids=e.player===p?(e.action===1?s.secret[p]:s.discard[p]):[];
+        check(eq($("replay-event").querySelectorAll(".counter").map(n=>n.title),suitNames(ids)),"Replay caption respects viewer");
+      }
+    });
+    $("history-dialog").close();
+  }
   for(const starter of [0,1])for(const last0 of [1,2,3,4])for(const last1 of [1,2,3,4]){
     const initial=E.newGame(S.rng(400+starter*100+last0*10+last1),starter);
     const orders=[last0,last1].map(last=>[...[1,2,3,4].filter(k=>k!==last),last]);
@@ -150,8 +188,13 @@ module.exports=(async()=>{
       }
       const needed=lastViewer!==p;
       check($("handover-dialog").open===needed,"Handoff iff the next manual decision belongs to a different or unconfirmed viewer");
-      if(needed){expectedHandoffs++;clicks("handover-continue");lastViewer=p;}
+      if(needed){
+        check($("handover-position").textContent==="Round "+s.round+" · Move "+(s.events.length+1),"Handoff number matches next History event");
+        check($("history").children.length===0&&cardIds("replay-human-hand").length===0&&cardIds("replay-secret").length===0&&cardIds("replay-discards").length===0,"Handoff scrubs prior viewer's private history and replay");
+        expectedHandoffs++;clicks("handover-continue");lastViewer=p;
+      }
       check(eq(cardIds("hand"),sorted(s.hands[p])),"Manual decision sees only the acting seat's hand");
+      if(last0===4&&last1===4)auditHistory(s,p);
       if(s.phase==="act")play(orders[p][s.used[p].length]);
       else $("choice-panel").children[2].children[0].fire("click");
     }
@@ -165,10 +208,11 @@ module.exports=(async()=>{
       const beforeCount=handoffCount;
       $("result-panel").children.at(-1).fire("click");
       check(current().state.round===2&&$("handover-dialog").open===!same&&handoffCount-beforeCount===(same?0:1),"New round hands off only if the starter changes viewer");
-      if(!same)clicks("handover-continue");
+      if(!same){check($("handover-position").textContent==="Round 2 · Move 1","Move numbering resets for the new round");clicks("handover-continue");}
     }
   }
   check(automaticOtherSeat>0&&automaticGiftChoice>0&&sameSeatNextRound>0&&otherSeatNextRound>0&&forcedImport,"Exercised forced actions, choices and both next-round paths");
+  check(auditedHidden.size===8,"Audited Secret and Trade-off history for both viewers, both actors");
   // Import/reload at an automatic action has no confirmed viewer. Nothing
   // private should be displayed before it executes or the next manual prompt.
   paste(I.exportGame(["local","local"],forcedImport,[],[],1));
