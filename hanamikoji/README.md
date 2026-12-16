@@ -165,3 +165,5 @@ Moves are saved immediately but their display is staged: offers arrive in empty 
 ## Dotted arrival slots and sequential scoring (app v1.12.0)
 
 Draws briefly show a dotted empty hand slot before the card flies from the deck; offer and choice placeholders use the same outline. At scoring, all seven suits are evaluated left to right, for 500 ms each. Changed Victory markers move; unchanged markers pulse in place. Scores update after each suit is awarded, and the result appears only after the sequence. Disabling animations or interrupting the sequence settles to the committed result immediately. Hidden hands remain private and game-code formats are unchanged.
+
+The arrival-slot outline was changed from dotted to dashed in app v1.12.1. Timing and scoring behavior are unchanged.
