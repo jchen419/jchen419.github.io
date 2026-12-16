@@ -41,9 +41,9 @@ $("replay-next").fire("click");check(visible()&&$("replay-position").textContent
 const initial=E.newGame(S.rng(81234),0),activeCode=I.exportGame("0.5",initial,[],[],314);
 paste(activeCode);check(!history.open&&panel.hidden,"Unfinished import returns to play");
 check(document.title==="Hanamikoji · Bot v0.5","Resumed bot title");
-$("new-game").fire("click");$("bot-level").value="0.1";$("start-game").fire("click");check(document.title==="Hanamikoji · Bot v0.1","New opponent updates title");
+$("new-game").fire("click");$("player-1").value="local";$("player-2").value="0.1";$("start-game").fire("click");check(document.title==="Hanamikoji · Bot v0.1","New opponent updates title");
 $("history-toggle").fire("click");$("history-replay").fire("click");check(visible()&&unused.childNodes[0].className==="card back","Active replay keeps unused face down");closeHistory();
-const archived=finished.archive[0],roundEnd=S.restore(JSON.stringify({schema:1,level:"0.5",decisionSeed:0,selectedAction:null,selected:[],rounds:[JSON.parse(S.encode(finished.level,finished.state,finished.archive,null,[],0)).rounds[0]]}));
+const archived=finished.archive[0],roundEnd=S.restore(JSON.stringify({schema:2,players:["local","0.5"],decisionSeed:0,selectedAction:null,selected:[],rounds:[JSON.parse(S.encode(finished.level,finished.state,finished.archive,null,[],0)).rounds[0]]}));
 check(roundEnd.state.phase==="roundEnd","Nonterminal round fixture");
 paste(I.exportGame("0.5",roundEnd.state,[],[],0));check(!history.open&&panel.hidden,"Round-end import remains resumable");
 $("history-toggle").fire("click");$("history-replay").fire("click");checkUnused(archived.revealedUnused);closeHistory();

@@ -3,7 +3,7 @@
 // transitions, including all historical observations, rather than saving DOM
 // or redundant replay snapshots. No storage access in this module.
 globalThis.HanamikojiSave=(function(E){
-  const key="hanamikoji.match.v1",equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const key="hanamikoji.match.v2",legacyKey="hanamikoji.match.v1",equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   const check=(ok,m)=>{if(!ok)throw Error("Invalid saved match: "+m);};
   const isSeed=n=>Number.isInteger(n)&&n>=0&&n<=0xffffffff;
   const rng=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
@@ -22,9 +22,20 @@ globalThis.HanamikojiSave=(function(E){
     return {round:s.round,starter:s.starter,initialHands:s.initialHands,draws:s.draws,deck:s.deck,
       removed:s.removed,secret:s.secret,discard:s.discard,events:s.events};
   }
-  function encode(level,state,archive,selectedAction,selected,decisionSeed){
-    return JSON.stringify({schema:1,level,decisionSeed,selectedAction,selected,
+  const controllerTypes=Object.freeze(["local","0.1","0.2","0.3","0.4","0.5","remote"]);
+  const controllers=value=>Array.isArray(value)?value.slice():["local",value==="human"?"remote":value];
+  const validPlayers=p=>Array.isArray(p)&&p.length===2&&p.every(x=>controllerTypes.includes(x))&&(!p.includes("remote")||(p[0]==="local"&&p[1]==="remote"));
+  function encode(players,state,archive,selectedAction,selected,decisionSeed){
+    players=controllers(players);check(validPlayers(players),"player controllers");
+    return JSON.stringify({schema:2,players,decisionSeed,selectedAction,selected,
       rounds:[...archive.map(completeRecord),currentRecord(state)]});
+  }
+  // One-time migration of browser autosaves, not a second live save format.
+  function migrate(text){
+    const data=JSON.parse(text);
+    if(data.online===1){data.match=JSON.parse(migrate(JSON.stringify(data.match)));return JSON.stringify(data);}
+    if(data.schema!==1)return text;
+    return JSON.stringify({...data,schema:2,players:controllers(data.level),level:undefined});
   }
   const pair=a=>Array.isArray(a)&&a.length===2&&a.every(Array.isArray);
   const id=n=>Number.isInteger(n)&&n>=0&&n<21;
@@ -67,7 +78,7 @@ globalThis.HanamikojiSave=(function(E){
   }
   function restore(text){
     const data=JSON.parse(text);
-    check(data&&data.schema===1&&["0.1","0.2","0.3","0.4","0.5","human"].includes(data.level)&&isSeed(data.decisionSeed),"schema or opponent");
+    check(data&&data.schema===2&&validPlayers(data.players)&&isSeed(data.decisionSeed),"schema or players");
     check(Array.isArray(data.rounds)&&data.rounds.length>0,"rounds");
     const replay=globalThis.HanamikojiReplay.create(),archive=[];
     let owners=Array(7).fill(null),state=null;
@@ -78,16 +89,16 @@ globalThis.HanamikojiSave=(function(E){
       if(i<data.rounds.length-1){check(state.phase==="roundEnd","past round");archive.push(E.view(state,0));}
     });
     let selectedAction=null,selected=[];
-    const a=data.selectedAction,c=data.selected;
-    if(state.phase==="act"&&state.turn===0&&Number.isInteger(a)&&a>=1&&a<=4&&!state.used[0].includes(a)&&
-      state.hands[0].length>=a&&Array.isArray(c)&&c.length<=a&&new Set(c).size===c.length&&c.every(x=>state.hands[0].includes(x))){
+    const a=data.selectedAction,c=data.selected,p=state.turn,canSelect=data.players[p]==="local";
+    if(state.phase==="act"&&canSelect&&Number.isInteger(a)&&a>=1&&a<=4&&!state.used[p].includes(a)&&
+      state.hands[p].length>=a&&Array.isArray(c)&&c.length<=a&&new Set(c).size===c.length&&c.every(x=>state.hands[p].includes(x))){
       selectedAction=a;selected=c.slice();
-    }else if(a===null&&state.phase==="act"&&state.turn===0&&Array.isArray(c)){
+    }else if(a===null&&state.phase==="act"&&canSelect&&Array.isArray(c)){
       // Card-first saves retain selection order, without a preselected action.
-      const max=Math.max(0,...[1,2,3,4].filter(k=>!state.used[0].includes(k)&&state.hands[0].length>=k));
-      if(c.length<=max&&new Set(c).size===c.length&&c.every(x=>state.hands[0].includes(x)))selected=c.slice();
+      const max=Math.max(0,...[1,2,3,4].filter(k=>!state.used[p].includes(k)&&state.hands[p].length>=k));
+      if(c.length<=max&&new Set(c).size===c.length&&c.every(x=>state.hands[p].includes(x)))selected=c.slice();
     }
-    return {level:data.level,decisionSeed:data.decisionSeed,state,archive,replay,selectedAction,selected};
+    return {players:data.players.slice(),level:data.players[1]==="remote"?"human":data.players[1],decisionSeed:data.decisionSeed,state,archive,replay,selectedAction,selected};
   }
-  return Object.freeze({key,rng,randomSeed,encode,restore});
+  return Object.freeze({key,legacyKey,rng,randomSeed,encode,restore,migrate,controllers,validPlayers,controllerTypes});
 })(globalThis.Hanamikoji);

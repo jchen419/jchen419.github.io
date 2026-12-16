@@ -6,7 +6,7 @@ const room="a3ed31ef0d498c34f8e05b91f230d102";let bot=0,human=0,pending=0,multi=
 const reject=(fn,m)=>{let failed=false;try{fn();}catch{failed=true;}check(failed,m);};
 function verify(level,state,archive,selected,seed,online){
   const fragment=I.exportGame(level,state,archive,selected,seed,online),r=I.restore(fragment);
-  check(/^1\.[A-Za-z0-9_-]+$/.test(fragment),"Only the compact game code");
+  check(/^2\.[A-Za-z0-9_-]+$/.test(fragment),"Only the compact game code");
   check(r.level===level&&r.decisionSeed===seed&&eq(r.selected,selected)&&eq(r.state,state)&&eq(r.archive,archive)&&eq(r.online,online||undefined),"Exact exported match");
   const json=online?O.encode(online,state,archive,selected,seed):S.encode(level,state,archive,null,selected,seed),old=I.restore(json);
   check(eq(old.state,r.state)&&eq(old.archive,r.archive),"Old autosaves");

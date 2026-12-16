@@ -306,3 +306,18 @@ html,body{overflow-x:hidden;overflow-y:auto}
 /* Match the Rules action list to the surrounding dialog copy. */
 .rules ul{font-size:.86rem;margin:0 0 7px;padding-left:1.35em}
 .rules li+li{margin-top:4px}
+
+/* v1.10: independent seats, local privacy, and spectator playback. */
+.statusbar>div.status-controls,.status-controls #spectator-controls{display:flex;align-items:center;gap:4px;flex:none}
+.status-controls .icon-toggle,.status-controls .music-toggle{display:grid;place-items:center;width:30px;height:28px;padding:3px;flex:none}
+.icon-toggle svg,.status-controls .music-toggle svg{width:17px;height:17px;display:block}
+.icon-toggle[aria-pressed=false]{color:#9aaac1}
+.swap-row{display:flex;justify-content:center;margin:-2px 0 8px}.swap-row button{display:inline-flex;align-items:center;gap:6px}.swap-row svg{width:16px;height:16px}
+.handover{text-align:center;max-width:380px;padding:22px}.handover::backdrop{background:#0e1729}.handover p{margin:12px 0 16px}
+.grouped .board-panel.spectating{grid-template-rows:auto auto auto auto}
+.spectator-hand{display:flex;justify-content:center;align-items:center;min-height:60px;gap:5px;padding:2px 0}
+.spectator-hand .card{width:min(44px,calc((100% - 36px)/7));flex:none}
+.flight-card{position:fixed!important;z-index:50!important;pointer-events:none!important;display:block!important;max-width:none!important;margin:0!important;will-change:transform,opacity}
+@media(max-width:600px){.statusbar{flex-wrap:wrap;gap:4px 6px}.statusbar .status-controls{gap:3px}.status-controls .icon-toggle,.status-controls .music-toggle{width:26px;height:25px}.icon-toggle svg,.status-controls .music-toggle svg{width:15px;height:15px}.status-text{min-width:70px}.spectator-hand{min-height:48px}.spectator-hand .card{width:min(35px,calc((100% - 30px)/7))}}
+@media(max-width:360px){.statusbar .status-text{flex-basis:100%;text-align:left}}
+@media(prefers-reduced-motion:reduce){.flight-card{display:none!important}}

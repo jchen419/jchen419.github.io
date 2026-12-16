@@ -1,6 +1,6 @@
 "use strict";
 // Shared compact game notation: exact deals and ranked legal decisions.
-// Turn v2 transfers the seat; Game v1 preserves the exporting player and save metadata.
+// Turn v2 transfers the seat; Game v2 preserves the exporting player and save metadata.
 globalThis.HanamikojiTurnCodec=(function(E,S){
   const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_",check=(ok,m)=>{if(!ok)throw Error("Invalid compact turn link: "+m);};
   const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),width=n=>Math.ceil(Math.log2(n));
@@ -145,30 +145,30 @@ globalThis.HanamikojiTurnCodec=(function(E,S){
   function decode(token){
     const r=open(token),m=readRoom(r),rounds=readRounds(r);r.end();return {...m,mode:"links",rounds};
   }
-  const levels=["0.1","0.2","0.3","0.4","0.5","human"];
-  function encodeGame(level,state,archive,selected,seed,online=null){
-    const w=writer(),index=levels.indexOf(level);
-    check(index>=0&&Number.isInteger(seed)&&seed>=0&&seed<=0xffffffff,"save metadata");
-    check((level==="human")===!!online,"missing or unexpected room");
-    w.put(index,3);
+  const types=S.controllerTypes;
+  function encodeGame(players,state,archive,selected,seed,online=null){
+    const w=writer();players=S.controllers(players);
+    check(S.validPlayers(players)&&Number.isInteger(seed)&&seed>=0&&seed<=0xffffffff,"save metadata");
+    check(players.includes("remote")===!!online,"missing or unexpected room");
+    for(const p of players)w.put(types.indexOf(p),3);
     if(online){check(["live","links"].includes(online.mode),"transport mode");writeRoom(w,online.room,online.seat);w.put(online.mode==="links"?1:0,1);}
     w.put(seed,32);
     check(Array.isArray(selected)&&selected.length<=4&&new Set(selected).size===selected.length&&selected.every(id=>Number.isInteger(id)&&id>=0&&id<21),"invalid selection");
     w.put(selected.length,3);for(const id of selected)w.put(id,5);
-    writeRounds(w,JSON.parse(S.encode(level,state,archive,null,selected,seed)).rounds);
+    writeRounds(w,JSON.parse(S.encode(players,state,archive,null,selected,seed)).rounds);
     return seal(w);
   }
   function decodeGame(token){
-    const r=open(token),level=levels[r.num(3)];check(level,"unknown opponent");
-    const online=level==="human"?{...readRoom(r),mode:r.num(1)?"links":"live"}:null;
+    const r=open(token),players=[types[r.num(3)],types[r.num(3)]];check(S.validPlayers(players),"invalid players");
+    const online=players.includes("remote")?{...readRoom(r),mode:r.num(1)?"links":"live"}:null;
     const decisionSeed=r.num(32),n=r.num(3);check(n<=4,"invalid selection count");
     const selected=Array.from({length:n},()=>r.num(5)),rounds=readRounds(r);r.end();
-    const saved=S.restore(JSON.stringify({schema:1,level,decisionSeed,selectedAction:null,selected,rounds}));
+    const saved=S.restore(JSON.stringify({schema:2,players,decisionSeed,selectedAction:null,selected,rounds}));
     check(eq(saved.selected,selected),"selection inconsistent with match");
     return online?{...saved,online}:saved;
   }
   function readGame(text){
-    const m=text.trim().match(/(?:^|#)(?:game=)?1\.([A-Za-z0-9_-]+)$/);
+    const m=text.trim().match(/(?:^|#)(?:game=)?2\.([A-Za-z0-9_-]+)$/);
     return m?decodeGame(m[1]):null;
   }
   return Object.freeze({encode,decode,encodeGame,decodeGame,readGame,base64});

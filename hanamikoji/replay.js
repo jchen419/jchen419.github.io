@@ -8,7 +8,7 @@ globalThis.HanamikojiReplay=(function(E){
     const rounds=new Map();
     function record(s){
       let entry=rounds.get(s.round);
-      if(!entry){entry={frames:[],complete:false};rounds.set(s.round,entry);}
+      if(!entry){entry={frames:[],complete:false,unused:s.removed};rounds.set(s.round,entry);}
       const step=s.events.length,last=entry.frames[entry.frames.length-1];
       if(last&&last.human.events.length===step)return false;
       const finished=s.phase==="roundEnd"||s.phase==="gameOver";
@@ -26,11 +26,11 @@ globalThis.HanamikojiReplay=(function(E){
     function locations(){
       return [...rounds].flatMap(([round,e])=>e.frames.map(f=>({round,step:f.human.events.length})));
     }
-    function get(round,step){
+    function get(round,step,viewer=0,spectator=false){
       const e=rounds.get(round),f=e?.frames.find(x=>x.human.events.length===step);
       if(!f)return null;
-      return {human:f.human,bot:e.complete?f.bot:null,canReveal:e.complete,
-        unused:e.complete?e.frames.at(-1).human.revealedUnused:null};
+      return {human:viewer===0?f.human:f.bot,bot:e.complete||spectator?(viewer===0?f.bot:f.human):null,canReveal:e.complete,
+        unused:e.complete||spectator?e.unused:null};
     }
     function clear(){rounds.clear();}
     return Object.freeze({record,locations,get,clear});

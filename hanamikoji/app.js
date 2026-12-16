@@ -3,23 +3,49 @@
   "use strict";
   const E=globalThis.Hanamikoji,forcedFinal=globalThis.HanamikojiForcedAction,selection=globalThis.HanamikojiSelection;
   const bots={"0.1":globalThis.HanamikojiBotV01,"0.2":globalThis.HanamikojiBotV02,"0.3":globalThis.HanamikojiBotV03,"0.4":globalThis.HanamikojiBotV04,"0.5":globalThis.HanamikojiBotV05};
-  const $=id=>document.getElementById(id),preferenceKey="hanamikoji.opponent";
+  const $=id=>document.getElementById(id),preferenceKey="hanamikoji.players";
   const Save=globalThis.HanamikojiSave,IO=globalThis.HanamikojiIO,Online=globalThis.HanamikojiOnline;
-  let level="0.5",restored=null,restoreIssue=false;
+  let restored=null,restoreIssue=false,legacyLoaded=false,preferred=["local","0.5"],animations=true;
   try{
-    const saved=localStorage.getItem(preferenceKey);if(Object.hasOwn(bots,saved))level=saved;
-    const match=localStorage.getItem(Save.key);
+    const saved=localStorage.getItem(preferenceKey);
+    if(saved){const p=JSON.parse(saved);if(Array.isArray(p)&&p.length===2&&p.every(x=>Save.controllerTypes.includes(x)))preferred=p;}
+    else {const old=localStorage.getItem("hanamikoji.opponent");if(Object.hasOwn(bots,old))preferred=["local",old];}
+    animations=localStorage.getItem("hanamikoji.animations")!=="off";
+    const match=localStorage.getItem(Save.key),legacy=match===null?localStorage.getItem(Save.legacyKey):null;
     if(match!==null)restored=IO.restore(match);
+    else if(legacy!==null){restored=IO.restore(Save.migrate(legacy));legacyLoaded=true;}
   }catch{restoreIssue=true;}
-  if(restored)level=restored.level;
-  const humanOpponent={name:"Human"};
-  let online=restored?.online??null,joining=null,transport=null,networkStatus="",networkReady=false,onlineSetup=false,onlineFieldAuto="";
-  let B=online?humanOpponent:bots[level],state=restored?restored.state:E.newGame(),
+  function config(order){
+    if(order[1]==="local"&&order[0]!=="local")return {players:[order[1],order[0]],starter:1};
+    return {players:order.slice(),starter:0};
+  }
+  const defaultConfig=config(preferred.includes("remote")?["local","0.5"]:preferred);
+  let players=restored?.players??defaultConfig.players;
+  let online=restored?.online??null,joining=null,transport=null,networkStatus="",networkReady=false,onlineSetup=false,onlineFieldAuto="",hostStarter=0;
+  let state=restored?restored.state:E.newGame(Math.random,defaultConfig.starter),
     selected=restored?.selected??[],timer=null,archive=restored?.archive??[],decisionSeed=restored?.decisionSeed??Save.randomSeed();
   let replay=restored?.replay??globalThis.HanamikojiReplay.create();
+  const isBot=p=>Object.hasOwn(bots,players[p]),localTwo=()=>players.every(x=>x==="local"),spectator=()=>isBot(0)&&isBot(1);
+  const firstStarter=()=>state.starter^((state.round-1)%2),orderedPlayers=()=>firstStarter()===0?players.slice():players.slice().reverse();
+  const actor=()=>state.phase==="act"?state.turn:state.phase==="choose"?1-state.pending.actor:null;
+  const playerNumber=p=>p===firstStarter()?1:2;
+  let viewer=0,handover=localTwo()&&actor()!==null,paused=true,stepPending=false,animating=false,animationTimer=null,flights=[],epoch=0;
+  function orient(v,seat){
+    if(seat===0)return v;
+    const swap=x=>[x[1],x[0]],flip=x=>x===null?null:1-x;
+    return {...v,player:0,starter:flip(v.starter),turn:flip(v.turn),winner:flip(v.winner),owners:v.owners.map(flip),
+      scores:swap(v.scores),handSizes:swap(v.handSizes),used:swap(v.used),table:swap(v.table),
+      secretSizes:swap(v.secretSizes),discardSizes:swap(v.discardSizes),
+      revealedSecrets:v.revealedSecrets?swap(v.revealedSecrets):null,revealedDiscards:v.revealedDiscards?swap(v.revealedDiscards):null,
+      revealedDeal:v.revealedDeal?{initialHands:swap(v.revealedDeal.initialHands),draws:swap(v.revealedDeal.draws)}:null,
+      pending:v.pending?{...v.pending,actor:flip(v.pending.actor)}:null,
+      events:v.events.map(e=>e.kind==="score"?e:{...e,player:flip(e.player)})};
+  }
+  const ownView=()=>orient(E.view(state,viewer),viewer);
   function persist(){
     try{
-      localStorage.setItem(Save.key,online?Online.encode(online,state,archive,selected,decisionSeed):Save.encode(level,state,archive,null,selected,decisionSeed));
+      localStorage.setItem(Save.key,online?Online.encode(online,state,archive,selected,decisionSeed):Save.encode(players,state,archive,null,selected,decisionSeed));
+      if(legacyLoaded){localStorage.removeItem?.(Save.legacyKey);legacyLoaded=false;}
       return true;
     }catch{return false;}
   }
@@ -40,7 +66,7 @@
     return new Promise((resolve,reject)=>{
       try{
         if(!worker){
-          worker=new Worker("bot-worker.js?v=1.9.0");
+          worker=new Worker("bot-worker.js?v=1.10.0");
           worker.onmessage=e=>{
             const job=workerJob;if(!job||e.data.id!==job.id)return;
             workerJob=null;
@@ -67,12 +93,13 @@
   const {itemNames,scoreText,historyTitle,historySummary}=IO;
   function actionIcon(n,k){n.style.setProperty("--action-position",((k-1)*100/3)+"%");}
   function paint(node,index){node.style.setProperty("--suit",palette[index]);node.style.setProperty("--art-position",(index*100/6)+"%");}
-  const name=p=>p===0?"You":"Opponent";
-  const labels=cards=>cards.map(id=>itemNames[E.suitOf(id)]).join(", ");
+  const seatName=p=>localTwo()||spectator()?"Player "+playerNumber(p):p===0?"You":"Opponent";
+  const name=p=>seatName(p^viewer);
+  const names=()=>[name(0),name(1)];
   function el(tag,cls,txt){const node=document.createElement(tag);if(cls)node.className=cls;if(txt!==undefined)node.textContent=txt;return node;}
   function card(id,opts={}){
     const s=E.suits[E.suitOf(id)],n=el(opts.click?"button":"span","card"+(opts.mini?" mini":"")+(opts.selected?" selected":"")+(opts.badge?" pair-"+opts.badge.toLowerCase():""));
-    paint(n,E.suitOf(id));
+    paint(n,E.suitOf(id));n.dataset.cardId=String(id);
     const description=s.value+" · "+itemNames[E.suitOf(id)];
     n.title=description;n.setAttribute("aria-label",description);
     if(!opts.click)n.setAttribute("role","img");
@@ -102,7 +129,7 @@
   }
   function marker(o){
     const m=el("span","favor"+(o===0?" you":o===1?" bot":""));
-    m.title="Victory marker: "+(o===null?"neutral":o===0?"you":"opponent");
+    m.title="Victory marker: "+(o===null?"neutral":name(o).toLowerCase());
     m.setAttribute("role","img");m.setAttribute("aria-label",m.title);return m;
   }
   function counter(index){
@@ -123,13 +150,26 @@
     return n;
   }
   function renderBoard(v){
-    document.title="Hanamikoji · "+(online?(online.mode==="live"?"Online (live)":"Online (turn links)"):"Bot v"+level);
-    $("bot-version").textContent=online?"· Human":"· v"+level;$("bot-version").title=B.name;
+    document.title="Hanamikoji · "+(online?(online.mode==="live"?"Online (live)":"Online (turn links)"):localTwo()?"Local 2-player":spectator()?"v"+players[0]+" vs. v"+players[1]:"Bot v"+players[1]);
+    $("bottom-name").textContent=name(0);$("top-name").textContent=name(1);
+    $("bot-version").textContent=isBot(1^viewer)?"· v"+players[1^viewer]:online?"· Human":"";
+    $("bot-version").title=isBot(1^viewer)?bots[players[1^viewer]].name:"Human";
+    $("human-version").textContent=isBot(viewer)?"· v"+players[viewer]:"";
     $("round").textContent=v.round;$("deck").textContent=v.deckSize;
     $("bot-hand").textContent="("+v.handSizes[1]+")";
+    show("spectator-hand",spectator());
+    $("spectator-hand").replaceChildren(...(spectator()?E.view(state,1).hand.slice().sort((a,b)=>a-b).map(id=>card(id)):[]));
     renderScore("bot-score",v,1);renderScore("human-score",v,0);
     $("bot-actions").replaceChildren(...actionMarkers(v,1));
     $("board").replaceChildren(...boardColumns(v));
+    $("hand-name").textContent=name(0)==="You"?"Your hand":name(0)+" hand";
+    for(const prefix of ["","replay-"]){
+      $(prefix+"secret-label").textContent=(name(0)==="You"?"YOUR":name(0).toUpperCase())+" SECRET";
+      $(prefix+"discards-label").textContent=(name(0)==="You"?"YOUR":name(0).toUpperCase())+" DISCARDS";
+      $(prefix+"bot-secret-label").textContent=name(1).toUpperCase()+" SECRET";
+      $(prefix+"bot-discards-label").textContent=name(1).toUpperCase()+" DISCARDS";
+    }
+    $("board-panel").classList.toggle("spectating",spectator());
   }
   function actionMarkers(v,p){
     return E.actions.slice(1).map((a,i)=>{
@@ -148,12 +188,12 @@
       tile.append(marker(v.owners[i]));
       col.append(countRow(opp[i],i),tile,countRow(own[i],i));
       col.setAttribute("role","group");
-      col.setAttribute("aria-label",itemNames[i]+" ("+s.value+"): opponent "+opp[i]+", you "+own[i]+", Victory marker: "+(v.owners[i]===null?"neutral":name(v.owners[i])));
+      col.setAttribute("aria-label",itemNames[i]+" ("+s.value+"): "+name(1)+" "+opp[i]+", "+name(0)+" "+own[i]+", Victory marker: "+(v.owners[i]===null?"neutral":name(v.owners[i])));
       return col;
     });
   }
   function renderAction(v){
-    const allowed=canPlay(),forced=allowed&&forcedFinal(v),canAct=allowed&&v.phase==="act"&&v.turn===0&&!forced;
+    const allowed=canPlay()&&players[viewer]==="local",forced=allowed&&forcedFinal(v),canAct=allowed&&v.phase==="act"&&v.turn===0&&!forced;
     const limit=selection.limit(v),ready=allowed?selection.action(v,selected):null;
     show("action-panel",v.phase==="act"||v.phase==="choose");
     $("actions").replaceChildren(...E.actions.slice(1).map((a,i)=>{
@@ -163,17 +203,17 @@
       b.title=a.name+" — "+(used?"Used this round":enabled?"Play now: "+a.description:a.description);
       b.setAttribute("aria-label",enabled?"Play "+a.name:b.title);
       b.addEventListener("click",()=>{
-        const current=E.view(state,0);
-        if(!canPlay()||selection.action(current,selected)!==k)return;
-        E.play(state,0,k,selected.slice());afterMove();
+        const current=ownView();
+        if(!canPlay()||players[viewer]!=="local"||selection.action(current,selected)!==k)return;
+        commitMove(viewer,k,selected.slice());
       });return b;
     }));
     $("hand-size").textContent="("+v.hand.length+")";
     $("hand").replaceChildren(...v.hand.slice().sort((a,b)=>a-b).map((id,i)=>{
       const index=selected.indexOf(id),marked=canAct&&index>=0;
       return card(id,{selected:marked,disabled:!canAct||(!marked&&selected.length>=limit),badge:marked&&selected.length===4?(index<2?"A":"B"):null,click:event=>{
-        if(!canPlay())return;
-        const next=selection.toggle(E.view(state,0),selected,id);
+        if(!canPlay()||players[viewer]!=="local")return;
+        const next=selection.toggle(ownView(),selected,id);
         if(next===selected)return;
         const focused=document.activeElement===event.currentTarget;
         selected=next;render();
@@ -185,29 +225,30 @@
   function renderChoice(v){
     show("choice-panel",v.phase==="choose");
     if(v.phase!=="choose")return;
-    const human=v.pending.actor===1,box=$("choice-panel"),gift=v.pending.action===3;
-    box.replaceChildren(el("h2","",human?(gift?"Choose one card":"Choose one pair"):"Your offer"),el("p","muted small",human?"Your selection goes to your side; the opponent receives the rest.":"The opponent is choosing what to take."));
+    const human=v.pending.actor===1&&players[viewer]==="local",box=$("choice-panel"),gift=v.pending.action===3;
+    box.replaceChildren(el("h2","",human?(gift?"Choose one card":"Choose one pair"):name(v.pending.actor)+" offered"),el("p","muted small",human?"Your selection goes to your side; the opponent receives the rest.":name(1-v.pending.actor)+" to choose."));
     const grid=el("div","offer-grid");
     v.pending.groups.forEach((g,i)=>{
       const b=el("button","offer-group");b.type="button";b.disabled=!human||!canPlay();b.append(el("span","",gift?"Card "+(i+1):"Pair "+String.fromCharCode(65+i)));
       const cards=el("span","offer-cards");g.forEach(id=>cards.append(card(id)));b.append(cards);
-      b.addEventListener("click",()=>{if(!canPlay()||state.phase!=="choose"||state.pending.actor!==1)return;E.choose(state,0,i);afterMove();});grid.append(b);
+      b.addEventListener("click",()=>{if(!canPlay()||players[viewer]!=="local"||state.phase!=="choose"||state.pending.actor===viewer)return;commitChoice(viewer,i);});grid.append(b);
     });
     box.append(grid);
   }
   function renderResult(v){
     const ended=v.phase==="gameOver"||v.phase==="roundEnd";show("result-panel",ended);
     if(!ended)return;
-    const won=v.winner===0,over=v.phase==="gameOver",s=$("result-panel");
-    s.replaceChildren(el("h2","",over?(won?"You win!":"Opponent wins"):"Round complete"),el("p","",over?scoreText(v,v.winner)+" · All hidden cards revealed.":"Neither side has reached a winning condition. Victory markers carry over."));
+    const over=v.phase==="gameOver",s=$("result-panel");
+    s.replaceChildren(el("h2","",over?(name(v.winner)==="You"?"You win!":name(v.winner)+" wins"):"Round complete"),el("p","",over?scoreText(v,v.winner)+" · All hidden cards revealed.":"Neither side has reached a winning condition. Victory markers carry over."));
     const waiting=online&&!over&&Online.nextActor(state)!==0;
     const b=el("button","primary",over?"Play again":waiting?"Waiting for opponent":"Next round");b.type="button";
     b.disabled=!over&&(waiting||!canPlay());
     b.addEventListener("click",()=>{
-      if(over&&online){openOnline(true);return;}
+      if(over&&online){hostStarter=firstStarter();openOnline(true);return;}
       if(!canPlay()||online&&!over&&Online.nextActor(state)!==0)return;
-      if(over){archive=[];replay.clear();closeReplay();state=E.newGame();}
-      else{archive.push(E.view(state,0));state=E.nextRound(state);}
+      pauseActions();paused=true;stepPending=false;
+      if(over){const starter=firstStarter();archive=[];replay.clear();closeReplay();state=E.newGame(Math.random,starter);if(localTwo())handover=true;}
+      else{archive.push(E.view(state,0));state=E.nextRound(state);if(localTwo())handover=true;}
       afterMove();
     });s.append(b);
   }
@@ -216,12 +257,12 @@
     for(const id of cards)group.append(counter(E.suitOf(id)));
     return group;
   }
-  function historyEntry(e,v,plain=false){
+  function historyEntry(e,v,plain=false,other=null){
     const line=el("li","");
     IO.describe(e,v,text=>line.append(document.createTextNode(text)),ids=>{
       if(plain)line.append(document.createTextNode(ids.map(id=>{const i=E.suitOf(id);return E.suits[i].label+" ("+itemNames[i]+")";}).join(", ")));
       else line.append(historyCards(ids));
-    });
+    },names(),other);
     return line;
   }
   async function copyExport(){
@@ -233,15 +274,17 @@
     if($("export-dialog").open&&field.value===text)status.textContent=copied?"Copied!":"Copy the selected game code manually.";
   }
   function openExport(){
+    if(handover)return;pauseSpectator();
     const status=$("export-status"),field=$("export-text"),dialog=$("export-dialog");
     field.value="";status.textContent="";
-    try{field.value=IO.exportGame(level,state,archive,selected,decisionSeed,online);}
+    try{field.value=IO.exportGame(players,state,archive,selected,decisionSeed,online);}
     catch(e){status.textContent=e.message||"Unable to export this match.";}
     $("export-copy").disabled=!field.value;
     dialog.showModal();if(field.value)copyExport();
   }
   function renderHistory(v){
-    const list=$("history"),rounds=[...archive,v],dialog=$("history-dialog");
+    const list=$("history"),rounds=[...archive.map(r=>orient(replay.get(r.round,r.events.length,viewer).human,viewer)),v],dialog=$("history-dialog");
+    if(handover){list.replaceChildren();return;}
     const oldTop=list.scrollTop;
     const focused=list.contains(document.activeElement)?document.activeElement.closest("button[data-step]"):null;
     const focusRound=focused?.dataset.round,focusStep=focused?.dataset.step;
@@ -253,12 +296,13 @@
       start.dataset.round=r.round;start.dataset.step=0;
       start.addEventListener("click",()=>openReplay(r.round,0));
       const heading=el("div","history-round-heading");heading.append(title,start);
-      block.append(heading,el("p","muted small",historySummary(r,online?"Opponent":"Bot")));
+      block.append(heading,el("p","muted small",historySummary(r,names())));
       const events=el("ol","");
+      const other=spectator()&&r.round===state.round?E.view(state,1):null;
       r.events.forEach((e,i)=>{
-        const line=historyEntry(e,r),b=el("button","history-event");
+        const line=historyEntry(e,r,false,other),b=el("button","history-event");
         b.type="button";b.title="Replay this position";
-        b.setAttribute("aria-label","Replay round "+r.round+", move "+(i+1)+": "+historyEntry(e,r,true).textContent);
+        b.setAttribute("aria-label","Replay round "+r.round+", move "+(i+1)+": "+historyEntry(e,r,true,other).textContent);
         const text=el("span","history-event-text");
         text.append(...Array.from(line.childNodes));b.append(text);line.append(b);
         b.dataset.round=r.round;b.dataset.step=i+1;
@@ -301,21 +345,21 @@
   function renderReplay(){
     if(!replayAt)return;
     const {round,step}=replayAt,locs=replay.locations(),i=locs.findIndex(x=>x.round===round&&x.step===step);
-    const frame=replay.get(round,step);
+    const frame=replay.get(round,step,viewer,spectator());
     if(!frame)return;
-    const v=frame.human,b=frame.bot;
+    const v=orient(frame.human,viewer),b=frame.bot;
     $("replay-prev").disabled=i<=0;$("replay-next").disabled=i>=locs.length-1;
     $("replay-position").textContent="Round "+round+" · "+(step?"Move "+step:"Start")+" ("+(i+1)+"/"+locs.length+")";
     const event=v.events.at(-1),caption=$("replay-event");caption.replaceChildren();
-    if(event)caption.append(...Array.from(historyEntry(event,v).childNodes));else caption.textContent=name(v.starter)+" started.";
+    if(event)caption.append(...Array.from(historyEntry(event,v,false,b).childNodes));else caption.textContent=name(v.starter)+" started.";
     const phase=v.phase==="scoring"?"Before reveal":v.phase==="gameOver"?"Game over":v.phase==="roundEnd"?"Round complete":
       v.phase==="choose"?name(1-v.pending.actor)+" to choose":name(v.turn)+" to play";
     $("replay-state").textContent=phase+" · Deck: "+v.deckSize;
     renderScore("replay-human-score",v,0);renderScore("replay-bot-score",v,1);
     $("replay-board").replaceChildren(...boardColumns(v));
     $("replay-bot-actions").replaceChildren(...actionMarkers(v,1));$("replay-human-actions").replaceChildren(...actionMarkers(v,0));
-    $("replay-human-hand-label").textContent="Your hand ("+v.handSizes[0]+")";
-    $("replay-bot-hand-label").textContent="Opponent hand ("+v.handSizes[1]+")";
+    $("replay-human-hand-label").textContent=(spectator()?name(0)+" · v"+players[0]:(name(0)==="You"?"Your":name(0))+" hand")+" ("+v.handSizes[0]+")";
+    $("replay-bot-hand-label").textContent=(spectator()?name(1)+" · v"+players[1]:name(1)+" hand")+" ("+v.handSizes[1]+")";
     replayCards("replay-human-hand",v.hand,0,"");
     replayCards("replay-bot-hand",b?b.hand:null,v.handSizes[1],"Hidden opponent card");
     replayCards("replay-secret",v.secret,0,"");
@@ -332,7 +376,7 @@
     }
   }
   function openReplay(round,step){
-    if(!replay.get(round,step))return;
+    if(handover||!replay.get(round,step,viewer,spectator()))return;
     const opening=!replayAt;
     if(opening)historyScroll=$("history").scrollTop;
     replayAt={round,step};
@@ -360,13 +404,40 @@
     const locs=replay.locations(),i=locs.findIndex(x=>x.round===replayAt.round&&x.step===replayAt.step);
     if(locs[i+delta]){replayAt=locs[i+delta];renderReplay();markReplay(true);}
   }
+  function updateHandover(){
+    if(!localTwo()||actor()===null){handover=false;return;}
+    if(viewer!==actor())handover=true;
+  }
+  function syncHandover(){
+    const d=$("handover-dialog");
+    if(handover){
+      $("handover-title").textContent=seatName(actor())+" — your decision";
+      if(!d.open&&!document.querySelector("dialog[open]"))d.showModal();
+    }else if(d.open)d.close();
+  }
+  function showSvg(id,yes){if(yes)$(id).removeAttribute("hidden");else $(id).setAttribute("hidden","");}
+  function renderPlayback(){
+    show("spectator-controls",spectator());
+    $("animation-toggle").setAttribute("aria-pressed",String(animations));
+    $("animation-toggle").title=animations?"Disable animations":"Enable animations";
+    showSvg("animation-slash",!animations);
+    $("playback-toggle").disabled=actor()===null;
+    $("playback-toggle").title=paused?"Play":"Pause";
+    $("playback-toggle").setAttribute("aria-label",paused?"Play":"Pause");
+    showSvg("playback-play",paused);showSvg("playback-pause",!paused);
+    $("playback-step").disabled=!paused||stepPending||animating||actor()===null;
+  }
   function render(){
+    updateHandover();
     const changed=replay.record(state);
     if(changed)decisionSeed=Save.randomSeed();
-    const saved=persist(),v=E.view(state,0);
+    const saved=persist(),raw=ownView(),v=handover?{...raw,hand:[],secret:[],discard:[]}:raw;
     let status;
-    if(v.phase==="gameOver")status=v.winner===0?"You won the game":"Opponent won the game";
+    if(v.phase==="gameOver")status=name(v.winner)+(name(v.winner)==="You"?" won the game":" wins");
     else if(v.phase==="roundEnd")status="Round scored · next round available";
+    else if(handover)status="Pass to "+seatName(actor());
+    else if(spectator())status=name(actor())+(state.phase==="choose"?" to choose":" to play")+(paused?" · Paused":"");
+    else if(localTwo())status=name(0)+(state.phase==="choose"?" to choose":" to play");
     else if(v.phase==="choose")status=v.pending.actor===1?"Your choice":"Opponent is choosing…";
     else status=v.turn===0?(forcedFinal(v)&&canPlay()?"Playing final action…":"Your turn"):online?"Opponent’s turn":"Opponent is thinking…";
     if(online&&v.phase!=="gameOver"&&online.mode==="live"&&!networkReady)status=networkStatus||"Connecting…";
@@ -375,54 +446,122 @@
     $("status").title=!saved?"Browser storage unavailable; a reload may lose this match.":restoreIssue?"The previous match could not be restored.":"Match saved locally";
     restoreIssue=false;
     $("play-area").dataset.phase=v.phase;
-    renderOnline();
+    renderOnline();renderPlayback();
     renderBoard(v);renderAction(v);renderChoice(v);renderResult(v);
-    replaceWithCards("secret",v.secret);replaceWithCards("discards",v.discard);
-    if(v.revealedUnused!==null)replaceWithCards("unused",[v.revealedUnused]);
+    if(handover){
+      replaceWithBacks("secret",raw.secretSizes[0],"Hidden secret");
+      replaceWithBacks("discards",raw.discardSizes[0],"Hidden discards");
+      for(const id of ["replay-human-hand","replay-bot-hand","replay-secret","replay-discards","replay-bot-secret","replay-bot-discards","replay-unused","replay-event","replay-offer-groups"])$(id).replaceChildren();
+      $("export-text").value="";
+    }else{replaceWithCards("secret",v.secret);replaceWithCards("discards",v.discard);}
+    if(v.revealedUnused!==null||spectator())replaceWithCards("unused",[spectator()?state.removed:v.revealedUnused]);
     else replaceWithBacks("unused",1,"Unused card (face down)");
-    if(v.revealedSecrets)replaceWithCards("bot-secret",v.revealedSecrets[1]);
+    const other=spectator()?E.view(state,1):null;
+    if(v.revealedSecrets||other)replaceWithCards("bot-secret",v.revealedSecrets?v.revealedSecrets[1]:other.secret);
     else replaceWithBacks("bot-secret",v.secretSizes[1],"Opponent's unrevealed secret");
-    if(v.revealedDiscards)replaceWithCards("bot-discards",v.revealedDiscards[1]);
+    if(v.revealedDiscards||other)replaceWithCards("bot-discards",v.revealedDiscards?v.revealedDiscards[1]:other.discard);
     else replaceWithBacks("bot-discards",v.discardSizes[1],"Opponent's face-down discard");
     renderHistory(v);
-    if(replayAt&&$("history-dialog").open)renderReplay();
+    if(replayAt&&$("history-dialog").open&&!handover)renderReplay();
+    syncHandover();
   }
+  function canPlay(){return !joining&&!handover&&!animating&&(!online||online.mode==="links"||networkReady);}
   function schedule(){
     if(timer!==null){clearTimeout(timer);timer=null;}
-    if(!canPlay())return;
-    const forced=forcedFinal(E.view(state,0));
-    if(forced){
-      const target=state,step=state.events.length;
-      timer=setTimeout(()=>{
-        timer=null;if(state!==target||state.events.length!==step||!canPlay())return;
-        const m=forcedFinal(E.view(state,0));if(!m)return;
-        E.play(state,0,m.action,m.cards);afterMove();
-      },300);
+    if(!canPlay()||workerJob)return;
+    const p=actor();if(p===null)return;
+    const acting=state.phase==="act",target=state,step=state.events.length,run=epoch,seed=decisionSeed;
+    const valid=()=>state===target&&state.events.length===step&&run===epoch&&canPlay()&&actor()===p&&(!localTwo()||!document.querySelector("dialog[open]"));
+    if(players[p]==="local"){
+      if(p!==viewer||localTwo()&&document.querySelector("dialog[open]"))return;
+      const forced=forcedFinal(ownView());if(!forced)return;
+      timer=setTimeout(()=>{timer=null;if(valid())commitMove(p,forced.action,forced.cards);},animations?200:0);
       return;
     }
-    if(online)return;
-    const acting=state.phase==="act"&&state.turn===1,choosing=state.phase==="choose"&&state.pending.actor===0;
-    if(!acting&&!choosing)return;
-    const target=state,bot=B,seed=decisionSeed;
+    if(!isBot(p)||online||spectator()&&paused&&!stepPending)return;
+    const bot=bots[players[p]];
     timer=setTimeout(async()=>{
-      timer=null;if(state!==target)return;
-      const v=E.view(state,1),m=await decision(v,bot,acting,target,seed);
-      if(state!==target||m===null||online||joining)return;
-      if(acting)E.play(state,1,m.action,m.cards);
-      else E.choose(state,1,m);
-      clearSelection();render();schedule();
-    },550);
+      timer=null;if(!valid())return;
+      const v=E.view(state,p),m=await decision(v,bot,acting,target,seed);
+      if(!valid()||m===null||online||joining)return;
+      stepPending=false;
+      if(acting)commitMove(p,m.action,m.cards);else commitChoice(p,m);
+    },animations?(spectator()?80:150):0);
   }
-
-  function canPlay(){return !joining&&(!online||online.mode==="links"||networkReady);}
-  function afterMove(){
-    clearSelection();render();if(online?.mode==="live")transport?.publish();schedule();
+  function pauseSpectator(){
+    if(!spectator())return;
+    paused=true;stepPending=false;pauseActions();render();
+  }
+  function finishAnimation(){
+    if(animationTimer!==null){clearTimeout(animationTimer);animationTimer=null;}
+    for(const n of flights)n.remove();flights=[];animating=false;
+  }
+  function shouldAnimate(){return animations&&typeof document.body?.append==="function"&&!(typeof window.matchMedia==="function"&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)&&typeof Element!=="undefined"&&typeof Element.prototype.animate==="function";}
+  function rect(n){if(!n?.getBoundingClientRect)return null;const r=n.getBoundingClientRect();return r.width&&r.height?r:null;}
+  function handOrigin(p,id){
+    const lower=p===viewer,box=$(lower?"hand":spectator()?"spectator-hand":"bot-hand");
+    return rect(box.querySelector?.('[data-card-id="'+id+'"]'))||rect(box)||rect($("deck"));
+  }
+  function fly(id,from,to,back=false,delay=0){
+    if(!from||!to)return;
+    const n=back?el("span","card back"):card(id);
+    n.classList.add("flight-card");n.setAttribute("aria-hidden","true");
+    const width=Math.max(22,Math.min(72,from.width,from.height*101/138)),height=width*138/101;
+    const x=from.left+(from.width-width)/2,y=from.top+(from.height-height)/2;
+    n.style.left=x+"px";n.style.top=y+"px";n.style.width=width+"px";n.style.height=height+"px";
+    document.body.append(n);flights.push(n);
+    const dx=to.left+to.width/2-x-width/2,dy=to.top+to.height/2-y-height/2;
+    n.animate([{transform:"translate(0,0)",opacity:.94},{transform:"translate(0,0)",opacity:1,offset:.22},{transform:"translate("+dx+"px,"+dy+"px) scale(.75)",opacity:1,offset:.85},{transform:"translate("+dx+"px,"+dy+"px) scale(.58)",opacity:0}],{duration:900,delay,fill:"both",easing:"ease-in-out"});
+  }
+  function tableTarget(p,id){const col=$("board").children[E.suitOf(id)];return rect(col?.children[p===viewer?2:0])||rect(col);}
+  function animationOrigins(kind,p,ids){
+    if(!shouldAnimate())return null;
+    return {kind,p,ids,from:ids.map(id=>kind==="choice"?rect($("choice-panel").querySelector?.('[data-card-id="'+id+'"]'))||rect($("choice-panel")):handOrigin(p,id)),
+      deck:rect($("deck")),draws:state.draws.map(x=>x.length),beforeOwners:state.owners.slice(),secretFrom:[rect($("secret")),rect($("bot-secret"))]};
+  }
+  function animateTransition(info){
+    if(!info||handover){finishAnimation();return false;}
+    const {kind,p,ids,from}=info;
+    if(kind==="choice"){
+      const e=state.events.filter(e=>e.kind==="choice").at(-1);
+      ids.forEach((id,i)=>fly(id,from[i],tableTarget(e.taken.includes(id)?p:1-p,id)));
+    }else if(kind===1||kind===2){
+      const target=rect($(p===viewer?(kind===1?"secret":"discards"):(kind===1?"bot-secret":"bot-discards")));
+      ids.forEach((id,i)=>fly(id,from[i],target,p!==viewer&&!spectator(),i*60));
+    }else{
+      ids.forEach((id,i)=>fly(id,from[i],rect($("choice-panel").querySelector?.('[data-card-id="'+id+'"]'))||rect($("choice-panel")),false,i*45));
+    }
+    for(let q=0;q<2;q++)if(state.draws[q].length>info.draws[q]){
+      const id=state.draws[q].at(-1);
+      fly(id,info.deck,handOrigin(q,id),q!==viewer&&!spectator(),500);
+    }
+    if(state.phase==="gameOver"||state.phase==="roundEnd"){
+      for(let q=0;q<2;q++)for(const id of state.secret[q])fly(id,info.secretFrom[q===viewer?0:1],tableTarget(q,id),false,450);
+      state.owners.forEach((owner,i)=>{if(owner!==info.beforeOwners[i])$("board").children[i]?.querySelector?.(".favor")?.animate([{opacity:.35,transform:"scale(.8)"},{opacity:1,transform:"scale(1)"}],{duration:500,delay:800});});
+    }
+    if(!flights.length){finishAnimation();return false;}
+    animationTimer=setTimeout(()=>{finishAnimation();render();schedule();},1550);return true;
+  }
+  function commitMove(p,action,cards){
+    const info=animationOrigins(action,p,cards);E.play(state,p,action,cards);afterMove(info);
+  }
+  function commitChoice(p,index){
+    const info=animationOrigins("choice",p,state.pending.groups.flat());E.choose(state,p,index);afterMove(info);
+  }
+  function afterMove(info=null,publish=true){
+    clearSelection();updateHandover();
+    if(actor()===null&&spectator()){paused=true;stepPending=false;}
+    animating=!!info&&!handover;
+    render();if(publish&&online?.mode==="live")transport?.publish();
+    let started=false;
+    try{started=animateTransition(info);}catch{finishAnimation();}
+    if(!started){if(info)render();schedule();}
   }
   function stopTransport(){
     const previous=transport;transport=null;networkReady=false;previous?.stop();
   }
-  function pauseActions(){if(timer!==null){clearTimeout(timer);timer=null;}stopSearch();}
-  function clearLink(){try{if(/^#(?:(?:room|turn|game)=|1\.)/.test(location.hash))window.history.replaceState(null,"",location.href.split("#")[0]);}catch{}}
+  function pauseActions(){epoch++;if(timer!==null){clearTimeout(timer);timer=null;}stopSearch();finishAnimation();}
+  function clearLink(){try{if(/^#(?:(?:room|turn|game)=|2\.)/.test(location.hash))window.history.replaceState(null,"",location.href.split("#")[0]);}catch{}}
   function shareBase(){
     if(location.protocol==="file:")return "https://jchen419.github.io/hanamikoji/";
     return location.href.split("#")[0];
@@ -460,7 +599,7 @@
   }
   function openOnline(setup=false,input=""){
     onlineSetup=setup;setOnlineField(input);$("online-message").textContent="";
-    const d=$("online-dialog");if(!d.open)d.showModal();
+    pauseSpectator();const d=$("online-dialog");if(!d.open)d.showModal();
     renderOnline();if(setup&&input)$("online-input").focus();
   }
   async function copyOnlineLink(url){
@@ -471,8 +610,9 @@
     $("online-message").textContent=copied?"Link copied.":"Select and copy this link.";
   }
   function installMatch(r){
-    closeReplay();state=r.state;archive=r.archive;replay=r.replay;level=r.level;B=r.online?humanOpponent:bots[level];
+    closeReplay();state=r.state;archive=r.archive;replay=r.replay;players=r.players.slice();
     online=r.online??null;selected=r.selected;decisionSeed=r.decisionSeed;restoreIssue=false;
+    viewer=0;paused=true;stepPending=false;handover=localTwo()&&actor()!==null;
   }
   function ensureCompatible(r){
     if(!online||!r.online||online.room!==r.online.room)return;
@@ -492,6 +632,7 @@
       const first=replay.locations()[0];
       if(first)openReplay(first.round,first.step);
     }else if($("history-dialog").open)$("history-dialog").close();
+    syncHandover();schedule();
   }
   function startTransport(meta){
     stopTransport();pauseActions();
@@ -508,7 +649,20 @@
         }
         if(!online||online.room!==meta.room||online.seat!==meta.seat)throw Error("Wrong game.");
         const order=Online.compare(Online.canonical(online,state,archive),canonical);
-        if(order>0){state=r.state;archive=r.archive;replay=r.replay;selected=[];render();schedule();}
+        if(order>0){
+          pauseActions();
+          let info=null;
+          if(r.state.round===state.round){
+            const added=r.state.events.slice(state.events.length).filter(e=>e.kind!=="score");
+            if(added.length===1){
+              const e=added[0];
+              if(e.kind==="choice")info=animationOrigins("choice",e.player,state.pending?.groups.flat()??[]);
+              else if(e.kind==="offer")info=animationOrigins(e.action,e.player,e.groups.flat());
+              else if(e.kind==="hidden")info=animationOrigins(e.action,e.player,(e.action===1?r.state.secret:r.state.discard)[e.player]);
+            }
+          }
+          state=r.state;archive=r.archive;replay=r.replay;afterMove(info,false);
+        }
       },
       status:(message,ready)=>{
         if(transport!==channel)return;
@@ -520,7 +674,7 @@
   function hostOnline(){
     if(joining)return;
     pauseActions();stopTransport();closeReplay();online={room:Online.newRoom(),seat:0,mode:"live"};
-    level="human";B=humanOpponent;state=E.newGame();archive=[];replay=globalThis.HanamikojiReplay.create();clearSelection();
+    players=["local","remote"];viewer=0;handover=false;paused=true;stepPending=false;state=E.newGame(Math.random,hostStarter);archive=[];replay=globalThis.HanamikojiReplay.create();clearSelection();
     onlineSetup=false;setOnlineField();clearLink();$("online-message").textContent="Share the invitation with one opponent.";
     startTransport(online);
   }
@@ -561,29 +715,59 @@
   });
   function handleGameLink(){
     const hash=location.hash;
-    if(!/^#(?:(?:room|turn|game)=|1\.)/.test(hash))return;
+    if(!/^#(?:(?:room|turn|game)=|2\.)/.test(hash))return;
     if(document.querySelector("dialog[open]"))return;
-    if(/^#(?:game=|1\.)/.test(hash))openImport(location.href);else openOnline(true,location.href);
+    if(/^#(?:game=|2\.)/.test(hash))openImport(location.href);else openOnline(true,location.href);
   }
   window.addEventListener("hashchange",handleGameLink);
 
+  function updatePlayerMenus(){
+    const a=$("player-1"),b=$("player-2"),both=a.value==="local"&&b.value==="local";
+    for(const [i,x] of [a,b].entries()){
+      const opt=x.querySelector?.('option[value="local"]');if(opt)opt.textContent=both?"Player "+(i+1)+" (local)":"You";
+    }
+    const remote=[a.value,b.value].includes("remote"),valid=!remote||[a.value,b.value].filter(x=>x==="local").length===1;
+    $("start-game").disabled=!valid;$("player-mode-hint").textContent=!valid?"An online opponent must play against you.":both?"Local two-player · pass the device between decisions.":remote?"Online match · invite or join a friend.":Object.hasOwn(bots,a.value)&&Object.hasOwn(bots,b.value)?"Spectator mode · starts paused.":"Player 1 starts the first round.";
+  }
   $("new-game").addEventListener("click",()=>{
-    $("bot-level").value=level;
+    pauseSpectator();const p=orderedPlayers();
+    $("player-1").value=p[0];$("player-2").value=p[1];updatePlayerMenus();
     $("new-game-warning").hidden=state.phase==="gameOver";
     $("new-game-dialog").showModal();
   });
+  for(const id of ["player-1","player-2"])$(id).addEventListener("change",updatePlayerMenus);
+  $("swap-players").addEventListener("click",()=>{const a=$("player-1"),b=$("player-2");[a.value,b.value]=[b.value,a.value];updatePlayerMenus();});
   $("start-game").addEventListener("click",()=>{
-    const next=$("bot-level").value;
-    if(next==="human"){$("new-game-dialog").close();openOnline(true);return;}
-    if(!Object.hasOwn(bots,next))return;
-    stopTransport();joining=online=null;networkStatus="";
-    level=next;B=bots[level];
-    try{localStorage.setItem(preferenceKey,level);}catch{}
-    archive=[];replay.clear();closeReplay();state=E.newGame();stopSearch();clearSelection();
+    const order=[$("player-1").value,$("player-2").value],c=config(order);
+    if(!Save.validPlayers(c.players))return;
+    try{localStorage.setItem(preferenceKey,JSON.stringify(order));}catch{}
+    if(order.includes("remote")){hostStarter=c.starter;$("new-game-dialog").close();openOnline(true);return;}
+    pauseActions();stopTransport();joining=online=null;networkStatus="";
+    players=c.players;viewer=0;paused=true;stepPending=false;handover=localTwo();
+    archive=[];replay=globalThis.HanamikojiReplay.create();closeReplay();state=E.newGame(Math.random,c.starter);clearSelection();
     $("new-game-dialog").close();render();schedule();
   });
-  $("rules-toggle").addEventListener("click",()=>{$("rules").showModal();});
+  $("handover-dialog").addEventListener("cancel",e=>e.preventDefault());
+  $("handover-continue").addEventListener("click",()=>{
+    if(!handover||actor()===null)return;
+    viewer=actor();handover=false;$("handover-dialog").close();render();schedule();
+  });
+  $("animation-toggle").addEventListener("click",()=>{
+    animations=!animations;try{localStorage.setItem("hanamikoji.animations",animations?"on":"off");}catch{}
+    if(!animations&&animating){finishAnimation();render();schedule();}else renderPlayback();
+  });
+  $("playback-toggle").addEventListener("click",()=>{
+    if(!spectator()||actor()===null)return;
+    if(paused){paused=false;stepPending=false;render();schedule();}
+    else pauseSpectator();
+  });
+  $("playback-step").addEventListener("click",()=>{
+    if(!spectator()||!paused||stepPending||animating||actor()===null)return;
+    stepPending=true;renderPlayback();schedule();
+  });
+  $("rules-toggle").addEventListener("click",()=>{pauseSpectator();$("rules").showModal();});
   function openHistory(){
+    if(handover)return;pauseSpectator();
     const dialog=$("history-dialog");
     if(dialog.open)return;
     closeReplay();dialog.showModal();
@@ -603,7 +787,7 @@
   $("export-toggle").addEventListener("click",openExport);
   $("export-copy").addEventListener("click",copyExport);
   function openImport(text=""){
-    $("import-text").value=text;$("import-status").textContent="";
+    pauseSpectator();$("import-text").value=text;$("import-status").textContent="";
     $("import-dialog").showModal();$("import-text").focus();
   }
   $("import-toggle").addEventListener("click",()=>openImport());
@@ -621,7 +805,8 @@
   });
   $("replay-prev").addEventListener("click",()=>stepReplay(-1));
   $("replay-next").addEventListener("click",()=>stepReplay(1));
-  $("history-dialog").addEventListener("close",closeReplay);
+  $("history-dialog").addEventListener("close",()=>{closeReplay();syncHandover();schedule();});
+  for(const id of ["new-game-dialog","rules","import-dialog","export-dialog"])$(id).addEventListener("close",()=>{syncHandover();schedule();});
   $("history-dialog").addEventListener("keydown",e=>{
     if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||editingText(e.target))return;
     const delta=e.key==="ArrowRight"||e.key==="ArrowDown"?1:e.key==="ArrowLeft"||e.key==="ArrowUp"?-1:0;

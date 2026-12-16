@@ -1,0 +1,116 @@
+"use strict";
+// Real application handlers, deterministic bot doubles, timers and minimal DOM.
+require("./engine.js");require("./replay.js");require("./match-save.js");require("./match-io.js");require("./turn-codec.js");require("./online-game.js");require("./forced-action.js");require("./selection.js");
+const E=globalThis.Hanamikoji,S=globalThis.HanamikojiSave,I=globalThis.HanamikojiIO;
+const check=(ok,m)=>{if(!ok)throw Error(m);},eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const observed=[];
+for(const version of ["01","02","03","04","05"])globalThis["HanamikojiBotV"+version]={
+  name:"Bot "+version,
+  move(v){observed.push(v);return E.legalMoves(v)[0];},
+  choose(v){observed.push(v);return 0;}
+};
+const nodes=new Map(),storage=new Map(),timers=new Map(),workers=[];
+let timerId=0;
+globalThis.setTimeout=(fn,delay)=>{const id=++timerId;timers.set(id,{fn,delay});return id;};
+globalThis.clearTimeout=id=>timers.delete(id);
+function runTimer(){const next=timers.entries().next().value;check(next,"Expected a scheduled task");const [id,{fn}]=next;timers.delete(id);return fn();}
+async function tick(){await runTimer();}
+class FakeElement{
+  constructor(tag="div"){
+    this.tag=tag;this.open=false;this.hidden=false;this.value="";this.textContent="";this.className="";this.dataset={};this.childNodes=[];this.style={setProperty(){}};this.scrollTop=0;this.scrollHeight=0;this.clientHeight=0;
+    const classes=new Set(),listeners={},attrs={};
+    this.classList={add:x=>classes.add(x),remove:x=>classes.delete(x),contains:x=>classes.has(x),toggle:(x,on)=>on?classes.add(x):classes.delete(x)};
+    this.setAttribute=(k,v)=>attrs[k]=v;this.removeAttribute=k=>delete attrs[k];this.getAttribute=k=>attrs[k]??null;
+    this.addEventListener=(k,f)=>(listeners[k]??=[]).push(f);
+    this.fire=k=>{if(k==="click"&&this.disabled)return;for(const f of listeners[k]??[])f({target:this,currentTarget:this,preventDefault(){}});};
+  }
+  append(...xs){this.childNodes.push(...xs);}
+  replaceChildren(...xs){this.childNodes=xs;}
+  get children(){return this.childNodes;}
+  showModal(){this.open=true;}
+  close(){if(this.open){this.open=false;this.fire("close");}}
+  focus(){document.activeElement=this;}
+  contains(){return false;}
+  querySelector(sel){const m=sel.match(/^\[data-card-id="(\d+)"\]$/);if(m)return this.childNodes.flatMap(n=>[n,...(n.childNodes??[])]).find(n=>n.dataset?.cardId===m[1])??null;return null;}
+  querySelectorAll(){return [];}
+  getBoundingClientRect(){return {left:10,top:20,width:50,height:70,right:60,bottom:90};}
+  animate(){return {};}
+  remove(){document.body.childNodes=document.body.childNodes.filter(n=>n!==this);}
+}
+globalThis.Element=FakeElement;
+function $(id){if(!nodes.has(id))nodes.set(id,new FakeElement());return nodes.get(id);}
+globalThis.document={body:new FakeElement("body"),getElementById:$,createElement:tag=>new FakeElement(tag),createTextNode:text=>({textContent:text}),activeElement:null,
+  addEventListener(){},querySelectorAll(){return [];},querySelector(sel){return sel==="dialog[open]"?[...nodes.values()].find(x=>x.open)??null:null;}};
+globalThis.window={addEventListener(){},matchMedia:()=>({matches:false}),history:{replaceState(){location.hash="";}}};
+globalThis.location={hash:"",href:"file:///hanamikoji/index.html",protocol:"file:"};
+Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
+globalThis.Worker=class{
+  constructor(){workers.push(this);this.terminated=false;}
+  postMessage(msg){this.msg=msg;}
+  terminate(){this.terminated=true;}
+  reply(){const {id,view}=this.msg;this.onmessage({data:{id,move:view.phase==="act"?E.legalMoves(view)[0]:0}});}
+};
+const old=JSON.parse(S.encode("0.1",E.newGame(S.rng(18),0),[],null,[],6));old.schema=1;old.level="0.1";delete old.players;storage.set(S.legacyKey,JSON.stringify(old));
+require("./app.js");
+const current=()=>I.restore(storage.get(S.key));
+const clicks=id=>$(id).fire("click"),cardIds=id=>$(id).children.filter(n=>n.dataset?.cardId!==undefined).map(n=>Number(n.dataset.cardId)).sort((a,b)=>a-b);
+const sorted=a=>a.slice().sort((a,b)=>a-b);
+function start(a,b,swap=false){clicks("new-game");$("player-1").value=a;$("player-2").value=b;$("player-1").fire("change");if(swap)clicks("swap-players");clicks("start-game");}
+function paste(code){clicks("import-toggle");$("import-text").value=code;clicks("import-submit");check(!$("import-dialog").open,"Import closes");}
+function play(action){const ids=current().state.hands[current().state.turn].slice(0,action);for(const id of ids){const n=$("hand").children.find(n=>Number(n.dataset?.cardId)===id);check(n&&!n.disabled,"Local card selectable");n.fire("click");}const button=$("actions").children[action-1];check(!button.disabled,"Selected action enabled");button.fire("click");}
+function oneStep(){clicks("playback-step");check(timers.size===1,"Exactly one pending decision");return tick();}
+module.exports=(async()=>{
+  check(!storage.has(S.legacyKey)&&eq(current().players,["local","0.1"]),"One-time autosave migration");
+  check(current().state.starter===0,"Migrated starter preserved");
+  clicks("animation-toggle");check($("animation-toggle").getAttribute("aria-pressed")==="false","Animation disabled");
+  start("local","0.1",true);
+  check(eq(current().players,["local","0.1"])&&current().state.starter===1,"Swap makes bot Player 1 while human remains below");
+  await tick();check(observed.at(-1).player===1&&current().state.turn===0,"Upper bot acts first");
+  start("local","local");
+  check(eq(current().players,["local","local"])&&$("handover-dialog").open&&cardIds("hand").length===0,"First local hand hidden");
+  clicks("handover-continue");let r=current();
+  check($("bottom-name").textContent==="Player 1"&&eq(cardIds("hand"),sorted(r.state.hands[0])),"First player sees only own hand");
+  play(1);r=current();
+  check($("handover-dialog").open&&cardIds("hand").length===0&&cardIds("secret").length===0&&$("history").children.length===0,"Handover scrubs old private DOM");
+  clicks("handover-continue");r=current();
+  check($("bottom-name").textContent==="Player 2"&&eq(cardIds("hand"),sorted(r.state.hands[1]))&&cardIds("bot-secret").length===0,"Second player sees only own hand");
+  clicks("history-toggle");clicks("history-replay");
+  check(eq(cardIds("replay-human-hand"),sorted(r.state.hands[1]))&&cardIds("replay-bot-hand").length===0&&cardIds("replay-bot-secret").length===0,"Active replay respects second player's perspective");
+  $("history-dialog").close();play(3);
+  check($("handover-dialog").open&&current().state.phase==="choose","Offer requires handover to chooser");
+  clicks("handover-continue");const offer=$("choice-panel").children[2].children[0];check(!offer.disabled,"Local opponent may choose");offer.fire("click");
+  check(!$("handover-dialog").open&&current().state.turn===0,"Same player choosing then acting needs no second handover");
+  const seat1=E.newGame(S.rng(22),1),code=I.exportGame(["local","local"],seat1,[],[seat1.hands[1][0]],12);
+  paste(code);check($("handover-dialog").open&&cardIds("hand").length===0&&eq(current().selected,[seat1.hands[1][0]]),"Local import hides private hand and preserves active selection");
+  clicks("handover-continue");check(eq(cardIds("hand"),sorted(seat1.hands[1])),"Imported active hand belongs to correct seat");
+  start("0.1","0.2");r=current();
+  check(eq(r.players,["0.1","0.2"])&&r.state.starter===0&&timers.size===0,"Spectator starts paused");
+  check(eq(cardIds("hand"),sorted(r.state.hands[0]))&&eq(cardIds("spectator-hand"),sorted(r.state.hands[1]))&&eq(cardIds("unused"),[r.state.removed]),"Both spectator hands and unused card visible");
+  clicks("history-toggle");clicks("history-replay");check(eq(cardIds("replay-unused"),[r.state.removed])&&eq(cardIds("replay-bot-hand"),sorted(r.state.hands[1])),"Active spectator replay reveals both hands and unused card");$("history-dialog").close();
+  check(document.title==="Hanamikoji · v0.1 vs. v0.2"&&!$("spectator-controls").hidden,"Spectator title and controls");
+  await oneStep();check(current().state.events.length===1&&timers.size===0,"Single step commits one action");
+  check(cardIds("secret").length===1&&cardIds("bot-secret").length===0,"Spectator sees first secret");
+  await oneStep();check(current().state.events.length===2&&timers.size===0&&cardIds("bot-secret").length===1,"Single step includes upper bot");
+  check(observed.every(v=>v.revealedDeal===null&&v.revealedSecrets===null&&v.revealedDiscards===null&&v.hand.length===v.handSizes[v.player]),"Bots get legal observations, not spectator views");
+  clicks("playback-toggle");check(timers.size===1,"Play schedules");clicks("history-toggle");check(timers.size===0&&$("history-dialog").open,"History pauses playback");$("history-dialog").close();check(timers.size===0,"Closing history does not resume");
+  clicks("animation-toggle");await oneStep();check(document.body.children.length>0&&$("playback-step").disabled&&[...timers.values()].some(x=>x.delay===1550),"Animated step holds playback through flight");
+  await tick();check(document.body.children.length===0&&timers.size===0&&!$("playback-step").disabled,"Animation completes without another decision");
+  clicks("animation-toggle");clicks("playback-toggle");let guard=0;while(timers.size&&guard++<30)await tick();
+  check(["roundEnd","gameOver"].includes(current().state.phase)&&timers.size===0,"Continuous playback stops at scoring");
+  const fixture=require("./recorded-games.json").find(f=>f.rounds.length>1),finished=I.restore(fixture.fragment);
+  const firstRecord=JSON.parse(S.encode(finished.players,finished.state,finished.archive,null,[],0)).rounds[0];
+  const first=S.restore(JSON.stringify({schema:2,players:["0.1","0.2"],decisionSeed:0,selectedAction:null,selected:[],rounds:[firstRecord]}));
+  paste(I.exportGame(first.players,first.state,[],[],0));check(current().state.phase==="roundEnd","Spectator round-end import");
+  $("result-panel").children.at(-1).fire("click");check(current().state.round===2&&current().state.starter===1-first.state.starter&&timers.size===0,"Next round alternates starter and stays paused");
+  start("0.5","0.5");clicks("playback-step");const pending=runTimer();check(workers.length&&workers.at(-1).msg.view.player===0,"Worker receives acting seat's view");
+  const w=workers.at(-1);clicks("playback-toggle");clicks("playback-toggle");await pending;
+  check(w.terminated&&current().state.events.length===0&&timers.size===0,"Pause cancels pending search without committing a move");
+  start("local","0.1",true);clicks("animation-toggle");await tick();
+  check(document.body.children.some(n=>n.className==="card back"&&n.dataset.cardId===undefined),"Hidden opponent move animates face down");
+  clicks("animation-toggle");check(document.body.children.length===0,"Animation toggle cancels existing flights");
+  for(const players of [["local","local"],["0.1","0.5"],["0.5","0.5"],["local","0.3"]]){
+    const s=E.newGame(S.rng(8),1),selected=players[1]==="local"?s.hands[1].slice(0,2):[],x=I.exportGame(players,s,[],selected,9),back=I.restore(x);
+    check(x.startsWith("2.")&&eq(back.players,players)&&eq(back.state,s)&&eq(back.selected,selected),"Independent controller code round trip");
+  }
+  console.log("Passed player configuration, privacy, playback, animation and migration tests.");
+})();

@@ -21,7 +21,7 @@ globalThis.HanamikojiOnline=(function(E,S,IO,Codec){
   }
   function fromCanonical(m,rounds){
     m=metadata(m);check(Array.isArray(rounds)&&rounds.length>0,"Missing multiplayer match.");
-    const r=S.restore(JSON.stringify({schema:1,level:"human",decisionSeed:0,selectedAction:null,selected:[],rounds:m.seat===1?rounds.map(flip):rounds}));
+    const r=S.restore(JSON.stringify({schema:2,players:["local","remote"],decisionSeed:0,selectedAction:null,selected:[],rounds:m.seat===1?rounds.map(flip):rounds}));
     return {...r,online:m};
   }
   function encode(m,state,archive,selected,seed){
