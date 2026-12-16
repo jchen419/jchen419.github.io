@@ -321,3 +321,14 @@ html,body{overflow-x:hidden;overflow-y:auto}
 @media(max-width:600px){.statusbar{flex-wrap:wrap;gap:4px 6px}.statusbar .status-controls{gap:3px}.status-controls .icon-toggle,.status-controls .music-toggle{width:26px;height:25px}.icon-toggle svg,.status-controls .music-toggle svg{width:15px;height:15px}.status-text{min-width:70px}.spectator-hand{min-height:48px}.spectator-hand .card{width:min(35px,calc((100% - 30px)/7))}}
 @media(max-width:360px){.statusbar .status-text{flex-basis:100%;text-align:left}}
 @media(prefers-reduced-motion:reduce){.flight-card{display:none!important}}
+
+/* v1.11: compact text-link controls and empty animation destinations. */
+.statusbar>div.status-controls,.status-controls #spectator-controls{gap:7px}
+.status-controls .secondary{display:inline-flex;align-items:center;justify-content:center;gap:4px;width:auto;height:28px;padding:3px 2px;color:#e1dfeb;background:transparent;border:0;border-radius:3px;box-shadow:none;font-weight:600;font-size:.76rem;text-decoration:none}
+.status-controls .secondary:hover:not(:disabled){background:transparent;color:#fff0cc}
+.status-controls .secondary:hover:not(:disabled) .status-control-label{text-decoration:underline;text-underline-offset:2px}
+.status-controls .secondary[aria-pressed=false]{color:#9aaac1}
+.status-controls .secondary svg{width:14px;height:14px;flex:none}
+.status-control-label{white-space:nowrap}
+.card.arrival-slot{visibility:hidden;pointer-events:none;box-shadow:none}
+@media(max-width:760px){.status-control-label{display:none}.statusbar>div.status-controls,.status-controls #spectator-controls{gap:3px}.status-controls .secondary{width:26px;height:28px;padding:3px}.status-controls .secondary svg{width:16px;height:16px}}

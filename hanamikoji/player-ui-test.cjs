@@ -10,7 +10,7 @@ for(const version of ["01","02","03","04","05"])globalThis["HanamikojiBotV"+vers
   choose(v){observed.push(v);return 0;}
 };
 const nodes=new Map(),storage=new Map(),timers=new Map(),workers=[];
-let timerId=0;
+let timerId=0;const docEvents={};
 globalThis.setTimeout=(fn,delay)=>{const id=++timerId;timers.set(id,{fn,delay});return id;};
 globalThis.clearTimeout=id=>timers.delete(id);
 function runTimer(){const next=timers.entries().next().value;check(next,"Expected a scheduled task");const [id,{fn}]=next;timers.delete(id);return fn();}
@@ -24,6 +24,7 @@ class FakeElement{
     this.addEventListener=(k,f)=>(listeners[k]??=[]).push(f);
     this.fire=k=>{if(k==="click"&&this.disabled)return;for(const f of listeners[k]??[])f({target:this,currentTarget:this,preventDefault(){}});};
   }
+  click(){this.fire('click');}
   append(...xs){this.childNodes.push(...xs);}
   replaceChildren(...xs){this.childNodes=xs;}
   get children(){return this.childNodes;}
@@ -34,13 +35,13 @@ class FakeElement{
   querySelector(sel){const m=sel.match(/^\[data-card-id="(\d+)"\]$/);if(m)return this.childNodes.flatMap(n=>[n,...(n.childNodes??[])]).find(n=>n.dataset?.cardId===m[1])??null;return null;}
   querySelectorAll(){return [];}
   getBoundingClientRect(){return {left:10,top:20,width:50,height:70,right:60,bottom:90};}
-  animate(){return {};}
+  animate(frames){check(!JSON.stringify(frames).includes("NaN"),"Animation has valid coordinates");return {cancel(){}};}
   remove(){document.body.childNodes=document.body.childNodes.filter(n=>n!==this);}
 }
 globalThis.Element=FakeElement;
 function $(id){if(!nodes.has(id))nodes.set(id,new FakeElement());return nodes.get(id);}
 globalThis.document={body:new FakeElement("body"),getElementById:$,createElement:tag=>new FakeElement(tag),createTextNode:text=>({textContent:text}),activeElement:null,
-  addEventListener(){},querySelectorAll(){return [];},querySelector(sel){return sel==="dialog[open]"?[...nodes.values()].find(x=>x.open)??null:null;}};
+  addEventListener(k,f){(docEvents[k]??=[]).push(f);},querySelectorAll(){return [];},querySelector(sel){return sel==="dialog[open]"?[...nodes.values()].find(x=>x.open)??null:null;}};
 globalThis.window={addEventListener(){},matchMedia:()=>({matches:false}),history:{replaceState(){location.hash="";}}};
 globalThis.location={hash:"",href:"file:///hanamikoji/index.html",protocol:"file:"};
 Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
@@ -55,6 +56,11 @@ require("./app.js");
 const current=()=>I.restore(storage.get(S.key));
 const clicks=id=>$(id).fire("click"),cardIds=id=>$(id).children.filter(n=>n.dataset?.cardId!==undefined).map(n=>Number(n.dataset.cardId)).sort((a,b)=>a-b);
 const sorted=a=>a.slice().sort((a,b)=>a-b);
+const press=(key,extra={})=>{const event={key,preventDefault(){this.defaultPrevented=true;},...extra};for(const f of docEvents.keydown??[])f(event);return event;};
+const descendants=n=>n.children.flatMap(c=>c.children?[c,...descendants(c)]:[c]);
+const offerIds=()=>descendants($("choice-panel")).filter(n=>n.dataset?.cardId!==undefined).map(n=>Number(n.dataset.cardId)).sort((a,b)=>a-b);
+const tableCounts=()=>[2,0].map(row=>$("board").children.map(col=>col.children[row].children.length));
+const remaining=async()=>{let n=0;while(timers.size&&n++<15)await tick();check(timers.size===0,"Animation settles");};
 function start(a,b,swap=false){clicks("new-game");$("player-1").value=a;$("player-2").value=b;$("player-1").fire("change");if(swap)clicks("swap-players");clicks("start-game");}
 function paste(code){clicks("import-toggle");$("import-text").value=code;clicks("import-submit");check(!$("import-dialog").open,"Import closes");}
 function play(action){const ids=current().state.hands[current().state.turn].slice(0,action);for(const id of ids){const n=$("hand").children.find(n=>Number(n.dataset?.cardId)===id);check(n&&!n.disabled,"Local card selectable");n.fire("click");}const button=$("actions").children[action-1];check(!button.disabled,"Selected action enabled");button.fire("click");}
@@ -62,7 +68,9 @@ function oneStep(){clicks("playback-step");check(timers.size===1,"Exactly one pe
 module.exports=(async()=>{
   check(!storage.has(S.legacyKey)&&eq(current().players,["local","0.1"]),"One-time autosave migration");
   check(current().state.starter===0,"Migrated starter preserved");
-  clicks("animation-toggle");check($("animation-toggle").getAttribute("aria-pressed")==="false","Animation disabled");
+  press("A");check($("animation-toggle").getAttribute("aria-pressed")==="false","A toggles animations");
+  press("a",{target:{closest:()=>true}});check($("animation-toggle").getAttribute("aria-pressed")==="false","Shortcut leaves text editing alone");
+  let musicClicks=0;$("music-toggle").addEventListener("click",()=>musicClicks++);press("m");check(musicClicks===1,"M toggles music");
   start("local","0.1",true);
   check(eq(current().players,["local","0.1"])&&current().state.starter===1,"Swap makes bot Player 1 while human remains below");
   await tick();check(observed.at(-1).player===1&&current().state.turn===0,"Upper bot acts first");
@@ -92,11 +100,34 @@ module.exports=(async()=>{
   check(cardIds("secret").length===1&&cardIds("bot-secret").length===0,"Spectator sees first secret");
   await oneStep();check(current().state.events.length===2&&timers.size===0&&cardIds("bot-secret").length===1,"Single step includes upper bot");
   check(observed.every(v=>v.revealedDeal===null&&v.revealedSecrets===null&&v.revealedDiscards===null&&v.hand.length===v.handSizes[v.player]),"Bots get legal observations, not spectator views");
-  clicks("playback-toggle");check(timers.size===1,"Play schedules");clicks("history-toggle");check(timers.size===0&&$("history-dialog").open,"History pauses playback");$("history-dialog").close();check(timers.size===0,"Closing history does not resume");
-  clicks("animation-toggle");await oneStep();check(document.body.children.length>0&&$("playback-step").disabled&&[...timers.values()].some(x=>x.delay===1550),"Animated step holds playback through flight");
-  await tick();check(document.body.children.length===0&&timers.size===0&&!$("playback-step").disabled,"Animation completes without another decision");
-  clicks("animation-toggle");clicks("playback-toggle");let guard=0;while(timers.size&&guard++<30)await tick();
-  check(["roundEnd","gameOver"].includes(current().state.phase)&&timers.size===0,"Continuous playback stops at scoring");
+  press(" ");check(timers.size===1,"Space schedules playback");press(" ");check(timers.size===0,"Space pauses playback");press(" ");check(timers.size===1,"Space resumes playback");clicks("history-toggle");check(timers.size===0&&$("history-dialog").open,"History pauses playback");$("history-dialog").close();check(timers.size===0,"Closing history does not resume");
+  press("a");
+  const beforeTrade=current().state;press("n");check(timers.size===1,"N schedules one step");await tick();
+  const afterTrade=current().state,newCard=afterTrade.draws[1].at(-1);
+  check(document.body.children.length>0&&$("playback-step").disabled,"Animated step holds playback through flight");
+  check(cardIds("discards").length===0&&eq(cardIds("spectator-hand"),sorted(beforeTrade.hands[1]))&&Number($("deck").textContent)===beforeTrade.deck.length,"Trade-off and draw remain hidden during outgoing flight");
+  await tick();check(eq(cardIds("discards"),sorted(afterTrade.discard[0]))&&!cardIds("spectator-hand").includes(newCard)&&Number($("deck").textContent)===beforeTrade.deck.length,"Discard lands before next draw is revealed");
+  await tick();check(eq(cardIds("spectator-hand"),sorted(afterTrade.hands[1]))&&Number($("deck").textContent)===afterTrade.deck.length,"Draw only appears on landing");
+  await remaining();check(document.body.children.length===0&&!$("playback-step").disabled,"Animation completes without another decision");
+  await oneStep();await remaining(); // Other player's Trade-off.
+  const beforeOffer=current().state;await oneStep();
+  const pendingOffer=current().state;check(pendingOffer.phase==="choose"&&offerIds().length===0,"Offer destination starts empty");
+  check(eq(tableCounts(),beforeOffer.table.map(E.counts)),"No table changes while offer flies");
+  await tick();check(eq(offerIds(),sorted(pendingOffer.pending.groups.flat())),"Offer shown only on arrival");await remaining();
+  await oneStep();const chosen=current().state;
+  check(offerIds().length===0&&eq(tableCounts(),pendingOffer.table.map(E.counts)),"Choice flies from empty offer slots before table counters change");
+  await tick();check(eq(tableCounts(),chosen.table.map(E.counts)),"Choice allocation appears at landing");
+  await remaining();
+  clicks("playback-toggle");let guard=0,scoring=false;
+  while(timers.size&&guard++<100){
+    const prior=current().state;await tick();const after=current().state;
+    if(!scoring&&["roundEnd","gameOver"].includes(after.phase)){
+      scoring=true;check($("result-panel").hidden,"Round result not shown at start of scoring flight");
+      check(eq(tableCounts(),prior.table.map(E.counts))||eq(tableCounts(),after.table.map(E.counts)),"Secret counters withheld before reveal");
+    }
+  }
+  check(scoring&&["roundEnd","gameOver"].includes(current().state.phase)&&timers.size===0&&!$("result-panel").hidden,"Continuous playback settles then stops at scoring");
+  press("a");
   const fixture=require("./recorded-games.json").find(f=>f.rounds.length>1),finished=I.restore(fixture.fragment);
   const firstRecord=JSON.parse(S.encode(finished.players,finished.state,finished.archive,null,[],0)).rounds[0];
   const first=S.restore(JSON.stringify({schema:2,players:["0.1","0.2"],decisionSeed:0,selectedAction:null,selected:[],rounds:[firstRecord]}));

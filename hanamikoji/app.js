@@ -29,7 +29,7 @@
   const firstStarter=()=>state.starter^((state.round-1)%2),orderedPlayers=()=>firstStarter()===0?players.slice():players.slice().reverse();
   const actor=()=>state.phase==="act"?state.turn:state.phase==="choose"?1-state.pending.actor:null;
   const playerNumber=p=>p===firstStarter()?1:2;
-  let viewer=0,handover=localTwo()&&actor()!==null,paused=true,stepPending=false,animating=false,animationTimer=null,flights=[],epoch=0;
+  let viewer=0,handover=localTwo()&&actor()!==null,paused=true,stepPending=false,animating=false,animationTimer=null,flights=[],markerMotions=[],lastSaved=true,epoch=0;
   function orient(v,seat){
     if(seat===0)return v;
     const swap=x=>[x[1],x[0]],flip=x=>x===null?null:1-x;
@@ -149,7 +149,12 @@
     }
     return n;
   }
-  function renderBoard(v){
+  function arrivalSlot(){const n=el("span","card arrival-slot");n.setAttribute("aria-hidden","true");return n;}
+  function handWithArrival(ids,draw,p,make){
+    const slot=draw?.player===p?draw.id:null;
+    return [...ids.slice().sort((a,b)=>a-b).map(make),...(slot===null?[]:[arrivalSlot()])];
+  }
+  function renderBoard(v,position=state,draw=null){
     document.title="Hanamikoji · "+(online?(online.mode==="live"?"Online (live)":"Online (turn links)"):localTwo()?"Local 2-player":spectator()?"v"+players[0]+" vs. v"+players[1]:"Bot v"+players[1]);
     $("bottom-name").textContent=name(0);$("top-name").textContent=name(1);
     $("bot-version").textContent=isBot(1^viewer)?"· v"+players[1^viewer]:online?"· Human":"";
@@ -158,7 +163,7 @@
     $("round").textContent=v.round;$("deck").textContent=v.deckSize;
     $("bot-hand").textContent="("+v.handSizes[1]+")";
     show("spectator-hand",spectator());
-    $("spectator-hand").replaceChildren(...(spectator()?E.view(state,1).hand.slice().sort((a,b)=>a-b).map(id=>card(id)):[]));
+    $("spectator-hand").replaceChildren(...(spectator()?handWithArrival(E.view(position,1).hand,draw,1,id=>card(id)):[]));
     renderScore("bot-score",v,1);renderScore("human-score",v,0);
     $("bot-actions").replaceChildren(...actionMarkers(v,1));
     $("board").replaceChildren(...boardColumns(v));
@@ -192,7 +197,7 @@
       return col;
     });
   }
-  function renderAction(v){
+  function renderAction(v,draw=null){
     const allowed=canPlay()&&players[viewer]==="local",forced=allowed&&forcedFinal(v),canAct=allowed&&v.phase==="act"&&v.turn===0&&!forced;
     const limit=selection.limit(v),ready=allowed?selection.action(v,selected):null;
     show("action-panel",v.phase==="act"||v.phase==="choose");
@@ -209,7 +214,7 @@
       });return b;
     }));
     $("hand-size").textContent="("+v.hand.length+")";
-    $("hand").replaceChildren(...v.hand.slice().sort((a,b)=>a-b).map((id,i)=>{
+    $("hand").replaceChildren(...handWithArrival(v.hand,draw,viewer,id=>{
       const index=selected.indexOf(id),marked=canAct&&index>=0;
       return card(id,{selected:marked,disabled:!canAct||(!marked&&selected.length>=limit),badge:marked&&selected.length===4?(index<2?"A":"B"):null,click:event=>{
         if(!canPlay()||players[viewer]!=="local")return;
@@ -217,20 +222,20 @@
         if(next===selected)return;
         const focused=document.activeElement===event.currentTarget;
         selected=next;render();
-        if(focused)$("hand").children[i]?.focus({preventScroll:true});
+        if(focused)$("hand").querySelector?.('[data-card-id="'+id+'"]')?.focus({preventScroll:true});
       }});
     }));
     $("hint").textContent=forced?"Playing final "+E.actions[forced.action].name+"…":!canAct?"":!selected.length?"Select cards, then an action.":ready===4?"Pairs A and B · tap Competition":ready?"Tap "+E.actions[ready].name:"Select or deselect cards.";
   }
-  function renderChoice(v){
+  function renderChoice(v,maskOffer=false,caption=""){
     show("choice-panel",v.phase==="choose");
     if(v.phase!=="choose")return;
     const human=v.pending.actor===1&&players[viewer]==="local",box=$("choice-panel"),gift=v.pending.action===3;
-    box.replaceChildren(el("h2","",human?(gift?"Choose one card":"Choose one pair"):name(v.pending.actor)+" offered"),el("p","muted small",human?"Your selection goes to your side; the opponent receives the rest.":name(1-v.pending.actor)+" to choose."));
+    box.replaceChildren(el("h2","",maskOffer?caption:human?(gift?"Choose one card":"Choose one pair"):name(v.pending.actor)+" offered"),el("p","muted small",maskOffer?"":human?"Your selection goes to your side; the opponent receives the rest.":name(1-v.pending.actor)+" to choose."));
     const grid=el("div","offer-grid");
     v.pending.groups.forEach((g,i)=>{
       const b=el("button","offer-group");b.type="button";b.disabled=!human||!canPlay();b.append(el("span","",gift?"Card "+(i+1):"Pair "+String.fromCharCode(65+i)));
-      const cards=el("span","offer-cards");g.forEach(id=>cards.append(card(id)));b.append(cards);
+      const cards=el("span","offer-cards");g.forEach(id=>cards.append(maskOffer?arrivalSlot():card(id)));b.append(cards);
       b.addEventListener("click",()=>{if(!canPlay()||players[viewer]!=="local"||state.phase!=="choose"||state.pending.actor===viewer)return;commitChoice(viewer,i);});grid.append(b);
     });
     box.append(grid);
@@ -419,51 +424,69 @@
   function renderPlayback(){
     show("spectator-controls",spectator());
     $("animation-toggle").setAttribute("aria-pressed",String(animations));
-    $("animation-toggle").title=animations?"Disable animations":"Enable animations";
+    $("animation-toggle").title=(animations?"Disable animations":"Enable animations")+" (A)";
     showSvg("animation-slash",!animations);
-    $("playback-toggle").disabled=actor()===null;
-    $("playback-toggle").title=paused?"Play":"Pause";
+    $("playback-toggle").disabled=actor()===null&&!animating;
+    $("playback-toggle").title=(paused?"Play":"Pause")+" (Space)";
+    $("playback-label").textContent=paused?"Play":"Pause";
     $("playback-toggle").setAttribute("aria-label",paused?"Play":"Pause");
     showSvg("playback-play",paused);showSvg("playback-pause",!paused);
     $("playback-step").disabled=!paused||stepPending||animating||actor()===null;
   }
-  function render(){
-    updateHandover();
+  function savePosition(){
     const changed=replay.record(state);
     if(changed)decisionSeed=Save.randomSeed();
-    const saved=persist(),raw=ownView(),v=handover?{...raw,hand:[],secret:[],discard:[]}:raw;
+    lastSaved=persist();
+  }
+  function render(){
+    updateHandover();savePosition();
+    if(animating){renderPlayback();return;}
+    renderPosition(state);
+  }
+  // Render a presentation snapshot, never mutate the authoritative state.
+  // During a flight the next observation is not yet painted or described.
+  function renderPosition(position,stage=null){
+    const raw=orient(E.view(position,viewer),viewer),v=handover?{...raw,hand:[],secret:[],discard:[]}:raw;
     let status;
     if(v.phase==="gameOver")status=name(v.winner)+(name(v.winner)==="You"?" won the game":" wins");
     else if(v.phase==="roundEnd")status="Round scored · next round available";
     else if(handover)status="Pass to "+seatName(actor());
-    else if(spectator())status=name(actor())+(state.phase==="choose"?" to choose":" to play")+(paused?" · Paused":"");
-    else if(localTwo())status=name(0)+(state.phase==="choose"?" to choose":" to play");
+    else if(spectator())status=name(v.phase==="choose"?1-v.pending.actor:v.turn)+(v.phase==="choose"?" to choose":" to play")+(paused?" · Paused":"");
+    else if(localTwo())status=name(0)+(v.phase==="choose"?" to choose":" to play");
     else if(v.phase==="choose")status=v.pending.actor===1?"Your choice":"Opponent is choosing…";
     else status=v.turn===0?(forcedFinal(v)&&canPlay()?"Playing final action…":"Your turn"):online?"Opponent’s turn":"Opponent is thinking…";
     if(online&&v.phase!=="gameOver"&&online.mode==="live"&&!networkReady)status=networkStatus||"Connecting…";
-    if(online&&online.mode==="links"&&Online.nextActor(state)===1)status="Send turn link";
-    $("status").textContent=status+(!saved?" · Not saved":restoreIssue?" · Previous save unavailable":"");
-    $("status").title=!saved?"Browser storage unavailable; a reload may lose this match.":restoreIssue?"The previous match could not be restored.":"Match saved locally";
+    if(online&&online.mode==="links"&&Online.nextActor(position)===1)status="Send turn link";
+    if(stage)status=stage.caption;
+    $("status").textContent=status+(!lastSaved?" · Not saved":restoreIssue?" · Previous save unavailable":"");
+    $("status").title=!lastSaved?"Browser storage unavailable; a reload may lose this match.":restoreIssue?"The previous match could not be restored.":"Match saved locally";
     restoreIssue=false;
     $("play-area").dataset.phase=v.phase;
-    renderOnline();renderPlayback();
-    renderBoard(v);renderAction(v);renderChoice(v);renderResult(v);
+    if(!stage)renderOnline();
+    renderPlayback();
+    renderBoard(v,position,stage?.draw);renderAction(v,stage?.draw);renderChoice(v,stage?.maskOffer,stage?.caption);renderResult(v);
     if(handover){
       replaceWithBacks("secret",raw.secretSizes[0],"Hidden secret");
       replaceWithBacks("discards",raw.discardSizes[0],"Hidden discards");
       for(const id of ["replay-human-hand","replay-bot-hand","replay-secret","replay-discards","replay-bot-secret","replay-bot-discards","replay-unused","replay-event","replay-offer-groups"])$(id).replaceChildren();
       $("export-text").value="";
     }else{replaceWithCards("secret",v.secret);replaceWithCards("discards",v.discard);}
-    if(v.revealedUnused!==null||spectator())replaceWithCards("unused",[spectator()?state.removed:v.revealedUnused]);
+    if(v.revealedUnused!==null||spectator())replaceWithCards("unused",[spectator()?position.removed:v.revealedUnused]);
     else replaceWithBacks("unused",1,"Unused card (face down)");
-    const other=spectator()?E.view(state,1):null;
+    const other=spectator()?E.view(position,1):null;
     if(v.revealedSecrets||other)replaceWithCards("bot-secret",v.revealedSecrets?v.revealedSecrets[1]:other.secret);
     else replaceWithBacks("bot-secret",v.secretSizes[1],"Opponent's unrevealed secret");
     if(v.revealedDiscards||other)replaceWithCards("bot-discards",v.revealedDiscards?v.revealedDiscards[1]:other.discard);
     else replaceWithBacks("bot-discards",v.discardSizes[1],"Opponent's face-down discard");
-    renderHistory(v);
-    if(replayAt&&$("history-dialog").open&&!handover)renderReplay();
-    syncHandover();
+    if(stage?.maskSecrets){
+      $("secret").replaceChildren(...v.secret.map(()=>arrivalSlot()));
+      $("bot-secret").replaceChildren(...Array.from({length:v.secretSizes[1]},arrivalSlot));
+    }
+    if(!stage){
+      renderHistory(v);
+      if(replayAt&&$("history-dialog").open&&!handover)renderReplay();
+      syncHandover();
+    }
   }
   function canPlay(){return !joining&&!handover&&!animating&&(!online||online.mode==="links"||networkReady);}
   function schedule(){
@@ -489,20 +512,28 @@
     },animations?(spectator()?80:150):0);
   }
   function pauseSpectator(){
-    if(!spectator())return;
-    paused=true;stepPending=false;pauseActions();render();
+    // Opening any dialog settles an in-flight move. Only spectators pause
+    // automatic play; normal opponents can still move while a dialog is open.
+    if(spectator()){paused=true;stepPending=false;pauseActions();render();}
+    else if(animating){finishAnimation();render();schedule();}
   }
+  function clearFlights(){for(const n of flights)n.remove();flights=[];}
   function finishAnimation(){
     if(animationTimer!==null){clearTimeout(animationTimer);animationTimer=null;}
-    for(const n of flights)n.remove();flights=[];animating=false;
+    clearFlights();
+    for(const m of markerMotions)m.cancel?.();markerMotions=[];
+    animating=false;
+    if(spectator()&&actor()===null){paused=true;stepPending=false;}
   }
-  function shouldAnimate(){return animations&&typeof document.body?.append==="function"&&!(typeof window.matchMedia==="function"&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)&&typeof Element!=="undefined"&&typeof Element.prototype.animate==="function";}
+  function settleAnimation(){finishAnimation();render();schedule();}
+  function shouldAnimate(){return animations&&!document.hidden&&!document.querySelector("dialog[open]")&&typeof document.body?.append==="function"&&!(typeof window.matchMedia==="function"&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)&&typeof Element!=="undefined"&&typeof Element.prototype.animate==="function";}
   function rect(n){if(!n?.getBoundingClientRect)return null;const r=n.getBoundingClientRect();return r.width&&r.height?r:null;}
+  function handBox(p){return $(p===viewer?"hand":spectator()?"spectator-hand":"bot-hand");}
   function handOrigin(p,id){
-    const lower=p===viewer,box=$(lower?"hand":spectator()?"spectator-hand":"bot-hand");
+    const box=handBox(p);
     return rect(box.querySelector?.('[data-card-id="'+id+'"]'))||rect(box)||rect($("deck"));
   }
-  function fly(id,from,to,back=false,delay=0){
+  function fly(id,from,to,back=false,duration=680,delay=0){
     if(!from||!to)return;
     const n=back?el("span","card back"):card(id);
     n.classList.add("flight-card");n.setAttribute("aria-hidden","true");
@@ -511,36 +542,83 @@
     n.style.left=x+"px";n.style.top=y+"px";n.style.width=width+"px";n.style.height=height+"px";
     document.body.append(n);flights.push(n);
     const dx=to.left+to.width/2-x-width/2,dy=to.top+to.height/2-y-height/2;
-    n.animate([{transform:"translate(0,0)",opacity:.94},{transform:"translate(0,0)",opacity:1,offset:.22},{transform:"translate("+dx+"px,"+dy+"px) scale(.75)",opacity:1,offset:.85},{transform:"translate("+dx+"px,"+dy+"px) scale(.58)",opacity:0}],{duration:900,delay,fill:"both",easing:"ease-in-out"});
+    const scale=Math.min(1.25,Math.max(.3,Math.min(to.width/width,to.height/height)));
+    n.animate([{transform:"translate(0,0)",opacity:1},{transform:"translate(0,0)",opacity:1,offset:.16},{transform:"translate("+dx+"px,"+dy+"px) scale("+scale+")",opacity:1}],{duration,delay,fill:"both",easing:"ease-in-out"});
   }
-  function tableTarget(p,id){const col=$("board").children[E.suitOf(id)];return rect(col?.children[p===viewer?2:0])||rect(col);}
+  function tableTarget(p,id){
+    const col=$("board").children[E.suitOf(id)],row=col?.children[p===viewer?2:0],r=rect(row)||rect(col);
+    if(!r)return null;
+    const width=Math.min(r.width,r.height,24);
+    return {left:r.left+(r.width-width)/2,top:r.top,width,height:r.height};
+  }
+  const snapshot=s=>JSON.parse(JSON.stringify(s));
   function animationOrigins(kind,p,ids){
     if(!shouldAnimate())return null;
-    return {kind,p,ids,from:ids.map(id=>kind==="choice"?rect($("choice-panel").querySelector?.('[data-card-id="'+id+'"]'))||rect($("choice-panel")):handOrigin(p,id)),
-      deck:rect($("deck")),draws:state.draws.map(x=>x.length),beforeOwners:state.owners.slice(),secretFrom:[rect($("secret")),rect($("bot-secret"))]};
+    return {kind,p,ids,before:snapshot(state),from:ids.map(id=>kind==="choice"?rect($("choice-panel").querySelector?.('[data-card-id="'+id+'"]'))||rect($("choice-panel")):handOrigin(p,id))};
   }
   function animateTransition(info){
-    if(!info||handover){finishAnimation();return false;}
-    const {kind,p,ids,from}=info;
+    if(!info||handover)return false;
+    const {kind,p,ids,from,before}=info,base=snapshot(state);
+    const scored=base.phase==="gameOver"||base.phase==="roundEnd";
+    let draw=null;
+    for(let q=0;q<2;q++)if(base.draws[q].length>before.draws[q].length){
+      const id=base.draws[q].pop();base.hands[q]=base.hands[q].filter(c=>c!==id);base.deck.push(id);draw={player:q,id};
+    }
+    // The engine scores atomically; the display first shows just the public
+    // allocations, then reveals Secrets and finally awards the suits.
+    if(scored){base.phase="act";base.winner=null;base.owners=before.owners.slice();base.events=base.events.filter(e=>e.kind!=="score");}
+    const later=(delay,fn)=>{animationTimer=setTimeout(()=>{animationTimer=null;if(!animating)return;try{fn();}catch{settleAnimation();}},delay);};
+    const hold=()=>{clearFlights();renderPosition(state,{caption:scored?"Round scored":state.phase==="choose"?name((1-state.pending.actor)^viewer)+" to choose":name(state.turn^viewer)+" to play"});later(240,settleAnimation);};
+    function reveal(){
+      renderPosition(base,{caption:"Revealing Secrets…"});
+      const origins=[rect($("secret")),rect($("bot-secret"))];
+      renderPosition(base,{caption:"Revealing Secrets…",maskSecrets:true});
+      for(let q=0;q<2;q++)for(const id of state.secret[q])fly(id,origins[q===viewer?0:1],tableTarget(q,id),false,460);
+      later(460,()=>{
+        clearFlights();
+        const awarded=snapshot(base);
+        awarded.table=state.table.map((cards,q)=>cards.concat(state.secret[q]));
+        renderPosition(awarded,{caption:"Awarding suits…",maskSecrets:true});
+        let moving=false;
+        state.owners.forEach((owner,i)=>{
+          if(owner===before.owners[i])return;
+          const tile=$("board").children[i]?.children[1],m=tile?.children[0],r=rect(m),t=rect(tile);
+          if(!r||!t||!m?.animate)return;
+          const center=owner===null?t.top+t.height/2:owner===viewer?t.top+t.height-r.height/2-1:t.top+r.height/2+1;
+          markerMotions.push(m.animate([{translate:"0px 0px"},{translate:"0px "+(center-r.top-r.height/2)+"px"}],{duration:320,fill:"forwards",easing:"ease-in-out"}));moving=true;
+        });
+        later(moving?320:100,hold);
+      });
+    }
+    function landed(){
+      clearFlights();
+      if(scored){reveal();return;}
+      if(draw){
+        renderPosition(base,{caption:name(draw.player^viewer)+" drawing…",draw});
+        const box=handBox(draw.player),target=rect(box.querySelector?.(".arrival-slot"))||rect(box);
+        fly(draw.id,rect($("deck")),target,true,430);
+        later(430,hold);
+      }else hold();
+    }
+    let moving=snapshot(base),caption;
     if(kind==="choice"){
       const e=state.events.filter(e=>e.kind==="choice").at(-1);
-      ids.forEach((id,i)=>fly(id,from[i],tableTarget(e.taken.includes(id)?p:1-p,id)));
+      moving=before;caption="Allocating cards…";
+      renderPosition(moving,{caption,maskOffer:true});
+      ids.forEach((id,i)=>fly(id,from[i],tableTarget(e.taken.includes(id)?p:1-p,id),false,680,i*25));
     }else if(kind===1||kind===2){
+      if(kind===1)moving.secret=before.secret;else moving.discard=before.discard;
+      caption=name(p^viewer)+" · "+E.actions[kind].name;
+      renderPosition(moving,{caption});
       const target=rect($(p===viewer?(kind===1?"secret":"discards"):(kind===1?"bot-secret":"bot-discards")));
-      ids.forEach((id,i)=>fly(id,from[i],target,p!==viewer&&!spectator(),i*60));
+      ids.forEach((id,i)=>fly(id,from[i],target,p!==viewer&&!spectator(),680,i*25));
     }else{
-      ids.forEach((id,i)=>fly(id,from[i],rect($("choice-panel").querySelector?.('[data-card-id="'+id+'"]'))||rect($("choice-panel")),false,i*45));
+      caption=name(p^viewer)+" · "+E.actions[kind].name;
+      renderPosition(moving,{caption,maskOffer:true});
+      const slots=$("choice-panel").querySelectorAll?.(".arrival-slot")??[];
+      ids.forEach((id,i)=>fly(id,from[i],rect(slots[i])||rect($("choice-panel")),p!==viewer&&!spectator(),680,i*25));
     }
-    for(let q=0;q<2;q++)if(state.draws[q].length>info.draws[q]){
-      const id=state.draws[q].at(-1);
-      fly(id,info.deck,handOrigin(q,id),q!==viewer&&!spectator(),500);
-    }
-    if(state.phase==="gameOver"||state.phase==="roundEnd"){
-      for(let q=0;q<2;q++)for(const id of state.secret[q])fly(id,info.secretFrom[q===viewer?0:1],tableTarget(q,id),false,450);
-      state.owners.forEach((owner,i)=>{if(owner!==info.beforeOwners[i])$("board").children[i]?.querySelector?.(".favor")?.animate([{opacity:.35,transform:"scale(.8)"},{opacity:1,transform:"scale(1)"}],{duration:500,delay:800});});
-    }
-    if(!flights.length){finishAnimation();return false;}
-    animationTimer=setTimeout(()=>{finishAnimation();render();schedule();},1550);return true;
+    later(680+Math.max(0,ids.length-1)*25,landed);return true;
   }
   function commitMove(p,action,cards){
     const info=animationOrigins(action,p,cards);E.play(state,p,action,cards);afterMove(info);
@@ -550,12 +628,13 @@
   }
   function afterMove(info=null,publish=true){
     clearSelection();updateHandover();
-    if(actor()===null&&spectator()){paused=true;stepPending=false;}
     animating=!!info&&!handover;
-    render();if(publish&&online?.mode==="live")transport?.publish();
-    let started=false;
-    try{started=animateTransition(info);}catch{finishAnimation();}
-    if(!started){if(info)render();schedule();}
+    if(animating){
+      savePosition();
+      try{if(!animateTransition(info)){finishAnimation();render();}}catch{finishAnimation();render();}
+    }else{finishAnimation();render();}
+    if(publish&&online?.mode==="live")transport?.publish();
+    if(!animating)schedule();
   }
   function stopTransport(){
     const previous=transport;transport=null;networkReady=false;previous?.stop();
@@ -650,7 +729,7 @@
         if(!online||online.room!==meta.room||online.seat!==meta.seat)throw Error("Wrong game.");
         const order=Online.compare(Online.canonical(online,state,archive),canonical);
         if(order>0){
-          pauseActions();
+          const interrupted=animating;pauseActions();if(interrupted)render();
           let info=null;
           if(r.state.round===state.round){
             const added=r.state.events.slice(state.events.length).filter(e=>e.kind!=="score");
@@ -757,7 +836,7 @@
     if(!animations&&animating){finishAnimation();render();schedule();}else renderPlayback();
   });
   $("playback-toggle").addEventListener("click",()=>{
-    if(!spectator()||actor()===null)return;
+    if(!spectator()||actor()===null&&!animating)return;
     if(paused){paused=false;stepPending=false;render();schedule();}
     else pauseSpectator();
   });
@@ -780,8 +859,14 @@
   $("history-toggle").addEventListener("click",openHistory);
   document.addEventListener("keydown",e=>{
     if(e.defaultPrevented||e.repeat||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||editingText(e.target))return;
-    if(e.key.toLowerCase()==="h"&&!document.querySelector("dialog[open]")){
-      e.preventDefault();openHistory();
+    const key=e.key.toLowerCase();
+    if(key==="a"||key==="m"){
+      e.preventDefault();$(key==="a"?"animation-toggle":"music-toggle").click();return;
+    }
+    if(document.querySelector("dialog[open]"))return;
+    if(key==="h"){e.preventDefault();openHistory();}
+    else if(spectator()&&(key===" "||key==="n")){
+      e.preventDefault();const control=$(key===" "?"playback-toggle":"playback-step");if(!control.disabled)control.click();
     }
   });
   $("export-toggle").addEventListener("click",openExport);

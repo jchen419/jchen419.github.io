@@ -2,15 +2,15 @@
 (function musicMain(){
   const button=document.getElementById("music-toggle");
   const audio=document.getElementById("background-music");
-  const note=button.querySelector(".music-note"),pause=button.querySelector(".music-pause");
+  const slash=button.querySelector(".music-slash");
   const track=new URL("Shakuhachi_in_the_Moonlight.ogg?v=9debd73b56d0",document.baseURI).href;
   const cacheName="hanamikoji-music-v1";
   let enabled=true,ready=false,preparing=null,retryOnGesture=true,attempt=0;
   function update(){
     const playing=!audio.paused&&!audio.ended;
     button.setAttribute("aria-pressed",String(playing));
-    button.title=playing?"Pause music":"Play music";
-    note.toggleAttribute("hidden",playing);pause.toggleAttribute("hidden",!playing);
+    button.title=playing?"Pause music (M)":"Play music (M)";
+    slash.toggleAttribute("hidden",playing);
   }
   // Cache the complete file, not individual media ranges; one blob URL serves
   // every play, pause and loop for this page, even across games.
@@ -66,7 +66,7 @@
   }
   button.addEventListener("click",toggle);
   document.addEventListener("click",onGesture);
-  document.addEventListener("keydown",event=>{if(!event.repeat)onGesture(event);});
+  document.addEventListener("keydown",event=>{if(!event.repeat&&!event.defaultPrevented)onGesture(event);});
   audio.addEventListener("play",update);
   audio.addEventListener("playing",()=>{retryOnGesture=false;update();});
   audio.addEventListener("pause",update);
