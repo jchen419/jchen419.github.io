@@ -71,7 +71,7 @@
     return new Promise((resolve,reject)=>{
       try{
         if(!worker){
-          worker=new Worker("bot-worker.js?v=1.10.0");
+          worker=new Worker("bot-worker.js?v=2.0.0");
           worker.onmessage=e=>{
             const job=workerJob;if(!job||e.data.id!==job.id)return;
             workerJob=null;

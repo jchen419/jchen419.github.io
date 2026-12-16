@@ -197,3 +197,7 @@ In local two-player games, the device stays with the last confirmed viewer until
 App v1.14.1 simplifies the handoff instruction to name the player passing the device and its recipient.
 
 App v1.14.2 shows the round and upcoming move number in each handoff dialog, using History's event numbering (including offer choices and automatic actions). Regression tests check local History descriptions, accessibility labels, and replay frames from both player perspectives. During the active round, only the confirmed player's private cards and public moves are shown; completed rounds reveal both sides. The handoff clears private history and replay content. This is shared-device UI privacy, not a security boundary: portable game codes and browser storage contain the complete match.
+
+## Version 2.0.0
+
+The app's major version now reflects the breaking game-code change introduced with independent player controllers in v1.10.0. Game codes remain format 2, local saves remain schema 2, and existing format-2 codes and saves are unchanged. Format-1 game codes are not supported; legacy browser autosaves still migrate on startup. This release includes the spectator, animation, victory celebration, and local handoff improvements through v1.14.2. No bot algorithms, rules, or serialization behavior change in this version bump. App cache keys are refreshed for the public release; bot versions and the music asset cache key are unchanged.
