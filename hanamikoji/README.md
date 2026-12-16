@@ -171,3 +171,7 @@ The arrival-slot outline was changed from dotted to dashed in app v1.12.1. Timin
 In app v1.12.2, offer outlines appear only while cards are arriving. Allocation uses invisible placeholders to preserve the offer layout without flashing dashed borders.
 
 In app v1.12.3, the draw placeholder reserves the drawn card's sorted position in each visible hand, so the arriving card stays in the same position when revealed. Hidden opponent hands still use the card-count destination.
+
+## Spectator round controls and victory fireworks (app v1.13.0)
+
+At a nonterminal round boundary, Play (Space) deals the next round and resumes automatic decisions; Step (N) deals the next round and remains paused. The Next round button remains available. Each round still pauses after scoring. A newly completed human win against a bot, or a completed bot-versus-bot match, plays three staggered gold, pink and aqua fireworks after the result is displayed. Each burst is approximately 30% of the viewport width, capped to fit short screens. The effect lasts about 1.6 seconds, does not intercept input, respects the Animation toggle and reduced-motion preference, and is not repeated for restored or imported games. No engine or save-format changes.

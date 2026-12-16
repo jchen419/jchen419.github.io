@@ -30,6 +30,7 @@
   const actor=()=>state.phase==="act"?state.turn:state.phase==="choose"?1-state.pending.actor:null;
   const playerNumber=p=>p===firstStarter()?1:2;
   let viewer=0,handover=localTwo()&&actor()!==null,paused=true,stepPending=false,animating=false,animationTimer=null,flights=[],markerMotions=[],lastSaved=true,epoch=0;
+  let fireworks=null,fireworksTimer=null;
   function orient(v,seat){
     if(seat===0)return v;
     const swap=x=>[x[1],x[0]],flip=x=>x===null?null:1-x;
@@ -243,6 +244,12 @@
     });
     box.append(grid);
   }
+  function advanceRound(continuous=false){
+    if(state.phase!=="roundEnd"||!canPlay()||online&&Online.nextActor(state)!==0)return;
+    pauseActions();paused=!continuous;stepPending=false;
+    archive.push(E.view(state,0));state=E.nextRound(state);if(localTwo())handover=true;
+    afterMove();
+  }
   function renderResult(v){
     const ended=v.phase==="gameOver"||v.phase==="roundEnd";show("result-panel",ended);
     if(!ended)return;
@@ -252,11 +259,11 @@
     const b=el("button","primary",over?"Play again":waiting?"Waiting for opponent":"Next round");b.type="button";
     b.disabled=!over&&(waiting||!canPlay());
     b.addEventListener("click",()=>{
-      if(over&&online){hostStarter=firstStarter();openOnline(true);return;}
-      if(!canPlay()||online&&!over&&Online.nextActor(state)!==0)return;
+      if(!over){advanceRound();return;}
+      if(online){hostStarter=firstStarter();openOnline(true);return;}
+      if(!canPlay())return;
       pauseActions();paused=true;stepPending=false;
-      if(over){const starter=firstStarter();archive=[];replay.clear();closeReplay();state=E.newGame(Math.random,starter);if(localTwo())handover=true;}
-      else{archive.push(E.view(state,0));state=E.nextRound(state);if(localTwo())handover=true;}
+      const starter=firstStarter();archive=[];replay.clear();closeReplay();state=E.newGame(Math.random,starter);if(localTwo())handover=true;
       afterMove();
     });s.append(b);
   }
@@ -429,12 +436,15 @@
     $("animation-toggle").setAttribute("aria-pressed",String(animations));
     $("animation-toggle").title=(animations?"Disable animations":"Enable animations")+" (A)";
     showSvg("animation-slash",!animations);
-    $("playback-toggle").disabled=actor()===null&&!animating;
-    $("playback-toggle").title=(paused?"Play":"Pause")+" (Space)";
+    const nextRound=state.phase==="roundEnd"&&!animating;
+    $("playback-toggle").disabled=actor()===null&&(animating?paused:!nextRound);
+    $("playback-toggle").title=(nextRound?"Play next round":paused?"Play":"Pause")+" (Space)";
     $("playback-label").textContent=paused?"Play":"Pause";
-    $("playback-toggle").setAttribute("aria-label",paused?"Play":"Pause");
+    $("playback-toggle").setAttribute("aria-label",nextRound?"Play next round":paused?"Play":"Pause");
     showSvg("playback-play",paused);showSvg("playback-pause",!paused);
-    $("playback-step").disabled=!paused||stepPending||animating||actor()===null;
+    $("playback-step").disabled=!paused||stepPending||animating||actor()===null&&!nextRound;
+    $("playback-step").title=(nextRound?"Deal next round":"Step one decision")+" (N)";
+    $("playback-step").setAttribute("aria-label",nextRound?"Deal next round":"Step one decision");
   }
   function savePosition(){
     const changed=replay.record(state);
@@ -517,6 +527,7 @@
   function pauseSpectator(){
     // Opening any dialog settles an in-flight move. Only spectators pause
     // automatic play; normal opponents can still move while a dialog is open.
+    clearFireworks();
     if(spectator()){paused=true;stepPending=false;pauseActions();render();}
     else if(animating){finishAnimation();render();schedule();}
   }
@@ -528,7 +539,39 @@
     animating=false;
     if(spectator()&&actor()===null){paused=true;stepPending=false;}
   }
-  function settleAnimation(){finishAnimation();render();schedule();}
+  function clearFireworks(){
+    if(fireworksTimer!==null){clearTimeout(fireworksTimer);fireworksTimer=null;}
+    fireworks?.remove();fireworks=null;
+  }
+  function celebrateWin(){
+    // Only celebrate a newly animated match result, never an import/repaint.
+    // Spectator wins and local human wins against a bot qualify.
+    if(state.phase!=="gameOver"||!(spectator()||!online&&players[0]==="local"&&isBot(1)&&state.winner===0)||!shouldAnimate())return;
+    clearFireworks();
+    const overlay=el("div","victory-fireworks");overlay.setAttribute("aria-hidden","true");
+    const bursts=[[25,27,"#f6d27d",0],[74,35,"#f39bc2",170],[48,63,"#9adfe0",340]];
+    for(const [x,y,color,delay] of bursts){
+      const burst=el("span","firework-burst");
+      burst.style.setProperty("--cx",x+"%");burst.style.setProperty("--cy",y+"%");
+      burst.style.setProperty("--spark-color",color);burst.style.setProperty("--burst-delay",delay+"ms");
+      // Two irregular radial rings. No game RNG calls or full-screen flash.
+      for(let ring=0;ring<2;ring++){
+        const count=ring?16:32;
+        for(let i=0;i<count;i++){
+          const spark=el("span","firework-spark"),angle=360*i/count+(ring?9:0);
+          const variation=((i*7+ring*3)%11)/10,reach=(ring?.42:.78)+variation*(ring?.19:.22);
+          spark.style.setProperty("--angle",angle+"deg");
+          spark.style.setProperty("--reach","min("+(15*reach).toFixed(2)+"vw, "+(22*reach).toFixed(2)+"vh)");
+          spark.style.setProperty("--spark-delay",((i*13)%37)+"ms");
+          burst.append(spark);
+        }
+      }
+      overlay.append(burst);
+    }
+    document.body.append(overlay);fireworks=overlay;
+    fireworksTimer=setTimeout(clearFireworks,1600);
+  }
+  function settleAnimation(){finishAnimation();render();celebrateWin();schedule();}
   function shouldAnimate(){return animations&&!document.hidden&&!document.querySelector("dialog[open]")&&typeof document.body?.append==="function"&&!(typeof window.matchMedia==="function"&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)&&typeof Element!=="undefined"&&typeof Element.prototype.animate==="function";}
   function rect(n){if(!n?.getBoundingClientRect)return null;const r=n.getBoundingClientRect();return r.width&&r.height?r:null;}
   function handBox(p){return $(p===viewer?"hand":spectator()?"spectator-hand":"bot-hand");}
@@ -655,7 +698,7 @@
   function stopTransport(){
     const previous=transport;transport=null;networkReady=false;previous?.stop();
   }
-  function pauseActions(){epoch++;if(timer!==null){clearTimeout(timer);timer=null;}stopSearch();finishAnimation();}
+  function pauseActions(){epoch++;if(timer!==null){clearTimeout(timer);timer=null;}stopSearch();finishAnimation();clearFireworks();}
   function clearLink(){try{if(/^#(?:(?:room|turn|game)=|2\.)/.test(location.hash))window.history.replaceState(null,"",location.href.split("#")[0]);}catch{}}
   function shareBase(){
     if(location.protocol==="file:")return "https://jchen419.github.io/hanamikoji/";
@@ -849,15 +892,18 @@
   });
   $("animation-toggle").addEventListener("click",()=>{
     animations=!animations;try{localStorage.setItem("hanamikoji.animations",animations?"on":"off");}catch{}
+    if(!animations)clearFireworks();
     if(!animations&&animating){finishAnimation();render();schedule();}else renderPlayback();
   });
   $("playback-toggle").addEventListener("click",()=>{
-    if(!spectator()||actor()===null&&!animating)return;
+    if(!spectator()||$("playback-toggle").disabled)return;
+    if(state.phase==="roundEnd"&&!animating){advanceRound(true);return;}
     if(paused){paused=false;stepPending=false;render();schedule();}
     else pauseSpectator();
   });
   $("playback-step").addEventListener("click",()=>{
-    if(!spectator()||!paused||stepPending||animating||actor()===null)return;
+    if(!spectator()||$("playback-step").disabled)return;
+    if(state.phase==="roundEnd"){advanceRound();return;}
     stepPending=true;renderPlayback();schedule();
   });
   $("rules-toggle").addEventListener("click",()=>{pauseSpectator();$("rules").showModal();});

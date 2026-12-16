@@ -163,7 +163,15 @@ module.exports=(async()=>{
   const firstRecord=JSON.parse(S.encode(finished.players,finished.state,finished.archive,null,[],0)).rounds[0];
   const first=S.restore(JSON.stringify({schema:2,players:["0.1","0.2"],decisionSeed:0,selectedAction:null,selected:[],rounds:[firstRecord]}));
   paste(I.exportGame(first.players,first.state,[],[],0));check(current().state.phase==="roundEnd","Spectator round-end import");
-  $("result-panel").children.at(-1).fire("click");check(current().state.round===2&&current().state.starter===1-first.state.starter&&timers.size===0,"Next round alternates starter and stays paused");
+  const roundCode=I.exportGame(first.players,first.state,[],[],0);
+  check(!$("playback-toggle").disabled&&!$("playback-step").disabled,"Both playback controls available at round end");
+  press("n");let next=current();
+  check(next.state.round===2&&next.state.starter===1-first.state.starter&&next.state.events.length===0&&next.archive.length===1&&timers.size===0,"Step deals next round and remains paused");
+  paste(roundCode);press(" ");next=current();
+  check(next.state.round===2&&next.state.events.length===0&&next.archive.length===1&&timers.size===1,"Play deals next round and schedules first decision");
+  await tick();check(current().state.events.length===1&&timers.size===1,"Play continues automatically in next round");
+  press(" ");check(timers.size===0,"Pause stops next-round playback");
+  paste(roundCode);$("result-panel").children.at(-1).fire("click");check(current().state.round===2&&current().state.starter===1-first.state.starter&&timers.size===0,"Next round button still advances and pauses");
   start("0.5","0.5");clicks("playback-step");const pending=runTimer();check(workers.length&&workers.at(-1).msg.view.player===0,"Worker receives acting seat's view");
   const w=workers.at(-1);clicks("playback-toggle");clicks("playback-toggle");await pending;
   check(w.terminated&&current().state.events.length===0&&timers.size===0,"Pause cancels pending search without committing a move");
@@ -195,5 +203,48 @@ module.exports=(async()=>{
     const s=E.newGame(S.rng(8),1),selected=players[1]==="local"?s.hands[1].slice(0,2):[],x=I.exportGame(players,s,[],selected,9),back=I.restore(x);
     check(x.startsWith("2.")&&eq(back.players,players)&&eq(back.state,s)&&eq(back.selected,selected),"Independent controller code round trip");
   }
-  console.log("Passed player configuration, privacy, playback, animation and migration tests.");
+  // Test actual final-choice transitions rather than imported final results.
+  function beforeWin(winner){
+    for(let seed=1;seed<500;seed++){
+      const s=E.newGame(S.rng(seed),0);
+      while(s.phase==="act"||s.phase==="choose"){
+        const before=JSON.parse(JSON.stringify(s));
+        if(s.phase==="act"){const p=s.turn,m=E.legalMoves(E.view(s,p))[0];E.play(s,p,m.action,m.cards);}
+        else E.choose(s,1-s.pending.actor,0);
+        if(s.phase==="gameOver"&&s.winner===winner&&before.phase==="choose"&&before.pending.actor===1)return before;
+      }
+    }
+    throw Error("No matching deterministic final-choice fixture");
+  }
+  const wins=[beforeWin(0),beforeWin(1)],fireworks=()=>document.body.children.find(n=>n.className==="victory-fireworks");
+  function chooseLast(){const button=$("choice-panel").children[2].children[0];check(!button.disabled,"Human final choice available");button.fire("click");}
+  async function settleToFireworks(expected){
+    let guard=0;
+    while(timers.size&&!fireworks()&&guard++<20)await tick();
+    check(!!fireworks()===expected,"Celebration eligibility");
+    if(expected){
+      const f=fireworks();
+      check(!$("result-panel").hidden&&current().state.phase==="gameOver","Fireworks follow displayed match result");
+      check(f.getAttribute("aria-hidden")==="true"&&f.children.length===3&&f.children.every(b=>b.children.length===48),"Three decorative fireworks with two rings each");
+      check(timers.size===1&&[...timers.values()][0].delay===1600,"Fireworks have a short independent cleanup timer");
+    }
+  }
+  paste(I.exportGame(["0.1","0.2"],wins[1],[],[],17));
+  await oneStep();check(!fireworks(),"No celebration during scoring");
+  await settleToFireworks(true);
+  check($("playback-toggle").disabled&&$("playback-step").disabled,"Completed match stops spectator controls");
+  await tick();check(!fireworks()&&timers.size===0,"Fireworks clean up automatically");
+  clicks("history-toggle");$("history-dialog").close();check(!fireworks(),"Repainting a final result does not celebrate again");
+  paste(I.exportGame(["local","0.1"],wins[0],[],[],17));chooseLast();await settleToFireworks(true);
+  press("a");check(!fireworks()&&timers.size===0,"Disabling animations removes celebration");
+  press("a");paste(I.exportGame(["local","0.1"],wins[1],[],[],17));chooseLast();await settleToFireworks(false);
+  paste(I.exportGame(["local","local"],wins[0],[],[],17));clicks("handover-continue");chooseLast();await settleToFireworks(false);
+  press("a");paste(I.exportGame(["local","0.1"],wins[0],[],[],17));chooseLast();check(!fireworks()&&timers.size===0,"Animations off suppress celebration");
+  press("a");window.matchMedia=()=>({matches:true});
+  paste(I.exportGame(["local","0.1"],wins[0],[],[],17));chooseLast();check(!fireworks()&&timers.size===0,"Reduced motion suppresses celebration");
+  window.matchMedia=()=>({matches:false});
+  const importedWin=JSON.parse(JSON.stringify(wins[0]));E.choose(importedWin,0,0);
+  paste(I.exportGame(["local","0.1"],importedWin,[],[],17));check(!fireworks()&&timers.size===0,"Completed imports never celebrate");
+  $("history-dialog").close();
+  console.log("Passed player configuration, privacy, playback, animation, victory celebration and migration tests.");
 })();
