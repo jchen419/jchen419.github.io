@@ -123,6 +123,7 @@ module.exports=(async()=>{
   start("0.1","0.2");r=current();
   check(eq(r.players,["0.1","0.2"])&&r.state.starter===0&&timers.size===0,"Spectator starts paused");
   check(eq(cardIds("hand"),sorted(r.state.hands[0]))&&eq(cardIds("spectator-hand"),sorted(r.state.hands[1]))&&eq(cardIds("unused"),[r.state.removed]),"Both spectator hands and unused card visible");
+  check(!$("spectator-hand").hidden&&$("board-panel").classList.contains("spectating"),"Active spectator hand row is expanded");
   clicks("history-toggle");clicks("history-replay");check(eq(cardIds("replay-unused"),[r.state.removed])&&eq(cardIds("replay-bot-hand"),sorted(r.state.hands[1])),"Active spectator replay reveals both hands and unused card");$("history-dialog").close();
   check(document.title==="Hanamikoji · v0.1 vs. v0.2"&&!$("spectator-controls").hidden,"Spectator title and controls");
   await oneStep();check(current().state.events.length===1&&timers.size===0,"Single step commits one action");
@@ -166,20 +167,24 @@ module.exports=(async()=>{
       const partial=previousOwners.map((o,i)=>i<checkedAwards?after.owners[i]:o);
       check(eq(displayedOwners(),partial),"Later markers keep previous owners until their turn");
       for(const p of [0,1])check($(p===0?"human-score":"bot-score").getAttribute("aria-label")===I.scoreText({scores:E.score(partial)},p),"Scores follow each completed award");
-      check($("result-panel").hidden,"Result waits for final award");checkedAwards++;
+      check($("result-panel").hidden,"Result waits for final award");
+      check(!$("spectator-hand").hidden&&$("board-panel").classList.contains("spectating"),"Upper hand row remains stable during scoring");checkedAwards++;
     }
   }
   check(checkedAwards===7&&eq(displayedOwners(),current().state.owners),"All seven suits settle in board order");
   check(scoring&&["roundEnd","gameOver"].includes(current().state.phase)&&timers.size===0&&!$("result-panel").hidden,"Continuous playback settles then stops at scoring");
+  check($("spectator-hand").hidden&&!$("board-panel").classList.contains("spectating")&&$("spectator-hand").children.length===0,"Completed scoring collapses upper hand row");
   press("a");
   const fixture=require("./recorded-games.json").find(f=>f.rounds.length>1),finished=I.restore(fixture.fragment);
   const firstRecord=JSON.parse(S.encode(finished.players,finished.state,finished.archive,null,[],0)).rounds[0];
   const first=S.restore(JSON.stringify({schema:2,players:["0.1","0.2"],decisionSeed:0,selectedAction:null,selected:[],rounds:[firstRecord]}));
   paste(I.exportGame(first.players,first.state,[],[],0));check(current().state.phase==="roundEnd","Spectator round-end import");
+  check($("spectator-hand").hidden&&!$("board-panel").classList.contains("spectating"),"Imported round result has no empty upper hand row");
   const roundCode=I.exportGame(first.players,first.state,[],[],0);
   check(!$("playback-toggle").disabled&&!$("playback-step").disabled,"Both playback controls available at round end");
   press("n");let next=current();
   check(next.state.round===2&&next.state.starter===1-first.state.starter&&next.state.events.length===0&&next.archive.length===1&&timers.size===0,"Step deals next round and remains paused");
+  check(!$("spectator-hand").hidden&&$("board-panel").classList.contains("spectating")&&eq(cardIds("spectator-hand"),sorted(next.state.hands[1])),"Next deal restores upper hand row");
   paste(roundCode);press(" ");next=current();
   check(next.state.round===2&&next.state.events.length===0&&next.archive.length===1&&timers.size===1,"Play deals next round and schedules first decision");
   await tick();check(current().state.events.length===1&&timers.size===1,"Play continues automatically in next round");
@@ -253,6 +258,7 @@ module.exports=(async()=>{
   await oneStep();check(!fireworks(),"No celebration during scoring");
   await settleToFireworks(true);
   check($("playback-toggle").disabled&&$("playback-step").disabled,"Completed match stops spectator controls");
+  check($("spectator-hand").hidden&&!$("board-panel").classList.contains("spectating"),"Final spectator result uses compact board");
   const loopingCanvas=fireworks();
   const burstColors=()=>loopingCanvas.context.strokes.filter((_,i)=>i%2===1).map(s=>s.color);
   const priorColors=burstColors();

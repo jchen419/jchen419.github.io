@@ -183,3 +183,5 @@ App v1.13.2 renders the same three 140-spark bursts on a single transparent canv
 App v1.13.3 loops the same three-burst canvas sequence until the next click/tap or Escape. The click still reaches the underlying control; hiding the page, disabling animations, or leaving the result stops the loop and releases the canvas. The density, backing-store cap, and per-burst timing remain unchanged. No fireworks run in a background tab.
 
 App v1.13.4 randomizes the three firework centers, launch order, and colors once per celebration cycle using an independent cosmetic random stream. Centers remain inside the viewport, and the three colors are distinct and excluded from the following cycle's palette. The canvas, 140-spark geometry, timing, and rendering budget are unchanged.
+
+App v1.13.5 collapses the empty upper spectator hand row on round and match results, restoring it when the next round or game is dealt. The row stays in place during move and scoring animations. The Rules dialog separates the winning conditions into their own paragraph.

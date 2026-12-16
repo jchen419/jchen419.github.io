@@ -165,8 +165,11 @@
     $("human-version").textContent=isBot(viewer)?"· v"+players[viewer]:"";
     $("round").textContent=v.round;$("deck").textContent=v.deckSize;
     $("bot-hand").textContent="("+v.handSizes[1]+")";
-    show("spectator-hand",spectator());
-    $("spectator-hand").replaceChildren(...(spectator()?handWithArrival(E.view(position,1).hand,draw,1,id=>card(id)):[]));
+    // Keep the hand row stable during moves and scoring, then reclaim its
+    // space on the displayed round/game result. It returns with the new deal.
+    const showUpperHand=spectator()&&v.phase!=="roundEnd"&&v.phase!=="gameOver";
+    show("spectator-hand",showUpperHand);
+    $("spectator-hand").replaceChildren(...(showUpperHand?handWithArrival(E.view(position,1).hand,draw,1,id=>card(id)):[]));
     renderScore("bot-score",v,1);renderScore("human-score",v,0);
     $("bot-actions").replaceChildren(...actionMarkers(v,1));
     $("board").replaceChildren(...boardColumns(v));
@@ -177,7 +180,7 @@
       $(prefix+"bot-secret-label").textContent=name(1).toUpperCase()+" SECRET";
       $(prefix+"bot-discards-label").textContent=name(1).toUpperCase()+" DISCARDS";
     }
-    $("board-panel").classList.toggle("spectating",spectator());
+    $("board-panel").classList.toggle("spectating",showUpperHand);
   }
   function actionMarkers(v,p){
     return E.actions.slice(1).map((a,i)=>{
