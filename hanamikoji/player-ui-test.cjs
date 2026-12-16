@@ -124,9 +124,10 @@ module.exports=(async()=>{
   const beforeOffer=current().state;await oneStep();
   const pendingOffer=current().state;check(pendingOffer.phase==="choose"&&offerIds().length===0&&$("choice-panel").querySelectorAll(".arrival-slot").length===pendingOffer.pending.groups.flat().length,"Offer has one empty destination per card");
   check(eq(tableCounts(),beforeOffer.table.map(E.counts)),"No table changes while offer flies");
-  await tick();check(eq(offerIds(),sorted(pendingOffer.pending.groups.flat())),"Offer shown only on arrival");await remaining();
+  await tick();check(eq(offerIds(),sorted(pendingOffer.pending.groups.flat()))&&$("choice-panel").querySelectorAll(".arrival-slot").length===0,"Filled offer has no arrival outlines");await remaining();
   await oneStep();const chosen=current().state;
   check(offerIds().length===0&&eq(tableCounts(),pendingOffer.table.map(E.counts)),"Choice flies from empty offer slots before table counters change");
+  check($("choice-panel").querySelectorAll(".arrival-slot").length===0&&$("choice-panel").querySelectorAll(".departure-slot").length===pendingOffer.pending.groups.flat().length,"Allocation retains invisible departure slots without arrival outlines");
   await tick();check(eq(tableCounts(),chosen.table.map(E.counts)),"Choice allocation appears at landing");
   await remaining();
   clicks("playback-toggle");let guard=0,scoring=false,previousOwners=null,checkedAwards=0;

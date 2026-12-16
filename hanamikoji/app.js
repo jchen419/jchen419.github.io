@@ -149,7 +149,7 @@
     }
     return n;
   }
-  function arrivalSlot(){const n=el("span","card arrival-slot");n.setAttribute("aria-hidden","true");return n;}
+  function arrivalSlot(departing=false){const n=el("span",departing===true?"card departure-slot":"card arrival-slot");n.setAttribute("aria-hidden","true");return n;}
   function handWithArrival(ids,draw,p,make){
     const slot=draw?.player===p?draw.id:null;
     return [...ids.slice().sort((a,b)=>a-b).map(make),...(slot===null?[]:[arrivalSlot()])];
@@ -227,7 +227,8 @@
     }));
     $("hint").textContent=forced?"Playing final "+E.actions[forced.action].name+"…":!canAct?"":!selected.length?"Select cards, then an action.":ready===4?"Pairs A and B · tap Competition":ready?"Tap "+E.actions[ready].name:"Select or deselect cards.";
   }
-  function renderChoice(v,maskOffer=false,caption=""){
+  function renderChoice(v,offerStage=null,caption=""){
+    const maskOffer=offerStage==="arriving"||offerStage==="departing";
     show("choice-panel",v.phase==="choose");
     if(v.phase!=="choose")return;
     const human=v.pending.actor===1&&players[viewer]==="local",box=$("choice-panel"),gift=v.pending.action===3;
@@ -235,7 +236,7 @@
     const grid=el("div","offer-grid");
     v.pending.groups.forEach((g,i)=>{
       const b=el("button","offer-group");b.type="button";b.disabled=!human||!canPlay();b.append(el("span","",gift?"Card "+(i+1):"Pair "+String.fromCharCode(65+i)));
-      const cards=el("span","offer-cards");g.forEach(id=>cards.append(maskOffer?arrivalSlot():card(id)));b.append(cards);
+      const cards=el("span","offer-cards");g.forEach(id=>cards.append(maskOffer?arrivalSlot(offerStage==="departing"):card(id)));b.append(cards);
       b.addEventListener("click",()=>{if(!canPlay()||players[viewer]!=="local"||state.phase!=="choose"||state.pending.actor===viewer)return;commitChoice(viewer,i);});grid.append(b);
     });
     box.append(grid);
@@ -464,7 +465,7 @@
     $("play-area").dataset.phase=v.phase;
     if(!stage)renderOnline();
     renderPlayback();
-    renderBoard(v,position,stage?.draw);renderAction(v,stage?.draw);renderChoice(v,stage?.maskOffer,stage?.caption);renderResult(v);
+    renderBoard(v,position,stage?.draw);renderAction(v,stage?.draw);renderChoice(v,stage?.offerStage,stage?.caption);renderResult(v);
     if(handover){
       replaceWithBacks("secret",raw.secretSizes[0],"Hidden secret");
       replaceWithBacks("discards",raw.discardSizes[0],"Hidden discards");
@@ -617,7 +618,7 @@
     if(kind==="choice"){
       const e=state.events.filter(e=>e.kind==="choice").at(-1);
       moving=before;caption="Allocating cards…";
-      renderPosition(moving,{caption,maskOffer:true});
+      renderPosition(moving,{caption,offerStage:"departing"});
       ids.forEach((id,i)=>fly(id,from[i],tableTarget(e.taken.includes(id)?p:1-p,id),false,680,i*25));
     }else if(kind===1||kind===2){
       if(kind===1)moving.secret=before.secret;else moving.discard=before.discard;
@@ -627,7 +628,7 @@
       ids.forEach((id,i)=>fly(id,from[i],target,p!==viewer&&!spectator(),680,i*25));
     }else{
       caption=name(p^viewer)+" · "+E.actions[kind].name;
-      renderPosition(moving,{caption,maskOffer:true});
+      renderPosition(moving,{caption,offerStage:"arriving"});
       const slots=$("choice-panel").querySelectorAll?.(".arrival-slot")??[];
       ids.forEach((id,i)=>fly(id,from[i],rect(slots[i])||rect($("choice-panel")),p!==viewer&&!spectator(),680,i*25,!!slots[i]));
     }

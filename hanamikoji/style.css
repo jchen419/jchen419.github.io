@@ -331,6 +331,8 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .status-controls .secondary svg{width:14px;height:14px;flex:none}
 .status-control-label{white-space:nowrap}
 .card.arrival-slot{visibility:visible;pointer-events:none;box-shadow:none;border:2px dashed #a4b4c8a8;background:#12203650}
-.card.arrival-slot::before{content:none}
+.card.arrival-slot::before,.card.departure-slot::before{content:none}
+/* Preserve the offer layout during allocation without redrawing arrival outlines. */
+.card.departure-slot{visibility:hidden;pointer-events:none;box-shadow:none;border:2px solid transparent}
 .mini-hand .card.arrival-slot{visibility:hidden}
 @media(max-width:760px){.status-control-label{display:none}.statusbar>div.status-controls,.status-controls #spectator-controls{gap:3px}.status-controls .secondary{width:26px;height:28px;padding:3px}.status-controls .secondary svg{width:16px;height:16px}}
