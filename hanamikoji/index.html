@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#0e1729">
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
-<title>Hanamikoji · 21 Flowers</title>
-<link rel="stylesheet" href="style.css?v=1.7.2">
-<script defer src="engine.js?v=1.0.2"></script>
+<title>Hanamikoji</title>
+<link rel="stylesheet" href="style.css?v=1.9.0">
+<script defer src="engine.js?v=1.9.0"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
 <script defer src="bot-v0.3.js?v=0.3"></script>
@@ -16,19 +16,19 @@
 <script defer src="bot-v0.5.js?v=0.5"></script>
 <script defer src="replay.js?v=1.8.0"></script>
 <script defer src="match-save.js?v=1.3.0"></script>
-<script defer src="match-io.js?v=1.7.0"></script>
+<script defer src="match-io.js?v=1.9.0"></script>
 <script defer src="turn-codec.js?v=1.7.0"></script>
 <script defer src="online-game.js?v=1.6.0"></script>
 <script defer src="online-peer.js?v=1.3.0"></script>
 <script defer src="forced-action.js?v=1.0.9"></script>
 <script defer src="selection.js?v=1.0.10"></script>
-<script defer src="app.js?v=1.8.0"></script>
+<script defer src="app.js?v=1.9.0"></script>
 <script defer src="music.js?v=1.0.9"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v1.8.0">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v1.9.0">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="music-toggle" type="button" class="secondary music-toggle" title="Play music" aria-label="Background music" aria-pressed="false"><svg class="music-note" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M10 4.2 20 2v13.1a3.7 3.7 0 1 1-2-3.3V6.4l-6 1.3v10.4a3.7 3.7 0 1 1-2-3.3V4.2Z"/></svg><svg class="music-pause" viewBox="0 0 24 24" aria-hidden="true" focusable="false" hidden><path fill="currentColor" d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg></button><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="history-toggle" class="secondary" title="History (H)" aria-keyshortcuts="H" aria-haspopup="dialog" aria-controls="history-dialog">History</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -42,7 +42,7 @@
     <option value="0.5" selected>Adaptive search · v0.5</option>
     <option value="human">Human · online</option>
   </select>
-  <p class="muted small">Classic evaluates individual favors. Action-aware considers remaining actions and victory conditions. Search simulates future play. Information-set also models decisions under uncertainty. Adaptive search uses a faster tactical simulator and allocates more samples to close decisions.</p>
+  <p class="muted small">Classic evaluates individual suits. Action-aware considers remaining actions and victory conditions. Search simulates future play. Information-set also models decisions under uncertainty. Adaptive search uses a faster tactical simulator and allocates more samples to close decisions.</p>
   <p id="new-game-warning" class="muted small">Starting a new game discards the current match and its history.</p>
   <button id="start-game" class="primary" type="button">Start game</button>
 </dialog>
@@ -73,9 +73,15 @@
 </dialog>
 <dialog id="rules" class="overlay rules" aria-labelledby="rules-title">
   <div class="dialog-title"><h2 id="rules-title">How to play</h2><button class="secondary close" data-close="rules" aria-label="Close rules"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-  <p>Collect at least eleven points, or win the favor of at least four of the seven suits. Eleven points takes priority over four favors. Each suit has as many cards as its printed value. In each round, one random card is set aside and both players start with six cards. Draw one card before each turn.</p>
-  <p>Use each action exactly once per round, in any order. For Competition, choose four cards in order: the first two form pair A and the last two form pair B. At round end, reveal secrets, discards, and the unused card. Compare each suit's card counts including secrets, but excluding discards and the unused card. A tie keeps its previous favor marker. If neither player wins, all cards are shuffled for a new round and the starting player changes.</p>
-  <p class="muted">Counts above and below each character show this round’s public cards, including secrets once revealed. Select or deselect cards by tapping them, then tap the matching unused action icon to play. When your only remaining action is Secret, Discard or Gift, it is played automatically using your remaining cards. Competition still requires you to form two pairs; choices from offers still require your input.</p>
+  <p>Each of the 7 suits has a specified number of cards (between 2 and 5) in the deck, for a total of 21. At the start of each round, one random card is set aside face down, and each player receives 6 cards. The first player is chosen randomly for the first round. Each round consists of 4 turns per player, alternating between players. On each turn, draw 1 card, then perform one of 4 actions:</p>
+  <ul>
+    <li><strong>Secret:</strong> choose 1 card (unknown to your opponent) to be played on your side at the end of the round.</li>
+    <li><strong>Trade-off:</strong> choose 2 cards to discard (unknown to your opponent).</li>
+    <li><strong>Gift:</strong> choose 3 cards. Your opponent plays 1 on their side, then you play the other 2 on your side.</li>
+    <li><strong>Competition:</strong> choose 2 pairs of 2 cards. Your opponent plays 1 pair on their side, then you play the other pair on your side.</li>
+  </ul>
+  <p>Actions cannot be repeated by a player within a round. At the end of the round, secrets are played, and discards and the unused card are revealed. Each suit is awarded to the player who has played more cards of that suit than their opponent, using the Victory markers: in case of a tie, the Victory marker does not move. Each awarded suit is worth its printed value in points, equal to the number of cards of that suit in the deck. A player with at least 11 points wins; if neither player has 11 points, a player with at least 4 suits wins; otherwise all cards are shuffled for a new round with the other player starting (Victory markers are not reset).</p>
+  <p class="muted">Select or deselect cards by tapping them, then tap the matching action icon to play. For Competition, the first 2 selected cards form one pair and the last 2 form the other. If your last remaining action in a round is not Competition, it is played automatically using your remaining cards.</p>
 </dialog>
 <section class="statusbar" aria-label="Game status">
   <div><span class="label">ROUND</span><strong id="round">1</strong></div>

@@ -149,3 +149,7 @@ Import/Export now call the notation a Game code. Export emits only `1.<base64url
 ## Replay reveal and completed imports (app v1.8.0)
 
 Replay reveals the unused card alongside the opponent's private cards at every position in a completed round, including its start and pre-score frame. The unused card remains face down throughout an unfinished round's replay. Successful imports of completed bot or human games open History with replay expanded at the beginning of round one; resumable imports (including a completed round in an unfinished game) still return to the main board. Game-link imports still require confirmation before replacing the current match. No changes to game rules, bot policies, save schema or compact notation. Run `node history-replay-test.cjs`, `node import-test.cjs` and `node import-ui-test.cjs` for regressions.
+
+## Rules terminology and mode title (app v1.9.0)
+
+The Rules dialog describes all four actions and uses suit and Victory marker consistently, as do user-facing scores, board descriptions and results. The second action is named Trade-off; discarded cards are still called discards. Internal score fields (`favors`), CSS classes, existing saved games and bot algorithms are unchanged. The browser title reflects the current bot version, live online match or turn-link online match, including after imports and mode switches. Run `node import-ui-test.cjs` to exercise the title and terminology regressions.

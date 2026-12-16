@@ -40,7 +40,7 @@
     return new Promise((resolve,reject)=>{
       try{
         if(!worker){
-          worker=new Worker("bot-worker.js?v=1.0.8");
+          worker=new Worker("bot-worker.js?v=1.9.0");
           worker.onmessage=e=>{
             const job=workerJob;if(!job||e.data.id!==job.id)return;
             workerJob=null;
@@ -102,7 +102,7 @@
   }
   function marker(o){
     const m=el("span","favor"+(o===0?" you":o===1?" bot":""));
-    m.title=o===null?"Neutral":o===0?"Your favor":"Opponent's favor";
+    m.title="Victory marker: "+(o===null?"neutral":o===0?"you":"opponent");
     m.setAttribute("role","img");m.setAttribute("aria-label",m.title);return m;
   }
   function counter(index){
@@ -123,6 +123,7 @@
     return n;
   }
   function renderBoard(v){
+    document.title="Hanamikoji · "+(online?(online.mode==="live"?"Online (live)":"Online (turn links)"):"Bot v"+level);
     $("bot-version").textContent=online?"· Human":"· v"+level;$("bot-version").title=B.name;
     $("round").textContent=v.round;$("deck").textContent=v.deckSize;
     $("bot-hand").textContent="("+v.handSizes[1]+")";
@@ -147,7 +148,7 @@
       tile.append(marker(v.owners[i]));
       col.append(countRow(opp[i],i),tile,countRow(own[i],i));
       col.setAttribute("role","group");
-      col.setAttribute("aria-label",itemNames[i]+" ("+s.value+"): opponent "+opp[i]+", you "+own[i]+", favor "+(v.owners[i]===null?"neutral":name(v.owners[i])));
+      col.setAttribute("aria-label",itemNames[i]+" ("+s.value+"): opponent "+opp[i]+", you "+own[i]+", Victory marker: "+(v.owners[i]===null?"neutral":name(v.owners[i])));
       return col;
     });
   }
@@ -198,7 +199,7 @@
     const ended=v.phase==="gameOver"||v.phase==="roundEnd";show("result-panel",ended);
     if(!ended)return;
     const won=v.winner===0,over=v.phase==="gameOver",s=$("result-panel");
-    s.replaceChildren(el("h2","",over?(won?"You win!":"Opponent wins"):"Round complete"),el("p","",over?scoreText(v,v.winner)+" · All hidden cards revealed.":"Neither side has reached a winning condition. Favor markers carry over."));
+    s.replaceChildren(el("h2","",over?(won?"You win!":"Opponent wins"):"Round complete"),el("p","",over?scoreText(v,v.winner)+" · All hidden cards revealed.":"Neither side has reached a winning condition. Victory markers carry over."));
     const waiting=online&&!over&&Online.nextActor(state)!==0;
     const b=el("button","primary",over?"Play again":waiting?"Waiting for opponent":"Next round");b.type="button";
     b.disabled=!over&&(waiting||!canPlay());

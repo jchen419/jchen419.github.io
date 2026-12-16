@@ -302,3 +302,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #export-text{display:block;width:100%;margin:5px 0 8px;padding:8px;color:var(--ink);background:#17253b;border:1px solid #697b94;border-radius:6px;font:inherit;font-size:1rem;resize:vertical;overflow-wrap:anywhere}
 #export-text:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #export-status{color:var(--accent);overflow-wrap:anywhere;margin:0;text-align:left}
+
+/* Match the Rules action list to the surrounding dialog copy. */
+.rules ul{font-size:.86rem;margin:0 0 7px;padding-left:1.35em}
+.rules li+li{margin-top:4px}

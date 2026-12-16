@@ -10,7 +10,7 @@ globalThis.Hanamikoji = (function makeEngine() {
   ].map(Object.freeze));
   const actions = Object.freeze([
     null, {name:"Secret", size:1, description:"Keep one card hidden until scoring."},
-    {name:"Discard", size:2, description:"Remove two cards face down."},
+    {name:"Trade-off", size:2, description:"Remove two cards face down."},
     {name:"Gift", size:3, description:"Opponent takes one; you keep two."},
     {name:"Competition", size:4, description:"Make two pairs; opponent takes one pair."}
   ].map(x=>x&&Object.freeze(x)));
