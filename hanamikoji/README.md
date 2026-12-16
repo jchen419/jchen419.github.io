@@ -175,3 +175,5 @@ In app v1.12.3, the draw placeholder reserves the drawn card's sorted position i
 ## Spectator round controls and victory fireworks (app v1.13.0)
 
 At a nonterminal round boundary, Play (Space) deals the next round and resumes automatic decisions; Step (N) deals the next round and remains paused. The Next round button remains available. Each round still pauses after scoring. A newly completed human win against a bot, or a completed bot-versus-bot match, plays three staggered gold, pink and aqua fireworks after the result is displayed. Each burst is approximately 30% of the viewport width, capped to fit short screens. The effect lasts about 1.6 seconds, does not intercept input, respects the Animation toggle and reduced-motion preference, and is not repeated for restored or imported games. No engine or save-format changes.
+
+App v1.13.1 increases each firework from 48 to 140 sparks across four radial rings, with a longer fade-out (about 2 seconds total for the celebration).

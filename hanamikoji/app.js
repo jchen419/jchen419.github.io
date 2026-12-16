@@ -554,12 +554,14 @@
       const burst=el("span","firework-burst");
       burst.style.setProperty("--cx",x+"%");burst.style.setProperty("--cy",y+"%");
       burst.style.setProperty("--spark-color",color);burst.style.setProperty("--burst-delay",delay+"ms");
-      // Two irregular radial rings. No game RNG calls or full-screen flash.
-      for(let ring=0;ring<2;ring++){
-        const count=ring?16:32;
+      // Four irregular radial rings, with denser outer rings.
+      // No game RNG calls or full-screen flash.
+      const rings=[[56,.78,.22],[40,.57,.20],[28,.36,.21],[16,.16,.20]];
+      for(let ring=0;ring<rings.length;ring++){
+        const [count,radius,spread]=rings[ring];
         for(let i=0;i<count;i++){
-          const spark=el("span","firework-spark"),angle=360*i/count+(ring?9:0);
-          const variation=((i*7+ring*3)%11)/10,reach=(ring?.42:.78)+variation*(ring?.19:.22);
+          const spark=el("span","firework-spark"),angle=360*i/count+ring*7.5;
+          const variation=((i*7+ring*3)%11)/10,reach=radius+variation*spread;
           spark.style.setProperty("--angle",angle+"deg");
           spark.style.setProperty("--reach","min("+(15*reach).toFixed(2)+"vw, "+(22*reach).toFixed(2)+"vh)");
           spark.style.setProperty("--spark-delay",((i*13)%37)+"ms");
@@ -569,7 +571,7 @@
       overlay.append(burst);
     }
     document.body.append(overlay);fireworks=overlay;
-    fireworksTimer=setTimeout(clearFireworks,1600);
+    fireworksTimer=setTimeout(clearFireworks,2050);
   }
   function settleAnimation(){finishAnimation();render();celebrateWin();schedule();}
   function shouldAnimate(){return animations&&!document.hidden&&!document.querySelector("dialog[open]")&&typeof document.body?.append==="function"&&!(typeof window.matchMedia==="function"&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)&&typeof Element!=="undefined"&&typeof Element.prototype.animate==="function";}

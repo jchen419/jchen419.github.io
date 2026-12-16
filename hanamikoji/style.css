@@ -340,11 +340,11 @@ html,body{overflow-x:hidden;overflow-y:auto}
 /* v1.13: a brief, non-interactive three-burst match celebration. */
 .victory-fireworks{position:fixed;inset:0;z-index:60;overflow:hidden;pointer-events:none}
 .firework-burst{position:absolute;left:var(--cx);top:var(--cy);width:0;height:0;color:var(--spark-color)}
-.firework-spark{position:absolute;left:0;top:0;width:clamp(3px,.55vw,7px);height:2px;border-radius:2px;background:currentColor;box-shadow:0 0 5px currentColor;transform-origin:left center;opacity:0;animation:hanamikoji-firework 1100ms cubic-bezier(.16,.68,.32,1) calc(var(--burst-delay) + var(--spark-delay)) both}
+.firework-spark{position:absolute;left:0;top:0;width:clamp(3px,.55vw,7px);height:2px;border-radius:2px;background:currentColor;box-shadow:0 0 5px currentColor;transform-origin:left center;opacity:0;animation:hanamikoji-firework 1550ms cubic-bezier(.16,.68,.32,1) calc(var(--burst-delay) + var(--spark-delay)) both}
 @keyframes hanamikoji-firework{
   0%{opacity:0;transform:rotate(var(--angle)) translateX(0) scaleX(.35)}
   14%{opacity:.9;transform:rotate(var(--angle)) translateX(calc(var(--reach)*.21)) scaleX(.8)}
-  62%{opacity:.85;transform:rotate(var(--angle)) translateX(calc(var(--reach)*.81)) scaleX(1.35)}
+  70%{opacity:.85;transform:rotate(var(--angle)) translateX(calc(var(--reach)*.89)) scaleX(1.35)}
   100%{opacity:0;transform:rotate(var(--angle)) translateX(var(--reach)) scaleX(.35)}
 }
 @media(prefers-reduced-motion:reduce){.victory-fireworks{display:none!important}}

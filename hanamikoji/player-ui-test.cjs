@@ -225,8 +225,8 @@ module.exports=(async()=>{
     if(expected){
       const f=fireworks();
       check(!$("result-panel").hidden&&current().state.phase==="gameOver","Fireworks follow displayed match result");
-      check(f.getAttribute("aria-hidden")==="true"&&f.children.length===3&&f.children.every(b=>b.children.length===48),"Three decorative fireworks with two rings each");
-      check(timers.size===1&&[...timers.values()][0].delay===1600,"Fireworks have a short independent cleanup timer");
+      check(f.getAttribute("aria-hidden")==="true"&&f.children.length===3&&f.children.every(b=>b.children.length===140),"Three dense decorative fireworks with four rings each");
+      check(timers.size===1&&[...timers.values()][0].delay===2050,"Fireworks have a short independent cleanup timer");
     }
   }
   paste(I.exportGame(["0.1","0.2"],wins[1],[],[],17));
