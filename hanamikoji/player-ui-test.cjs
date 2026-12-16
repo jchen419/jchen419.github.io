@@ -55,10 +55,10 @@ class FakeElement{
 class FakeContext{
   setTransform(...m){check(m.every(Number.isFinite),"Finite canvas scale");}
   clearRect(){this.strokes=[];}
-  beginPath(){this.segments=0;}
-  moveTo(x,y){check(Number.isFinite(x)&&Number.isFinite(y),"Finite spark origin");}
+  beginPath(){this.segments=0;this.firstOrigin=null;}
+  moveTo(x,y){check(Number.isFinite(x)&&Number.isFinite(y),"Finite spark origin");if(!this.firstOrigin)this.firstOrigin=[x,y];}
   lineTo(x,y){check(Number.isFinite(x)&&Number.isFinite(y),"Finite spark endpoint");this.segments++;}
-  stroke(){this.strokes.push({segments:this.segments,alpha:this.globalAlpha,color:this.strokeStyle,width:this.lineWidth});}
+  stroke(){this.strokes.push({segments:this.segments,alpha:this.globalAlpha,color:this.strokeStyle,width:this.lineWidth,firstOrigin:this.firstOrigin});}
 }
 globalThis.Element=FakeElement;
 function $(id){if(!nodes.has(id))nodes.set(id,new FakeElement());return nodes.get(id);}
@@ -254,7 +254,14 @@ module.exports=(async()=>{
   await settleToFireworks(true);
   check($("playback-toggle").disabled&&$("playback-step").disabled,"Completed match stops spectator controls");
   const loopingCanvas=fireworks();
+  const burstColors=()=>loopingCanvas.context.strokes.filter((_,i)=>i%2===1).map(s=>s.color);
+  const priorColors=burstColors();
+  runFrame(1501);check(eq(burstColors(),priorColors),"Colors stay stable within a cycle");
   runFrame(2900);check(fireworks()===loopingCanvas&&loopingCanvas.context.strokes.length===6&&frames.size===1,"Fireworks repeat on the same canvas");
+  const nextColors=burstColors();
+  check(new Set(nextColors).size===3&&nextColors.every(c=>!priorColors.includes(c)),"Each cycle uses three different colors from its predecessor");
+  const origins=loopingCanvas.context.strokes.filter((_,i)=>i%2===1).map(s=>s.firstOrigin);
+  check(new Set(origins.map(p=>p.join(","))).size===3&&origins.every(([x,y])=>x>0&&x<window.innerWidth&&y>0&&y<window.innerHeight),"Three separate in-viewport bursts");
   runFrame(2050*10+850);check(fireworks()===loopingCanvas&&frames.size===1&&timers.size===0,"Repeated cycles never accumulate frames or timers");
   const click={preventDefault(){throw Error("Celebration intercepted click");},stopPropagation(){throw Error("Celebration stopped click");}};
   for(const f of docEvents.click??[])f(click);

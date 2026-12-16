@@ -554,7 +554,26 @@
     if(typeof window.requestAnimationFrame!=="function"||typeof window.cancelAnimationFrame!=="function")return;
     const canvas=el("canvas","victory-fireworks");canvas.setAttribute("aria-hidden","true");
     const ctx=canvas.getContext?.("2d",{alpha:true});if(!ctx)return;
-    const bursts=[[.25,.27,"#f6d27d",0],[.74,.35,"#f39bc2",170],[.48,.63,"#9adfe0",340]];
+    // Celebration-only PRNG: choose new centers and colors once per cycle,
+    // independently of deal/decision randomness. Keep the three bursts apart
+    // and their centers far enough from screen edges for the full radius.
+    const random=Save.rng(Save.randomSeed());
+    const colors=["#f6d27d","#f39bc2","#9adfe0","#b6a6fa","#ffae77","#b8e78b","#8ec4ff","#ff9d94","#d5edaf"];
+    const between=(lo,hi)=>lo+(hi-lo)*random();
+    let bursts=[],cycle=-1;
+    function nextBursts(){
+      const previous=new Set(bursts.map(b=>b[2]));
+      const available=colors.filter(c=>!previous.has(c));
+      const flipped=random()<.5;
+      const band=upper=>upper?[.24,.39]:[.61,.76];
+      const side=band(!flipped),middle=band(flipped);
+      const centers=[[between(.19,.34),between(...side)],[between(.66,.81),between(...side)],[between(.38,.62),between(...middle)]];
+      // Vary the launch order too, without repeating a color within a cycle.
+      for(let i=centers.length-1;i>0;i--){
+        const j=Math.floor(random()*(i+1));[centers[i],centers[j]]=[centers[j],centers[i]];
+      }
+      return centers.map(([x,y],i)=>[x,y,available.splice(Math.floor(random()*available.length),1)[0],i*170]);
+    }
     const rings=[[56,.78,.22],[40,.57,.20],[28,.36,.21],[16,.16,.20]],rays=[];
     // Share deterministic geometry between the three bursts; no game RNG.
     for(let ring=0;ring<rings.length;ring++){
@@ -572,8 +591,10 @@
       fireworksFrame=null;
       if(!animations||document.hidden||window.matchMedia?.("(prefers-reduced-motion: reduce)").matches){clearFireworks();return;}
       if(start===null)start=now;
-      // Reuse the same canvas and particle geometry for each cycle.
-      const elapsed=(now-start)%2050;
+      // Reuse the same canvas and particle geometry. Only the three burst
+      // descriptors change at cycle boundaries, not on every frame.
+      const time=now-start,nextCycle=Math.floor(time/2050),elapsed=time%2050;
+      if(cycle!==nextCycle){bursts=nextBursts();cycle=nextCycle;}
       // Cap backing-store pixels as well as device-pixel ratio; a 4K or
       // high-DPI display need not rasterize a full-resolution overlay.
       const w=Math.max(1,window.innerWidth||1),h=Math.max(1,window.innerHeight||1);
