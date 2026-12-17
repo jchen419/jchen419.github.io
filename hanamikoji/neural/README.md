@@ -10,7 +10,7 @@ From the repository's hanamikoji directory, with Emscripten activated:
 sh neural/build.sh
 ~~~
 
-This creates **neural/solver.js**, containing both the loader and the WASM module (-sSINGLE_FILE=1). The previous separate solver.wasm is no longer needed; remove it if present. No pthreads, cross-origin isolation, server, or external neural-network library are needed.
+This creates **neural/solver.js**, containing both the loader and the WASM module (-sSINGLE_FILE=1). The previous separate solver.wasm is no longer needed; remove it if present. No pthreads, cross-origin isolation, server, or external neural-network library are needed. The build explicitly exports HEAPU8 (required by newer Emscripten releases) and reserves a 1 MiB stack. If Node is available it also runs smoke-test.cjs on the actual generated module, using the deployed weights if present or synthetic zero weights otherwise.
 
 ## Export and replace weights
 
@@ -29,6 +29,7 @@ The embedded weight format is unchanged: eight ASCII bytes HANA3WGT, six little-
 ## Tests (before deploying)
 
 ~~~sh
+node neural/smoke-test.cjs
 node neural/adapter-test.cjs
 node player-ui-test.cjs
 g++ -std=c++17 -O3 -ffp-contract=off -DHANA3_NATIVE_TEST neural/wasm.cpp -o neural/native-reference
@@ -46,3 +47,5 @@ Open index.html directly from the local filesystem and select Neural v0.6. Test 
 The new bot is selectable in either player menu; v0.5 remains the default. The heavy assets are loaded only when a neural decision is requested. On HTTP(S) the existing worker runs the single-file WASM solver, fetching the weights script with cache revalidation and parsing its single assignment as data. If the worker itself is unavailable, the page can load the same module. On file: the page loads the weights and solver via ordinary local script tags and runs the same WASM code on the main thread, with no local fetch or worker dependency. Initialization is cached per page or worker, and canceled/stale moves are ignored. Errors still trigger the explicitly labeled v0.5 fallback.
 
 Deploy only **solver.js** and **net3-weights.js** alongside the source/framework. For a weights-only update, replace net3-weights.js and refresh after deployment. An already-initialized page or worker retains its loaded weights until reinitialized. Existing saved controller IDs remain unchanged; v0.6 occupies the previously unused ID 7. Saved games record the controller, not the checkpoint hash; future decisions may change after a weights update.
+
+If the board shows a fallback, look for the "Neural v0.6 unavailable" warning in the browser console. A loader lacking HEAPU8 must be rebuilt with the updated build.sh; the already-exported weights are still compatible. Reload the page after replacing solver.js.

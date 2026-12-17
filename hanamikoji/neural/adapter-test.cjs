@@ -36,7 +36,7 @@ async function main(){
     function script(url){
       scripts.push(url);
       if(url.endsWith("net3-weights.js"))box.HanamikojiNeuralWeights="Kg==";
-      else if(/solver\.js(?:\?v=2)?$/.test(url))box.createHanamikojiNeural=factory;
+      else if(/solver\.js(?:\?v=3)?$/.test(url))box.createHanamikojiNeural=factory;
       else throw Error("Unexpected script "+url);
     }
     if(protocol==="file:"){
@@ -51,11 +51,12 @@ async function main(){
       assert.deepEqual(scripts,["file:///app/neural/net3-weights.js","file:///app/neural/solver.js"]);
       assert.equal(fetches.length,0);
     }else{
-      assert.deepEqual(scripts,["https://example.test/app/neural/solver.js?v=2"]);
+      assert.deepEqual(scripts,["https://example.test/app/neural/solver.js?v=3"]);
       assert.deepEqual(fetches,[["https://example.test/app/neural/net3-weights.js","no-cache"]]);
     }
     assert.throws(()=>a.readWeightsScript('globalThis.HanamikojiNeuralWeights = "Kg=="; alert(1);'),/Invalid weights script/);
   }
+  await assert.rejects(A.create(async()=>({}),new Uint8Array(1)),/lacks HEAPU8/);
   const code=fs.readFileSync(path.join(__dirname,"../bot-worker.js"),"utf8"),view={phase:"act"};
   const messages=[];let loads=0;
   const box={console:{warn(){}},HanamikojiSave:{rng:()=>()=>0},HanamikojiBotV05:{move:()=>({action:1,cards:[1]}),choose:()=>0},

@@ -16,7 +16,8 @@ int hana_load_weights(const uint8_t* bytes, size_t size){
   require(memcmp(bytes,"HANA3WGT",8)==0 && le32(bytes+8)==1 && le32(bytes+12)==1 &&
     le32(bytes+16)==IN && le32(bytes+20)==H1 && le32(bytes+24)==H2 && le32(bytes+28)==NP,
     "incompatible weight format or feature schema");
-  array<float,NP> values{};
+  // Keep the 80 KiB scratch buffer off the WASM stack.
+  vector<float> values(NP);
   for(int i=0;i<NP;i++){uint32_t bits=le32(bytes+32+4*i);memcpy(&values[i],&bits,4);require(isfinite(values[i]),"non-finite network weight");}
   memcpy(&weights,values.data(),sizeof weights);evaluation.emplace(weights);error_message.clear();return 1;
  }catch(const exception& e){evaluation.reset();error_message=e.what();return 0;}

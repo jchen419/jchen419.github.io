@@ -36,6 +36,7 @@
   async function create(factory,weights){
     if(typeof factory!=="function")throw Error("Missing single-file WASM factory");
     const mod=await factory({});
+    if(typeof mod.HEAPU8?.set!=="function")throw Error("WASM loader lacks HEAPU8; rebuild with neural/build.sh");
     const bytes=weights instanceof Uint8Array?weights:new Uint8Array(weights);
     const ptr=mod._malloc(bytes.byteLength);if(!ptr)throw Error("Cannot allocate weight buffer");
     try{
@@ -89,7 +90,7 @@
         if(!res.ok)throw Error("net3-weights.js: HTTP "+res.status);
         weights=readWeightsScript(await res.text());
       }
-      await loadScript(new URL(local?"solver.js":"solver.js?v=2",base));
+      await loadScript(new URL(local?"solver.js":"solver.js?v=3",base));
       return create(root.createHanamikojiNeural,weights);
     })();
     return loading;
