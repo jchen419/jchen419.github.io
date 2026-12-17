@@ -1,0 +1,6 @@
+native-reference
+hana3
+net*.bin
+!net3-weights.bin
+*.tmp
+__pycache__/

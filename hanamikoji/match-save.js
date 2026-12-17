@@ -22,7 +22,7 @@ globalThis.HanamikojiSave=(function(E){
     return {round:s.round,starter:s.starter,initialHands:s.initialHands,draws:s.draws,deck:s.deck,
       removed:s.removed,secret:s.secret,discard:s.discard,events:s.events};
   }
-  const controllerTypes=Object.freeze(["local","0.1","0.2","0.3","0.4","0.5","remote"]);
+  const controllerTypes=Object.freeze(["local","0.1","0.2","0.3","0.4","0.5","remote","0.6"]);
   const controllers=value=>Array.isArray(value)?value.slice():["local",value==="human"?"remote":value];
   const validPlayers=p=>Array.isArray(p)&&p.length===2&&p.every(x=>controllerTypes.includes(x))&&(!p.includes("remote")||(p[0]==="local"&&p[1]==="remote"));
   function encode(players,state,archive,selectedAction,selected,decisionSeed){

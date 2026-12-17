@@ -11,7 +11,7 @@ A standalone, dependency-free browser prototype of the original base game by Kot
 - `bot-v0.3.js`: Search v0.3, unchanged adaptive determinization with sampled rollouts and late-round minimax.
 - `bot.js`: Information-set v0.4, exact observation-consistent endgame planning, bounded regret search, and hybrid information-set MCTS.
 - `bot-v0.5.js`: Adaptive search v0.5, compact suit-count tactical simulator and adaptive sampling.
-- `bot-worker.js`: runs the selected v0.3, v0.4 or v0.5 on a browser worker when supported, passing only player observations and an independent decision seed.
+- `bot-worker.js`: runs the selected v0.3–v0.6 on a browser worker when supported, passing only player observations and an independent decision seed.
 - `benchmark.cjs`: reproducible paired head-to-head games, with both policies playing each seat on identical seeded deals. Run `node benchmark.cjs 200 20261214 0.3 0.4`. Separate shuffle and policy RNGs; action frequencies and wins by starting role are reported.
 - `test.cjs`: deterministic rules and self-play smoke test; run `node test.cjs` in this folder.
 
@@ -203,3 +203,7 @@ App v1.14.2 shows the round and upcoming move number in each handoff dialog, usi
 The app's major version now reflects the breaking game-code change introduced with independent player controllers in v1.10.0. Game codes remain format 2, local saves remain schema 2, and existing format-2 codes and saves are unchanged. Format-1 game codes are not supported; legacy browser autosaves still migrate on startup. This release includes the spectator, animation, victory celebration, and local handoff improvements through v1.14.2. No bot algorithms, rules, or serialization behavior change in this version bump. App cache keys are refreshed for the public release; bot versions and the music asset cache key are unchanged.
 
 App v2.0.1 sizes desktop portraits from the available viewport height and width, with compact hand and hidden-card rows and an allowance for the active spectator hand. The shared panel width follows the portrait row, preserving more side gutter for the lanterns. The minimum toolbar width, bounded portrait size and natural scrolling fallback prevent excessive compression; mobile and short landscape sizing are unchanged. Card 2A receives a slightly stronger right-edge crop to remove a residual screenshot rim.
+
+## Neural v0.6 (optional WASM controller)
+
+The experimental neural controller is the hana3/v3 greedy network plus exact final-decision analysis, without Monte Carlo rollouts. v0.5 remains the default. Build and export instructions, asset paths, and parity/benchmark tests are in [neural/README.md](neural/README.md). Until both compiled assets and compatible weights are published, v0.6 uses an explicitly labeled v0.5 fallback. The new controller uses the previously unused compact code ID 7; existing saved matches and controller IDs are unchanged.

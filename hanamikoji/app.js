@@ -3,6 +3,8 @@
   "use strict";
   const E=globalThis.Hanamikoji,forcedFinal=globalThis.HanamikojiForcedAction,selection=globalThis.HanamikojiSelection;
   const bots={"0.1":globalThis.HanamikojiBotV01,"0.2":globalThis.HanamikojiBotV02,"0.3":globalThis.HanamikojiBotV03,"0.4":globalThis.HanamikojiBotV04,"0.5":globalThis.HanamikojiBotV05};
+  // The neural controller runs only in the worker; v0.5 is its explicit fallback.
+  bots["0.6"]=Object.freeze({name:"Neural v0.6 (WASM)"});
   const $=id=>document.getElementById(id),preferenceKey="hanamikoji.players";
   const Save=globalThis.HanamikojiSave,IO=globalThis.HanamikojiIO,Online=globalThis.HanamikojiOnline;
   let restored=null,restoreIssue=false,legacyLoaded=false,preferred=["local","0.5"],animations=true;
@@ -56,7 +58,7 @@
   }
   let replayAt=null,historyScroll=0;
   const narrowHistory=()=>typeof window.matchMedia==="function"&&window.matchMedia("(max-width:759px)").matches;
-  let worker=null,workerJob=null,workerDisabled=false,requestId=0;
+  let worker=null,workerJob=null,workerDisabled=false,requestId=0,neuralFallback=false;
   function stopSearch(){
     const job=workerJob;workerJob=null;
     if(worker){worker.terminate();worker=null;}
@@ -71,29 +73,35 @@
     return new Promise((resolve,reject)=>{
       try{
         if(!worker){
-          worker=new Worker("bot-worker.js?v=2.0.0");
+          worker=new Worker("bot-worker.js?v=2.0.0-neural1");
           worker.onmessage=e=>{
             const job=workerJob;if(!job||e.data.id!==job.id)return;
             workerJob=null;
-            if(e.data.error)job.reject(new Error(e.data.error));else job.resolve(e.data.move);
+            if(e.data.error)job.reject(new Error(e.data.error));else{
+              if(job.version==="0.6")neuralFallback=!!e.data.fallback;
+              job.resolve(e.data.move);
+            }
           };
           worker.onerror=workerFailure;
           worker.onmessageerror=workerFailure;
         }
         const id=++requestId;
-        workerJob={id,resolve,reject};
+        workerJob={id,resolve,reject,version};
         worker.postMessage({id,view:v,seed,version});
       }catch(e){workerFailure();reject(e);}
     });
   }
   async function decision(v,bot,acting,target,seed){
-    if((bot===bots["0.3"]||bot===bots["0.4"]||bot===bots["0.5"])&&!workerDisabled&&typeof Worker==="function"){
-      const version=bot===bots["0.5"]?"0.5":bot===bots["0.4"]?"0.4":"0.3";
+    const neural=bot===bots["0.6"];
+    if((neural||bot===bots["0.3"]||bot===bots["0.4"]||bot===bots["0.5"])&&!workerDisabled&&typeof Worker==="function"){
+      const version=neural?"0.6":bot===bots["0.5"]?"0.5":bot===bots["0.4"]?"0.4":"0.3";
       try{return await workerDecision(v,seed,version);}catch(e){workerFailure();if(state!==target)return null;}
     }
+    if(neural){neuralFallback=true;bot=bots["0.5"];}
     const rng=Save.rng(seed);
     return acting?bot.move(v,rng):bot.choose(v,rng);
   }
+  const shownBotVersion=p=>players[p]==="0.6"&&neuralFallback?"0.5 (fallback)":players[p];
   const palette=["#c5ad53","#b09bc7","#ba5443","#d99b45","#7d9fc9","#87ae55","#d9a0c1"];
   const {itemNames,scoreText,historyTitle,historySummary}=IO;
   function actionIcon(n,k){n.style.setProperty("--action-position",((k-1)*100/3)+"%");}
@@ -164,9 +172,9 @@
   function renderBoard(v,position=state,draw=null){
     document.title="Hanamikoji · "+(online?(online.mode==="live"?"Online (live)":"Online (turn links)"):localTwo()?"Local 2-player":spectator()?"v"+players[0]+" vs. v"+players[1]:"Bot v"+players[1]);
     $("bottom-name").textContent=name(0);$("top-name").textContent=name(1);
-    $("bot-version").textContent=isBot(1^viewer)?"· v"+players[1^viewer]:online?"· Human":"";
-    $("bot-version").title=isBot(1^viewer)?bots[players[1^viewer]].name:"Human";
-    $("human-version").textContent=isBot(viewer)?"· v"+players[viewer]:"";
+    $("bot-version").textContent=isBot(1^viewer)?"· v"+shownBotVersion(1^viewer):online?"· Human":"";
+    $("bot-version").title=isBot(1^viewer)?(players[1^viewer]==="0.6"&&neuralFallback?"Neural solver unavailable; using v0.5":bots[players[1^viewer]].name):"Human";
+    $("human-version").textContent=isBot(viewer)?"· v"+shownBotVersion(viewer):"";
     $("round").textContent=v.round;$("deck").textContent=v.deckSize;
     $("bot-hand").textContent="("+v.handSizes[1]+")";
     // Keep the hand row stable during moves and scoring, then reclaim its

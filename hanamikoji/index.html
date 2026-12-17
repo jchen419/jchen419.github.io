@@ -15,14 +15,14 @@
 <script defer src="bot.js?v=0.4"></script>
 <script defer src="bot-v0.5.js?v=0.5"></script>
 <script defer src="replay.js?v=2.0.0"></script>
-<script defer src="match-save.js?v=2.0.0"></script>
+<script defer src="match-save.js?v=2.0.0-neural1"></script>
 <script defer src="match-io.js?v=2.0.0"></script>
-<script defer src="turn-codec.js?v=2.0.0"></script>
+<script defer src="turn-codec.js?v=2.0.0-neural1"></script>
 <script defer src="online-game.js?v=2.0.0"></script>
 <script defer src="online-peer.js?v=2.0.0"></script>
 <script defer src="forced-action.js?v=2.0.0"></script>
 <script defer src="selection.js?v=2.0.0"></script>
-<script defer src="app.js?v=2.0.0"></script>
+<script defer src="app.js?v=2.0.0-neural1"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
@@ -40,6 +40,7 @@
     <option value="0.3">Search · v0.3</option>
     <option value="0.4">Information-set · v0.4</option>
     <option value="0.5">Adaptive search · v0.5</option>
+    <option value="0.6">Neural · v0.6 (WASM)</option>
     <option value="remote">Online opponent</option></select>
   <div class="swap-row"><button id="swap-players" class="secondary" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" ><path d="M8 4v16m-4-4 4 4 4-4M16 20V4m-4 4 4-4 4 4"/></svg> Swap players</button></div>
   <label for="player-2">Player 2</label>
@@ -49,6 +50,7 @@
     <option value="0.3">Search · v0.3</option>
     <option value="0.4">Information-set · v0.4</option>
     <option value="0.5" selected>Adaptive search · v0.5</option>
+    <option value="0.6">Neural · v0.6 (WASM)</option>
     <option value="remote">Online opponent</option></select>
   <p id="player-mode-hint" class="muted small" aria-live="polite"></p>
   <p class="muted small">Classic evaluates individual suits. Action-aware considers remaining actions and victory conditions. Search simulates future play. Information-set also models decisions under uncertainty. Adaptive search uses a faster tactical simulator and allocates more samples to close decisions.</p>
