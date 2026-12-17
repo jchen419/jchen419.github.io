@@ -16,7 +16,8 @@ body{color:var(--ink);line-height:1.3;background-color:var(--bg);background-imag
 .markers,.action-grid{display:flex;gap:var(--action-gap);flex-wrap:nowrap;align-items:center;justify-content:flex-start;margin:0}.marker,.action-btn{background-image:var(--action-art);background-position:var(--action-position) center;background-size:400% 100%;background-repeat:no-repeat;background-color:transparent;border:0;border-radius:6px;box-shadow:0 2px 3px #14121b70;display:block;width:var(--action-w);aspect-ratio:1;flex:none}.marker{filter:hue-rotate(18deg)}.marker.used,.action-btn.used{filter:grayscale(1);opacity:.42;box-shadow:none}.action-btn{padding:0}.action-btn.selected{outline:2px solid #b8d8c4;outline-offset:2px}.action-btn:disabled:not(.used){opacity:.64}.action-btn:not(:disabled):hover{outline:2px solid #f0d19e;outline-offset:2px}
 .board{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:5px;width:100%;max-width:812px;margin:0 auto;min-height:0;container-type:size}.suit-column{display:flex;flex-direction:column;justify-content:center;align-items:center;min-width:0;min-height:0}.row-count{height:var(--counter-h);flex:none;display:flex;align-items:center;justify-content:center;width:100%;min-width:0}.counter{display:inline-block;aspect-ratio:1;flex:none;background-image:var(--counter-art);background-position:var(--art-position) center;background-size:700% 100%;background-repeat:no-repeat;border-radius:50%}.row-count .counter{width:min(var(--token-w),calc(var(--share) + var(--overlap-offset)));filter:drop-shadow(0 1px 1px #14101990)}.row-count .counter+.counter{margin-left:-3px}
 .suit-tile,.card{background:none;border:0;box-shadow:0 2px 4px #1410197a}.suit-tile::before,.card:not(.back)::before{content:"";position:absolute;inset:0;background-position:var(--art-position) center;background-size:700% 100%;background-repeat:no-repeat;transform:scale(1.04);pointer-events:none}.suit-tile::before{background-image:url("portrait-values.svg?v=8"),var(--art)}
-/* Trim the screenshot rim on Ayane and Yoko without altering the other cards. */
+/* Trim residual screenshot rims without altering the other cards. */
+.suit-column:nth-child(1) .suit-tile::before{transform:scale(1.08,1.04) translateX(.5%)}
 .suit-column:is(:nth-child(2),:nth-child(5)) .suit-tile::before{transform:scale(1.08,1.04) translateX(-.85%)}.card:not(.back)::before{background-image:var(--items)}.suit-tile{position:relative;width:min(100%,var(--portrait-w),max(0px,calc((100cqh - 2 * var(--counter-h)) * 108 / 154)));aspect-ratio:108/154;flex:none;border-radius:7px;overflow:hidden}.favor{position:absolute;z-index:1;left:50%;top:50%;transform:translate(-50%,-50%);display:block;width:min(34px,38%);aspect-ratio:1;background:var(--favor-art) center/contain no-repeat;border-radius:50%;filter:drop-shadow(0 1px 2px #201c2685)}.favor.you{top:auto;bottom:1px;transform:translateX(-50%)}.favor.bot{top:1px;transform:translateX(-50%)}.bottom-player{border-top:1px solid #465b7799;padding-top:3px}
 .interaction{container-type:size;display:flex;flex-direction:column;gap:5px;background:#17253bf0}.play-area{flex:1;min-height:0;min-width:0;display:grid;grid-template-rows:minmax(0,1fr);gap:5px}.play-area[data-phase=choose]{grid-template-rows:minmax(0,1.2fr) minmax(0,1fr)}
 #action-panel{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"icons controls" "title title" "hand hand";column-gap:12px;row-gap:4px;align-items:center;min-height:0;min-width:0}#action-selection{grid-area:icons;align-self:center}#play-controls{grid-area:controls;min-width:0}.hand-heading{grid-area:title;margin:1px 0;min-width:0}.hand{grid-area:hand;align-self:stretch;min-height:0;min-width:0;display:flex;align-items:center;justify-content:center;gap:clamp(3px,1vw,8px);padding:3px 3px 2px;flex-wrap:nowrap;container-type:size}.hand .card{width:min(88px,calc((100cqw - 6 * clamp(3px,1vw,8px)) / 7),max(0px,calc((100cqh - 6px) * 101 / 138)));flex:none}.card{aspect-ratio:101/138;display:inline-flex;align-items:flex-end;justify-content:center;position:relative;flex-shrink:0;border-radius:6px;padding:0;overflow:hidden}.card.selected{outline:2px solid #b8d8c4;outline-offset:2px;transform:translateY(-2px)}button.card:hover:not(:disabled){transform:translateY(-2px)}.card .badge{position:absolute;z-index:1;top:1px;right:1px;background:#31564c;color:white;font:800 .72rem system-ui;border-radius:4px;padding:2px 5px}.card.mini{width:24px;box-shadow:none;border-radius:4px}.card.back{background:var(--back-art) center/100% 100% no-repeat}
@@ -340,3 +341,41 @@ html,body{overflow-x:hidden;overflow-y:auto}
 /* v1.13.2: lightweight, non-interactive canvas celebration. */
 .victory-fireworks{position:fixed;inset:0;width:100%;height:100%;z-index:60;display:block;pointer-events:none}
 @media(prefers-reduced-motion:reduce){.victory-fireworks{display:none!important}}
+
+/* Desktop portrait-first sizing. Budget the fixed UI and the hand/hidden
+   card rows before sizing the seven portraits. The shared panel width
+   follows the portrait row, with a minimum for readable toolbar controls.
+   Keep mobile and short landscape layouts unchanged. */
+@media(min-width:761px) and (min-height:521px){
+ .shell.grouped{
+  --hand-w:clamp(64px,calc(76px + (100dvh - 644px)*.1),82px);
+  --hand-h:calc(var(--hand-w)*138/101 + 12px);
+  --mini-card-w:clamp(38px,calc(46px + (100dvh - 644px)*.1),56px);
+  --mini-h:calc(var(--mini-card-w)*138/101);
+  --spectator-extra:0px;
+  --desktop-portrait-w:clamp(64px,min(calc((100dvh - 298px - var(--hand-h) - var(--mini-h) - var(--spectator-extra))*108/154),calc((100vw - 126px)/7)),144px);
+  --portrait-gap:6px;
+  max-width:min(100%,max(744px,calc(7 * var(--desktop-portrait-w) + 6 * var(--portrait-gap) + 50px)));
+  padding-block:6px;gap:5px;--counter-h:20px;--action-w:30px
+ }
+ .shell.grouped:has(.board-panel.spectating){
+  --spectator-extra:61px;
+  --hand-w:clamp(60px,calc(68px + (100dvh - 644px)*.1),82px);
+  --mini-card-w:clamp(34px,calc(40px + (100dvh - 644px)*.1),56px)
+ }
+ .grouped .board-panel{--portrait-w:var(--desktop-portrait-w)}
+ .grouped .board-panel .board{width:min(100%,calc(7 * var(--portrait-w) + 6 * var(--portrait-gap)));max-width:none;gap:var(--portrait-gap)}
+ .grouped .player-rail{min-height:30px}
+ .grouped .interaction{padding-block:6px 7px;gap:5px}
+ .grouped .hand-heading{min-height:20px}
+ .grouped .hand{height:var(--hand-h);min-height:var(--hand-h);padding:7px 3px 5px}
+ .grouped .hand .card{width:min(var(--hand-w),calc((100% - 54px)/7))}
+ .grouped .hidden-info{padding-top:6px}
+ .grouped .hidden-info .mini-hand{min-height:var(--mini-h);margin-top:3px}
+ .grouped .hidden-info .card.mini{width:min(var(--mini-card-w),100%)}
+ .grouped .hidden-info .hidden-group:nth-child(2) .card.mini,.grouped .hidden-info .hidden-group:nth-child(4) .card.mini{width:min(var(--mini-card-w),calc((100% - 6px)/2))}
+ .grouped .spectator-hand{min-height:55px}
+ .grouped .spectator-hand .card{width:min(40px,calc((100% - 36px)/7))}
+ .grouped .offer-cards .card{width:clamp(28px,calc((var(--hand-h) - 44px)*101/138),62px)}
+ .grouped .result{min-height:calc(var(--hand-h) + 20px)}
+}
