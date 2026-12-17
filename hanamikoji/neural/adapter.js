@@ -33,8 +33,9 @@
     if(ids.length!==action)throw Error("Invalid neural card count: "+answer);
     return {action,cards:ids};
   }
-  async function create(factory,weights,wasmBinary){
-    const mod=await factory(wasmBinary?{wasmBinary}:{});
+  async function create(factory,weights){
+    if(typeof factory!=="function")throw Error("Missing single-file WASM factory");
+    const mod=await factory({});
     const bytes=weights instanceof Uint8Array?weights:new Uint8Array(weights);
     const ptr=mod._malloc(bytes.byteLength);if(!ptr)throw Error("Cannot allocate weight buffer");
     try{
@@ -48,25 +49,52 @@
     }
     return Object.freeze({answer,decide:v=>decode(v,answer(v))});
   }
+  function decodeWeights(base64){
+    if(typeof base64!=="string"||!base64.length)throw Error("Missing neural weights");
+    return Uint8Array.from(root.atob(base64),c=>c.charCodeAt(0));
+  }
+  function readWeightsScript(text){
+    // The exporter emits a single assignment. On HTTP(S), parse rather than execute it.
+    const m=text.match(/^\s*globalThis\.HanamikojiNeuralWeights\s*=\s*"([A-Za-z0-9+/]+={0,2})";\s*$/);
+    if(!m)throw Error("Invalid weights script format");
+    return decodeWeights(m[1]);
+  }
+  function loadScript(url){
+    if(typeof root.importScripts==="function"){
+      root.importScripts(url.href);return Promise.resolve();
+    }
+    return new Promise((resolve,reject)=>{
+      const script=root.document.createElement("script");
+      script.src=url.href;
+      script.onload=()=>{script.remove();resolve();};
+      script.onerror=()=>{script.remove();reject(Error("Cannot load "+url.href));};
+      root.document.head.appendChild(script);
+    });
+  }
   let loading;
   function loadBrowser(){
-    // Cache a single initialization (including failures) for the life of this worker.
+    // One initialization (including failures) per worker or page.
     if(!loading)loading=(async()=>{
-      if(typeof WebAssembly!=="object")throw Error("WebAssembly unavailable");
-      const base=new URL("neural/",root.location.href);
-      async function bytes(name){
-        const res=await fetch(new URL(name,base),{cache:"no-cache"});
-        if(!res.ok)throw Error(name+": HTTP "+res.status);
-        return new Uint8Array(await res.arrayBuffer());
+      if(typeof root.WebAssembly!=="object")throw Error("WebAssembly unavailable");
+      const base=new URL("neural/",root.location.href),local=base.protocol==="file:";
+      let weights;
+      if(local){
+        // Classic local scripts are allowed even where file: fetch and workers are not.
+        await loadScript(new URL("net3-weights.js",base));
+        weights=decodeWeights(root.HanamikojiNeuralWeights);
+        delete root.HanamikojiNeuralWeights;
+      }else{
+        // Revalidate weights after refresh, without recompiling or changing the loader.
+        const res=await root.fetch(new URL("net3-weights.js",base),{cache:"no-cache"});
+        if(!res.ok)throw Error("net3-weights.js: HTTP "+res.status);
+        weights=readWeightsScript(await res.text());
       }
-      // A missing weights file must not load the module or retry on every turn.
-      const weights=await bytes("net3-weights.bin");
-      root.importScripts(new URL("solver.js?v=1",base).href);
-      return create(root.createHanamikojiNeural,weights,await bytes("solver.wasm?v=1"));
+      await loadScript(new URL(local?"solver.js":"solver.js?v=2",base));
+      return create(root.createHanamikojiNeural,weights);
     })();
     return loading;
   }
-  const api=Object.freeze({position,decode,create,loadBrowser});
+  const api=Object.freeze({position,decode,create,loadBrowser,readWeightsScript});
   root.HanamikojiNeural=api;
   if(typeof module==="object"&&module.exports)module.exports=api;
 })(globalThis);

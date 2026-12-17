@@ -1,15 +1,17 @@
 "use strict";
 // Native/WASM parity + optional paired benchmark. Run after build.sh and export-weights.py.
-const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
+const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),os=require("node:os");
 const {spawnSync}=require("node:child_process"),{performance}=require("node:perf_hooks");
 require("../engine.js");require("../replay.js");require("../match-save.js");require("../turn-codec.js");
 const E=globalThis.Hanamikoji,S=globalThis.HanamikojiSave,C=globalThis.HanamikojiTurnCodec,A=require("./adapter.js");
-const file=path.resolve(process.argv[2]||path.join(__dirname,"net3-weights.bin"));
+const file=path.resolve(process.argv[2]||path.join(__dirname,"net3-weights.js"));
 const pairs=Number(process.argv[3]||0),seed=Number(process.argv[4]||20261214);
 async function main(){
   assert(Number.isSafeInteger(pairs)&&pairs>=0&&Number.isSafeInteger(seed)&&seed>=0&&seed<=0xffffffff);
-  const factory=require("./solver.js"),binary=fs.readFileSync(path.join(__dirname,"solver.wasm")),weights=fs.readFileSync(file);
-  const bot=await A.create(factory,weights,binary);
+  const factory=require("./solver.js");
+  const weights=file.endsWith(".js")?A.readWeightsScript(fs.readFileSync(file,"utf8")):fs.readFileSync(file);
+  // No external .wasm file, including in this Node benchmark.
+  const bot=await A.create(factory,weights);
   const rng=S.rng(654321),views=[];let state=E.newGame(rng,0),rounds=0,finals=0;
   // Append controller ID 7; preserve every existing compact controller index.
   assert.deepEqual(S.controllerTypes,["local","0.1","0.2","0.3","0.4","0.5","remote","0.6"]);
@@ -36,8 +38,12 @@ async function main(){
       const a=legal[Math.floor(rng()*legal.length)];E.play(state,p,a.action,a.cards);
     }
   }
-  const native=spawnSync(path.join(__dirname,"native-reference"),[file],{
-    input:views.map(A.position).join("\n")+"\n",encoding:"utf8",maxBuffer:16*1024*1024});
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"hana3-parity-"));let native;
+  try{
+    const binary=path.join(dir,"weights.bin");fs.writeFileSync(binary,weights);
+    native=spawnSync(path.join(__dirname,"native-reference"),[binary],{
+      input:views.map(A.position).join("\n")+"\n",encoding:"utf8",maxBuffer:16*1024*1024});
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
   if(native.error)throw native.error;
   assert.equal(native.status,0,native.stderr);
   const expected=native.stdout.trim().split(/\r?\n/);assert.equal(expected.length,views.length);
@@ -50,8 +56,8 @@ async function main(){
   console.log("Parity:",{positions:views.length,finals,mismatches});
   assert.equal(mismatches,0,"Investigate any cross-platform floating-point tie differences before release");
   const bad=Buffer.from(weights);bad.writeUInt32LE(99,12);
-  await assert.rejects(A.create(factory,bad,binary),/incompatible weight/);
-  await assert.rejects(A.create(factory,weights.subarray(0,-4),binary),/incorrect weight file length/);
+  await assert.rejects(A.create(factory,bad),/incompatible weight/);
+  await assert.rejects(A.create(factory,weights.subarray(0,-4)),/incorrect weight file length/);
   console.log("PASS: legal moves, controller save/restore, parity and malformed weights");
   if(pairs){
     const {benchmark}=require("../benchmark.cjs"),v05=globalThis.HanamikojiBotV05,times=[[],[]];

@@ -1,6 +1,6 @@
 # Neural v0.6: browser integration for hana3
 
-The C++ solver in this directory is the original hana3 source, with portable headers and inference-only compilation guards. No feature, training, move-generation, or scoring semantics have been changed. The webapp uses greedy evaluation plus exact final-decision enumeration, matching the zero-search native benchmark. The C++ policy sees only the acting player's observation, converted using the same position format as the native benchmark.
+The C++ solver is the original hana3 with portable headers, inference-only compilation guards and qualified std::move calls. The webapp uses greedy evaluation plus exact final-decision enumeration, matching the zero-search native benchmark. No neural features, move generation, scoring or training semantics have changed. Only the acting player's observation is passed to the solver.
 
 ## Build once
 
@@ -10,34 +10,39 @@ From the repository's hanamikoji directory, with Emscripten activated:
 sh neural/build.sh
 ~~~
 
-This creates **neural/solver.js** and **neural/solver.wasm**. Both must be published. No pthreads, cross-origin isolation, server, or external neural-network library are needed. Keep these generated files under version control when deploying.
+This creates **neural/solver.js**, containing both the loader and the WASM module (-sSINGLE_FILE=1). The previous separate solver.wasm is no longer needed; remove it if present. No pthreads, cross-origin isolation, server, or external neural-network library are needed.
 
 ## Export and replace weights
 
-Given a full v3 training checkpoint (e.g. net3-1.3m.bin):
+Given a full v3 training checkpoint (e.g. net3-1.3m.bin), or a previously exported inference-only binary:
 
 ~~~sh
 python3 neural/export-weights.py /path/to/net3-1.3m.bin
+# Or convert the old inference-only file:
+python3 neural/export-weights.py /path/to/net3-weights.bin
 ~~~
 
-The default output is **neural/net3-weights.bin** (80,804 bytes). Alternatively specify an output path as the second argument. Keep the original training checkpoint elsewhere: this export contains only the weights, not the Adam state. It validates the v3 checkpoint and preserves every float32 weight exactly. Do not upload the full training checkpoint under the inference filename.
+The default output is **neural/net3-weights.js** (107,781 bytes), containing a single Base64 string encoding the 80,804-byte inference payload. Optionally give a second output path ending in .js or .bin; a .bin output retains the original inference format for native use. The original checkpoint and optimizer state stay separate. No precision is lost or quantization performed.
 
-The exported format is little-endian: eight ASCII bytes HANA3WGT, six uint32 fields (format 1, feature schema 1, 144, 96, 64, 20193), then the original 20,193 IEEE754 float32 weights in Net order. The loader validates the header, length, and finiteness. Later checkpoints with the same architecture and feature schema can replace this file without recompiling WASM. New workers revalidate the weights URL against the HTTP cache; moves within one worker reuse its loaded network and continuation cache. Refresh the page after deploying different weights; an already-running game may otherwise use its old worker. Saved games record the controller version, not the checkpoint hash; historical moves are preserved but future decisions may change with weights.
+The embedded weight format is unchanged: eight ASCII bytes HANA3WGT, six little-endian uint32 fields (format 1, feature schema 1, 144, 96, 64, 20193), and 20,193 IEEE754 float32 weights. The loader validates the header, length and finiteness. Compatible later checkpoints replace only net3-weights.js; no WASM recompilation is necessary.
 
 ## Tests (before deploying)
 
 ~~~sh
 node neural/adapter-test.cjs
+node player-ui-test.cjs
 g++ -std=c++17 -O3 -ffp-contract=off -DHANA3_NATIVE_TEST neural/wasm.cpp -o neural/native-reference
 node neural/test.cjs
-# Optional: 100 paired deals (200 games) against frozen v0.5, using WASM inference.
-node neural/test.cjs neural/net3-weights.bin 100 20261214
+# Optional: 100 paired deals (200 games) against frozen v0.5 using WASM.
+node neural/test.cjs neural/net3-weights.js 100 20261214
 ~~~
 
-The parity test exercises both seats, all actions, pending offers, duplicate suits, late-round analysis and save/restore. It compares native and WASM choices on 2,400 legal decisions and fails on mismatches; cross-platform float rounding may need investigation for near ties. Also test a served copy of the app in a real browser: choose Neural v0.6 for a human or spectator match, verify the network assets load once per worker, and test save/restore, cancellation, and missing/incompatible weights. Do not treat a fallback match as a neural benchmark.
+The parity test uses the embedded module (no separate WASM file), checks 2,400 legal decisions against native inference, and rejects incompatible weights. It also accepts an inference .bin as its first argument. Investigate any floating-point near ties before release.
+
+Open index.html directly from the local filesystem and select Neural v0.6. Test human and spectator modes, save/restore, pause while loading, and missing/incompatible weights. Also test a served copy (e.g. python3 -m http.server 8000). The board must not display "v0.5 (fallback)" during a neural benchmark or match.
 
 ## Runtime and rollout
 
-The app retains v0.5 as default, and the new experimental v0.6 is selectable in either player menu. It loads the neural assets only when a neural decision is requested. If WebAssembly, the worker, or the model fails, use v0.5 with an explicit fallback label on the board; do not change the saved controller choice. If a worker is terminated, the next worker initializes anew. The fallback is cached for that worker to avoid repeated failed fetches. Existing game-code controller indices 0–6 are preserved; v0.6 uses 7 in the existing three-bit field (older clients do not support this new controller).
+The new bot is selectable in either player menu; v0.5 remains the default. The heavy assets are loaded only when a neural decision is requested. On HTTP(S) the existing worker runs the single-file WASM solver, fetching the weights script with cache revalidation and parsing its single assignment as data. If the worker itself is unavailable, the page can load the same module. On file: the page loads the weights and solver via ordinary local script tags and runs the same WASM code on the main thread, with no local fetch or worker dependency. Initialization is cached per page or worker, and canceled/stale moves are ignored. Errors still trigger the explicitly labeled v0.5 fallback.
 
-Publish all three runtime files together (solver.js, solver.wasm, net3-weights.bin). For subsequent weights-only updates, replace net3-weights.bin and deploy. If changing solver ABI/feature definitions, increment the compatibility schema and runtime asset query versions together. Keep v0.5 as an independent benchmark and fallback.
+Deploy only **solver.js** and **net3-weights.js** alongside the source/framework. For a weights-only update, replace net3-weights.js and refresh after deployment. An already-initialized page or worker retains its loaded weights until reinitialized. Existing saved controller IDs remain unchanged; v0.6 occupies the previously unused ID 7. Saved games record the controller, not the checkpoint hash; future decisions may change after a weights update.

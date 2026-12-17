@@ -272,7 +272,7 @@ static SearchResult exact_last(const S&s,const Choices&c,Eval&e){
    auto t=e.result(z,p);r[i].score+=t.score;r[i].win+=t.win;r[i].loss+=t.loss;
   }
  }while(next_permutation(pool.begin(),pool.end()));
- for(auto&v:r){v.score/=n;v.win/=n;v.loss/=n;v.n=n;}sort_results(r);return {move(r),"exact-final"};
+ for(auto&v:r){v.score/=n;v.win/=n;v.loss/=n;v.n=n;}sort_results(r);return {std::move(r),"exact-final"};
 }
 static bool playout(S w,int p,Eval&e,Outcome&out,const Clock::time_point*deadline){
  while(!over(w)){
@@ -287,7 +287,7 @@ static SearchResult search(const S&s,const Choices&c,Eval&e,const SearchCfg&cfg,
  if(last_decision(s))return exact_last(s,c,e);
  vector<Res> base;for(int i=0;i<c.n;i++)base.push_back({prior(s,c,i,e),0,0,0,i});sort_results(base);
  if(c.n==1||(!cfg.worlds&&cfg.secs<=0)||(limit&&Clock::now()>=*limit)||
-    (cfg.adaptive_gap>=0&&base[0].score-base[1].score>=cfg.adaptive_gap))return {move(base),"greedy"};
+    (cfg.adaptive_gap>=0&&base[0].score-base[1].score>=cfg.adaptive_gap))return {std::move(base),"greedy"};
  vector<int> alive;bool kinds[4]={};
  for(const auto&v:base){int i=v.idx;bool extra=!c.pending&&!kinds[c.mv[i].a];
   if(int(alive.size())<cfg.candidates||extra){alive.push_back(i);if(!c.pending)kinds[c.mv[i].a]=true;}}
@@ -319,12 +319,12 @@ static SearchResult search(const S&s,const Choices&c,Eval&e,const SearchCfg&cfg,
     int i=alive[j];double m=0,q=0;for(int k=0;k<n;k++){double d=acc[b].h[k]-acc[i].h[k];m+=d;q+=d*d;}
     m/=n;double se=sqrt(max(0.,q/n-m*m)/n);
     if(keep.size()<3||m<=2.5*se+.01)keep.push_back(i);
-   }alive=move(keep);
+   }alive=std::move(keep);
   }
  }
- if(!n)return {move(base),"greedy (no complete world)"};
+ if(!n)return {std::move(base),"greedy (no complete world)"};
  vector<Res> out;for(int i:alive){auto&a=acc[i];double k=a.h.size();out.push_back({estimate(i),a.sum.win/k,a.sum.loss/k,long(k),i});}
- sort_results(out);return {move(out),"paired-search"};
+ sort_results(out);return {std::move(out),"paired-search"};
 }
 
 #ifndef HANA3_INFERENCE_ONLY

@@ -410,5 +410,23 @@ module.exports=(async()=>{
   const importedWin=JSON.parse(JSON.stringify(wins[0]));E.choose(importedWin,0,0);
   paste(I.exportGame(["local","0.1"],importedWin,[],[],17));check(!fireworks()&&timers.size===0,"Completed imports never celebrate");
   $("history-dialog").close();
-  console.log("Passed player configuration, privacy, playback, animation, victory celebration and migration tests.");
+  // file: neural decisions must not construct a worker or commit a stale async result.
+  let release,decisions=0;
+  const localBot={decide(v){decisions++;return v.phase==="act"?E.legalMoves(v)[0]:0;}};
+  globalThis.HanamikojiNeural={loadBrowser:()=>new Promise(resolve=>{release=resolve;})};
+  start("0.6","0.6");
+  const beforeWorkers=workers.length;
+  clicks("playback-step");const pendingLocal=runTimer();
+  await Promise.resolve();check(typeof release==="function","Local neural loading began");
+  clicks("playback-toggle");clicks("playback-toggle");
+  await pendingLocal;release(localBot);await Promise.resolve();await Promise.resolve();
+  check(current().state.events.length===0&&decisions===0&&workers.length===beforeWorkers&&timers.size===0,"Local neural cancellation ignores late initialization");
+  globalThis.HanamikojiNeural={loadBrowser:async()=>localBot};
+  await oneStep();await remaining();
+  check(decisions===1&&current().state.events.length===1&&workers.length===beforeWorkers,"file: plays neural WASM directly");
+  check(!$("bot-version").textContent.includes("fallback")&&!$("human-version").textContent.includes("fallback"),"Neural success is labeled correctly");
+  globalThis.HanamikojiNeural={loadBrowser:async()=>{throw Error("missing local model");}};
+  await oneStep();await remaining();
+  check($("bot-version").textContent.includes("fallback")&&$("human-version").textContent.includes("fallback"),"Local failure explicitly labels v0.5 fallback");
+  console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural and migration tests.");
 })();

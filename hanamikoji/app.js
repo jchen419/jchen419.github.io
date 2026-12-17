@@ -3,7 +3,7 @@
   "use strict";
   const E=globalThis.Hanamikoji,forcedFinal=globalThis.HanamikojiForcedAction,selection=globalThis.HanamikojiSelection;
   const bots={"0.1":globalThis.HanamikojiBotV01,"0.2":globalThis.HanamikojiBotV02,"0.3":globalThis.HanamikojiBotV03,"0.4":globalThis.HanamikojiBotV04,"0.5":globalThis.HanamikojiBotV05};
-  // The neural controller runs only in the worker; v0.5 is its explicit fallback.
+  // Prefer worker inference on HTTP(S); use the same WASM policy on the page under file:.
   bots["0.6"]=Object.freeze({name:"Neural v0.6 (WASM)"});
   const $=id=>document.getElementById(id),preferenceKey="hanamikoji.players";
   const Save=globalThis.HanamikojiSave,IO=globalThis.HanamikojiIO,Online=globalThis.HanamikojiOnline;
@@ -59,10 +59,12 @@
   let replayAt=null,historyScroll=0;
   const narrowHistory=()=>typeof window.matchMedia==="function"&&window.matchMedia("(max-width:759px)").matches;
   let worker=null,workerJob=null,workerDisabled=false,requestId=0,neuralFallback=false;
+  let mainJob=null,mainNeuralFailed=false;
   function stopSearch(){
-    const job=workerJob;workerJob=null;
+    const job=workerJob,local=mainJob;workerJob=mainJob=null;
     if(worker){worker.terminate();worker=null;}
     if(job)job.resolve(null);
+    if(local)local.resolve(null);
   }
   function workerFailure(){
     workerDisabled=true;const job=workerJob;workerJob=null;
@@ -73,7 +75,7 @@
     return new Promise((resolve,reject)=>{
       try{
         if(!worker){
-          worker=new Worker("bot-worker.js?v=2.0.0-neural1");
+          worker=new Worker("bot-worker.js?v=2.0.0-neural2");
           worker.onmessage=e=>{
             const job=workerJob;if(!job||e.data.id!==job.id)return;
             workerJob=null;
@@ -91,11 +93,30 @@
       }catch(e){workerFailure();reject(e);}
     });
   }
+  function mainNeuralDecision(v){
+    return new Promise((resolve,reject)=>{
+      const job={resolve,reject};mainJob=job;
+      Promise.resolve().then(()=>{
+        if(mainJob!==job)return null;
+        return globalThis.HanamikojiNeural.loadBrowser();
+      }).then(bot=>{
+        if(mainJob!==job)return;
+        const move=bot.decide(v);
+        mainJob=null;neuralFallback=false;resolve(move);
+      }).catch(error=>{
+        if(mainJob!==job)return;
+        mainJob=null;mainNeuralFailed=true;reject(error);
+      });
+    });
+  }
   async function decision(v,bot,acting,target,seed){
-    const neural=bot===bots["0.6"];
-    if((neural||bot===bots["0.3"]||bot===bots["0.4"]||bot===bots["0.5"])&&!workerDisabled&&typeof Worker==="function"){
+    const neural=bot===bots["0.6"],local=neural&&globalThis.location?.protocol==="file:";
+    if(!local&&(neural||bot===bots["0.3"]||bot===bots["0.4"]||bot===bots["0.5"])&&!workerDisabled&&typeof Worker==="function"){
       const version=neural?"0.6":bot===bots["0.5"]?"0.5":bot===bots["0.4"]?"0.4":"0.3";
       try{return await workerDecision(v,seed,version);}catch(e){workerFailure();if(state!==target)return null;}
+    }
+    if(neural&&!mainNeuralFailed){
+      try{return await mainNeuralDecision(v);}catch(e){console.warn("Neural v0.6 unavailable; using v0.5:",e);if(state!==target)return null;}
     }
     if(neural){neuralFallback=true;bot=bots["0.5"];}
     const rng=Save.rng(seed);
@@ -531,7 +552,7 @@
   function canPlay(){return !joining&&!handover&&!animating&&(!online||online.mode==="links"||networkReady);}
   function schedule(){
     if(timer!==null){clearTimeout(timer);timer=null;}
-    if(!canPlay()||workerJob)return;
+    if(!canPlay()||workerJob||mainJob)return;
     const p=actor();if(p===null)return;
     const acting=state.phase==="act",target=state,step=state.events.length,run=epoch,seed=decisionSeed;
     const valid=()=>state===target&&state.events.length===step&&run===epoch&&canPlay()&&actor()===p&&(!localTwo()||!document.querySelector("dialog[open]"));
