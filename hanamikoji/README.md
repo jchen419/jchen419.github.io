@@ -259,3 +259,7 @@ While Replay is expanded, unmodified Left/Right arrows step through recorded pos
 ## App v3.2.2
 
 Remove the redundant actual-Secret and played-move outcome lines from the outcome certificate. Keep the numeric outcome notation and explain the acting player's perspective, offer-choice order, and distinction between the actual Secret and guarantees over all possible Secrets in the Match report footer. No changes to proof calculations or serialized reports.
+
+## App v3.2.3
+
+Use ascending suit order (2A, 2B, 2C, 3A, 3B, 4, 5) for displayed move notation in History, Replay captions, and Analysis. Sort Competition cards within each pair and order the intact pairs lexicographically. Outcome certificate candidates are ordered by suit groups, and their response outcomes follow the displayed card/pair order. The JSON/CLI notation follows the same convention. Ranked moves remain in evaluator score order; engine moves, actual offers, proof classifications, alternative selection, bot policies and game codes are unchanged.

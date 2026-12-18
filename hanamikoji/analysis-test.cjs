@@ -36,12 +36,27 @@ async function main(){
   check(total===180&&exact===22,"Archived game regression");
   const before=JSON.stringify(fixture.state),base=await A.analyzeMatch(fixture);
   const plain=d=>d.label+" "+d.groups.map(g=>g.map(i=>E.suits[i].label).join(" ")).join(" | ");
+  // Independent numerical ordering check for each display and certificate.
+  const cmp=(a,b)=>{for(let i=0;i<Math.min(a.length,b.length);i++)if(a[i]!==b[i])return a[i]-b[i];return a.length-b.length;};
+  const canonical=d=>d.groups.every(g=>g.every((s,i)=>!i||g[i-1]<=s))&&d.groups.every((g,i)=>!i||cmp(d.groups[i-1],g)<=0);
+  const cmpDisplay=(a,b)=>{for(let i=0;i<Math.min(a.groups.length,b.groups.length);i++){const d=cmp(a.groups[i],b.groups[i]);if(d)return d;}return a.groups.length-b.groups.length;};
+  for(const [m,v,expected] of [
+    [{action:2,cards:[20,0]}, {}, [[0,6]]],
+    [{action:3,cards:[20,6,2]}, {}, [[1,3,6]]],
+    [{action:4,cards:[20,2,6,0]}, {}, [[0,3],[1,6]]],
+    [0,{pending:{groups:[[20,0]]}},[[0,6]]],
+    [{action:4,cards:[20,19,0,1]}, {}, [[0,0],[6,6]]]
+  ]){
+    const original=JSON.stringify({m,v});
+    check(eq(A.moveDisplay(v,m).groups,expected),"Canonical suit order, preserving pair membership");
+    check(JSON.stringify({m,v})===original,"Display sorting is nonmutating");
+  }
   check(base.decisions.every(d=>plain(d.playedDisplay)===d.played),"Structured move preserves CLI text and groups");
   const judged=await A.analyzeGame(sample,{judges:[judge,globalThis.HanamikojiBotV05]});
   check(eq(judged.players,["0.6","0.5"])&&judged.summary.decisions===24&&judged.summary.nonForced===22,"v0.6-v0.5 code");
   check(eq(base.decisions.map(d=>d.proof),judged.decisions.map(d=>d.proof)),"Proofs independent of selected judges");
   check(JSON.stringify(fixture.state)===before,"Analysis never changes game state");
-  check(judged.decisions.every(d=>d.judges.length===2&&d.judges.every(j=>plain(j.recommendedDisplay)===j.recommended)),"Both judges reported with structured moves");
+  check(judged.decisions.every(d=>canonical(d.playedDisplay)&&d.judges.length===2&&d.judges.every(j=>plain(j.recommendedDisplay)===j.recommended&&canonical(j.recommendedDisplay))),"Played and recommended moves use canonical suit order");
   check(base.decisions.some(d=>d.playedDisplay.groups.length===2),"Fixture includes Competition pair grouping");
   check(judged.decisions.filter(d=>d.legalChoices===1).every(d=>d.judges.every(j=>j.agrees&&j.mode==="forced")),"Suit-equivalent forced actions agree");
   const partial=ongoing(),none=await A.analyzeMatch(partial,{judges:[{name:"Must not run",decide(){throw Error("Unscored round leaked");}}]});
@@ -50,7 +65,7 @@ async function main(){
   check(await A.analyzeMatch(fixture,{onDecision(){count++;},cancelled:()=>count>=2})===null&&count===2,"Cancelable after a decision");
   // Search deterministic legal random games for actual certificate cases, and
   // independently verify each final-decision outcome in the game engine.
-  const rng=S.rng(71203);let certificates=0,proven=0,risks=0,checkedWorlds=0;
+  const rng=S.rng(71203);let certificates=0,proven=0,risks=0,checkedWorlds=0,reorderedOffers=0,reorderedMixedOutcomes=0;
   for(let g=0;g<160&&(!proven||!risks);g++){
     let s=E.newGame(rng,g%2),replay=globalThis.HanamikojiReplay.create(),archive=[],finals=[];
     replay.record(s);
@@ -65,7 +80,8 @@ async function main(){
     }
     for(const {state,v,opts,chosen} of finals){
       const p=v.player,q=1-p,sec=state.secret[q],secret=sec.length?E.suitOf(sec[0]):null,proof=A.finalProof(v,opts,chosen,secret);
-      check(proof.candidates.every(c=>plain(c.display)===c.move),"Proof candidates preserve suit groups");
+      check(proof.candidates.every(c=>plain(c.display)===c.move&&canonical(c.display)),"Proof candidates have canonical suit groups");
+      check(proof.candidates.every((c,i)=>!i||cmpDisplay(proof.candidates[i-1].display,c.display)<=0),"Unranked certificate candidates ordered by suit groups");
       if(proof.alternative)check(plain(proof.alternativeDisplay)===proof.alternative,"Proof alternative includes structured display");
       certificates++;
       if(proof.classification==="missed-guaranteed-win")proven++;
@@ -75,15 +91,31 @@ async function main(){
       for(const m of opts){
         const t=JSON.parse(JSON.stringify(state));
         if(typeof m==="number")E.choose(t,p,m);else E.play(t,p,m.action,m.cards);
-        const ends=t.phase==="choose"?t.pending.groups.map((_,i)=>{const u=JSON.parse(JSON.stringify(t));E.choose(u,1-u.pending.actor,i);return u;}):[t];
+        // Independently apply the engine's actual response indices in the
+        // order of the displayed offer. A pair must remain intact.
+        const order=t.phase==="choose"?t.pending.groups.map((g,i)=>({i,suits:g.map(E.suitOf).sort((a,b)=>a-b)})).sort((a,b)=>cmp(a.suits,b.suits)).map(g=>g.i):[];
+        const ends=t.phase==="choose"?order.map(i=>{const u=JSON.parse(JSON.stringify(t));E.choose(u,1-u.pending.actor,i);return u;}):[t];
         const results=ends.map(x=>x.winner===null?0:x.winner===p?1:-1);
+        if(order.some((j,i)=>i!==j)){
+          reorderedOffers++;
+          if(new Set(results).size>1)reorderedMixedOutcomes++;
+        }
         check(ends.every(x=>x.phase==="gameOver"||x.phase==="roundEnd"),"Final check finishes round");
         const label=secret===null?null:E.suits[secret].label,row=proof.candidates.find(c=>c.key===A.key(v,m)).rows.find(r=>r.secret===label);
-        check(eq(results,row.outcomes),"Certificate agrees with authoritative engine");checkedWorlds++;
+        check(eq(results,row.outcomes),"Every outcome corresponds to its displayed opponent choice in the authoritative engine");
+        if(A.key(v,m)===proof.playedKey)check(eq(results,proof.actualWorldWitness.playedOutcomes),"Witness values match displayed played move");
+        if(typeof m!=="number"&&m.action>=3){
+          const rev={...m,cards:m.cards.slice().reverse()};
+          const other=A.finalProof(v,[rev],rev,secret);
+          const candidate=proof.candidates.find(c=>c.key===A.key(v,m));
+          check(eq(other.candidates[0],candidate),"Reversing a Gift or Competition offer leaves canonical certificate rows unchanged");
+        }
+        checkedWorlds++;
       }
     }
   }
   check(proven>0&&risks>0,"Random regression covers missed wins and risk findings");
+  check(reorderedOffers>0&&reorderedMixedOutcomes>0,"Regression covers reordered offers whose opponent choices have different outcomes");
   const elements=new Map(),$=id=>{if(!elements.has(id))elements.set(id,new Element("div"));return elements.get(id);};
   globalThis.document={getElementById:$,createElement:t=>new Element(t)};
   const jumps=[],loaded=[];
@@ -231,6 +263,7 @@ async function main(){
   const richJudge=A.neuralJudge(richBot),richReport=await A.analyzeMatch(fixture,{judges:[richJudge]});
   for(const d of richReport.decisions.filter(d=>d.legalChoices>1)){
     const j=d.judges[0];check(j.rank.length===d.legalChoices&&j.rank[0].score===j.recommendedScore&&j.rank[j.playedRank-1].score===j.playedScore,"Complete neural ranking and played/recommended scores");
+    check(j.rank.every((r,i)=>canonical(r.display)&&(!i||j.rank[i-1].score>=r.score)),"Rankings keep score order and sort each displayed move");
     check(!!j.playedOutcome===(j.mode==="exact-final"),"Modeled outcomes only for final decisions");
   }
   globalThis.HanamikojiNeural={loadBrowser:async()=>richBot};

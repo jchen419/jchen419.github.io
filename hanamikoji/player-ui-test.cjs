@@ -135,8 +135,8 @@ module.exports=(async()=>{
   const forcedAction=s=>s.phase==="act"&&s.used[s.turn].length===3?[1,2,3,4].find(k=>!s.used[s.turn].includes(k)):null;
   let automaticOtherSeat=0,automaticGiftChoice=0,sameSeatNextRound=0,otherSeatNextRound=0,forcedImport=null;
   const auditedHidden=new Set(),auditedOffers=new Set();
-  const suitNames=ids=>ids.map(id=>{const i=E.suitOf(id);return E.suits[i].value+" · "+I.itemNames[i];});
-  const plainNames=ids=>ids.map(id=>{const i=E.suitOf(id);return E.suits[i].label+" ("+I.itemNames[i]+")";}).join(", ");
+  const suitNames=ids=>ids.slice().sort((a,b)=>a-b).map(id=>{const i=E.suitOf(id);return E.suits[i].value+" · "+I.itemNames[i];});
+  const plainNames=ids=>ids.slice().sort((a,b)=>a-b).map(id=>{const i=E.suitOf(id);return E.suits[i].label+" ("+I.itemNames[i]+")";}).join(", ");
   function auditHistory(s,p){
     const label=seat=>"Player "+(seat===(s.starter^((s.round-1)%2))?1:2);
     const block=$("history").children.at(-1),rows=block.children[2].children;
@@ -164,12 +164,12 @@ module.exports=(async()=>{
       }
       b.fire("click");assertFrame(i+1);
       if(e.kind==="offer"){
-        const groups=e.action===3?[e.groups.flat()]:e.groups;
+        const groups=e.action===3?[e.groups.flat()]:e.groups.map(g=>g.slice().sort((a,b)=>a-b)).sort((a,b)=>E.suitOf(a[0])-E.suitOf(b[0])||E.suitOf(a[1])-E.suitOf(b[1]));
         for(const box of [b,$("replay-event")]){
           const rendered=box.querySelectorAll(".history-offer-move")[0];
           check(rendered&&rendered.classList.contains("move-display"),"History and Replay use the shared offer renderer");
           const suitGroups=rendered.querySelectorAll(".history-cards");
-          check(eq(suitGroups.map(g=>g.children.map(c=>c.title)),groups.map(suitNames)),"Offer circles retain actual suit order and groups");
+          check(eq(suitGroups.map(g=>g.children.map(c=>c.title)),groups.map(suitNames)),"Offer circles use canonical suit order without breaking pairs");
           check(suitGroups.every(g=>g.classList.contains("move-group")),"Both Gift and Competition use move boxes");
           check(suitGroups.every(g=>g.classList.contains("move-pair")===(e.action===4)),"Only Competition marks two separate pairs");
           check(rendered.querySelectorAll(".move-pair-divider").length===(e.action===4?1:0),"Only Competition has a pair divider");

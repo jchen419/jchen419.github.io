@@ -351,15 +351,20 @@
       afterMove();
     });s.append(b);
   }
-  function historyCards(cards){
-    return moveDisplay.suitGroup(cards.map(E.suitOf),{boxed:true});
-  }
   function historyEntry(e,v,plain=false,other=null){
     const line=el("li","");
+    const plainNames=suits=>suits.map(i=>E.suits[i].label+" ("+itemNames[i]+")").join(", ");
     IO.describe(e,v,text=>line.append(document.createTextNode(text)),ids=>{
-      if(plain)line.append(document.createTextNode(ids.map(id=>{const i=E.suitOf(id);return E.suits[i].label+" ("+itemNames[i]+")";}).join(", ")));
-      else line.append(historyCards(ids));
-    },names(),other,plain?null:e=>line.append(moveDisplay.move(globalThis.HanamikojiAnalysis.moveDisplay(v,{action:e.action,cards:e.groups.flat()}),"history-offer-move")));
+      const suits=ids.map(E.suitOf).sort((a,b)=>a-b);
+      if(plain)line.append(document.createTextNode(plainNames(suits)));
+      else line.append(moveDisplay.suitGroup(suits,{boxed:true}));
+    },names(),other,e=>{
+      const display=globalThis.HanamikojiAnalysis.moveDisplay(v,{action:e.action,cards:e.groups.flat()});
+      if(plain){
+        const groups=display.groups.map(plainNames);
+        line.append(document.createTextNode(display.label+" "+(e.action===4?groups.map(g=>"["+g+"]").join(" / "):groups[0])));
+      }else line.append(moveDisplay.move(display,"history-offer-move"));
+    });
     if(e.kind!=="score"&&players[e.player^viewer]==="0.6"){
       const actual=Save.actualController("0.6",neuralMoves,v.round,v.events.indexOf(e)+1);
       if(actual!=="0.6"){

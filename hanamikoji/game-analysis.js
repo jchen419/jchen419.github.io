@@ -6,7 +6,28 @@
   const clone=x=>JSON.parse(JSON.stringify(x));
   const check=(ok,m)=>{if(!ok)throw Error(m);};
   const types=cards=>cards.map(id=>E().suitOf(id)).sort((a,b)=>a-b).join(",");
-  const groups=m=>m.action===4?[m.cards.slice(0,2),m.cards.slice(2)]:m.cards.map(id=>[id]);
+  // Canonical display order is the board's suit order, not physical deal
+  // order. Never sort the move's original arrays in place. The same offer
+  // group order is used for its outcome rows so the i-th value still
+  // describes the opponent taking the i-th displayed card/pair.
+  function compareLists(a,b){
+    for(let i=0;i<Math.min(a.length,b.length);i++)if(a[i]!==b[i])return a[i]-b[i];
+    return a.length-b.length;
+  }
+  const orderedCards=cards=>cards.slice().sort((a,b)=>E().suitOf(a)-E().suitOf(b));
+  function groups(m){
+    const raw=m.action===4?[m.cards.slice(0,2),m.cards.slice(2)]:m.cards.map(id=>[id]);
+    return raw.map(orderedCards).sort((a,b)=>compareLists(a.map(E().suitOf),b.map(E().suitOf)));
+  }
+  function compareDisplays(a,b){
+    const action=d=>d.label==="Take"?0:E().actions.findIndex(x=>x?.name===d.label);
+    const diff=action(a)-action(b);
+    if(diff)return diff;
+    for(let i=0;i<Math.min(a.groups.length,b.groups.length);i++){
+      const diff=compareLists(a.groups[i],b.groups[i]);if(diff)return diff;
+    }
+    return a.groups.length-b.groups.length;
+  }
   function key(v,m){
     if(typeof m==="number"){
       check(v.pending&&v.pending.groups[m],"Invalid response index");
@@ -18,7 +39,7 @@
   // Structured suit groups for the browser, alongside the existing text
   // representation for CLI reports and JSON consumers. No physical IDs needed.
   function moveDisplay(v,m){
-    const cards=typeof m==="number"?[v.pending.groups[m]]:m.action===4?groups(m):[m.cards];
+    const cards=typeof m==="number"?[orderedCards(v.pending.groups[m])]:m.action===4?groups(m):[orderedCards(m.cards)];
     return {label:typeof m==="number"?"Take":E().actions[m.action].name,groups:cards.map(g=>g.map(E().suitOf))};
   }
   function describe(v,m){
@@ -89,6 +110,9 @@
     if(win&&canLose){classification="missed-guaranteed-win";alternative=win.move;alternativeDisplay=win.display;}
     else if(win&&canContinue){classification="missed-immediate-win";alternative=win.move;alternativeDisplay=win.display;}
     else if(safe&&canLose){classification="risked-immediate-loss";alternative=safe.move;alternativeDisplay=safe.display;}
+    // Sort the unranked certificate only after choosing the alternative.
+    // Keep the original legal move order and all evaluator tie-breaking.
+    candidates.sort((a,b)=>compareDisplays(a.display,b.display));
     return {status:"checked",classification,alternative,alternativeDisplay,playedKey:chosen.key,possibleSecrets:secrets.map(s=>s===null?null:engine.suits[s].label),
       actualWorldWitness:{secret:actualSecret===null?null:engine.suits[actualSecret].label,playedOutcomes:witness},candidates};
   }
