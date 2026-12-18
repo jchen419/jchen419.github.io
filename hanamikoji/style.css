@@ -612,3 +612,5 @@ html,body{overflow-x:hidden;overflow-y:auto}
  .grouped .player-area .result:has(button) h2{display:none}
  .deck-unused .counter{width:16px}
 }
+
+@media(max-height:520px) and (min-width:601px){.grouped .player-area .result p{display:none}}

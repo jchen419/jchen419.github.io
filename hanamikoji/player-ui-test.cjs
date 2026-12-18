@@ -318,6 +318,7 @@ module.exports=(async()=>{
   const beforeOffer=current().state;await oneStep();
   const pendingOffer=current().state;check(pendingOffer.phase==="choose"&&offerIds().length===0&&$("choice-panel").querySelectorAll(".arrival-slot").length===pendingOffer.pending.groups.flat().length&&$("lower-offer").children[0]===$("choice-panel"),"Offer has one empty destination per card on offering side");
   check(eq(tableCounts(),beforeOffer.table.map(E.counts)),"No table changes while offer flies");
+  check($("choice-panel").children[2].children.every(b=>!b.getAttribute("aria-label").includes(" · ")),"Arriving offer does not announce card identities early");
   await tick();check(eq(offerIds(),sorted(pendingOffer.pending.groups.flat()))&&$("choice-panel").querySelectorAll(".arrival-slot").length===0,"Filled offer has no arrival outlines");await remaining();
   await oneStep();const chosen=current().state;
   check(offerIds().length===0&&eq(tableCounts(),pendingOffer.table.map(E.counts)),"Choice flies from empty offer slots before table counters change");

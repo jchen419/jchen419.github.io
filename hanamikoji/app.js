@@ -318,13 +318,13 @@
       choiceSide=side;
     }
     const human=!review&&side===1&&players[viewer]==="local"&&!privacyLocked(),gift=v.pending.action===3;
-    box.setAttribute("aria-label",name(side)+" offered "+E.actions[v.pending.action].name);
+    box.setAttribute("role","group");box.setAttribute("aria-label",name(side)+" offered "+E.actions[v.pending.action].name);
     // The status bar already says who chooses. Keep only the choices visible
     // here; accessible labels preserve the action and response instructions.
     box.replaceChildren(el("h2","offer-caption",maskOffer?caption:human?(gift?"Choose one card":"Choose one pair"):name(side)+" offered"),el("p","offer-caption",maskOffer?"":human?"Keep your choice; opponent gets the rest.":name(1-side)+" to choose."));
     const grid=el("div","offer-grid");
     v.pending.groups.forEach((g,i)=>{
-      const b=el(review?"div":"button","offer-group");if(!review){b.type="button";b.disabled=!human||!canPlay();}b.append(el("span","offer-caption",gift?"Card "+(i+1):"Pair "+String.fromCharCode(65+i)));b.setAttribute("aria-label",(human?"Take ":"")+(gift?"card ":"pair ")+(gift?i+1:String.fromCharCode(65+i))+" · "+g.map(id=>E.suits[E.suitOf(id)].label).join(", "));
+      const b=el(review?"div":"button","offer-group");if(!review){b.type="button";b.disabled=!human||!canPlay();}b.append(el("span","offer-caption",gift?"Card "+(i+1):"Pair "+String.fromCharCode(65+i)));b.setAttribute("aria-label",(human?"Take ":"")+(gift?"card ":"pair ")+(gift?i+1:String.fromCharCode(65+i))+(maskOffer?"":" · "+g.map(id=>E.suits[E.suitOf(id)].label).join(", ")));
       const cards=el("span","offer-cards");g.forEach(id=>cards.append(maskOffer?arrivalSlot(offerStage==="departing"):card(id)));b.append(cards);
       if(!review)b.addEventListener("click",()=>{if(replayAt||!canPlay()||players[viewer]!=="local"||state.phase!=="choose"||state.pending.actor===viewer)return;commitChoice(viewer,i);});grid.append(b);
     });
