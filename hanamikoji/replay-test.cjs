@@ -30,6 +30,9 @@ for(const fixture of fixtures){
     const record={game:fixture.game,round:v.round,starter:v.starter,h:v.revealedDeal.initialHands.map(types),d:v.revealedDeal.draws.map(types),
       moves,unused:E.suitOf(v.revealedUnused),scores:expected.scores,favors:expected.favors,winner:expected.winner};
     assert(moves.length===12&&match.replay.locations().filter(x=>x.round===v.round).length===14,"Every replay position available");
+    const labels=v.events.map((e,i)=>globalThis.HanamikojiReplay.turnInfo(v.events,i+1));
+    assert(labels.filter(x=>x.kind==="hidden"||x.kind==="offer").map(x=>x.turn).join(",")==="1,2,3,4,5,6,7,8","Eight action turns");
+    assert(labels.every((x,i)=>x.kind!=="choice"||x.turn===labels[i-1].turn)&&labels.at(-1).label==="Reveal","Responses share turn and reveal is distinct");
     records.push(record);positions.push({record,replay:match.replay});
   }
 }

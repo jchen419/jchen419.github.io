@@ -444,7 +444,7 @@
     list.scrollLeft=oldLeft;
     paintFindings(findingsReport);
     if(focusAt)[...list.querySelectorAll("[data-step]")].find(b=>atSame({round:Number(b.dataset.round),step:Number(b.dataset.step)},focusAt))?.focus({preventScroll:true});
-    markReplay(true);
+    markReplay(!replayAt);
   }
   function markReplay(scroll){
     const list=$("history"),at=visiblePosition(),locs=replay.locations(),i=locs.findIndex(p=>atSame(p,at));
@@ -502,6 +502,7 @@
   }
   function openReplay(round,step){
     if(privacyLocked()||!replay.get(round,step,viewer,spectator()))return;
+    clearFireworks();
     const at={round,step},latest=latestPosition();
     if(atSame(at,latest)){returnToLive();return;}
     if(!replayAt&&(spectator()||animating))pauseSpectator();
@@ -532,8 +533,7 @@
       const p=actor(),next=seatName(p),other=seatName(1-p),choosing=state.phase==="choose";
       const task=choosing?(state.pending.action===3?"choose a card":"choose a pair"):"play an action";
       $("handover-title").textContent=next+" — "+task;
-      // History indexes each engine event, including choices and automatic
-      // actions. Show the next event's number rather than the last completed one.
+      // Responses retain the offer’s turn number; the next action advances it.
       $("handover-position").textContent="Round "+state.round+" · Move "+(Review.turnInfo(state.events).turn+(choosing?0:1))+(choosing?" · Response":"");
       show("handover-detail",choosing);
       $("handover-detail").textContent=choosing?other+" played "+E.actions[state.pending.action].name+". Choose "+(state.pending.action===3?"one of the three offered cards.":"one of the two offered pairs."):"";
@@ -595,8 +595,9 @@
     if(!stage)renderOnline();
     renderPlayback();
     renderBoard(v,position,stage?.draw);renderAction(v,stage?.draw);renderChoice(v,stage?.offerStage,stage?.caption);renderResult(v);
-    if(!stage&&!locked&&!online&&!spectator()&&!localTwo()&&status==="Your turn"&&$("hint").textContent)$("status").textContent=$("hint").textContent+(!lastSaved?" · Not saved":"");
-    else if(!stage&&!locked&&localTwo()&&$("hint").textContent)$("status").textContent=name(0)+" · "+$("hint").textContent;
+    if(!stage&&!locked&&!spectator()&&$("hint").textContent&&(status==="Your turn"||localTwo())){
+      $("status").textContent=(localTwo()?name(0)+" · ":"")+$("hint").textContent+(!lastSaved?" · Not saved":"");
+    }
     if(locked){
       resetHistory();
       replaceWithBacks("secret",raw.secretSizes[0],"Hidden secret");
@@ -1098,6 +1099,7 @@
   $("rules-toggle").addEventListener("click",()=>{pauseSpectator();$("rules").showModal();});
   function openHistory(){
     if(privacyLocked())return;
+    clearFireworks();
     if(spectator())pauseSpectator();
     markReplay(true)?.focus({preventScroll:true});
     $("history").scrollIntoView?.({block:"nearest"});

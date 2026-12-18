@@ -34,7 +34,8 @@ class FakeElement{
   showModal(){this.tag="dialog";if(this===nodes.get("handover-dialog"))handoffCount++;this.open=true;}
   close(){if(this.open){this.open=false;this.fire("close");}}
   focus(){document.activeElement=this;}
-  contains(){return false;}
+  contains(n){return n===this||this.children.some(c=>c===n||c.contains?.(n));}
+  closest(sel){return sel==="button[data-step]"&&this.dataset.step!==undefined?this:null;}
   querySelector(sel){return this.querySelectorAll(sel)[0]??null;}
   querySelectorAll(sel){const m=sel?.match(/^\[data-card-id="(\d+)"\]$/),cls=sel?.startsWith(".")?sel.slice(1):null;
     const all=n=>n.childNodes?.flatMap(x=>[x,...all(x)])??[];
@@ -90,6 +91,9 @@ function checkArrival(id,hand,drawn){
 }
 const press=(key,extra={})=>{const event={key,target:document.activeElement,preventDefault(){this.defaultPrevented=true;},...extra};for(const f of docCaptureEvents.keydown??[])f(event);for(const f of docEvents.keydown??[])f(event);return event;};
 const descendants=n=>n.children.flatMap(c=>c.children?[c,...descendants(c)]:[c]);
+const historyButton=(round,step)=>$("history").querySelectorAll("[data-step]").find(n=>Number(n.dataset.round)===round&&Number(n.dataset.step)===step);
+const selectFrame=(round,step)=>{const b=historyButton(round,step);check(b,"Expected timeline position "+round+":"+step);b.fire("click");};
+const positionIs=(round,step)=>historyButton(round,step)?.getAttribute("aria-current")==="step";
 const offerIds=()=>descendants($("choice-panel")).filter(n=>n.dataset?.cardId!==undefined).map(n=>Number(n.dataset.cardId)).sort((a,b)=>a-b);
 const tableCounts=()=>[2,0].map(row=>$("board").children.map(col=>col.children[row].children.length));
 const remaining=async()=>{let n=0;while(timers.size&&n++<15)await tick();check(timers.size===0,"Animation settles");};
@@ -118,12 +122,14 @@ module.exports=(async()=>{
   check($("handover-dialog").open&&cardIds("hand").length===0&&cardIds("secret").length===0&&$("history").children.length===0,"Handover scrubs old private DOM");
   clicks("handover-continue");r=current();
   check($("bottom-name").textContent==="Player 2"&&eq(cardIds("hand"),sorted(r.state.hands[1]))&&cardIds("bot-secret").length===0,"Second player sees only own hand");
-  clicks("history-toggle");clicks("history-replay");
-  check(eq(cardIds("replay-human-hand"),sorted(r.state.hands[1]))&&cardIds("replay-bot-hand").length===0&&cardIds("replay-bot-secret").length===0,"Active replay respects second player's perspective");
+  selectFrame(1,0);
+  const past=r.replay.get(1,0,1).human;
+  check(eq(cardIds("hand"),sorted(past.hand))&&cardIds("spectator-hand").length===0&&cardIds("bot-secret").length===0,"Active replay respects second player's perspective");
   check($("analysis-run").disabled&&$("analysis-selected").textContent.includes("after scoring"),"Analysis unavailable for an unscored first round");
-  $("replay-panel").scrollTop=27;clicks("history-close");play(3);
+  check(!$("replay-live").hidden&&$("status").textContent.startsWith("Replay"),"Replay indicated in status bar");
+  clicks("replay-live");$("replay-analysis").open=true;play(3);
   check($("handover-dialog").open&&current().state.phase==="choose","Offer requires handover to chooser");
-  check($("replay-panel").hidden&&$("replay-panel").scrollTop===0&&$("analysis-selected").children.length===0,"Private handoff resets retained review state");
+  check($("review-analysis").hidden&&!$("replay-analysis").open&&$("analysis-selected").children.length===0,"Private handoff resets review");
   check($("handover-title").textContent==="Player 1 — choose a card"&&$("handover-detail").textContent.includes("Player 2 played Gift"),"Gift handoff identifies the offer and choice");
   clicks("handover-continue");const offer=$("choice-panel").children[2].children[0];check(!offer.disabled,"Local opponent may choose");offer.fire("click");
   check(!$("handover-dialog").open&&current().state.turn===0,"Same player choosing then acting needs no second handover");
@@ -139,27 +145,29 @@ module.exports=(async()=>{
   const plainNames=ids=>ids.slice().sort((a,b)=>a-b).map(id=>{const i=E.suitOf(id);return E.suits[i].label+" ("+I.itemNames[i]+")";}).join(", ");
   function auditHistory(s,p){
     const label=seat=>"Player "+(seat===(s.starter^((s.round-1)%2))?1:2);
-    const block=$("history").children.at(-1),rows=block.children[2].children;
-    check(block.children.length===3&&block.children[1].textContent===label(s.starter)+" started","Unscored rounds show starter only and no result footer");
-    check(s.events.length===0||rows.length===s.events.length,"History event count matches engine");
-    clicks("history-toggle");check($("history-dialog").open,"Current player may open history");
+    const block=$("history").children.at(-1),rows=block.querySelectorAll("[data-step]");
+    check(rows.length===s.events.length+1&&rows[0].textContent==="R"+s.round+" start","Timeline retains all positions");
+    check(block.children.filter(n=>n.dataset.turn!==undefined).length===s.events.filter(e=>e.kind==="hidden"||e.kind==="offer").length,"Only actual actions create numbered turns");
     const snapshots=current().replay;
     function assertFrame(step){
-      const expected=snapshots.get(s.round,step,p).human;
-      check(eq(cardIds("replay-human-hand"),sorted(expected.hand))&&eq(cardIds("replay-secret"),sorted(expected.secret))&&eq(cardIds("replay-discards"),sorted(expected.discard)),"Replay shows only current viewer's exact historical private cards");
-      for(const [id,count] of [["replay-bot-hand",expected.handSizes[1-p]],["replay-bot-secret",expected.secretSizes[1-p]],["replay-bot-discards",expected.discardSizes[1-p]],["replay-unused",1]]){
-        check(cardIds(id).length===0&&$(id).children.filter(n=>n.className==="card back").length===count,"Active replay hides opposing hand, hidden piles and unused card");
+      const expected=snapshots.get(s.round,step,p).human,latest=step===s.events.length;
+      check(eq(cardIds("hand"),sorted(expected.hand))&&eq(cardIds("secret"),sorted(expected.secret))&&eq(cardIds("discards"),sorted(expected.discard)),"Replay respects viewer's historical cards");
+      check($("spectator-hand").hidden===latest,"Latest restores live layout");
+      if(!latest)check(cardIds("spectator-hand").length===0&&$("spectator-hand").children.filter(n=>n.className==="card back").length===expected.handSizes[1-p],"Opponent hand stays face down");
+      for(const [id,count] of [["bot-secret",expected.secretSizes[1-p]],["bot-discards",expected.discardSizes[1-p]],["unused",1]]){
+        check(cardIds(id).length===0&&$(id).children.filter(n=>n.className==="card mini back").length===count,"Unfinished replay hides opposing private piles and unused card");
       }
+      check(positionIs(s.round,step),"Timeline highlights displayed position");
     }
-    $("history").children.at(-1).children[0].children[1].fire("click");assertFrame(0);
+    selectFrame(s.round,0);assertFrame(0);
     s.events.forEach((e,i)=>{
-      const b=rows[i].children.find(n=>n.className==="history-event");
+      const b=rows[i+1];
       check(!!b,"History row contains replay button");
       if(e.kind==="hidden"){
         const ids=e.player===p?(e.action===1?s.secret[p]:s.discard[p]):[];
         const text=label(e.player)+" played "+E.actions[e.action].name+(ids.length?": "+plainNames(ids):"")+".";
         check(eq(b.querySelectorAll(".counter").map(n=>n.title),suitNames(ids)),"History hidden-action counters respect viewer");
-        check(b.getAttribute("aria-label")==="Replay round "+s.round+", move "+(i+1)+": "+text,"History accessibility label respects viewer");
+        check(b.getAttribute("aria-label")==="Round "+s.round+" · "+globalThis.HanamikojiReplay.turnInfo(s.events,i+1).label+": "+text,"History accessibility label respects viewer");
         auditedHidden.add(p+":"+e.player+":"+e.action);
       }
       b.fire("click");assertFrame(i+1);
@@ -175,7 +183,7 @@ module.exports=(async()=>{
           check(rendered.querySelectorAll(".move-pair-divider").length===(e.action===4?1:0),"Only Competition has a pair divider");
         }
         const text=label(e.player)+" played "+E.actions[e.action].name+" "+(e.action===3?plainNames(groups[0]):groups.map(g=>"["+plainNames(g)+"]").join(" / "))+".";
-        check(b.getAttribute("aria-label")==="Replay round "+s.round+", move "+(i+1)+": "+text,"Accessible offer text preserves action and pair groups");
+        check(b.getAttribute("aria-label")==="Round "+s.round+" · "+globalThis.HanamikojiReplay.turnInfo(s.events,i+1).label+": "+text,"Accessible offer text preserves action and pair groups");
         auditedOffers.add(e.action);
       }
       if(e.kind==="choice"){
@@ -193,7 +201,7 @@ module.exports=(async()=>{
         }
       }
     });
-    $("history-dialog").close();
+    clicks("replay-live");
   }
   for(const starter of [0,1])for(const last0 of [1,2,3,4])for(const last1 of [1,2,3,4]){
     const initial=E.newGame(S.rng(400+starter*100+last0*10+last1),starter);
@@ -220,8 +228,8 @@ module.exports=(async()=>{
       const needed=lastViewer!==p;
       check($("handover-dialog").open===needed,"Handoff iff the next manual decision belongs to a different or unconfirmed viewer");
       if(needed){
-        check($("handover-position").textContent==="Round "+s.round+" · Move "+(s.events.length+1),"Handoff number matches next History event");
-        check($("history").children.length===0&&cardIds("replay-human-hand").length===0&&cardIds("replay-secret").length===0&&cardIds("replay-discards").length===0,"Handoff scrubs prior viewer's private history and replay");
+        check($("handover-position").textContent==="Round "+s.round+" · Move "+(globalThis.HanamikojiReplay.turnInfo(s.events).turn+(s.phase==="choose"?0:1))+(s.phase==="choose"?" · Response":""),"Handoff number matches next History event");
+        check($("history").children.length===0&&cardIds("hand").length===0&&cardIds("secret").length===0&&cardIds("discards").length===0,"Handoff scrubs prior viewer's private history and replay");
         expectedHandoffs++;clicks("handover-continue");lastViewer=p;
       }
       check(eq(cardIds("hand"),sorted(s.hands[p])),"Manual decision sees only the acting seat's hand");
@@ -232,19 +240,15 @@ module.exports=(async()=>{
     check(guard<20&&["roundEnd","gameOver"].includes(current().state.phase)&&!$("handover-dialog").open,"Round completes without extra handoff");
     check(handoffCount-baseline===expectedHandoffs,"Actual handoff count equals the minimum for manual decisions");
     const end=current().state,block=$("history").children.at(-1),footer=block.children.at(-1);
-    check(block.children.length===4&&block.children[2].children.length===13&&footer.className.includes("history-round-result"),"Round score follows all 13 history events");
+    check(block.children.length===10&&block.querySelectorAll("[data-step]").length===14&&footer.textContent==="Reveal","Eight turns, start and reveal retain 14 positions");
     const result=E.view(end,lastViewer),other=1-lastViewer;
-    check(block.children[1].textContent==="Player "+(end.starter===starter?1:2)+" started"&&
-      footer.textContent==="Player "+(lastViewer===starter?1:2)+": "+I.scoreText(result,lastViewer)+" · Player "+(other===starter?1:2)+": "+I.scoreText(result,other),"Round footer uses the current viewer's player names and correct scores");
+    check(footer.title.includes("Player "+(lastViewer===starter?1:2)+": "+I.scoreText(result,lastViewer)+" · Player "+(other===starter?1:2)+": "+I.scoreText(result,other)),"Reveal tooltip includes scores");
     if(last0===4&&last1===4){
-      const scoreButton=block.children[2].children.at(-1).children.find(n=>n.className==="history-event");
       const revealed=[result.revealedSecrets[lastViewer],result.revealedSecrets[other],result.revealedDiscards[lastViewer],result.revealedDiscards[other],[result.revealedUnused]];
-      clicks("history-toggle");scoreButton.fire("click");
-      for(const box of [scoreButton,$("replay-event")]){
-        const groups=box.querySelectorAll(".history-cards");
-        check(eq(groups.map(g=>g.children.map(c=>c.title)),revealed.map(suitNames))&&groups.every(g=>g.classList.contains("move-group")),"Move 13 boxes all five revealed card groups in History and Replay");
-      }
-      $("history-dialog").close();
+      footer.fire("click");
+      const groups=$("replay-event").querySelectorAll(".history-cards");
+      check(eq(groups.map(g=>g.children.map(c=>c.title)),revealed.map(suitNames))&&groups.every(g=>g.classList.contains("move-group")),"Reveal caption retains five revealed groups");
+      clicks("replay-live");
     }
     if(end.phase==="roundEnd"){
       const nextStarter=1-end.starter,same=lastViewer===nextStarter;
@@ -263,7 +267,7 @@ module.exports=(async()=>{
   // private should be displayed before it executes or the next manual prompt.
   paste(I.exportGame(["local","local"],forcedImport,[],[],1));
   check(!$("handover-dialog").open&&cardIds("hand").length===0&&cardIds("secret").length===0&&$("history").children.length===0,"Unconfirmed forced import stays private without modal");
-  clicks("history-toggle");check(!$("history-dialog").open,"Unconfirmed viewer cannot open private history");
+  press("h");clicks("replay-prev");check($("replay-live").hidden&&$("review-analysis").hidden,"Unconfirmed viewer cannot open private history");
   await tick();
   if($("handover-dialog").open)clicks("handover-continue");
   while(timers.size)await tick();
@@ -289,13 +293,13 @@ module.exports=(async()=>{
   check(frames.size===0&&!document.body.children.some(n=>n.className==="victory-fireworks")&&JSON.stringify(current().state)===previewBefore&&timers.size===0,"Stopping preview leaves match and scheduler unchanged");
   for(const bad of [0,-1,Infinity,NaN,13,"3"]){let rejected=false;try{window.HanamikojiFireworks.preview(bad);}catch(e){rejected=e instanceof RangeError;}check(rejected,"Invalid preview width rejected");}
   if(restoreAnimationSetting)press("a");
-  clicks("history-toggle");clicks("history-replay");check(eq(cardIds("replay-unused"),[r.state.removed])&&eq(cardIds("replay-bot-hand"),sorted(r.state.hands[1])),"Active spectator replay reveals both hands and unused card");$("history-dialog").close();
+  check(eq(cardIds("unused"),[r.state.removed])&&eq(cardIds("spectator-hand"),sorted(r.state.hands[1])),"Active spectator reveals both hands and unused card");
   check(document.title==="Hanamikoji · v0.1 vs. v0.2"&&!$("spectator-controls").hidden,"Spectator title and controls");
   await oneStep();check(current().state.events.length===1&&timers.size===0,"Single step commits one action");
   check(cardIds("secret").length===1&&cardIds("bot-secret").length===0,"Spectator sees first secret");
   await oneStep();check(current().state.events.length===2&&timers.size===0&&cardIds("bot-secret").length===1,"Single step includes upper bot");
   check(observed.every(v=>v.revealedDeal===null&&v.revealedSecrets===null&&v.revealedDiscards===null&&v.hand.length===v.handSizes[v.player]),"Bots get legal observations, not spectator views");
-  press(" ");check(timers.size===1,"Space schedules playback");press(" ");check(timers.size===0,"Space pauses playback");press(" ");check(timers.size===1,"Space resumes playback");clicks("history-toggle");check(timers.size===0&&$("history-dialog").open,"History pauses playback");$("history-dialog").close();check(timers.size===0,"Closing history does not resume");
+  press(" ");check(timers.size===1,"Space schedules playback");press(" ");check(timers.size===0,"Space pauses playback");press(" ");check(timers.size===1,"Space resumes playback");clicks("replay-prev");check(timers.size===0&&!$("replay-live").hidden,"Review pauses playback");clicks("replay-live");check(timers.size===0,"Returning live does not resume");
   press("a");
   const beforeTrade=current().state;press("n");check(timers.size===1,"N schedules one step");await tick();
   const afterTrade=current().state,newCard=afterTrade.draws[1].at(-1);
@@ -437,7 +441,7 @@ module.exports=(async()=>{
   const click={preventDefault(){throw Error("Celebration intercepted click");},stopPropagation(){throw Error("Celebration stopped click");}};
   for(const f of [...(docCaptureEvents.click??[]),...(docEvents.click??[])])f(click);
   check(!fireworks()&&timers.size===0&&frames.size===0,"Next click dismisses fireworks without consuming interaction");
-  clicks("history-toggle");$("history-dialog").close();check(!fireworks(),"Repainting a final result does not celebrate again");
+  clicks("replay-prev");clicks("replay-live");check(!fireworks(),"Repainting a final result does not celebrate again");
   paste(I.exportGame(["local","0.1"],wins[0],[],[],17));chooseLast();await settleToFireworks(true);
   press("a");check(!fireworks()&&timers.size===0&&frames.size===0,"Disabling animations removes celebration and cancels frame");
   press("a");paste(I.exportGame(["local","0.1"],wins[0],[],[],17));chooseLast();await settleToFireworks(true);
@@ -455,177 +459,67 @@ module.exports=(async()=>{
   window.matchMedia=()=>({matches:false});
   const importedWin=JSON.parse(JSON.stringify(wins[0]));E.choose(importedWin,0,0);
   paste(I.exportGame(["local","0.1"],importedWin,[],[],17));check(!fireworks()&&timers.size===0,"Completed imports never celebrate");
-  $("history-dialog").close();
-  // Exercise the real replay stepping handlers with representative geometry.
-  // In a browser the pending offer adds its intrinsic height to everything
-  // below it; the simulated rectangles model that same vertical displacement.
+  clicks("replay-live");
+  // Integrated timeline: every stored frame uses the shared board.
   const review=I.restore("2.9rdOXawUKttBMfJ3e1wQsAoBAgiGhgmEaOUymr5VMzgARxRR4AQgwgCpQg");
   paste(I.exportGame(review.players,review.state,review.archive,[],review.decisionSeed));
-  const startOffer=review.replay.locations().find(l=>review.replay.get(l.round,l.step,0).human.phase==="choose");
-  const roundStart=review.replay.locations().find(l=>l.round===startOffer.round&&l.step===startOffer.step-1);
-  check(roundStart,"Fixture has an offer transition");
-  const panel=$("replay-panel"),analysis=$("replay-analysis"),result=$("analysis-selected"),nav=$("replay-nav");
-  const box=(top,bottom)=>({top,bottom,left:0,right:600,width:600,height:bottom-top});
-  panel.clientHeight=460;panel.scrollHeight=1100;panel.getBoundingClientRect=()=>box(50,510);
-  nav.getBoundingClientRect=()=>box(50,84);
-  result.getBoundingClientRect=()=>{const top=50+520+($("replay-offer").hidden?0:90)-panel.scrollTop;return box(top,top+70);};
-  // Navigate through the actual history buttons, preserving the selected
-  // round/step semantics and then simulate a user scrolling into analysis.
-  const historyBlock=$("history").children[startOffer.round-1];
-  if(roundStart.step)historyBlock.children[2].children[roundStart.step-1].children.find(n=>n.className==="history-event").fire("click");
-  else historyBlock.children[0].children[1].fire("click");
-  analysis.open=true;panel.scrollTop=400;
-  const beforeAnchor=result.getBoundingClientRect().top;
-  check($("replay-offer").hidden,"Before offer");
-  clicks("replay-next");
-  check(!$("replay-offer").hidden&&panel.scrollTop===490&&result.getBoundingClientRect().top===beforeAnchor,"Next preserves analysis position when an offer appears");
-  clicks("replay-next");
-  check($("replay-offer").hidden&&panel.scrollTop===400&&result.getBoundingClientRect().top===beforeAnchor,"Next preserves analysis position when an offer disappears");
-  clicks("replay-prev");
-  check(!$("replay-offer").hidden&&panel.scrollTop===490,"Previous also preserves analysis position");
-  // At the top of the board or with Analysis closed, do not scroll to it.
-  panel.scrollTop=0;clicks("replay-prev");clicks("replay-next");
-  check(panel.scrollTop===0,"Board-first navigation stays at top");
-  panel.scrollTop=400;analysis.open=false;clicks("replay-next");
-  check(panel.scrollTop===400,"Collapsed analysis doesn't anchor");
-  for(const node of [panel,nav,result])delete node.getBoundingClientRect;
-  panel.clientHeight=0;panel.scrollHeight=0;panel.scrollTop=0;
-  // Completed-game review: exercise actual Analyze handler, then close
-  // through the close button and Escape, simulating a browser that drops
-  // every scroll offset when the native dialog becomes display:none.
-  const historyDialog=$("history-dialog"),historyList=$("history"),table=$("analysis-table-wrap"),layout=$("history-layout");
-  const finalPosition=review.replay.locations().find(l=>l.step===12);
-  // Reproduce the first-open sequence, not just a direct click on a move.
-  clicks("history-replay"); // Explicitly return to the History-only pane.
-  const firstStart=historyList.children[0].children[0].children[1];
-  const originalContains=historyList.contains;
-  historyList.contains=n=>n===firstStart;
-  firstStart.closest=sel=>sel==="button[data-step]"?firstStart:null;
-  firstStart.focus();
-  historyDialog.fire("keydown",{key:"ArrowRight",target:firstStart});
-  check(!panel.hidden&&$("replay-position").textContent.startsWith("Round 1 · Start"),"Right opens Replay from first History entry");
-  historyList.contains=originalContains;delete firstStart.closest;
+  const locations=review.replay.locations(),snapshot=JSON.stringify(current().state);
+  const offerAt=locations.find(l=>review.replay.get(l.round,l.step,0).human.phase==="choose"),finalAt=locations.find(l=>l.step===12);
+  for(const at of locations){
+    selectFrame(at.round,at.step);
+    const f=review.replay.get(at.round,at.step,0),v=f.human,last=at===locations.at(-1);
+    check(positionIs(at.round,at.step),"Displayed timeline position selected");
+    check($("history").querySelectorAll("[data-step]").filter(n=>n.getAttribute("aria-current")==="step").length===1,"Exactly one selected item");
+    check(Number($("round").textContent)===at.round&&Number($("deck").textContent)===v.deckSize,"Historical round and deck");
+    check(eq(tableCounts(),[E.counts(v.table[0]),E.counts(v.table[1])]),"Historical played cards");
+    if(v.phase==="act"||v.phase==="choose"||v.phase==="scoring"){
+      check(eq(cardIds("hand"),sorted(v.hand))&&$("hand").children.every(n=>n.tag!=="button"),"Historical hand is read-only");
+      check(eq(cardIds("spectator-hand"),sorted(f.bot.hand)),"Completed historical opposing hand revealed");
+    }
+    if(v.pending){
+      check(!$("choice-panel").hidden&&eq(offerIds(),sorted(v.pending.groups.flat())),"Historical offer visible");
+      check($("choice-panel").children[2].children.every(n=>n.tag!=="button"),"Historical offers cannot be chosen");
+    }
+    check($("replay-live").hidden===last,"Latest position restores live");
+    check(JSON.stringify(current().state)===snapshot,"Replay does not mutate live game");
+  }
+  selectFrame(offerAt.round,offerAt.step-1);
+  check($("choice-panel").hidden,"Before offer");
+  clicks("replay-next");check(!$("choice-panel").hidden,"Next shows offer");
+  clicks("replay-next");check($("choice-panel").hidden&&$("status").textContent.includes("Response"),"Response shares offer number");
+  clicks("replay-prev");check(!$("choice-panel").hidden,"Previous restores offer");
+  $("history").focus();
+  check(press("Home").defaultPrevented&&positionIs(locations[0].round,0),"Home goes to start");
+  check(press("ArrowRight").defaultPrevented&&positionIs(locations[1].round,locations[1].step),"Right advances");
+  check(!press("ArrowUp").defaultPrevented&&positionIs(locations[1].round,locations[1].step),"Up does not navigate");
+  check(!press("ArrowDown").defaultPrevented,"Down does not navigate");
+  check(press("End").defaultPrevented&&$("replay-live").hidden,"End restores live");
+  selectFrame(finalAt.round,finalAt.step);
+  const analysis=$("replay-analysis"),table=$("analysis-table-wrap");
   analysis.open=true;$("analysis-judge1").value="0.5";$("analysis-judge1").fire("change");
-  const settings=$("analysis-settings"),run=$("analysis-run"),settingsContains=settings.contains;
+  const settings=$("analysis-settings"),run=$("analysis-run"),contains=settings.contains;
   settings.contains=n=>n===run||n===$("analysis-settings-title");
-  run.focus();clicks("analysis-run");
-  check(document.activeElement===$("analysis-settings-title"),"Move focus before disabling Analyze button");
-  settings.contains=settingsContains;
-  clicks("history-close");
-  check(!historyDialog.open&&!$("analysis-cancel").hidden,"Running analysis continues after dismissal");
-  for(let i=0;i<120&&$("analysis-export").disabled;i++){
-    if(timers.size)await tick();else await Promise.resolve();
-  }
-  check(!historyDialog.open&&!$("analysis-export").disabled,"Report completed while History hidden");
-  clicks("history-toggle");
-  check(!$("analysis-results").hidden&&analysis.open,"Reopening shows analysis completed while hidden");
-
-  // Horizontal arrows must work even when the last click was in Analysis.
-  const locations=review.replay.locations();
-  const historyButton=at=>historyList.querySelectorAll("[data-step]").find(n=>Number(n.dataset.round)===at.round&&Number(n.dataset.step)===at.step);
-  function selectFrame(at){historyButton(at).fire("click");}
-  function keyFrom(target,key,extra={}){
-    target.focus();
-    const e=press(key,{target,...extra});
-    // Body focus bypasses the dialog in a real browser. Other targets may
-    // bubble/capture there; a handled document shortcut must not step twice.
-    return target!==document.body?historyDialog.fire("keydown",e):e;
-  }
-  const from=locations.findIndex(l=>l.round===finalPosition.round&&l.step===finalPosition.step);
-  // Native focus can escape to BODY when a focused control is disabled,
-  // hidden or replaced. Do not deliver these events to the dialog handler.
-  check($("replay-position").textContent.startsWith("Round 1 · Start"),"Initial keyboard-opened frame remains selected after analysis");
-  check(keyFrom(document.body,"ArrowRight").defaultPrevented&&document.activeElement===historyButton(locations[1]),"Arrow from body after Analyze steps and restores History focus");
-  check(keyFrom(document.body,"ArrowLeft").defaultPrevented&&document.activeElement===historyButton(locations[0]),"Body focus can step back too");
-  for(const target of [$("analysis-judge1"),$("analysis-judge2"),$("analysis-filter"),$("analysis-settings-title"),$("analysis-export"),table]){
-    target.closest=()=>true; // Models an Analysis control, including a select.
-    selectFrame(locations[from]);
-    const beforeScroll=panel.scrollTop;
-    const forward=keyFrom(target,"ArrowRight");
-    check(forward.defaultPrevented&&document.activeElement===historyButton(locations[from+1])&&$("replay-position").textContent.startsWith("Round "+locations[from+1].round+" · Move "+locations[from+1].step),"Right arrow from Analysis steps and focuses the next History entry");
-    check(panel.scrollTop===beforeScroll,"Keyboard focus does not scroll Replay");
-    const back=keyFrom(target,"ArrowLeft");
-    check(back.defaultPrevented&&document.activeElement===historyButton(locations[from]),"Left arrow from Analysis steps back and focuses History");
-    const up=keyFrom(target,"ArrowUp");
-    check(!up.defaultPrevented&&document.activeElement===target,"Up arrow remains available to Analysis controls");
-    const modified=keyFrom(target,"ArrowRight",{ctrlKey:true});
-    check(!modified.defaultPrevented&&document.activeElement===target,"Modified arrow retains normal browser behavior");
-    delete target.closest;
-  }
-
-  // Alternate horizontal and vertical arrows without clicking another
-  // control. The focused row must always be the selected row, otherwise
-  // the previous row shows a second keyboard-focus outline.
-  selectFrame(locations[4]);
-  function checkArrowFocus(target,key,at){
-    const event=keyFrom(target,key);
-    const button=historyButton(at);
-    check(event.defaultPrevented&&document.activeElement===button&&button.classList.contains("replay-selected"),"Arrow "+key+" follows replay selection with focus");
-    check(historyList.querySelectorAll("[data-step]").filter(n=>n.classList.contains("replay-selected")).length===1,"Only one replay selection");
-  }
-  checkArrowFocus(table,"ArrowLeft",locations[3]);
-  checkArrowFocus(document.activeElement,"ArrowUp",locations[2]);
-  checkArrowFocus(document.activeElement,"ArrowRight",locations[3]);
-  checkArrowFocus(document.activeElement,"ArrowDown",locations[4]);
-  selectFrame(locations[0]);
-  check(keyFrom($("analysis-filter"),"ArrowLeft").defaultPrevented&&document.activeElement===historyButton(locations[0]),"First-frame boundary restores History focus");
-  checkArrowFocus(document.activeElement,"ArrowUp",locations[0]);
-  selectFrame(locations.at(-1));
-  check(keyFrom(table,"ArrowRight").defaultPrevented&&document.activeElement===historyButton(locations.at(-1)),"Last-frame boundary restores History focus");
-  checkArrowFocus(document.activeElement,"ArrowDown",locations.at(-1));
-  selectFrame(locations[from]);
-  window.matchMedia=q=>({matches:q==="(max-width:759px)"});
-  check(keyFrom($("analysis-filter"),"ArrowLeft").defaultPrevented&&document.activeElement===panel&&$("replay-position").textContent.startsWith("Round "+locations[from-1].round+" · Move "+locations[from-1].step),"Narrow Replay steps and focuses visible pane");
-  window.matchMedia=()=>({matches:false});
-  selectFrame(locations[from]);
-  $("analysis-settings").open=true;$("analysis-results").open=true;
-  const rows=$("analysis-rows").children.slice(),selectedNodes=result.children.slice(),listNodes=historyList.children.slice();
-  const cert=rows.flatMap(descendants).find(n=>n.tag==="details");
-  check(cert,"Report has an outcome certificate");cert.open=true;
-  const selectedCert=descendants(result).find(n=>n.tag==="details");
-  check(selectedCert,"Selected final decision has an outcome certificate");selectedCert.open=true;
-  const retainedPosition=$("replay-position").textContent;
-  const scrollNodes=[historyDialog,layout,historyList,panel,table];
-  const offsets=scrollNodes.map((n,i)=>({top:13+i*19,left:7+i*11}));
-  function setOffsets(){scrollNodes.forEach((n,i)=>{n.scrollTop=offsets[i].top;n.scrollLeft=offsets[i].left;n.fire("scroll");});}
-  const originalClose=historyDialog.close.bind(historyDialog);
-  historyDialog.close=()=>{scrollNodes.forEach(n=>{n.scrollTop=0;n.scrollLeft=0;});originalClose();};
-  function verifyRetained(){
-    check(historyDialog.open&&!panel.hidden&&$("replay-position").textContent===retainedPosition,"Reopen retains expanded replay and selected frame");
-    check(analysis.open&&$("analysis-settings").open&&$("analysis-results").open&&cert.open&&selectedCert.open,"All analysis disclosures remain open");
-    check(rows.every((n,i)=>$("analysis-rows").children[i]===n)&&selectedNodes.every((n,i)=>result.children[i]===n)&&listNodes.every((n,i)=>historyList.children[i]===n),"Unchanged review DOM not rebuilt");
-    check(scrollNodes.every((n,i)=>n.scrollTop===offsets[i].top&&n.scrollLeft===offsets[i].left),"Reopen restores both scroll axes for all panes");
-  }
-  setOffsets();clicks("history-close");
-  check(!historyDialog.open&&!panel.hidden&&!$("analysis-results").hidden,"Close dismisses without unloading analysis");
-  clicks("history-toggle");verifyRetained();
-  setOffsets();historyDialog.fire("cancel");check(!historyDialog.open,"Escape dismisses History");
-  clicks("history-toggle");verifyRetained();
-  // Preserve table position if the report is closed on outer dismissal.
-  setOffsets();$("analysis-results").open=false;
-  clicks("history-close");clicks("history-toggle");
-  check(!$("analysis-results").open,"Closed disclosure remains closed");
-  $("analysis-results").open=true;$("analysis-results").fire("toggle");
-  check(table.scrollLeft===offsets.at(-1).left,"Nested table offset restored when disclosure reopens");
-  historyDialog.close=originalClose;
-  clicks("history-close");
-  check(!keyFrom(document.body,"ArrowRight").defaultPrevented&&$("replay-position").textContent===retainedPosition,"Hidden retained Replay does not capture page arrows");
+  run.focus();clicks("analysis-run");check(document.activeElement===$("analysis-settings-title"),"Focus moved before disabling Analyze");
+  settings.contains=contains;analysis.open=false;
+  for(let i=0;i<300&&$("analysis-export").disabled;i++){if(timers.size)await tick();else await Promise.resolve();}
+  check(!$("analysis-export").disabled&&!$("analysis-results").hidden,"Report completes while collapsed");
+  analysis.open=true;$("analysis-results").open=true;
+  const rows=$("analysis-rows").children.slice(),list=$("history").children.slice();
+  check(rows.length>0,"Match report rendered");
+  selectFrame(offerAt.round,offerAt.step);
+  check(rows.every((n,i)=>$("analysis-rows").children[i]===n)&&list.every((n,i)=>$("history").children[i]===n),"Stepping preserves report and timeline DOM");
+  check(analysis.open&&$("analysis-results").open,"Disclosures remain open");
+  table.scrollLeft=30;table.fire("scroll");$("analysis-results").open=false;table.scrollLeft=0;$("analysis-results").open=true;$("analysis-results").fire("toggle");
+  check(table.scrollLeft===30,"Report table restores scroll");
+  check(!press("ArrowRight",{target:{closest:()=>true}}).defaultPrevented,"Editing controls keep native arrows");
+  clicks("replay-live");check(!$("analysis-export").disabled,"Returning live retains report");
   start("0.1","0.2");
-  check(panel.hidden&&!analysis.open&&!$("analysis-results").open&&$("analysis-results").hidden&&$("analysis-rows").children.length===0,"New game clears old review and report");
-  clicks("history-toggle");
-  check(panel.hidden&&historyList.scrollTop===0&&historyList.scrollLeft===0,"New game opens fresh history");
-  clicks("history-close");
-  // Closing while a normal bot is thinking must not freeze the move list.
-  start("local","0.1");play(1);
-  clicks("history-toggle");clicks("history-replay");
-  const livePosition=$("replay-position").textContent;
-  historyList.scrollTop=21;panel.scrollTop=37;clicks("history-close");
+  check($("replay-live").hidden&&!analysis.open&&$("analysis-results").hidden&&$("analysis-rows").children.length===0,"New game clears review and report");
+  start("local","0.1");play(1);selectFrame(1,0);const oldHand=cardIds("hand");
   await tick();await remaining();
-  check(current().state.events.length===2,"Bot advanced while review hidden");
-  clicks("history-toggle");
-  check($("replay-position").textContent.split(" (")[0]===livePosition.split(" (")[0]&&$("history").children[0].children[2].children.length===2,"Reopen refreshes live history without moving selected frame");
-  check(historyList.scrollTop===21&&panel.scrollTop===37,"Live refresh restores review offsets");
-  clicks("history-close");
+  check(current().state.events.length===2&&positionIs(1,0)&&eq(cardIds("hand"),oldHand),"Bot advances without displacing historical board");
+  check($("history").querySelectorAll("[data-step]").length===3,"Incoming move updates timeline");
+  clicks("replay-live");check(positionIs(1,2)&&$("replay-live").hidden,"Latest restores current game");
   // file: neural decisions must not construct a worker or commit a stale async result.
   let release,decisions=0;
   const localBot={decide(v){decisions++;return v.phase==="act"?E.legalMoves(v)[0]:0;}};
@@ -647,12 +541,10 @@ module.exports=(async()=>{
   const provenanceSave=current(),provenanceCode=I.exportGame(provenanceSave.players,provenanceSave.state,provenanceSave.archive,provenanceSave.selected,provenanceSave.decisionSeed,null,provenanceSave.neuralMoves);
   check(provenanceCode.startsWith("3.")&&eq(I.restore(provenanceCode).neuralMoves,provenanceSave.neuralMoves),"Export preserves both neural and fallback decisions");
   paste(provenanceCode);check(eq(current().neuralMoves,provenanceSave.neuralMoves)&&$("bot-version").textContent.includes("fallback"),"Import restores provenance and fallback labels");
-  clicks("history-toggle");
-  const historyRows=$("history").children[0].children[2].children;
-  check(historyRows[1].textContent.includes("v0.5 (fallback)")&&!historyRows[0].textContent.includes("fallback"),"History identifies the exact fallback decision");
-  historyRows[1].children.find(n=>n.className==="history-event").fire("click");
-  check($("replay-event").textContent.includes("v0.5 (fallback)"),"Replay caption identifies actual fallback");
-  $("history-dialog").close();
+  check(historyButton(1,2).title.includes("v0.5 (fallback)")&&!historyButton(1,1).title.includes("fallback"),"Timeline identifies exact fallback decision");
+  selectFrame(1,2);
+  check($("replay-event").textContent.includes("v0.5 (fallback)"),"Selected caption identifies fallback");
+  clicks("replay-live");
   start("0.6","0.6");check(current().neuralMoves.length===0&&!$("bot-version").textContent.includes("fallback"),"A new match clears old provenance");
   await oneStep();await remaining();
   check(eq(current().neuralMoves,[[1,1,"0.5"]]),"Subsequent fallback is recorded for the new match only");
