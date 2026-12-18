@@ -127,12 +127,12 @@ module.exports=(async()=>{
   check(eq(cardIds("hand"),sorted(past.hand))&&cardIds("spectator-hand").length===0&&cardIds("bot-secret").length===0,"Active replay respects second player's perspective");
   check($("analysis-run").disabled&&$("analysis-selected").textContent.includes("after scoring"),"Analysis unavailable for an unscored first round");
   check(!$("replay-live").hidden&&$("status").textContent.startsWith("Replay"),"Replay indicated in status bar");
-  check(Number($("play-area").style.getPropertyValue("--hand-count"))===past.hand.length,"Historical hand sizing uses its actual card count");
+  check(!$("spectator-hand").hidden,"Historical upper area remains visible");
   clicks("replay-live");$("replay-analysis").open=true;play(3);
   check($("handover-dialog").open&&current().state.phase==="choose","Offer requires handover to chooser");
   check($("review-analysis").hidden&&!$("replay-analysis").open&&$("analysis-selected").children.length===0,"Private handoff resets review");
   check($("handover-title").textContent==="Player 1 — choose a card"&&$("handover-detail").textContent.includes("Player 2 played Gift"),"Gift handoff identifies the offer and choice");
-  clicks("handover-continue");check($("play-area").style.getPropertyValue("--offer-count")==="3"&&Number($("play-area").style.getPropertyValue("--hand-count"))===current().state.hands[0].length,"Choice width follows actual offer and hand sizes");const offer=$("choice-panel").children[2].children[0];check(!offer.disabled,"Local opponent may choose");offer.fire("click");
+  clicks("handover-continue");check($("upper-offer").children[0]===$("choice-panel"),"Opponent offer is placed in upper area");const offer=$("choice-panel").children[2].children[0];check(!offer.disabled,"Local opponent may choose");offer.fire("click");
   check(!$("handover-dialog").open&&current().state.turn===0,"Same player choosing then acting needs no second handover");
   const seat1=E.newGame(S.rng(22),1),code=I.exportGame(["local","local"],seat1,[],[seat1.hands[1][0]],12);
   paste(code);check($("handover-dialog").open&&cardIds("hand").length===0&&eq(current().selected,[seat1.hands[1][0]]),"Local import hides private hand and preserves active selection");
@@ -153,11 +153,11 @@ module.exports=(async()=>{
     function assertFrame(step){
       const expected=snapshots.get(s.round,step,p).human,latest=step===s.events.length;
       check(eq(cardIds("hand"),sorted(expected.hand))&&eq(cardIds("secret"),sorted(expected.secret))&&eq(cardIds("discards"),sorted(expected.discard)),"Replay respects viewer's historical cards");
-      check($("spectator-hand").hidden===latest,"Latest restores live layout");
-      if(!latest)check(cardIds("spectator-hand").length===0&&$("spectator-hand").children.filter(n=>n.className==="card back").length===expected.handSizes[1-p],"Opponent hand stays face down");
-      for(const [id,count] of [["bot-secret",expected.secretSizes[1-p]],["bot-discards",expected.discardSizes[1-p]],["unused",1]]){
+      check(!$("spectator-hand").hidden&&cardIds("spectator-hand").length===0&&$("spectator-hand").children.filter(n=>n.className==="card back").length===expected.handSizes[1-p],"Opponent hand stays face down in both live and review");
+      for(const [id,count] of [["bot-secret",expected.secretSizes[1-p]],["bot-discards",expected.discardSizes[1-p]]]){
         check(cardIds(id).length===0&&$(id).children.filter(n=>n.className==="card mini back").length===count,"Unfinished replay hides opposing private piles and unused card");
       }
+      check($("unused").hidden&&$("unused").children.length===0&&Number($("deck").textContent)===expected.deckSize+1,"Unused card remains in displayed deck");
       check(positionIs(s.round,step),"Timeline highlights displayed position");
     }
     selectFrame(s.round,0);assertFrame(0);
@@ -275,8 +275,8 @@ module.exports=(async()=>{
   if($("handover-dialog").open)clicks("handover-continue");
   start("0.1","0.2");r=current();
   check(eq(r.players,["0.1","0.2"])&&r.state.starter===0&&timers.size===0,"Spectator starts paused");
-  check(eq(cardIds("hand"),sorted(r.state.hands[0]))&&eq(cardIds("spectator-hand"),sorted(r.state.hands[1]))&&eq(cardIds("unused"),[r.state.removed]),"Both spectator hands and unused card visible");
-  check(!$("spectator-hand").hidden&&$("board-panel").classList.contains("spectating"),"Active spectator hand row is expanded");
+  check(eq(cardIds("hand"),sorted(r.state.hands[0]))&&eq(cardIds("spectator-hand"),sorted(r.state.hands[1]))&&$("unused").hidden&&Number($("deck").textContent)===8,"Both spectator hands visible but deck bottom hidden");
+  check(!$("spectator-hand").hidden,"Upper player area is always present");
   // A paused, unfinished game can preview the same cosmetic renderer.
   const previewBefore=JSON.stringify(current().state);
   const restoreAnimationSetting=$("animation-toggle").getAttribute("aria-pressed")==="false";
@@ -294,7 +294,7 @@ module.exports=(async()=>{
   check(frames.size===0&&!document.body.children.some(n=>n.className==="victory-fireworks")&&JSON.stringify(current().state)===previewBefore&&timers.size===0,"Stopping preview leaves match and scheduler unchanged");
   for(const bad of [0,-1,Infinity,NaN,13,"3"]){let rejected=false;try{window.HanamikojiFireworks.preview(bad);}catch(e){rejected=e instanceof RangeError;}check(rejected,"Invalid preview width rejected");}
   if(restoreAnimationSetting)press("a");
-  check(eq(cardIds("unused"),[r.state.removed])&&eq(cardIds("spectator-hand"),sorted(r.state.hands[1])),"Active spectator reveals both hands and unused card");
+  check($("unused").hidden&&$("unused").children.length===0&&eq(cardIds("spectator-hand"),sorted(r.state.hands[1])),"Active spectator reveals both hands but not the bottom card");
   check(document.title==="Hanamikoji · v0.1 vs. v0.2"&&!$("spectator-controls").hidden,"Spectator title and controls");
   await oneStep();check(current().state.events.length===1&&timers.size===0,"Single step commits one action");
   check(cardIds("secret").length===1&&cardIds("bot-secret").length===0,"Spectator sees first secret");
@@ -305,18 +305,18 @@ module.exports=(async()=>{
   const beforeTrade=current().state;press("n");check(timers.size===1,"N schedules one step");await tick();
   const afterTrade=current().state,newCard=afterTrade.draws[1].at(-1);
   check(document.body.children.length>0&&$("playback-step").disabled,"Animated step holds playback through flight");
-  check(cardIds("discards").length===0&&eq(cardIds("spectator-hand"),sorted(beforeTrade.hands[1]))&&Number($("deck").textContent)===beforeTrade.deck.length,"Trade-off and draw remain hidden during outgoing flight");
-  await tick();check(eq(cardIds("discards"),sorted(afterTrade.discard[0]))&&!cardIds("spectator-hand").includes(newCard)&&Number($("deck").textContent)===beforeTrade.deck.length,"Discard lands before next draw is revealed");
+  check(cardIds("discards").length===0&&eq(cardIds("spectator-hand"),sorted(beforeTrade.hands[1]))&&Number($("deck").textContent)===beforeTrade.deck.length+1,"Trade-off and draw remain hidden during outgoing flight");
+  await tick();check(eq(cardIds("discards"),sorted(afterTrade.discard[0]))&&!cardIds("spectator-hand").includes(newCard)&&Number($("deck").textContent)===beforeTrade.deck.length+1,"Discard lands before next draw is revealed");
   check($("spectator-hand").querySelectorAll(".arrival-slot").length===1&&document.body.children.length===0,"Empty draw slot appears before flight");
   checkArrival("spectator-hand",afterTrade.hands[1],newCard);
   await tick();check($("spectator-hand").querySelectorAll(".arrival-slot").length===1&&document.body.children.length===1&&!cardIds("spectator-hand").includes(newCard),"Dashed draw destination persists during flight");
-  await tick();check(eq(cardIds("spectator-hand"),sorted(afterTrade.hands[1]))&&Number($("deck").textContent)===afterTrade.deck.length&&$("spectator-hand").querySelectorAll(".arrival-slot").length===0,"Draw only appears on landing");
+  await tick();check(eq(cardIds("spectator-hand"),sorted(afterTrade.hands[1]))&&Number($("deck").textContent)===afterTrade.deck.length+1&&$("spectator-hand").querySelectorAll(".arrival-slot").length===0,"Draw only appears on landing");
   await remaining();check(document.body.children.length===0&&!$("playback-step").disabled,"Animation completes without another decision");
   await oneStep();const lowerDraw=current().state;
   await tick();checkArrival("hand",lowerDraw.hands[0],lowerDraw.draws[0].at(-1));
   await remaining(); // Other player's Trade-off.
   const beforeOffer=current().state;await oneStep();
-  const pendingOffer=current().state;check(pendingOffer.phase==="choose"&&offerIds().length===0&&$("choice-panel").querySelectorAll(".arrival-slot").length===pendingOffer.pending.groups.flat().length,"Offer has one empty destination per card");
+  const pendingOffer=current().state;check(pendingOffer.phase==="choose"&&offerIds().length===0&&$("choice-panel").querySelectorAll(".arrival-slot").length===pendingOffer.pending.groups.flat().length&&$("lower-offer").children[0]===$("choice-panel"),"Offer has one empty destination per card on offering side");
   check(eq(tableCounts(),beforeOffer.table.map(E.counts)),"No table changes while offer flies");
   await tick();check(eq(offerIds(),sorted(pendingOffer.pending.groups.flat()))&&$("choice-panel").querySelectorAll(".arrival-slot").length===0,"Filled offer has no arrival outlines");await remaining();
   await oneStep();const chosen=current().state;
@@ -338,23 +338,23 @@ module.exports=(async()=>{
       check(eq(displayedOwners(),partial),"Later markers keep previous owners until their turn");
       for(const p of [0,1])check($(p===0?"human-score":"bot-score").getAttribute("aria-label")===I.scoreText({scores:E.score(partial)},p),"Scores follow each completed award");
       check($("result-panel").hidden,"Result waits for final award");
-      check(!$("spectator-hand").hidden&&$("board-panel").classList.contains("spectating"),"Upper hand row remains stable during scoring");checkedAwards++;
+      check(!$("spectator-hand").hidden&&$("unused").hidden,"Upper area remains stable and bottom card hidden during award animation");checkedAwards++;
     }
   }
   check(checkedAwards===7&&eq(displayedOwners(),current().state.owners),"All seven suits settle in board order");
   check(scoring&&["roundEnd","gameOver"].includes(current().state.phase)&&timers.size===0&&!$("result-panel").hidden,"Continuous playback settles then stops at scoring");
-  check($("spectator-hand").hidden&&!$("board-panel").classList.contains("spectating")&&$("spectator-hand").children.length===0,"Completed scoring collapses upper hand row");
+  check(!$("spectator-hand").hidden&&$("spectator-hand").children.length===0&&!$("unused").hidden&&Number($("deck").textContent)===1&&$("unused").children[0].title.includes(I.itemNames[E.suitOf(current().state.removed)]),"Completed scoring preserves player area and reveals bottom card");
   press("a");
   const fixture=require("./recorded-games.json").find(f=>f.rounds.length>1),finished=I.restore(fixture.fragment);
   const firstRecord=JSON.parse(S.encode(finished.players,finished.state,finished.archive,null,[],0)).rounds[0];
   const first=S.restore(JSON.stringify({schema:2,players:["0.1","0.2"],decisionSeed:0,selectedAction:null,selected:[],rounds:[firstRecord]}));
   paste(I.exportGame(first.players,first.state,[],[],0));check(current().state.phase==="roundEnd","Spectator round-end import");
-  check($("spectator-hand").hidden&&!$("board-panel").classList.contains("spectating"),"Imported round result has no empty upper hand row");
+  check(!$("spectator-hand").hidden&&!$("unused").hidden,"Imported round result preserves upper area and reveals bottom card");
   const roundCode=I.exportGame(first.players,first.state,[],[],0);
   check(!$("playback-toggle").disabled&&!$("playback-step").disabled,"Both playback controls available at round end");
   press("n");let next=current();
   check(next.state.round===2&&next.state.starter===1-first.state.starter&&next.state.events.length===0&&next.archive.length===1&&timers.size===0,"Step deals next round and remains paused");
-  check(!$("spectator-hand").hidden&&$("board-panel").classList.contains("spectating")&&eq(cardIds("spectator-hand"),sorted(next.state.hands[1])),"Next deal restores upper hand row");
+  check(!$("spectator-hand").hidden&&$("unused").hidden&&eq(cardIds("spectator-hand"),sorted(next.state.hands[1])),"Next deal restores upper hand and hides bottom card");
   paste(roundCode);press(" ");next=current();
   check(next.state.round===2&&next.state.events.length===0&&next.archive.length===1&&timers.size===1,"Play deals next round and schedules first decision");
   await tick();check(current().state.events.length===1&&timers.size===1,"Play continues automatically in next round");
@@ -428,7 +428,7 @@ module.exports=(async()=>{
   await oneStep();check(!fireworks(),"No celebration during scoring");
   await settleToFireworks(true);
   check($("playback-toggle").disabled&&$("playback-step").disabled,"Completed match stops spectator controls");
-  check($("spectator-hand").hidden&&!$("board-panel").classList.contains("spectating"),"Final spectator result uses compact board");
+  check(!$("spectator-hand").hidden&&!$("unused").hidden,"Final spectator result retains mirrored areas and reveals unused card");
   const loopingCanvas=fireworks();
   const burstColors=()=>loopingCanvas.context.strokes.filter((_,i)=>i%2===1).map(s=>s.color);
   const priorColors=burstColors();
@@ -471,14 +471,15 @@ module.exports=(async()=>{
     const f=review.replay.get(at.round,at.step,0),v=f.human,last=at===locations.at(-1);
     check(positionIs(at.round,at.step),"Displayed timeline position selected");
     check($("history").querySelectorAll("[data-step]").filter(n=>n.getAttribute("aria-current")==="step").length===1,"Exactly one selected item");
-    check(Number($("round").textContent)===at.round&&Number($("deck").textContent)===v.deckSize,"Historical round and deck");
+    check(Number($("round").textContent)===at.round&&Number($("deck").textContent)===v.deckSize+1,"Historical round and deck");
     check(eq(tableCounts(),[E.counts(v.table[0]),E.counts(v.table[1])]),"Historical played cards");
     if(v.phase==="act"||v.phase==="choose"||v.phase==="scoring"){
       check(eq(cardIds("hand"),sorted(v.hand))&&$("hand").children.every(n=>n.tag!=="button"),"Historical hand is read-only");
       check(eq(cardIds("spectator-hand"),sorted(f.bot.hand)),"Completed historical opposing hand revealed");
     }
+    check($("unused").hidden===(v.revealedUnused===null),"Replay bottom card appears only at reveal");
     if(v.pending){
-      check(!$("choice-panel").hidden&&eq(offerIds(),sorted(v.pending.groups.flat())),"Historical offer visible");
+      check(!$("choice-panel").hidden&&eq(offerIds(),sorted(v.pending.groups.flat()))&&$(v.pending.actor===1?"upper-offer":"lower-offer").children[0]===$("choice-panel"),"Historical offer visible on offering side");
       check($("choice-panel").children[2].children.every(n=>n.tag!=="button"),"Historical offers cannot be chosen");
     }
     check($("replay-live").hidden===last,"Latest position restores live");

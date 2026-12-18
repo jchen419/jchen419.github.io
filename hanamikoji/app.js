@@ -209,6 +209,19 @@
     const order=slot===null?ids.slice():ids.concat(slot);
     return order.sort((a,b)=>a-b).map(id=>id===slot?arrivalSlot():make(id));
   }
+  function renderDeck(v){
+    // Preserve the stored shuffle and draw order. Present the separately
+    // stored removed card as the bottom of the deck, including in spectator
+    // mode and historical positions before the actual reveal.
+    $("deck").textContent=v.deckSize+1;
+    const box=$("unused");box.replaceChildren();
+    const revealed=v.revealedUnused!==null&&v.revealedUnused!==undefined;
+    show("unused",revealed);
+    if(revealed){
+      const n=counter(E.suitOf(v.revealedUnused));
+      n.title="Unused card: "+n.title;n.setAttribute("aria-label",n.title);box.append(n);
+    }
+  }
   function renderBoard(v,position=state,draw=null,frame=null){
     document.title="Hanamikoji · "+(online?(online.mode==="live"?"Online (live)":"Online (turn links)"):localTwo()?"Local 2-player":spectator()?"v"+players[0]+" vs. v"+players[1]:"Bot v"+players[1]);
     $("bottom-name").textContent=name(0);$("top-name").textContent=name(1);
@@ -217,25 +230,26 @@
     $("bot-version").title=botVersionTitle(1^viewer,provenance);
     $("human-version").textContent=isBot(viewer)?"· v"+shownBotVersion(viewer,provenance):"";
     $("human-version").title=isBot(viewer)?botVersionTitle(viewer,provenance):"";
-    $("round").textContent=v.round;$("deck").textContent=v.deckSize;
+    $("round").textContent=v.round;renderDeck(v);
     $("bot-hand").textContent="("+v.handSizes[1]+")";
-    // Keep the hand row stable during moves and scoring, then reclaim its
-    // space on the displayed round/game result. It returns with the new deal.
-    const showUpperHand=(!!frame||spectator())&&v.phase!=="roundEnd"&&v.phase!=="gameOver";
-    show("spectator-hand",showUpperHand);
-    if(frame&&showUpperHand)replayCards("spectator-hand",frame.bot?.hand??null,v.handSizes[1],"Hidden opponent card");
-    else $("spectator-hand").replaceChildren(...(showUpperHand?handWithArrival(E.view(position,1).hand,draw,1,id=>card(id)):[]));
+    const upper=$("spectator-hand"),visible=frame?frame.bot?.hand:spectator()?E.view(position,1).hand:null;
+    // Both player areas stay mounted in every mode and at round end.
+    show("spectator-hand",true);
+    upper.setAttribute("aria-label",name(1)+" hand ("+v.handSizes[1]+")");
+    if(visible)upper.replaceChildren(...handWithArrival(visible,draw,1^viewer,id=>card(id)));
+    else{
+      replayCards("spectator-hand",null,v.handSizes[1],"Hidden opponent card");
+      if(draw?.player===(1^viewer))upper.append(arrivalSlot());
+    }
     renderScore("bot-score",v,1);renderScore("human-score",v,0);
     $("bot-actions").replaceChildren(...actionMarkers(v,1));
     $("board").replaceChildren(...boardColumns(v));
     $("hand-name").textContent=name(0)==="You"?"Your hand":name(0)+" hand";
-    for(const prefix of [""]){
-      $(prefix+"secret-label").textContent=(name(0)==="You"?"YOUR":name(0).toUpperCase())+" SECRET";
-      $(prefix+"discards-label").textContent=(name(0)==="You"?"YOUR":name(0).toUpperCase())+" DISCARDS";
-      $(prefix+"bot-secret-label").textContent=name(1).toUpperCase()+" SECRET";
-      $(prefix+"bot-discards-label").textContent=name(1).toUpperCase()+" DISCARDS";
+    for(const [id,p,label] of [["secret",0,"Secret"],["discards",0,"Discards"],["bot-secret",1,"Secret"],["bot-discards",1,"Discards"]]){
+      $(id+"-label").textContent=label;
+      $(id+"-label").title=name(p)+" · "+label;
+      $(id).setAttribute("aria-label",name(p)+" "+label.toLowerCase());
     }
-    $("board-panel").classList.toggle("spectating",showUpperHand);
   }
   function actionMarkers(v,p){
     return E.actions.slice(1).map((a,i)=>{
@@ -275,7 +289,6 @@
         commitMove(viewer,k,selected.slice());
       });return b;
     }));
-    $("play-area").style.setProperty("--hand-count",String(Math.max(1,v.hand.length+(draw?.player===viewer?1:0))));
     $("hand-size").textContent="("+v.hand.length+")";
     $("hand").setAttribute("aria-label",name(0)+" hand ("+v.hand.length+")");
     $("hand").replaceChildren(...handWithArrival(v.hand,draw,viewer,id=>{
@@ -292,17 +305,26 @@
     }));
     $("hint").textContent=forced?"Playing final "+E.actions[forced.action].name+"…":!canAct?"":!selected.length?"Select cards, then an action.":ready===4?"Pairs A and B · tap Competition":ready?"Tap "+E.actions[ready].name:"Select or deselect cards.";
   }
+  let choiceSide=0;
   function renderChoice(v,offerStage=null,caption="",review=false){
     const maskOffer=offerStage==="arriving"||offerStage==="departing";
+    const box=$("choice-panel");
     show("choice-panel",v.phase==="choose");
-    if(v.phase!=="choose")return;
-    const human=!review&&v.pending.actor===1&&players[viewer]==="local"&&!privacyLocked(),box=$("choice-panel"),gift=v.pending.action===3;
-    $("play-area").style.setProperty("--offer-count",gift?"3":"4");
-    $("play-area").style.setProperty("--offer-overhead",gift?"38px":"30px");
-    box.replaceChildren(el("h2","",maskOffer?caption:human?(gift?"Choose one card":"Choose one pair"):name(v.pending.actor)+" offered"),el("p","muted small",maskOffer?"":human?"Keep your choice; opponent gets the rest.":name(1-v.pending.actor)+" to choose."));
+    if(v.phase!=="choose"){box.replaceChildren();return;}
+    const side=v.pending.actor;
+    if(choiceSide!==side){
+      $(choiceSide===1?"upper-offer":"lower-offer").replaceChildren();
+      $(side===1?"upper-offer":"lower-offer").replaceChildren(box);
+      choiceSide=side;
+    }
+    const human=!review&&side===1&&players[viewer]==="local"&&!privacyLocked(),gift=v.pending.action===3;
+    box.setAttribute("aria-label",name(side)+" offered "+E.actions[v.pending.action].name);
+    // The status bar already says who chooses. Keep only the choices visible
+    // here; accessible labels preserve the action and response instructions.
+    box.replaceChildren(el("h2","offer-caption",maskOffer?caption:human?(gift?"Choose one card":"Choose one pair"):name(side)+" offered"),el("p","offer-caption",maskOffer?"":human?"Keep your choice; opponent gets the rest.":name(1-side)+" to choose."));
     const grid=el("div","offer-grid");
     v.pending.groups.forEach((g,i)=>{
-      const b=el(review?"div":"button","offer-group");if(!review){b.type="button";b.disabled=!human||!canPlay();}b.append(el("span","",gift?"Card "+(i+1):"Pair "+String.fromCharCode(65+i)));
+      const b=el(review?"div":"button","offer-group");if(!review){b.type="button";b.disabled=!human||!canPlay();}b.append(el("span","offer-caption",gift?"Card "+(i+1):"Pair "+String.fromCharCode(65+i)));b.setAttribute("aria-label",(human?"Take ":"")+(gift?"card ":"pair ")+(gift?i+1:String.fromCharCode(65+i))+" · "+g.map(id=>E.suits[E.suitOf(id)].label).join(", "));
       const cards=el("span","offer-cards");g.forEach(id=>cards.append(maskOffer?arrivalSlot(offerStage==="departing"):card(id)));b.append(cards);
       if(!review)b.addEventListener("click",()=>{if(replayAt||!canPlay()||players[viewer]!=="local"||state.phase!=="choose"||state.pending.actor===viewer)return;commitChoice(viewer,i);});grid.append(b);
     });
@@ -472,7 +494,6 @@
     else for(let i=0;i<count;i++){
       const n=el("span","card back");n.setAttribute("role","img");n.setAttribute("aria-label",description);n.title=description;box.append(n);
     }
-    if(!box.childNodes.length)box.append(el("span","empty","—"));
   }
   function updateAnalysis(at,frame){
     if(!at||!frame||privacyLocked())return;
@@ -500,7 +521,6 @@
     const os=v.revealedSecrets?v.revealedSecrets[1]:b?b.secret:null,od=v.revealedDiscards?v.revealedDiscards[1]:b?b.discard:null;
     if(os)replaceWithCards("bot-secret",os);else replaceWithBacks("bot-secret",v.secretSizes[1],"Opponent's unrevealed secret");
     if(od)replaceWithCards("bot-discards",od);else replaceWithBacks("bot-discards",v.discardSizes[1],"Opponent's face-down discard");
-    if(frame.unused!==null)replaceWithCards("unused",[frame.unused]);else replaceWithBacks("unused",1,"Unused card (face down)");
     renderHistory(ownView());updateAnalysis(replayAt,frame);fitPortraits();
   }
   function openReplay(round,step){
@@ -585,7 +605,7 @@
       const p=actor(),forced=forcedFor(p);
       status=forced?seatName(p)+" · automatic "+E.actions[forced.action].name:name(0)+(v.phase==="choose"?" to choose":" to play");
     }
-    else if(v.phase==="choose")status=v.pending.actor===1?"Your choice":"Opponent is choosing…";
+    else if(v.phase==="choose")status=v.pending.actor===1?(v.pending.action===3?"Choose one card":"Choose one pair"):"Opponent is choosing…";
     else status=v.turn===0?(forcedFinal(v)&&canPlay()?"Playing final action…":"Your turn"):online?"Opponent’s turn":"Opponent is thinking…";
     if(online&&v.phase!=="gameOver"&&online.mode==="live"&&!networkReady)status=networkStatus||"Connecting…";
     if(online&&online.mode==="links"&&Online.nextActor(position)===1)status="Send turn link";
@@ -607,8 +627,6 @@
       replaceWithBacks("discards",raw.discardSizes[0],"Hidden discards");
       $("export-text").value="";
     }else{replaceWithCards("secret",v.secret);replaceWithCards("discards",v.discard);}
-    if(v.revealedUnused!==null||spectator())replaceWithCards("unused",[spectator()?position.removed:v.revealedUnused]);
-    else replaceWithBacks("unused",1,"Unused card (face down)");
     const other=spectator()?E.view(position,1):null;
     if(v.revealedSecrets||other)replaceWithCards("bot-secret",v.revealedSecrets?v.revealedSecrets[1]:other.secret);
     else replaceWithBacks("bot-secret",v.secretSizes[1],"Opponent's unrevealed secret");
@@ -764,10 +782,10 @@
   function settleAnimation(){finishAnimation();render();celebrateWin();schedule();}
   function shouldAnimate(){return animations&&!document.hidden&&!document.querySelector("dialog[open]")&&typeof document.body?.append==="function"&&!(typeof window.matchMedia==="function"&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)&&typeof Element!=="undefined"&&typeof Element.prototype.animate==="function";}
   function rect(n){if(!n?.getBoundingClientRect)return null;const r=n.getBoundingClientRect();return r.width&&r.height?r:null;}
-  function handBox(p){return $(p===viewer?"hand":spectator()?"spectator-hand":"bot-hand");}
+  function handBox(p){return $(p===viewer?"hand":"spectator-hand");}
   function handOrigin(p,id){
     const box=handBox(p);
-    return rect(box.querySelector?.('[data-card-id="'+id+'"]'))||rect(box)||rect($("deck"));
+    return rect(box.querySelector?.('[data-card-id="'+id+'"]'))||rect(box.querySelector?.(".back"))||rect(box)||rect($("deck"));
   }
   function fly(id,from,to,back=false,duration=680,delay=0,fillSlot=false){
     if(!from||!to)return;
@@ -1183,21 +1201,21 @@
   // the timeline scrollbar rather than estimating all their fixed heights.
   const shell=document.querySelector(".shell.grouped");
   const boardPanel=document.querySelector(".shell .board-panel");
-  const fitQuery=typeof window.matchMedia==="function"?window.matchMedia("(min-width:601px) and (min-height:521px)"):null;
+  const fitQuery=typeof window.matchMedia==="function"?window.matchMedia("(min-width:601px)"):null;
   function fitPortraits(){
     if(!shell||!boardPanel||!fitQuery||typeof getComputedStyle!=="function")return;
     if(!fitQuery.matches){shell.style.removeProperty("--fit-portrait-w");return;}
     const first=$("board").children[0]?.children[1];
     if(!first)return;
-    const top=shell.querySelector(".topbar"),status=shell.querySelector(".statusbar"),interaction=shell.querySelector(".interaction"),analysis=$("review-analysis"),summary=$("analysis-title");
-    if(!top||!status||!interaction)return;
+    const top=shell.querySelector(".topbar"),status=shell.querySelector(".statusbar"),analysis=$("review-analysis"),summary=$("analysis-title");
+    if(!top||!status)return;
     const px=(style,key)=>parseFloat(style[key])||0;
-    const viewport=window.innerHeight,cap=Math.min(144,Math.max(32,(window.innerWidth-126)/7));
+    const viewport=window.innerHeight,cap=Math.min(144,Math.max(32,(window.innerWidth-(window.innerWidth>=761?126:48))/7));
     // Changing portrait width can change panel width, which in turn can
     // wrap the toolbar or offer text. Re-measure after changing the width.
     for(let i=0;i<5;i++){
       const style=getComputedStyle(shell),a=getComputedStyle(analysis);
-      const panels=[top,status,boardPanel,interaction,$("timeline")];
+      const panels=[top,status,boardPanel,$("timeline")];
       let total=panels.reduce((h,n)=>h+n.getBoundingClientRect().height,0);
       const visible=!analysis.hidden;
       if(visible)total+=summary.getBoundingClientRect().height+px(a,"paddingTop")+px(a,"paddingBottom")+px(a,"borderTopWidth")+px(a,"borderBottomWidth");
@@ -1231,7 +1249,7 @@
         fitFrame=window.requestAnimationFrame(()=>{fitFrame=null;fitPortraits();measureLanterns();});
       });
       observer.observe($("timeline"));
-      if(shell){observer.observe(shell.querySelector(".topbar"));observer.observe(shell.querySelector(".statusbar"));observer.observe(shell.querySelector(".interaction"));}
+      if(shell){observer.observe(shell.querySelector(".topbar"));observer.observe(shell.querySelector(".statusbar"));observer.observe($("upper-area"));observer.observe($("play-area"));}
     }
     measureLanterns();
   }

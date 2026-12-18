@@ -263,3 +263,8 @@ Remove the redundant actual-Secret and played-move outcome lines from the outcom
 ## App v3.2.3
 
 Use ascending suit order (2A, 2B, 2C, 3A, 3B, 4, 5) for displayed move notation in History, Replay captions, and Analysis. Sort Competition cards within each pair and order the intact pairs lexicographically. Outcome certificate candidates are ordered by suit groups, and their response outcomes follow the displayed card/pair order. The JSON/CLI notation follows the same convention. Ranked moves remain in evaluator score order; engine moves, actual offers, proof classifications, alternative selection, bot policies and game codes are unchanged.
+
+
+## Shared player areas (v3.3.0 preview)
+
+The main board now uses two equally sized, rotationally mirrored player areas: bottom Hand / Offer / Secret / Discards, top Discards / Secret / Offer / Hand. Both hands are visible as backs or faces according to the existing observation rules. A pending offer appears in the offering player's area. All player cards share a responsive size; the two hidden piles reserve stable slots. The timeline and expandable analysis remain below the board. The unused card is presented as the last card in the deck (eight cards after the first draw, one at scoring); its suit is shown next to the deck count only at the reveal, including in spectator mode and replay. This is a presentation convention: the engine's removed-card representation, saved games, draw order, bots, and analysis data are unchanged.
