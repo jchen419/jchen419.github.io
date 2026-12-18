@@ -3,7 +3,7 @@
 (function(root){
   const proofLabels={"missed-guaranteed-win":"Proven missed guaranteed win","missed-immediate-win":"Missed guaranteed immediate win","risked-immediate-loss":"Risked immediate loss","no-proof-found":"No proof found"};
   const finding=d=>d.proof.status==="checked"&&d.proof.classification!=="no-proof-found";
-  function create({select,judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
+  function create({select,suitCounter,judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
     const A=root.HanamikojiAnalysis,$=id=>document.getElementById(id),get=id=>$("analysis-"+id);
     const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
     const primary=get("judge1"),secondary=get("judge2"),runButton=get("run"),cancelButton=get("cancel"),exportButton=get("export"),status=get("status"),
@@ -31,6 +31,27 @@
       cancelButton.hidden=!busy;
       exportButton.disabled=!report||!!busy;
     }
+    function suitGroup(suits){
+      const group=el("span",undefined,"history-cards");
+      for(const i of suits)group.append(suitCounter(i));
+      return group;
+    }
+    function moveContent(display,cls,prefix=""){
+      const move=el("span",undefined,cls);
+      move.classList.add("analysis-move");
+      move.append(el("span",prefix+display.label));
+      display.groups.forEach((g,i)=>{
+        if(i)move.append(el("span","/","analysis-pair-divider"));
+        const group=suitGroup(g);
+        if(display.groups.length>1)group.classList.add("analysis-pair");
+        move.append(group);
+      });
+      return move;
+    }
+    function secretContent(label){
+      if(label===null)return el("span","none");
+      return suitGroup([root.Hanamikoji.suits.findIndex(s=>s.label===label)]);
+    }
     function proofContent(d){
       const frag=el("div",undefined,"analysis-proof");
       if(d.proof.status!=="checked"){
@@ -40,14 +61,23 @@
       }
       const p=d.proof,cls=p.classification;
       frag.append(el("span",proofLabels[cls],"analysis-badge"+(cls==="missed-guaranteed-win"?" proven":finding(d)?" risk":"")));
-      if(p.alternative)frag.append(el("span","Alternative: "+p.alternative,"analysis-detail"));
-      const details=el("details"),summary=el("summary","Outcome certificate"),lines=[];
-      lines.push("Feasible recorded Secret: "+(p.actualWorldWitness.secret??"none"),"Played outcomes in witness: "+p.actualWorldWitness.playedOutcomes.join(", "));
+      if(p.alternativeDisplay)frag.append(moveContent(p.alternativeDisplay,"analysis-detail analysis-proof-alternative","Alternative: "));
+      const details=el("details"),summary=el("summary","Outcome certificate"),certificate=el("div",undefined,"analysis-certificate");
+      const witness=el("div",undefined,"analysis-certificate-line");
+      witness.append(el("span","Feasible recorded Secret:"),secretContent(p.actualWorldWitness.secret));
+      certificate.append(witness,el("div","Played outcomes in witness: "+p.actualWorldWitness.playedOutcomes.join(", ")));
       for(const c of p.candidates){
-        lines.push("",c.move+(c.guaranteedWin?" [guaranteed win]":c.guaranteedSurvival?" [no immediate loss]":""));
-        for(const r of c.rows)lines.push("  Secret "+(r.secret??"none")+": "+r.outcomes.join(", "));
+        const candidate=el("div",undefined,"analysis-certificate-candidate");
+        candidate.append(moveContent(c.display,"analysis-certificate-move"));
+        if(c.guaranteedWin||c.guaranteedSurvival)candidate.append(el("div",c.guaranteedWin?"Guaranteed win":"No immediate loss","analysis-detail"));
+        for(const r of c.rows){
+          const line=el("div",undefined,"analysis-certificate-line");
+          line.append(el("span","Secret"),secretContent(r.secret),el("span",": "+r.outcomes.join(", ")));
+          candidate.append(line);
+        }
+        certificate.append(candidate);
       }
-      details.append(summary,el("pre",lines.join("\n")));frag.append(details);return frag;
+      details.append(summary,certificate);frag.append(details);return frag;
     }
     function judgesContent(d){
       const box=el("div",undefined,"analysis-judges");
@@ -55,7 +85,7 @@
       for(const j of d.judges){
         const b=el("div",undefined,"analysis-judge");
         b.append(el("span",j.name,"analysis-detail analysis-judge-name"),el("span",j.agrees?"Agrees":"Disagrees","analysis-badge "+(j.agrees?"agree":"risk")));
-        if(!j.agrees)b.append(el("strong",j.recommended,"analysis-recommendation"));
+        if(!j.agrees)b.append(moveContent(j.recommendedDisplay,"analysis-recommendation"));
         if(Number.isFinite(j.rawScoreDifference)){
           const score=j.agrees?j.playedScore.toFixed(3):j.playedScore.toFixed(3)+" → "+j.recommendedScore.toFixed(3);
           b.append(el("span","Raw score: "+score,"analysis-detail analysis-judge-score"));
@@ -73,9 +103,9 @@
       if(!d){
         box.append(el("p",report?"Select a recorded decision to see its analysis.":"Analyze the match to compare this move with the selected judges.","muted small"));return;
       }
-      box.append(el("p",d.legalChoices===1?"Played: "+d.played+" (forced)":"Played: "+d.played,"analysis-played"));
-      const grid=el("div",undefined,"analysis-selected-grid");
-      grid.append(proofContent(d),judgesContent(d));box.append(grid);
+      const grid=el("div",undefined,"analysis-selected-grid"),proof=proofContent(d);
+      if(d.legalChoices===1)proof.append(el("span","Forced move","analysis-badge"));
+      grid.append(proof,judgesContent(d));box.append(grid);
     }
     function renderRows(){
       const body=get("rows");body.replaceChildren();
@@ -88,7 +118,7 @@
         go.addEventListener("click",()=>select?.(d.round,d.step+1));
         if(d===chosen){tr.classList.add("analysis-current");go.setAttribute("aria-current","step");}
         when.append(go);
-        const move=el("td");move.append(el("span","Seat "+(d.seat+1)+" · "+d.controller,"analysis-detail"),el("strong",d.played));
+        const move=el("td");move.append(el("span","Seat "+(d.seat+1)+" · "+d.controller,"analysis-detail"),moveContent(d.playedDisplay,"analysis-table-move"));
         if(d.legalChoices===1)move.append(el("span","Forced","analysis-detail"));
         const proof=el("td"),judges=el("td");proof.append(proofContent(d));judges.append(judgesContent(d));
         tr.append(when,move,proof,judges);body.append(tr);

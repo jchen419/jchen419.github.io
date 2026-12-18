@@ -393,7 +393,6 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #analysis-status{min-height:1.2em;margin:4px 0;overflow-wrap:anywhere}
 #analysis-status.analysis-error{color:#ffc0c0}
 #analysis-selected{margin:5px 0;min-width:0}
-.analysis-played{margin:5px 0;font-weight:600;color:#f8e9d2}
 .analysis-selected-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;background:#18283b;padding:8px;border:1px solid #40546e;border-radius:7px}
 @container (min-width:460px){.analysis-selected-grid{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}}
 .analysis-badge{display:inline-block;font-size:.7rem;line-height:1.3;padding:2px 6px;border-radius:4px;background:#30425a;color:#d9e3f0}
@@ -406,12 +405,22 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .analysis-judge>.analysis-badge{flex:none;white-space:nowrap}
 .analysis-judge>.analysis-detail{display:inline;min-width:0}
 .analysis-judge-name{font-weight:600}
-.analysis-recommendation{color:#f8e9d2;min-width:0}
+.analysis-recommendation,.analysis-table-move{color:#f8e9d2;font-weight:600}
+.analysis-move{display:inline-flex;align-items:center;flex-wrap:wrap;gap:3px 4px;min-width:0;max-width:100%;vertical-align:middle}
+.analysis-move .history-cards,.analysis-certificate .history-cards{flex:none}
+.analysis-move .counter,.analysis-certificate .counter{width:20px}
+.analysis-pair{border:1px solid #526780;border-radius:4px;padding:1px 2px}
+.analysis-pair-divider{color:#b7c6da}
+.analysis-proof-alternative{display:flex;margin-top:3px}
+.analysis-proof>.analysis-badge+.analysis-badge{margin-left:4px}
+.analysis-certificate{font-size:.72rem;line-height:1.35;margin:5px 0}
+.analysis-certificate-candidate{border-top:1px solid #465b7799;margin-top:6px;padding-top:5px}
+.analysis-certificate-move{font-weight:600}
+.analysis-certificate-line{display:flex;align-items:center;flex-wrap:wrap;gap:3px;margin:3px 0}
 .analysis-judge-score{font-variant-numeric:tabular-nums}
 .analysis-judge+.analysis-judge{margin-top:5px}
 .replay-analysis details>summary{cursor:pointer;color:var(--accent)}
 .analysis-proof details{margin-top:4px}
-.analysis-proof pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.69rem;line-height:1.35;margin:5px 0}
 .analysis-results{border-top:1px solid #465b7799;margin-top:9px;padding-top:8px}
 .analysis-results>summary{font-weight:600}
 .analysis-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:5px;margin:8px 0}

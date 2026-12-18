@@ -15,9 +15,15 @@
     check(m&&m.action>=1&&m.action<=4&&Array.isArray(m.cards),"Invalid action");
     return m.action+":"+(m.action===4?groups(m).map(types).sort().join("|"):types(m.cards));
   }
+  // Structured suit groups for the browser, alongside the existing text
+  // representation for CLI reports and JSON consumers. No physical IDs needed.
+  function moveDisplay(v,m){
+    const cards=typeof m==="number"?[v.pending.groups[m]]:m.action===4?groups(m):[m.cards];
+    return {label:typeof m==="number"?"Take":E().actions[m.action].name,groups:cards.map(g=>g.map(E().suitOf))};
+  }
   function describe(v,m){
-    const text=ids=>ids.map(id=>E().suits[E().suitOf(id)].label).join(" ");
-    return typeof m==="number"?"Take "+text(v.pending.groups[m]):E().actions[m.action].name+" "+(m.action===4?groups(m).map(text).join(" | "):text(m.cards));
+    const d=moveDisplay(v,m);
+    return d.label+" "+d.groups.map(g=>g.map(i=>E().suits[i].label).join(" ")).join(" | ");
   }
   function legal(v){
     const ms=v.phase==="choose"?v.pending.groups.map((_,i)=>i):E().legalMoves(v),seen=new Set();
@@ -73,17 +79,17 @@
     const candidates=ms.map(m=>{
       const rows=secrets.map(s=>({secret:s===null?null:engine.suits[s].label,outcomes:outcomes(m,s)}));
       const values=rows.flatMap(r=>r.outcomes);
-      return {move:describe(v,m),key:key(v,m),guaranteedWin:values.every(x=>x===1),guaranteedSurvival:values.every(x=>x>=0),possibleOutcomes:[...new Set(values)].sort(),rows};
+      return {move:describe(v,m),display:moveDisplay(v,m),key:key(v,m),guaranteedWin:values.every(x=>x===1),guaranteedSurvival:values.every(x=>x>=0),possibleOutcomes:[...new Set(values)].sort(),rows};
     });
     const chosen=candidates.find(c=>c.key===key(v,played));check(chosen,"Actual move missing from proof candidates");
     const witness=outcomes(played,actualSecret),canLose=witness.includes(-1),canContinue=witness.includes(0);
     const win=candidates.find(c=>c.key!==chosen.key&&c.guaranteedWin);
     const safe=candidates.find(c=>c.key!==chosen.key&&c.guaranteedSurvival);
-    let classification="no-proof-found",alternative=null;
-    if(win&&canLose){classification="missed-guaranteed-win";alternative=win.move;}
-    else if(win&&canContinue){classification="missed-immediate-win";alternative=win.move;}
-    else if(safe&&canLose){classification="risked-immediate-loss";alternative=safe.move;}
-    return {status:"checked",classification,alternative,possibleSecrets:secrets.map(s=>s===null?null:engine.suits[s].label),
+    let classification="no-proof-found",alternative=null,alternativeDisplay=null;
+    if(win&&canLose){classification="missed-guaranteed-win";alternative=win.move;alternativeDisplay=win.display;}
+    else if(win&&canContinue){classification="missed-immediate-win";alternative=win.move;alternativeDisplay=win.display;}
+    else if(safe&&canLose){classification="risked-immediate-loss";alternative=safe.move;alternativeDisplay=safe.display;}
+    return {status:"checked",classification,alternative,alternativeDisplay,possibleSecrets:secrets.map(s=>s===null?null:engine.suits[s].label),
       actualWorldWitness:{secret:actualSecret===null?null:engine.suits[actualSecret].label,playedOutcomes:witness},candidates};
   }
   function decisionSeed(seed,round,step,player){
@@ -96,7 +102,7 @@
     else if(typeof judge.decide==="function")m=await judge.decide(observation,rng);
     else m=await (v.phase==="choose"?judge.choose(observation,rng):judge.move(observation,rng));
     const mk=key(v,m),pk=key(v,played);check(ms.some(x=>key(v,x)===mk),"Judge returned an illegal move: "+judge.name);
-    const result={name:judge.name,recommended:describe(v,m),agrees:mk===pk,mode:a?.mode??"recommendation only"};
+    const result={name:judge.name,recommended:describe(v,m),recommendedDisplay:moveDisplay(v,m),agrees:mk===pk,mode:a?.mode??"recommendation only"};
     if(Array.isArray(a?.rank)){
       const r=a.rank.find(x=>key(v,x.m)===mk),p=a.rank.find(x=>key(v,x.m)===pk);
       // Scores are judge-specific utility units, not necessarily win probabilities.
@@ -137,10 +143,10 @@
     // All inputs captured before awaiting a judge. Live play cannot change them.
     for(const {v,ms,played,actualSecret,round,step,p} of inputs){
       if(cancelled())return null;
-      const d={round,step,seat:p,controller:snapshot.players[p],played:describe(v,played),legalChoices:ms.length,proof:finalProof(v,ms,played,actualSecret),judges:[]};
+      const d={round,step,seat:p,controller:snapshot.players[p],played:describe(v,played),playedDisplay:moveDisplay(v,played),legalChoices:ms.length,proof:finalProof(v,ms,played,actualSecret),judges:[]};
       for(const judge of judges){
         if(cancelled())return null;
-        if(ms.length===1)d.judges.push({name:judge.name,recommended:describe(v,ms[0]),agrees:true,mode:"forced"});
+        if(ms.length===1)d.judges.push({name:judge.name,recommended:describe(v,ms[0]),recommendedDisplay:moveDisplay(v,ms[0]),agrees:true,mode:"forced"});
         else d.judges.push(await judgeDecision(v,ms,played,judge,decisionSeed(seed,round,step,p)));
       }
       if(cancelled())return null;
@@ -164,7 +170,7 @@
     const b=root["HanamikojiBotV"+version.replace(".","")];
     check(b,"Unknown judge: "+version);return b;
   }
-  const api=Object.freeze({analyzeGame,analyzeMatch,completed,snapshotKey,browserJudge,finalProof,legal,key,describe});
+  const api=Object.freeze({analyzeGame,analyzeMatch,completed,snapshotKey,browserJudge,finalProof,legal,key,describe,moveDisplay});
   root.HanamikojiAnalysis=api;
   if(typeof module==="object"&&module.exports)module.exports=api;
 })(globalThis);

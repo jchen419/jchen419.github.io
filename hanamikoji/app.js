@@ -57,7 +57,7 @@
     }catch{return false;}
   }
   let replayAt=null,historyScroll=0;
-  const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay});
+  const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay,suitCounter:counter});
   const narrowHistory=()=>typeof window.matchMedia==="function"&&window.matchMedia("(max-width:759px)").matches;
   let worker=null,workerJob=null,workerDisabled=false,requestId=0,neuralFallback=false;
   let mainJob=null,mainNeuralFailed=false;

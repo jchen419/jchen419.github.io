@@ -34,11 +34,14 @@ async function main(){
   for(const game of codes){const r=await A.analyzeGame(game.fragment);total+=r.summary.decisions;exact+=r.summary.finalProofsChecked;}
   check(total===180&&exact===22,"Archived game regression");
   const before=JSON.stringify(fixture.state),base=await A.analyzeMatch(fixture);
+  const plain=d=>d.label+" "+d.groups.map(g=>g.map(i=>E.suits[i].label).join(" ")).join(" | ");
+  check(base.decisions.every(d=>plain(d.playedDisplay)===d.played),"Structured move preserves CLI text and groups");
   const judged=await A.analyzeGame(sample,{judges:[judge,globalThis.HanamikojiBotV05]});
   check(eq(judged.players,["0.6","0.5"])&&judged.summary.decisions===24&&judged.summary.nonForced===22,"v0.6-v0.5 code");
   check(eq(base.decisions.map(d=>d.proof),judged.decisions.map(d=>d.proof)),"Proofs independent of selected judges");
   check(JSON.stringify(fixture.state)===before,"Analysis never changes game state");
-  check(judged.decisions.every(d=>d.judges.length===2),"Both judges reported");
+  check(judged.decisions.every(d=>d.judges.length===2&&d.judges.every(j=>plain(j.recommendedDisplay)===j.recommended)),"Both judges reported with structured moves");
+  check(base.decisions.some(d=>d.playedDisplay.groups.length===2),"Fixture includes Competition pair grouping");
   check(judged.decisions.filter(d=>d.legalChoices===1).every(d=>d.judges.every(j=>j.agrees&&j.mode==="forced")),"Suit-equivalent forced actions agree");
   const partial=ongoing(),none=await A.analyzeMatch(partial,{judges:[{name:"Must not run",decide(){throw Error("Unscored round leaked");}}]});
   check(none.summary.decisions===0&&eq(none.skippedRounds,[1]),"Unscored round is excluded");
@@ -61,6 +64,8 @@ async function main(){
     }
     for(const {state,v,opts,chosen} of finals){
       const p=v.player,q=1-p,sec=state.secret[q],secret=sec.length?E.suitOf(sec[0]):null,proof=A.finalProof(v,opts,chosen,secret);
+      check(proof.candidates.every(c=>plain(c.display)===c.move),"Proof candidates preserve suit groups");
+      if(proof.alternative)check(plain(proof.alternativeDisplay)===proof.alternative,"Proof alternative includes structured display");
       certificates++;
       if(proof.classification==="missed-guaranteed-win")proven++;
       if(proof.classification==="risked-immediate-loss")risks++;
@@ -81,14 +86,17 @@ async function main(){
   const elements=new Map(),$=id=>{if(!elements.has(id))elements.set(id,new Element("div"));return elements.get(id);};
   globalThis.document={getElementById:$,createElement:t=>new Element(t)};
   const jumps=[],loaded=[];
-  const panel=P.create({select:(r,s)=>jumps.push([r,s]),judgeLoader:async v=>{loaded.push(v);return judge;},yieldControl:()=>Promise.resolve()});
+  const suitCounter=i=>{const node=new Element("span");node.className="counter";node.setAttribute("suit",i);return node;};
+  const descendants=n=>[n,...n.children.flatMap(descendants)];
+  const renderedGroups=node=>descendants(node).filter(n=>n.className==="history-cards"||n.classList.contains("analysis-pair")).map(n=>n.children.map(c=>c.attrs.suit));
+  const panel=P.create({suitCounter,select:(r,s)=>jumps.push([r,s]),judgeLoader:async v=>{loaded.push(v);return judge;},yieldControl:()=>Promise.resolve()});
   panel.update(partial,{round:1,step:0},false);
   check($("analysis-run").disabled&&$("analysis-selected").textContent.includes("after scoring"),"Incomplete match disabled");
   panel.update(fixture,{round:1,step:1},true);
   check(!$("analysis-run").disabled&&$("analysis-settings").open,"Complete match enabled with expanded settings");
   const report=await panel.run();check(report.summary.decisions===24&&loaded.length===1,"Embedded report");
   check(!$("analysis-settings").open&&$("analysis-settings-title").textContent==="Judges: v0.5","Successful analysis collapses settings with judge summary");
-  check(!$("analysis-results").hidden&&!$("analysis-export").disabled&&$("analysis-selected").textContent.includes("Played:"),"Selected move shown");
+  check(!$("analysis-results").hidden&&!$("analysis-export").disabled&&!$("analysis-selected").textContent.includes("Played:")&&$("analysis-selected").children.length===1,"Selected analysis omits repeated played caption");
   check($("analysis-selected").textContent.includes("Exact check: final decisions only")&&$("analysis-selected").textContent.includes(judge.name),"Earlier move explains limited proof coverage while retaining judge advice");
   check($("analysis-rows").children.length===24,"Full report table");
   // Judge recommendations are only shown when they differ from the played
@@ -97,15 +105,18 @@ async function main(){
   for(let i=0;i<report.decisions.length;i++){
     const d=report.decisions[i],judgeRow=$("analysis-rows").children[i].children[3].children[0].children[0],j=d.judges[0];
     const recommendation=judgeRow.children.find(e=>e.className==="analysis-recommendation");
+    const actual=$("analysis-rows").children[i].children[1].children[1];
+    check(eq(renderedGroups(actual),d.playedDisplay.groups),"Report actual move uses suit circles");
     const score=judgeRow.children.find(e=>e.className?.includes("analysis-judge-score"));
     if(j.agrees){agreements++;check(!recommendation,"Agreement omits repeated move");if(score)check(!score.textContent.includes("→"),"Agreement shows raw score once");}
-    else{disagreements++;check(recommendation?.textContent===j.recommended,"Disagreement highlights recommended move");if(score)check(score.textContent.includes("→"),"Disagreement retains both raw scores");}
+    else{disagreements++;check(recommendation&&eq(renderedGroups(recommendation),j.recommendedDisplay.groups),"Disagreement highlights recommended suit circles and preserves pairs");if(score)check(score.textContent.includes("→"),"Disagreement retains both raw scores");}
   }
   check(agreements>0&&disagreements>0,"Both agreement and disagreement formatting exercised");
   $("analysis-rows").children[1].children[0].children[0].fire("click");
   check(eq(jumps,[[1,2]]),"Report link navigates to correct post-decision frame");
   panel.update(fixture,{round:1,step:2},true);
-  check($("analysis-selected").textContent.includes(report.decisions[1].played),"Replay follows selected decision");
+  check($("analysis-rows").children[1].classList.contains("analysis-current"),"Replay follows selected decision");
+  check(!$("analysis-selected").textContent.includes("Played:"),"Selected move caption stays nonredundant");
   check(!$("analysis-settings").open,"Stepping keeps successful settings collapsed");
   $("analysis-settings").open=true;
   panel.update(fixture,{round:1,step:3},true);
@@ -134,12 +145,12 @@ async function main(){
   check(!$("analysis-run").disabled&&$("analysis-selected").textContent.includes("after scoring"),"Completed rounds available during later round");
   const oldReport=await panel.run();check(oldReport.summary.decisions===12&&eq(oldReport.skippedRounds,[2]),"Only earlier completed round analyzed");
   let release;
-  const slow=P.create({judgeLoader:()=>new Promise(resolve=>{release=resolve;}),yieldControl:()=>Promise.resolve()});
+  const slow=P.create({suitCounter,judgeLoader:()=>new Promise(resolve=>{release=resolve;}),yieldControl:()=>Promise.resolve()});
   slow.update(fixture,{round:1,step:1},true);
   const pending=slow.run();await Promise.resolve();check(typeof release==="function","Asynchronous judge loading");
   slow.hide();release(judge);await pending;
   check($("analysis-results").hidden&&$("analysis-selected").children.length===0,"Late result after close ignored");
-  const unavailable=P.create({judgeLoader:async()=>{throw Error("WASM unavailable");},yieldControl:()=>Promise.resolve()});
+  const unavailable=P.create({suitCounter,judgeLoader:async()=>{throw Error("WASM unavailable");},yieldControl:()=>Promise.resolve()});
   $("analysis-judge1").value="0.6";unavailable.update(fixture,{round:1,step:1},true);
   await unavailable.run();
   check($("analysis-status").textContent.includes("WASM unavailable")&&$("analysis-results").hidden&&$("analysis-settings").open,"Unavailable judge never silently replaced and error stays visible");
