@@ -109,8 +109,9 @@
         box.append(el("p",report?"Select a recorded decision to see its analysis.":"Analyze the match to compare this move with the selected judges.","muted small"));return;
       }
       const grid=el("div",undefined,"analysis-selected-grid"),proof=proofContent(d);
+      grid.append(judgesContent(d));
       if(proof){grid.classList.add("has-proof");grid.append(proof);}
-      grid.append(judgesContent(d));box.append(grid);
+      box.append(grid);
     }
     function renderRows(){
       const body=get("rows");body.replaceChildren();
@@ -127,7 +128,7 @@
         const proof=el("td"),judges=el("td"),exact=proofContent(d);
         if(exact)proof.append(exact);
         judges.append(judgesContent(d));
-        tr.append(when,move,proof,judges);body.append(tr);
+        tr.append(when,move,judges,proof);body.append(tr);
       }
       if(!body.children.length){const tr=el("tr"),td=el("td","No matching decisions.");td.colSpan=4;tr.append(td);body.append(tr);}
     }

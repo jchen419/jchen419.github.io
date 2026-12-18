@@ -111,17 +111,17 @@ async function main(){
   const finalDecision=report.decisions.find(d=>d.proof.status==="checked");
   panel.update(fixture,{round:finalDecision.round,step:finalDecision.step+1},true);
   const finalGrid=$("analysis-selected").children[0];
-  check(finalGrid.classList.contains("has-proof")&&finalGrid.children.length===2&&finalGrid.children[0].className==="analysis-proof","Final decisions retain exact proof section");
+  check(finalGrid.classList.contains("has-proof")&&finalGrid.children.length===2&&finalGrid.children[0].className==="analysis-judges"&&finalGrid.children[1].className==="analysis-proof","Final decisions show judge results before exact proof");
   panel.update(fixture,{round:1,step:1},true);
   check($("analysis-rows").children.length===24,"Full report table");
   // Judge recommendations are only shown when they differ from the played
   // move. Equal raw scores remain available without a redundant arrow.
   let agreements=0,disagreements=0;
   for(let i=0;i<report.decisions.length;i++){
-    const d=report.decisions[i],judgeRow=$("analysis-rows").children[i].children[3].children[0].children[0],j=d.judges[0];
+    const d=report.decisions[i],judgeRow=$("analysis-rows").children[i].children[2].children[0].children[0],j=d.judges[0];
     const row=$("analysis-rows").children[i],actual=row.children[1].children[1];
     check(eq(renderedGroups(actual),d.playedDisplay.groups),"Report actual move uses suit circles");
-    check(row.children[2].children.length===(d.proof.status==="checked"?1:0),"Report exact column populated only for checked decisions");
+    check(row.children[2].children[0].className==="analysis-judges"&&row.children[3].children.length===(d.proof.status==="checked"?1:0),"Report shows judge column before exact checks, which appear only for checked decisions");
     if(d.legalChoices===1){check(judgeRow.textContent==="Forced move"&&judgeRow.className.includes("forced"),"Forced move shown instead of judge agreement");continue;}
     const recommendation=judgeRow.children.find(e=>e.className==="analysis-recommendation");
     const score=judgeRow.children.find(e=>e.className?.includes("analysis-judge-score"));
@@ -156,7 +156,7 @@ async function main(){
   $("analysis-judge1").value="none";$("analysis-judge1").fire("change");
   check($("analysis-add-judge").disabled&&$("analysis-judge2-label").hidden,"Proofs only doesn't show another judge");
   const proofsOnly=await panel.run();check(proofsOnly.summary.judges.length===0&&loaded.length===3&&$("analysis-settings-title").textContent==="Proofs only","Proofs-only report runs no judges");
-  const finalLabels=proofsOnly.decisions.map((d,i)=>({d,i})).filter(x=>x.d.proof.status==="checked"&&x.d.proof.classification==="no-proof-found").map(({d,i})=>({d,label:$("analysis-rows").children[i].children[2].children[0].children[0]}));
+  const finalLabels=proofsOnly.decisions.map((d,i)=>({d,i})).filter(x=>x.d.proof.status==="checked"&&x.d.proof.classification==="no-proof-found").map(({d,i})=>({d,label:$("analysis-rows").children[i].children[3].children[0].children[0]}));
   check(finalLabels.length>0,"Fixture covers no proven mistake");
   for(const {d,label} of finalLabels){
     const c=d.proof.candidates.find(c=>c.key===d.proof.playedKey);

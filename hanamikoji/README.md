@@ -225,3 +225,7 @@ History, Replay captions, judge recommendations, and outcome certificates now sh
 ## App v2.2.7
 
 Inline Gift and Competition notation aligns with the surrounding text baseline. Exact-proof results are displayed only for the final action and its response, if any; earlier replay decisions use the full analysis width for judge results and leave the exact-check column blank in the match report. The existing proof algorithm and JSON output are unchanged.
+
+## App v2.2.8
+
+Judge recommendations precede exact-check results in both the selected-move analysis and the match report. On wide replay panels the judge section retains two-thirds of the available column width; on narrow panels it comes first vertically. No change to evaluation or proof algorithms.
