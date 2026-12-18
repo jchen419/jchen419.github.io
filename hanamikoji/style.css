@@ -539,13 +539,15 @@ html,body{overflow-x:hidden;overflow-y:auto}
     group separators, not additional gaps between cards of one group. */
  --area-gap:2px;
  --portrait-gap:var(--area-gap);
- --pile-gap:16px;
+ --pile-gap:30px;
  --offer-gap:6px;
  --area-row-extra:12px;
- --area-overhead:88px;
+ --area-overhead:102px;
  /* A viewport-based width, never a width derived from measured portraits.
     The two player rows therefore cannot resize in response to portrait fit. */
- --layout-portrait-w:clamp(32px,calc((100dvh - 300px - 2 * (var(--area-target)*138/101 + var(--area-row-extra)))*108/154),144px);
+ /* Leave the actual portrait fit to the measured height, but give the
+    independent width budget room for the larger portraits during play. */
+ --layout-portrait-w:clamp(32px,calc((100dvh - 275px - 2 * (var(--area-target)*138/101 + var(--area-row-extra)))*108/154),144px);
 }
 .grouped .board-panel{
  container-type:inline-size;
@@ -597,13 +599,18 @@ html,body{overflow-x:hidden;overflow-y:auto}
    frame. Only selectable offers use the green fill and interactive hover. */
 .grouped .player-area .offer-group{position:relative;display:flex;align-items:center;justify-content:center;padding:2px;border:2px solid #f6ce92;border-radius:7px;background:#24364e;gap:0}
 .grouped .player-area .offer-cards{display:flex;gap:var(--area-gap)}
+.grouped .player-area #choice-panel .offer-grid[data-action="3"]{gap:var(--area-gap)}
+.grouped .player-area #choice-panel .offer-grid[data-action="3"] .offer-group{padding:1px}
 .grouped .player-area button.offer-group:not(:disabled){border-color:#ffe6b8;background:#38483f;box-shadow:0 0 0 1px #e6b97d55}
 .grouped .player-area button.offer-group:not(:disabled):hover{background:#53634e;outline:1px solid #ffe6b8}
 .grouped .player-area .offer-caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .status-result{display:inline-flex;align-items:center;flex:none}
 .status-result .primary{padding:4px 7px;font-size:.72rem}
-.deck-status .deck-unused{display:inline-flex;align-items:center}
-.deck-unused .counter{width:20px}
+.statusbar>div.deck-status{align-items:center;flex:none;--deck-value-size:20px}
+.deck-value{display:grid;place-items:center;width:var(--deck-value-size);height:var(--deck-value-size);flex:none;line-height:1}
+.deck-value>strong,.deck-unused{grid-area:1/1}
+.deck-status .deck-unused{display:flex;align-items:center;justify-content:center}
+.deck-unused .counter{width:var(--deck-value-size)}
 @media(min-width:761px) and (min-height:521px){
  .shell.grouped{
   --desktop-portrait-w:var(--fit-portrait-w,var(--layout-portrait-w));
@@ -620,10 +627,10 @@ html,body{overflow-x:hidden;overflow-y:auto}
  .grouped .player-rail{min-height:26px}
 }
 @media(max-width:600px){
- .shell.grouped{--area-target:52px;--area-gap:1px;--pile-gap:8px;--offer-gap:4px;--area-row-extra:10px;--area-overhead:68px}
+ .shell.grouped{--area-target:52px;--area-gap:1px;--pile-gap:12px;--offer-gap:4px;--area-row-extra:10px;--area-overhead:72px}
  .grouped .player-area .offer-group{padding:1px;gap:0}
  .grouped .offer-slot:has(#choice-panel:not([hidden])){padding-inline:3px}
- .deck-unused .counter{width:16px}
+ .statusbar>div.deck-status{--deck-value-size:18px}
 }
 
 

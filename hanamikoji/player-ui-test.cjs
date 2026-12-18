@@ -159,7 +159,7 @@ module.exports=(async()=>{
       for(const [id,count] of [["bot-secret",expected.secretSizes[1-p]],["bot-discards",expected.discardSizes[1-p]]]){
         check(cardIds(id).length===0&&$(id).children.filter(n=>n.className==="card mini back").length===count,"Unfinished replay hides opposing private piles and unused card");
       }
-      check($("unused").hidden&&$("unused").children.length===0&&Number($("deck").textContent)===expected.deckSize+1,"Unused card remains in displayed deck");
+      check(!$("deck").hidden&&$("unused").hidden&&$("unused").children.length===0&&Number($("deck").textContent)===expected.deckSize+1,"Unused card remains in displayed deck");
       check(positionIs(s.round,step),"Timeline highlights displayed position");
     }
     selectFrame(s.round,0);assertFrame(0);
@@ -281,7 +281,7 @@ module.exports=(async()=>{
   if($("handover-dialog").open)clicks("handover-continue");
   start("0.1","0.2");r=current();
   check(eq(r.players,["0.1","0.2"])&&r.state.starter===0&&timers.size===0,"Spectator starts paused");
-  check(eq(cardIds("hand"),sorted(r.state.hands[0]))&&eq(cardIds("spectator-hand"),sorted(r.state.hands[1]))&&$("unused").hidden&&Number($("deck").textContent)===8,"Both spectator hands visible but deck bottom hidden");
+  check(eq(cardIds("hand"),sorted(r.state.hands[0]))&&eq(cardIds("spectator-hand"),sorted(r.state.hands[1]))&&$("unused").hidden&&!$("deck").hidden&&Number($("deck").textContent)===8,"Both spectator hands visible but deck bottom hidden");
   check(!$("spectator-hand").hidden,"Upper player area is always present");
   // A paused, unfinished game can preview the same cosmetic renderer.
   const previewBefore=JSON.stringify(current().state);
@@ -350,7 +350,7 @@ module.exports=(async()=>{
   }
   check(checkedAwards===7&&eq(displayedOwners(),current().state.owners),"All seven suits settle in board order");
   check(scoring&&["roundEnd","gameOver"].includes(current().state.phase)&&timers.size===0&&!$("result-panel").hidden,"Continuous playback settles then stops at scoring");
-  check(!$("spectator-hand").hidden&&$("spectator-hand").children.length===0&&!$("unused").hidden&&Number($("deck").textContent)===1&&$("unused").children[0].title.includes(I.itemNames[E.suitOf(current().state.removed)]),"Completed scoring preserves player area and reveals bottom card");
+  check(!$("spectator-hand").hidden&&$("spectator-hand").children.length===0&&!$("unused").hidden&&$("deck").hidden&&Number($("deck").textContent)===1&&$("unused").children[0].title.includes(I.itemNames[E.suitOf(current().state.removed)]),"Completed scoring preserves player area and reveals bottom card");
   press("a");
   const fixture=require("./recorded-games.json").find(f=>f.rounds.length>1),finished=I.restore(fixture.fragment);
   const firstRecord=JSON.parse(S.encode(finished.players,finished.state,finished.archive,null,[],0)).rounds[0];
@@ -362,7 +362,7 @@ module.exports=(async()=>{
   check(!$("playback-toggle").disabled&&!$("playback-step").disabled,"Both playback controls available at round end");
   press("n");let next=current();
   check(next.state.round===2&&next.state.starter===1-first.state.starter&&next.state.events.length===0&&next.archive.length===1&&timers.size===0,"Step deals next round and remains paused");
-  check(!$("spectator-hand").hidden&&$("unused").hidden&&eq(cardIds("spectator-hand"),sorted(next.state.hands[1])),"Next deal restores upper hand and hides bottom card");
+  check(!$("spectator-hand").hidden&&$("unused").hidden&&!$("deck").hidden&&eq(cardIds("spectator-hand"),sorted(next.state.hands[1])),"Next deal restores upper hand and deck count");
   paste(roundCode);press(" ");next=current();
   check(next.state.round===2&&next.state.events.length===0&&next.archive.length===1&&timers.size===1,"Play deals next round and schedules first decision");
   await tick();check(current().state.events.length===1&&timers.size===1,"Play continues automatically in next round");
@@ -486,10 +486,11 @@ module.exports=(async()=>{
       check(eq(cardIds("hand"),sorted(v.hand))&&$("hand").children.every(n=>n.tag!=="button"),"Historical hand is read-only");
       check(eq(cardIds("spectator-hand"),sorted(f.bot.hand)),"Completed historical opposing hand revealed");
     }
-    check($("unused").hidden===(v.revealedUnused===null),"Replay bottom card appears only at reveal");
+    check($("unused").hidden===(v.revealedUnused===null)&&$("deck").hidden===(v.revealedUnused!==null),"Replay swaps deck count for bottom card only at reveal");
     if(v.pending){
       check(!$("choice-panel").hidden&&eq(offerIds(),sorted(v.pending.groups.flat()))&&$(v.pending.actor===1?"upper-offer":"lower-offer").children[0]===$("choice-panel"),"Historical offer visible on offering side");
       check($("choice-panel").children[2].children.every(n=>n.tag!=="button"),"Historical offers cannot be chosen");
+      check($("choice-panel").children[2].dataset.action===String(v.pending.action),"Offer layout distinguishes Gift from Competition");
     }
     check($("replay-live").hidden===last,"Latest position restores live");
     check(!$("review-analysis").hidden,"Analysis stays available at every frame of a completed match");
