@@ -70,9 +70,6 @@
       frag.append(badge);
       if(p.alternativeDisplay)frag.append(moveContent(p.alternativeDisplay,"analysis-detail analysis-proof-alternative","Alternative: "));
       const details=el("details"),summary=el("summary","Outcome certificate"),certificate=el("div",undefined,"analysis-certificate");
-      const witness=el("div",undefined,"analysis-certificate-line");
-      witness.append(el("span","Feasible recorded Secret:"),secretContent(p.actualWorldWitness.secret));
-      certificate.append(witness,el("div","Played outcomes in witness: "+p.actualWorldWitness.playedOutcomes.join(", ")));
       for(const c of p.candidates){
         const candidate=el("div",undefined,"analysis-certificate-candidate");
         candidate.append(moveContent(c.display,"analysis-certificate-move"));

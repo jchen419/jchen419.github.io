@@ -118,6 +118,8 @@ async function main(){
   const exactRow=$("analysis-rows").children[report.decisions.indexOf(finalDecision)];
   const certificate=exactRow.children[3].children[0].children.find(e=>e.tag==="details");
   certificate.open=true;
+  check(!certificate.textContent.includes("Opponent's Secret:")&&!certificate.textContent.includes("Outcomes of the played move with this Secret:"),"Certificate omits redundant actual-Secret and played-outcome summaries");
+  check(!certificate.textContent.includes("Feasible recorded")&&!certificate.textContent.includes("in witness"),"Certificate avoids internal proof terminology");
   panel.update(fixture,{round:1,step:1},true);
   check($("analysis-rows").children.length===24&&$("analysis-rows").children[report.decisions.indexOf(finalDecision)]===exactRow&&certificate.open,"Replay preserves report rows and expanded certificates");
   // Judge recommendations are only shown when they differ from the played

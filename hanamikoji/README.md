@@ -255,3 +255,7 @@ Detailed v0.6 Analysis uses a new `hana_analyze` WASM export sharing exactly the
 ## App v3.2.1
 
 While Replay is expanded, unmodified Left/Right arrows step through recorded positions regardless of which History or Analysis control has focus, including when the native dialog loses focus to the page body after an Analysis control is disabled or hidden. The document-level shortcut is active only while History is open. Starting analysis transfers focus before disabling its button. All four keyboard stepping arrows focus the selected History entry without scrolling the replay pane (Up/Down still operate normally within Analysis controls); on narrow layouts with the list hidden, focus returns to the replay pane instead. The selected entry's existing highlight replaces its redundant outer focus ring; other buttons keep their normal focus indicators. First/last position boundaries restore focus without moving beyond the recorded positions. Other navigation keys and normal Up/Down selection inside Analysis controls remain unchanged. Native open select menus may handle keys themselves. No solver, game-code or save changes.
+
+## App v3.2.2
+
+Remove the redundant actual-Secret and played-move outcome lines from the outcome certificate. Keep the numeric outcome notation and explain the acting player's perspective, offer-choice order, and distinction between the actual Secret and guarantees over all possible Secrets in the Match report footer. No changes to proof calculations or serialized reports.
