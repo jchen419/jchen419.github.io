@@ -23,7 +23,7 @@ The seven portraits in `portraits.webp` are 216 × 308 pixels per card. The clea
 
 ## Background music (v1.0)
 
-The supplied `Shakuhachi_in_the_Moonlight.ogg` loops through a single audio element. The music note / pause button remembers the playback preference in local storage. When autoplay is blocked, playback is retried on the next user interaction. `music.js` caches the complete versioned track in Cache Storage and creates one object URL per page; subsequent loops and games reuse it. If Cache Storage is unavailable, normal browser HTTP caching is used instead.
+The supplied `Shakuhachi_in_the_Moonlight.ogg` loops through a single audio element. The music note / pause button controls playback for the current page; the preference is not persisted across reloads. When autoplay is blocked, playback is retried on the next user interaction. `music.js` caches the complete versioned track in Cache Storage and creates one object URL per page; subsequent loops and games reuse it. If Cache Storage is unavailable, normal browser HTTP caching is used instead.
 
 ## v0.2 benchmark results
 
@@ -237,3 +237,9 @@ New Game describes the neural self-play evaluator without the implementation-spe
 ## App v2.2.11
 
 The neural bot description is more concise. The scoring/reveal event (move 13) uses the same move-group boxes as other History and Replay events. The status bar no longer shows a routine successful-save tooltip; storage and restore warnings remain available.
+
+## App v3.0.0
+
+UI review refinements: the report uses the same player names and controller labels as the game, preserves report certificate disclosures during Replay navigation, places JSON export in the report, and hides redundant Analyze match controls for cached reports. Proof-only reports omit the judge column and disagreement filter. Missed guaranteed wins distinguish loss possible from continuation possible in the recorded-deal witness. Move circles use a consistent 22px size, Rules calls its last section Controls, and New Game omits the duplicated starter explanation. Replay navigation and player rails reflow only below 400px. Raw scores and modes, completed-match replacement, and music playback behavior are unchanged.
+
+Neural controller provenance is recorded per committed decision, saved with the match, and shown in History, Replay, Export, and analysis reports. Configured controllers are retained; the report adds actualController (null for unverified historical neural decisions), playerNumber and neuralProvenance counts. Format-3 game codes extend the existing binary layout with two bits per configured neural decision (unknown, v0.6, v0.5 fallback), covered by the checksum. Format-2 codes and schema-2 saves without this metadata remain readable and are exported byte-for-byte as before; turn links are unchanged. Older app versions cannot import format-3 codes. Existing v0.6 games without provenance cannot be verified retrospectively. No bot policy or scoring changes.

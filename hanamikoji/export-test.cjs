@@ -41,3 +41,33 @@ for(let g=0;g<35;g++){
 }
 check(bot>0&&human>0&&pending>0&&multi>0,"Coverage");
 console.log("Passed compact export tests",{bot,human,pending,multi,min,max,average:Math.round(total/bot)});
+
+  // Format 2 is stable; format 3 binds provenance to actual neural decisions.
+  const fixture=require("./recorded-games.json");
+  for(const game of fixture){
+    const r=I.restore(game.fragment);
+    check(I.exportGame(r.players,r.state,r.archive,r.selected,r.decisionSeed,r.online,r.neuralMoves)===game.fragment,"Old recorded game codes unchanged");
+  }
+  const oldNeural=I.restore("2.9rdOXawUKttBMfJ3e1wQsAoBAgiGhgmEaOUymr5VMzgARxRR4AQgwgCpQg");
+  const {players,state,archive,selected,decisionSeed}=oldNeural;
+  const rounds=[...archive,state];
+  const neuralMoves=rounds.flatMap(r=>r.events.flatMap((e,i)=>e.kind!=="score"&&players[e.player]==="0.6"?[[r.round,i+1,(r.round+i)%2?"0.5":"0.6"]]:[]));
+  // Include one unknown historical move in a mixed-provenance game.
+  neuralMoves.shift();
+  const code3=I.exportGame(players,state,archive,selected,decisionSeed,null,neuralMoves);
+  check(code3.startsWith("3."),"New provenance uses format 3");
+  const roundtrip=I.restore(code3);
+  check(eq(roundtrip.neuralMoves,neuralMoves)&&eq(roundtrip.state,state)&&eq(roundtrip.archive,archive),"Format 3 roundtrip");
+  check(I.exportGame(roundtrip.players,roundtrip.state,roundtrip.archive,roundtrip.selected,roundtrip.decisionSeed,null,roundtrip.neuralMoves)===code3,"Format 3 deterministic notation");
+  for(const wrapped of ["#"+code3,"#game="+code3,"game="+code3,"https://example.test/#"+code3])check(eq(I.restore(wrapped).neuralMoves,neuralMoves),"Format 3 URL wrappers");
+  check(eq(S.restore(S.encode(players,state,archive,null,selected,decisionSeed,neuralMoves)).neuralMoves,neuralMoves),"Autosave provenance");
+  check(oldNeural.neuralMoves.length===0&&I.exportGame(players,state,archive,selected,decisionSeed)==="2.9rdOXawUKttBMfJ3e1wQsAoBAgiGhgmEaOUymr5VMzgARxRR4AQgwgCpQg","Legacy neural code unchanged");
+  reject(()=>I.exportGame(players,state,archive,selected,decisionSeed,null,[neuralMoves[0],neuralMoves[0]]),"Duplicate provenance rejected");
+  reject(()=>I.exportGame(players,state,archive,selected,decisionSeed,null,[[1,13,"0.6"]]),"Scoring event provenance rejected");
+  const invalid=rounds[0].events.findIndex(e=>e.kind!=="score"&&players[e.player]!=="0.6")+1;
+  reject(()=>I.exportGame(players,state,archive,selected,decisionSeed,null,[[1,invalid,"0.6"]]),"Non-neural actor provenance rejected");
+  reject(()=>I.exportGame(players,state,archive,selected,decisionSeed,null,[[1,1,"0.4"]]),"Invalid provenance controller rejected");
+  const corrupt=code3.slice(0,-4)+(code3.at(-4)==="A"?"B":"A")+code3.slice(-3);
+  reject(()=>I.restore(corrupt),"Format 3 checksum detects provenance corruption");
+  reject(()=>I.restore("2."+code3.slice(2)),"Format 3 cannot be silently decoded as format 2");
+  console.log("Passed format 2 compatibility, format 3 provenance and malformed metadata checks.");

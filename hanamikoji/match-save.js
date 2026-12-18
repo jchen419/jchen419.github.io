@@ -25,10 +25,37 @@ globalThis.HanamikojiSave=(function(E){
   const controllerTypes=Object.freeze(["local","0.1","0.2","0.3","0.4","0.5","remote","0.6"]);
   const controllers=value=>Array.isArray(value)?value.slice():["local",value==="human"?"remote":value];
   const validPlayers=p=>Array.isArray(p)&&p.length===2&&p.every(x=>controllerTypes.includes(x))&&(!p.includes("remote")||(p[0]==="local"&&p[1]==="remote"));
-  function encode(players,state,archive,selectedAction,selected,decisionSeed){
+  // Optional, chronological [round, 1-based move, actual controller] entries.
+  // Missing entries on older neural games are deliberately unverified.
+  function validateNeuralMoves(players,rounds,moves=[]){
+    check(Array.isArray(moves),"neural provenance");
+    const seen=new Set();
+    for(const m of moves){
+      check(Array.isArray(m)&&m.length===3&&Number.isInteger(m[0])&&m[0]>=1&&Number.isInteger(m[1])&&m[1]>=1&&["0.5","0.6"].includes(m[2]),"neural provenance entry");
+      const e=rounds[m[0]-1]?.events[m[1]-1],k=m[0]+":"+m[1];
+      check(e&&e.kind!=="score"&&players[e.player]==="0.6"&&!seen.has(k),"neural provenance decision");
+      seen.add(k);
+    }
+    return moves.map(m=>m.slice()).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  }
+  function actualController(configured,moves,round,step){
+    return configured==="0.6"?(moves??[]).find(m=>m[0]===round&&m[1]===step)?.[2]??null:configured;
+  }
+  function neuralSummary(players,rounds,moves=[]){
+    const out=players.flatMap((p,seat)=>p==="0.6"?[{seat,neural:0,fallback:0,unverified:0}]:[]);
+    const recorded=new Map(moves.map(([r,s,c])=>[r+":"+s,c]));
+    for(const r of rounds)r.events.forEach((e,i)=>{
+      const counts=out.find(x=>x.seat===e.player);
+      if(e.kind==="score"||!counts)return;
+      const actual=recorded.get(r.round+":"+(i+1));
+      counts[actual==="0.6"?"neural":actual==="0.5"?"fallback":"unverified"]++;
+    });
+    return out;
+  }
+  function encode(players,state,archive,selectedAction,selected,decisionSeed,neuralMoves=[]){
     players=controllers(players);check(validPlayers(players),"player controllers");
-    return JSON.stringify({schema:2,players,decisionSeed,selectedAction,selected,
-      rounds:[...archive.map(completeRecord),currentRecord(state)]});
+    const rounds=[...archive.map(completeRecord),currentRecord(state)],moves=validateNeuralMoves(players,rounds,neuralMoves);
+    return JSON.stringify({schema:2,players,decisionSeed,selectedAction,selected,rounds,...(moves.length?{neuralMoves:moves}:{})});
   }
   // One-time migration of browser autosaves, not a second live save format.
   function migrate(text){
@@ -98,7 +125,8 @@ globalThis.HanamikojiSave=(function(E){
       const max=Math.max(0,...[1,2,3,4].filter(k=>!state.used[p].includes(k)&&state.hands[p].length>=k));
       if(c.length<=max&&new Set(c).size===c.length&&c.every(x=>state.hands[p].includes(x)))selected=c.slice();
     }
-    return {players:data.players.slice(),level:data.players[1]==="remote"?"human":data.players[1],decisionSeed:data.decisionSeed,state,archive,replay,selectedAction,selected};
+    const neuralMoves=validateNeuralMoves(data.players,data.rounds,data.neuralMoves===undefined?[]:data.neuralMoves);
+    return {neuralMoves,players:data.players.slice(),level:data.players[1]==="remote"?"human":data.players[1],decisionSeed:data.decisionSeed,state,archive,replay,selectedAction,selected};
   }
-  return Object.freeze({key,legacyKey,rng,randomSeed,encode,restore,migrate,controllers,validPlayers,controllerTypes});
+  return Object.freeze({key,legacyKey,rng,randomSeed,encode,restore,migrate,controllers,validPlayers,controllerTypes,validateNeuralMoves,actualController,neuralSummary});
 })(globalThis.Hanamikoji);

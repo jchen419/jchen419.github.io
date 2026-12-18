@@ -118,7 +118,8 @@
     const views=match.archive.slice();
     const done=match.state.phase==="roundEnd"||match.state.phase==="gameOver";
     if(done)views.push(E().view(match.state,0));
-    return {players:match.players.slice(),winner:match.state.winner,skippedRounds:done?[]:[match.state.round],
+    const neuralMoves=(match.neuralMoves??[]).filter(m=>views.some(v=>v.round===m[0])).map(m=>m.slice());
+    return {players:match.players.slice(),neuralMoves,firstStarter:views[0]?.starter??(match.state.starter^((match.state.round-1)%2)),winner:match.state.winner,skippedRounds:done?[]:[match.state.round],
       records:views.map(v=>{
         check(v.revealedDeal&&v.events.at(-1)?.kind==="score","Expected completed round");
         return {round:v.round,starter:v.starter,initialHands:clone(v.revealedDeal.initialHands),draws:clone(v.revealedDeal.draws),
@@ -143,7 +144,7 @@
     // All inputs captured before awaiting a judge. Live play cannot change them.
     for(const {v,ms,played,actualSecret,round,step,p} of inputs){
       if(cancelled())return null;
-      const d={round,step,seat:p,controller:snapshot.players[p],played:describe(v,played),playedDisplay:moveDisplay(v,played),legalChoices:ms.length,proof:finalProof(v,ms,played,actualSecret),judges:[]};
+      const d={round,step,seat:p,controller:snapshot.players[p],actualController:S().actualController(snapshot.players[p],snapshot.neuralMoves,round,step+1),playerNumber:p===snapshot.firstStarter?1:2,played:describe(v,played),playedDisplay:moveDisplay(v,played),legalChoices:ms.length,proof:finalProof(v,ms,played,actualSecret),judges:[]};
       for(const judge of judges){
         if(cancelled())return null;
         if(ms.length===1)d.judges.push({name:judge.name,recommended:describe(v,ms[0]),recommendedDisplay:moveDisplay(v,ms[0]),agrees:true,mode:"forced"});
@@ -154,7 +155,7 @@
     }
     if(cancelled())return null;
     const checked=decisions.filter(d=>d.proof.status==="checked");
-    return {players:snapshot.players,winner:snapshot.winner,seed,skippedRounds:snapshot.skippedRounds,summary:{decisions:decisions.length,nonForced:decisions.filter(d=>d.legalChoices>1).length,
+    return {players:snapshot.players,firstStarter:snapshot.firstStarter,neuralProvenance:S().neuralSummary(snapshot.players,snapshot.records,snapshot.neuralMoves),winner:snapshot.winner,seed,skippedRounds:snapshot.skippedRounds,summary:{decisions:decisions.length,nonForced:decisions.filter(d=>d.legalChoices>1).length,
       finalProofsChecked:checked.length,missedGuaranteedWins:checked.filter(d=>d.proof.classification==="missed-guaranteed-win").length,
       missedImmediateWins:checked.filter(d=>d.proof.classification==="missed-immediate-win").length,
       riskedImmediateLoss:checked.filter(d=>d.proof.classification==="risked-immediate-loss").length,

@@ -146,7 +146,7 @@ globalThis.HanamikojiTurnCodec=(function(E,S){
     const r=open(token),m=readRoom(r),rounds=readRounds(r);r.end();return {...m,mode:"links",rounds};
   }
   const types=S.controllerTypes;
-  function encodeGame(players,state,archive,selected,seed,online=null){
+  function encodeGame(players,state,archive,selected,seed,online=null,neuralMoves=[]){
     const w=writer();players=S.controllers(players);
     check(S.validPlayers(players)&&Number.isInteger(seed)&&seed>=0&&seed<=0xffffffff,"save metadata");
     check(players.includes("remote")===!!online,"missing or unexpected room");
@@ -155,21 +155,39 @@ globalThis.HanamikojiTurnCodec=(function(E,S){
     w.put(seed,32);
     check(Array.isArray(selected)&&selected.length<=4&&new Set(selected).size===selected.length&&selected.every(id=>Number.isInteger(id)&&id>=0&&id<21),"invalid selection");
     w.put(selected.length,3);for(const id of selected)w.put(id,5);
-    writeRounds(w,JSON.parse(S.encode(players,state,archive,null,selected,seed)).rounds);
+    const saved=JSON.parse(S.encode(players,state,archive,null,selected,seed,neuralMoves));
+    writeRounds(w,saved.rounds);
+    if(saved.neuralMoves){
+      const recorded=new Map(saved.neuralMoves.map(([r,s,c])=>[r+":"+s,c]));
+      for(const round of saved.rounds)round.events.forEach((e,i)=>{
+        if(e.kind==="score"||players[e.player]!=="0.6")return;
+        const actual=recorded.get(round.round+":"+(i+1));
+        w.put(actual==="0.6"?1:actual==="0.5"?2:0,2);
+      });
+    }
     return seal(w);
   }
-  function decodeGame(token){
+  function decodeGame(token,version=2){
     const r=open(token),players=[types[r.num(3)],types[r.num(3)]];check(S.validPlayers(players),"invalid players");
     const online=players.includes("remote")?{...readRoom(r),mode:r.num(1)?"links":"live"}:null;
     const decisionSeed=r.num(32),n=r.num(3);check(n<=4,"invalid selection count");
-    const selected=Array.from({length:n},()=>r.num(5)),rounds=readRounds(r);r.end();
-    const saved=S.restore(JSON.stringify({schema:2,players,decisionSeed,selectedAction:null,selected,rounds}));
+    const selected=Array.from({length:n},()=>r.num(5)),rounds=readRounds(r),neuralMoves=[];
+    if(version===3){
+      for(const round of rounds)round.events.forEach((e,i)=>{
+        if(e.kind==="score"||players[e.player]!=="0.6")return;
+        const actual=r.num(2);check(actual<3,"invalid neural provenance");
+        if(actual)neuralMoves.push([round.round,i+1,actual===1?"0.6":"0.5"]);
+      });
+      check(neuralMoves.length>0,"missing neural provenance");
+    }
+    r.end();
+    const saved=S.restore(JSON.stringify({schema:2,players,decisionSeed,selectedAction:null,selected,rounds,neuralMoves}));
     check(eq(saved.selected,selected),"selection inconsistent with match");
     return online?{...saved,online}:saved;
   }
   function readGame(text){
-    const m=text.trim().match(/(?:^|#)(?:game=)?2\.([A-Za-z0-9_-]+)$/);
-    return m?decodeGame(m[1]):null;
+    const m=text.trim().match(/(?:^|#)(?:game=)?([23])\.([A-Za-z0-9_-]+)$/);
+    return m?decodeGame(m[2],Number(m[1])):null;
   }
   return Object.freeze({encode,decode,encodeGame,decodeGame,readGame,base64});
 })(globalThis.Hanamikoji,globalThis.HanamikojiSave);

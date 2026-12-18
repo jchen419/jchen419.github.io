@@ -27,6 +27,7 @@ class Element{
   addEventListener(k,f){this.listeners[k]=f;}
   fire(k){return this.listeners[k]?.({target:this});}
   setAttribute(k,v){this.attrs[k]=v;}
+  removeAttribute(k){delete this.attrs[k];}
 }
 async function main(){
   const codes=require("./recorded-games.json");
@@ -106,7 +107,7 @@ async function main(){
   check(!$("analysis-run").disabled&&$("analysis-settings").open,"Complete match enabled with expanded settings");
   check($("analysis-judge2-label").hidden&&$("analysis-add-judge").textContent==="Add judge","Only one judge shown initially");
   const report=await panel.run();check(report.summary.decisions===24&&loaded.length===1,"Embedded report");
-  check(!$("analysis-settings").open&&$("analysis-settings-title").textContent==="Judge: v0.5","Successful analysis collapses settings with judge summary");
+  check(!$("analysis-settings").open&&$("analysis-settings-title").textContent==="Judge: v0.5"&&$("analysis-run").hidden&&$("analysis-run").disabled,"Successful analysis collapses settings and hides redundant run");
   check(!$("analysis-results").hidden&&!$("analysis-export").disabled&&!$("analysis-selected").textContent.includes("Played:")&&$("analysis-selected").children.length===1,"Selected analysis omits repeated played caption");
   const earlyGrid=$("analysis-selected").children[0];
   check(earlyGrid.children.length===1&&!earlyGrid.classList.contains("has-proof")&&earlyGrid.children[0].className==="analysis-judges"&&earlyGrid.textContent.includes(judge.name),"Earlier moves show only judge results at full width");
@@ -114,8 +115,11 @@ async function main(){
   panel.update(fixture,{round:finalDecision.round,step:finalDecision.step+1},true);
   const finalGrid=$("analysis-selected").children[0];
   check(finalGrid.classList.contains("has-proof")&&finalGrid.children.length===2&&finalGrid.children[0].className==="analysis-judges"&&finalGrid.children[1].className==="analysis-proof","Final decisions show judge results before exact proof");
+  const exactRow=$("analysis-rows").children[report.decisions.indexOf(finalDecision)];
+  const certificate=exactRow.children[3].children[0].children.find(e=>e.tag==="details");
+  certificate.open=true;
   panel.update(fixture,{round:1,step:1},true);
-  check($("analysis-rows").children.length===24,"Full report table");
+  check($("analysis-rows").children.length===24&&$("analysis-rows").children[report.decisions.indexOf(finalDecision)]===exactRow&&certificate.open,"Replay preserves report rows and expanded certificates");
   // Judge recommendations are only shown when they differ from the played
   // move. Equal raw scores remain available without a redundant arrow.
   let agreements=0,disagreements=0;
@@ -123,6 +127,7 @@ async function main(){
     const d=report.decisions[i],judgeRow=$("analysis-rows").children[i].children[2].children[0].children[0],j=d.judges[0];
     const row=$("analysis-rows").children[i],actual=row.children[1].children[1];
     check(eq(renderedGroups(actual),d.playedDisplay.groups),"Report actual move uses suit circles");
+    check(row.children[1].children[0].textContent==="Player "+d.playerNumber+" · "+I.controllerLabel(d.controller,d.actualController),"Report labels match actual player numbers and configured/actual controllers");
     check(row.children[2].children[0].className==="analysis-judges"&&row.children[3].children.length===(d.proof.status==="checked"?1:0),"Report shows judge column before exact checks, which appear only for checked decisions");
     if(d.legalChoices===1){check(judgeRow.textContent==="Forced move"&&judgeRow.className.includes("forced"),"Forced move shown instead of judge agreement");continue;}
     const recommendation=judgeRow.children.find(e=>e.className==="analysis-recommendation");
@@ -158,13 +163,15 @@ async function main(){
   $("analysis-judge1").value="none";$("analysis-judge1").fire("change");
   check($("analysis-add-judge").disabled&&$("analysis-judge2-label").hidden,"Proofs only doesn't show another judge");
   const proofsOnly=await panel.run();check(proofsOnly.summary.judges.length===0&&loaded.length===3&&$("analysis-settings-title").textContent==="Proofs only","Proofs-only report runs no judges");
-  const finalLabels=proofsOnly.decisions.map((d,i)=>({d,i})).filter(x=>x.d.proof.status==="checked"&&x.d.proof.classification==="no-proof-found").map(({d,i})=>({d,label:$("analysis-rows").children[i].children[3].children[0].children[0]}));
+  check($("analysis-judge-heading").hidden&&$("analysis-disagree-option").hidden&&$("analysis-disagree-option").disabled&&$("analysis-rows").children.every(r=>r.children.length===3),"Proofs-only report omits judge column and disagreement filter");
+  const finalLabels=proofsOnly.decisions.map((d,i)=>({d,i})).filter(x=>x.d.proof.status==="checked"&&x.d.proof.classification==="no-proof-found").map(({d,i})=>({d,label:$("analysis-rows").children[i].children[2].children[0].children[0]}));
   check(finalLabels.length>0,"Fixture covers no proven mistake");
   for(const {d,label} of finalLabels){
     const c=d.proof.candidates.find(c=>c.key===d.proof.playedKey);
     check(label.textContent===(c.guaranteedWin?"Guaranteed win":c.guaranteedSurvival?"No immediate loss possible":"No proven mistake")&&label.title.length>0,"Exact label explains what played move guarantees");
   }
   $("analysis-judge1").value="0.5";$("analysis-judge1").fire("change");
+  check(!$("analysis-judge-heading").hidden&&!$("analysis-disagree-option").hidden&&$("analysis-rows").children.every(r=>r.children.length===4),"Judge report restores columns");
   panel.update(partial,{round:1,step:0},false);
   check($("analysis-results").hidden&&$("analysis-run").disabled,"Different match drops prior report");
   // Incomplete second round may still review the already completed first round.
@@ -185,6 +192,23 @@ async function main(){
   $("analysis-judge1").value="0.6";unavailable.update(fixture,{round:1,step:1},true);
   await unavailable.run();
   check($("analysis-status").textContent.includes("WASM unavailable")&&$("analysis-results").hidden&&$("analysis-settings").open,"Unavailable judge never silently replaced and error stays visible");
+  // Real reverse-starter and mixed provenance fixture.
+  const reverse=E.newGame(S.rng(919),1);
+  while(reverse.phase==="act"||reverse.phase==="choose"){
+    if(reverse.phase==="act"){const m=E.legalMoves(E.view(reverse,reverse.turn))[0];E.play(reverse,reverse.turn,m.action,m.cards);}
+    else E.choose(reverse,1-reverse.pending.actor,0);
+  }
+  const moves=reverse.events.flatMap((e,i)=>e.player===1?[[1,i+1,i%2?"0.5":"0.6"]]:[]);
+  const reversed=I.restore(I.exportGame(["local","0.6"],reverse,[],[],123,null,moves));
+  const review=P.create({moveDisplay,judgeLoader:async()=>judge,yieldControl:()=>Promise.resolve()});
+  $("analysis-judge1").value="0.5";$("analysis-judge2").value="none";
+  review.update({...reversed,seatName:p=>p===1?"Opponent":"You"},{round:1,step:1},true);
+  const rr=await review.run();
+  check(rr.firstStarter===1&&rr.decisions[0].playerNumber===1&&rr.decisions[0].seat===1,"Reversed starter maps actual player number");
+  check($("analysis-rows").children[0].children[1].children[0].textContent==="Opponent · v0.6","Report uses board's name instead of storage seat");
+  check(rr.decisions.every(d=>d.actualController===(d.controller==="0.6"?moves.find(m=>m[1]===d.step+1)[2]:"local")),"Report identifies actual evaluator per move");
+  check(rr.neuralProvenance[0].fallback>0&&rr.neuralProvenance[0].neural>0&&rr.neuralProvenance[0].unverified===0&&$("analysis-summary-note").textContent.includes("fallback"),"Mixed games explicitly identified in report");
+  check(base.decisions.filter(d=>d.controller==="0.6").every(d=>d.actualController===null),"Older neural decisions unverified rather than falsely certified");
   console.log("PASS: archived/code/observation checks; "+certificates+" final certificates, "+checkedWorlds+" engine comparisons, "+proven+" missed wins, "+risks+" risk findings; Replay panel navigation, filtering, caching, privacy and cancellation.");
 }
 module.exports=main().catch(e=>{console.error(e);if(typeof process!=="undefined")process.exitCode=1;throw e;});

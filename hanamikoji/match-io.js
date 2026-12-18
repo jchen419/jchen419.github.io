@@ -43,8 +43,13 @@ globalThis.HanamikojiIO=(function(E,S){
     if(input.startsWith("{")){const r=S.restore(input);check(r.level!=="human","multiplayer session metadata is missing");return r;}
     throw Error("Invalid match: paste a game code or turn link. Old text histories are no longer supported.");
   }
-  function exportGame(level,state,archive,selected,seed,online=null){
-    return "2."+globalThis.HanamikojiTurnCodec.encodeGame(level,state,archive,selected,seed,online);
+  function exportGame(level,state,archive,selected,seed,online=null,neuralMoves=[]){
+    return (neuralMoves.length?"3.":"2.")+globalThis.HanamikojiTurnCodec.encodeGame(level,state,archive,selected,seed,online,neuralMoves);
   }
-  return Object.freeze({itemNames,scoreText,historyTitle,historySummary,describe,exportGame,restore});
+  const controllerLabel=(configured,actual)=>configured==="0.6"?(actual===null?"v0.6 (unverified)":actual==="0.5"?"v0.5 (fallback)":"v0.6"):configured==="local"||configured==="remote"?"":"v"+configured;
+  function neuralNote(summary,seatName){
+    return summary.filter(s=>s.fallback||s.unverified).map(s=>seatName(s.seat)+": "+[s.fallback?s.fallback+" v0.5 fallback move(s)":"",s.unverified?s.unverified+" unverified v0.6 move(s)":"",s.neural?s.neural+" verified v0.6 move(s)":""
+    ].filter(Boolean).join(", ")+".").join(" ");
+  }
+  return Object.freeze({itemNames,scoreText,historyTitle,historySummary,describe,exportGame,restore,controllerLabel,neuralNote});
 })(globalThis.Hanamikoji,globalThis.HanamikojiSave);

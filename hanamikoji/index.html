@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
-<link rel="stylesheet" href="style.css?v=2.2.10">
+<link rel="stylesheet" href="style.css?v=3.0.0">
 <script defer src="engine.js?v=2.0.0"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -15,24 +15,24 @@
 <script defer src="bot.js?v=0.4"></script>
 <script defer src="bot-v0.5.js?v=0.5"></script>
 <script defer src="replay.js?v=2.0.0"></script>
-<script defer src="match-save.js?v=2.2.6"></script>
-<script defer src="match-io.js?v=2.2.6"></script>
-<script defer src="turn-codec.js?v=2.2.6"></script>
+<script defer src="match-save.js?v=3.0.0"></script>
+<script defer src="match-io.js?v=3.0.0"></script>
+<script defer src="turn-codec.js?v=3.0.0"></script>
 <script defer src="online-game.js?v=2.0.0"></script>
 <script defer src="online-peer.js?v=2.0.0"></script>
 <script defer src="forced-action.js?v=2.0.0"></script>
 <script defer src="selection.js?v=2.0.0"></script>
 <script defer src="neural/adapter.js?v=3"></script>
-<script defer src="game-analysis.js?v=2.2.6"></script>
+<script defer src="game-analysis.js?v=3.0.0"></script>
 <script defer src="move-display.js?v=2.2.10"></script>
-<script defer src="analysis-panel.js?v=2.2.8"></script>
-<script defer src="app.js?v=2.2.11"></script>
+<script defer src="analysis-panel.js?v=3.0.0"></script>
+<script defer src="app.js?v=3.0.0"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v2.2.11">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v3.0.0">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="history-toggle" class="secondary" title="History (H)" aria-keyshortcuts="H" aria-haspopup="dialog" aria-controls="history-dialog">History</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -106,7 +106,7 @@
     <p>A player with at least 11 points wins; if neither player has 11 points, a player with at least 4 suits wins; otherwise all cards are shuffled for a new round with the other player starting (Victory markers are not reset).</p>
   </section>
   <section class="rules-section" aria-labelledby="rules-controls">
-    <h3 id="rules-controls">Playing in the webapp</h3>
+    <h3 id="rules-controls">Controls</h3>
     <p class="muted">Select or deselect cards by tapping them, then tap the matching action icon to play. For Competition, the first 2 selected cards form one pair and the last 2 form the other. If your last remaining action in a round is not Competition, it is played automatically using your remaining cards.</p>
   </section>
 </dialog>
@@ -153,6 +153,7 @@
   <label for="export-text" class="label">GAME CODE</label>
   <textarea id="export-text" rows="3" readonly spellcheck="false"></textarea>
   <p class="muted small">Unfinished game data contains hidden cards.</p>
+  <p id="export-provenance" class="muted small" hidden></p>
   <div class="controls"><p id="export-status" role="status"></p><button id="export-copy" class="primary" type="button">Copy</button></div>
 </dialog>
 <dialog id="history-dialog" class="overlay history" aria-labelledby="history-title">
@@ -187,7 +188,7 @@
     <div class="analysis-controls">
       <label for="analysis-judge1">Judge<select id="analysis-judge1"><option value="none">Proofs only</option><option value="0.1">Classic · v0.1</option><option value="0.2">Action-aware · v0.2</option><option value="0.3">Search · v0.3</option><option value="0.4">Information-set · v0.4</option><option value="0.5" selected>Adaptive search · v0.5</option><option value="0.6">Neural · v0.6</option></select></label>
       <label id="analysis-judge2-label" for="analysis-judge2" hidden>Second judge<select id="analysis-judge2"><option value="none" selected>None</option><option value="0.1">Classic · v0.1</option><option value="0.2">Action-aware · v0.2</option><option value="0.3">Search · v0.3</option><option value="0.4">Information-set · v0.4</option><option value="0.5">Adaptive search · v0.5</option><option value="0.6">Neural · v0.6</option></select></label>
-      <div class="analysis-buttons"><button id="analysis-add-judge" class="secondary" type="button" aria-controls="analysis-judge2-label" aria-expanded="false">Add judge</button><button id="analysis-run" class="primary" type="button">Analyze match</button><button id="analysis-cancel" class="secondary" type="button" hidden>Cancel</button><button id="analysis-export" class="secondary" type="button" disabled>Export JSON</button></div>
+      <div class="analysis-buttons"><button id="analysis-add-judge" class="secondary" type="button" aria-controls="analysis-judge2-label" aria-expanded="false">Add judge</button><button id="analysis-run" class="primary" type="button">Analyze match</button><button id="analysis-cancel" class="secondary" type="button" hidden>Cancel</button></div>
     </div>
     <p class="muted small analysis-note">Completed rounds only. Exact checks cover the final action and its response, if any. Judges see the information available before each move; disagreement is not proof of a mistake.</p>
     <p id="analysis-status" class="muted small" role="status" aria-live="polite"></p>
@@ -197,8 +198,8 @@
       <summary>Match report</summary>
       <div id="analysis-stats" class="analysis-stats"></div>
       <p id="analysis-summary-note" class="muted small"></p>
-      <div class="analysis-controls"><label for="analysis-filter">Show<select id="analysis-filter"><option value="all">All decisions</option><option value="disagree">Judge disagreements</option><option value="proof">Proof and risk findings</option></select></label></div>
-      <div class="analysis-table-wrap" tabindex="0" role="region" aria-label="Analysis of recorded moves"><table class="analysis-table"><thead><tr><th scope="col">Round / move</th><th scope="col">Actual move</th><th scope="col">Judge recommendation</th><th scope="col">Exact check</th></tr></thead><tbody id="analysis-rows"></tbody></table></div>
+      <div class="analysis-controls"><label for="analysis-filter">Show<select id="analysis-filter"><option value="all">All decisions</option><option id="analysis-disagree-option" value="disagree">Judge disagreements</option><option value="proof">Proof and risk findings</option></select></label><button id="analysis-export" class="secondary" type="button" disabled>Export JSON</button></div>
+      <div class="analysis-table-wrap" tabindex="0" role="region" aria-label="Analysis of recorded moves"><table class="analysis-table"><thead><tr><th scope="col">Round / move</th><th scope="col">Actual move</th><th id="analysis-judge-heading" scope="col">Judge recommendation</th><th scope="col">Exact check</th></tr></thead><tbody id="analysis-rows"></tbody></table></div>
       <p class="muted small analysis-note">Outcome certificate: +1 = win, 0 = another round, −1 = loss. The recorded Secret is used only as a feasible counterexample. Exact checks are only run for the final action of a round and its response, if any. No proven mistake means no missed guarantee was established, not that the move was optimal.</p>
     </details>
     </details>

@@ -416,7 +416,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
    Keep the counters centered within the move group. */
 .move-display{display:inline-flex;align-items:center;flex-wrap:wrap;gap:3px 4px;min-width:0;max-width:100%;vertical-align:baseline}
 .move-display .history-cards,.analysis-certificate .history-cards{flex:none}
-.move-display .counter,.analysis-certificate .counter{width:20px}
+.move-display .counter,.analysis-certificate .counter{width:22px}
 .move-group{background:#283b52;border:1px solid #526780;border-radius:4px;padding:1px 2px}
 .move-pair-divider{color:#b7c6da}
 .analysis-proof-alternative{display:flex;margin-top:3px}
@@ -453,3 +453,18 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .analysis-settings{min-width:0;margin:4px 0 6px}
 .analysis-settings>summary{font-size:.76rem;overflow-wrap:anywhere}
 .analysis-settings:not([open]){margin-bottom:5px}
+
+/* Compact replay rails and nav only on very narrow viewports. */
+@media (width < 400px){
+ #replay-panel{--replay-card-w:min(44px,calc((100cqw - 30px)/7))}
+ #replay-panel .replay-nav{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto;row-gap:3px}
+ #replay-panel .replay-heading-center{grid-area:1 / 1 / 2 / -1}
+ #replay-panel #replay-prev{grid-area:2 / 1}
+ #replay-panel #replay-next{grid-area:2 / 2}
+ #replay-panel .replay-player{grid-template-rows:67px auto}
+ #replay-panel .replay-player.human{grid-template-rows:auto 67px}
+ #replay-panel .player-rail{grid-template-columns:minmax(0,1fr) auto;gap:3px 5px}
+ #replay-panel .player-title{grid-area:1 / 1;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+ #replay-panel .rail-right{grid-area:1 / 2;justify-self:end}
+ #replay-panel .rail-actions{grid-area:2 / 1 / 3 / -1;justify-self:center}
+}
