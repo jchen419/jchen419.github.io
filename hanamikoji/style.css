@@ -427,3 +427,12 @@ html,body{overflow-x:hidden;overflow-y:auto}
 @media(max-width:400px){.analysis-controls label{flex-basis:110px}.analysis-buttons{width:100%}.analysis-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 #history .history-round-result{margin:8px 0 0;padding-top:6px;border-top:1px solid #465b7799}
+
+/* Keep replay stepping controls within reach, even when reviewing analysis. */
+#replay-panel .replay-nav{position:sticky;top:0;z-index:5;background:#1b293e;padding:2px 0;box-shadow:0 2px 0 #40546e;margin-bottom:4px}
+#replay-offer{margin:4px 0 6px}
+#replay-offer h3{font-size:.82rem;margin:0 0 3px}
+#replay-offer-groups{margin:3px 0}
+.analysis-settings{min-width:0;margin:4px 0 6px}
+.analysis-settings>summary{font-size:.76rem;overflow-wrap:anywhere}
+.analysis-settings:not([open]){margin-bottom:5px}

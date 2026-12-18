@@ -31,7 +31,7 @@ class FakeElement{
   get textContent(){return (this._textContent??"")+(this.childNodes??[]).map(n=>n.textContent??"").join("");}
   set textContent(value){this._textContent=String(value);this.childNodes=[];}
   get children(){return this.childNodes;}
-  showModal(){if(this===nodes.get("handover-dialog"))handoffCount++;this.open=true;}
+  showModal(){this.tag="dialog";if(this===nodes.get("handover-dialog"))handoffCount++;this.open=true;}
   close(){if(this.open){this.open=false;this.fire("close");}}
   focus(){document.activeElement=this;}
   contains(){return false;}
@@ -65,7 +65,7 @@ class FakeContext{
 globalThis.Element=FakeElement;
 function $(id){if(!nodes.has(id))nodes.set(id,new FakeElement());return nodes.get(id);}
 globalThis.document={body:new FakeElement("body"),getElementById:$,createElement:tag=>new FakeElement(tag),createTextNode:text=>({textContent:text}),activeElement:null,
-  addEventListener(k,f){(docEvents[k]??=[]).push(f);},querySelectorAll(){return [];},querySelector(sel){return sel==="dialog[open]"?[...nodes.values()].find(x=>x.open)??null:null;}};
+  addEventListener(k,f){(docEvents[k]??=[]).push(f);},querySelectorAll(){return [];},querySelector(sel){return sel==="dialog[open]"?[...nodes.values()].find(x=>x.tag==="dialog"&&x.open)??null:null;}};
 globalThis.window={innerWidth:1920,innerHeight:1080,devicePixelRatio:3,requestAnimationFrame:f=>{const id=++frameId;frames.set(id,f);return id;},cancelAnimationFrame:id=>frames.delete(id),addEventListener(){},matchMedia:()=>({matches:false}),history:{replaceState(){location.hash="";}}};
 globalThis.location={hash:"",href:"file:///hanamikoji/index.html",protocol:"file:"};
 Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
@@ -417,6 +417,41 @@ module.exports=(async()=>{
   window.matchMedia=()=>({matches:false});
   const importedWin=JSON.parse(JSON.stringify(wins[0]));E.choose(importedWin,0,0);
   paste(I.exportGame(["local","0.1"],importedWin,[],[],17));check(!fireworks()&&timers.size===0,"Completed imports never celebrate");
+  $("history-dialog").close();
+  // Exercise the real replay stepping handlers with representative geometry.
+  // In a browser the pending offer adds its intrinsic height to everything
+  // below it; the simulated rectangles model that same vertical displacement.
+  const review=I.restore("2.9rdOXawUKttBMfJ3e1wQsAoBAgiGhgmEaOUymr5VMzgARxRR4AQgwgCpQg");
+  paste(I.exportGame(review.players,review.state,review.archive,[],review.decisionSeed));
+  const startOffer=review.replay.locations().find(l=>review.replay.get(l.round,l.step,0).human.phase==="choose");
+  const roundStart=review.replay.locations().find(l=>l.round===startOffer.round&&l.step===startOffer.step-1);
+  check(roundStart,"Fixture has an offer transition");
+  const panel=$("replay-panel"),analysis=$("replay-analysis"),result=$("analysis-selected"),nav=$("replay-nav");
+  const box=(top,bottom)=>({top,bottom,left:0,right:600,width:600,height:bottom-top});
+  panel.clientHeight=460;panel.scrollHeight=1100;panel.getBoundingClientRect=()=>box(50,510);
+  nav.getBoundingClientRect=()=>box(50,84);
+  result.getBoundingClientRect=()=>{const top=50+520+($("replay-offer").hidden?0:90)-panel.scrollTop;return box(top,top+70);};
+  // Navigate through the actual history buttons, preserving the selected
+  // round/step semantics and then simulate a user scrolling into analysis.
+  const historyBlock=$("history").children[startOffer.round-1];
+  if(roundStart.step)historyBlock.children[2].children[roundStart.step-1].children.find(n=>n.className==="history-event").fire("click");
+  else historyBlock.children[0].children[1].fire("click");
+  analysis.open=true;panel.scrollTop=400;
+  const beforeAnchor=result.getBoundingClientRect().top;
+  check($("replay-offer").hidden,"Before offer");
+  clicks("replay-next");
+  check(!$("replay-offer").hidden&&panel.scrollTop===490&&result.getBoundingClientRect().top===beforeAnchor,"Next preserves analysis position when an offer appears");
+  clicks("replay-next");
+  check($("replay-offer").hidden&&panel.scrollTop===400&&result.getBoundingClientRect().top===beforeAnchor,"Next preserves analysis position when an offer disappears");
+  clicks("replay-prev");
+  check(!$("replay-offer").hidden&&panel.scrollTop===490,"Previous also preserves analysis position");
+  // At the top of the board or with Analysis closed, do not scroll to it.
+  panel.scrollTop=0;clicks("replay-prev");clicks("replay-next");
+  check(panel.scrollTop===0,"Board-first navigation stays at top");
+  panel.scrollTop=400;analysis.open=false;clicks("replay-next");
+  check(panel.scrollTop===400,"Collapsed analysis doesn't anchor");
+  for(const node of [panel,nav,result])delete node.getBoundingClientRect;
+  panel.clientHeight=0;panel.scrollHeight=0;panel.scrollTop=0;
   $("history-dialog").close();
   // file: neural decisions must not construct a worker or commit a stale async result.
   let release,decisions=0;

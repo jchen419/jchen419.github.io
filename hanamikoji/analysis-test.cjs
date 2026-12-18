@@ -85,8 +85,9 @@ async function main(){
   panel.update(partial,{round:1,step:0},false);
   check($("analysis-run").disabled&&$("analysis-selected").textContent.includes("after scoring"),"Incomplete match disabled");
   panel.update(fixture,{round:1,step:1},true);
-  check(!$("analysis-run").disabled,"Complete match enabled");
+  check(!$("analysis-run").disabled&&$("analysis-settings").open,"Complete match enabled with expanded settings");
   const report=await panel.run();check(report.summary.decisions===24&&loaded.length===1,"Embedded report");
+  check(!$("analysis-settings").open&&$("analysis-settings-title").textContent==="Judges: v0.5","Successful analysis collapses settings with judge summary");
   check(!$("analysis-results").hidden&&!$("analysis-export").disabled&&$("analysis-selected").textContent.includes("Played:"),"Selected move shown");
   check($("analysis-selected").textContent.includes("Exact check: final decisions only")&&$("analysis-selected").textContent.includes(judge.name),"Earlier move explains limited proof coverage while retaining judge advice");
   check($("analysis-rows").children.length===24,"Full report table");
@@ -105,16 +106,21 @@ async function main(){
   check(eq(jumps,[[1,2]]),"Report link navigates to correct post-decision frame");
   panel.update(fixture,{round:1,step:2},true);
   check($("analysis-selected").textContent.includes(report.decisions[1].played),"Replay follows selected decision");
+  check(!$("analysis-settings").open,"Stepping keeps successful settings collapsed");
+  $("analysis-settings").open=true;
+  panel.update(fixture,{round:1,step:3},true);
+  check($("analysis-settings").open,"Stepping respects manually expanded settings");
+  $("analysis-settings").open=false;
   $("analysis-filter").value="proof";$("analysis-filter").fire("change");
   check($("analysis-rows").textContent.includes("No matching decisions"),"Proof filter");
   $("analysis-filter").value="all";$("analysis-filter").fire("change");
   panel.hide();
   check($("analysis-results").hidden&&$("analysis-rows").children.length===0&&$("analysis-selected").children.length===0,"Close scrubs panel");
   panel.update(fixture,{round:1,step:1},true);
-  check(!$("analysis-results").hidden&&loaded.length===1,"Report reused after reopening");
+  check(!$("analysis-results").hidden&&loaded.length===1&&!$("analysis-settings").open,"Report reused after reopening with compact settings");
   $("analysis-judge2").value="0.2";$("analysis-judge2").fire("change");
-  check($("analysis-results").hidden,"Changed judges invalidate visible report");
-  await panel.run();check(loaded.length===3,"Two-judge selection");
+  check($("analysis-results").hidden&&$("analysis-settings").open,"Changed judges invalidate visible report and show settings");
+  await panel.run();check(loaded.length===3&&!$("analysis-settings").open&&$("analysis-settings-title").textContent==="Judges: v0.5, v0.2","Two-judge selection collapses with both names");
   $("analysis-judge2").value="none";$("analysis-judge2").fire("change");
   check(!$("analysis-results").hidden,"Previous judge report cached");
   panel.update(partial,{round:1,step:0},false);
@@ -136,7 +142,7 @@ async function main(){
   const unavailable=P.create({judgeLoader:async()=>{throw Error("WASM unavailable");},yieldControl:()=>Promise.resolve()});
   $("analysis-judge1").value="0.6";unavailable.update(fixture,{round:1,step:1},true);
   await unavailable.run();
-  check($("analysis-status").textContent.includes("WASM unavailable")&&$("analysis-results").hidden,"Unavailable judge never silently replaced");
+  check($("analysis-status").textContent.includes("WASM unavailable")&&$("analysis-results").hidden&&$("analysis-settings").open,"Unavailable judge never silently replaced and error stays visible");
   console.log("PASS: archived/code/observation checks; "+certificates+" final certificates, "+checkedWorlds+" engine comparisons, "+proven+" missed wins, "+risks+" risk findings; Replay panel navigation, filtering, caching, privacy and cancellation.");
 }
 module.exports=main().catch(e=>{console.error(e);if(typeof process!=="undefined")process.exitCode=1;throw e;});

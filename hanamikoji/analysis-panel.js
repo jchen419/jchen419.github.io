@@ -6,7 +6,8 @@
   function create({select,judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
     const A=root.HanamikojiAnalysis,$=id=>document.getElementById(id),get=id=>$("analysis-"+id);
     const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
-    const primary=get("judge1"),secondary=get("judge2"),runButton=get("run"),cancelButton=get("cancel"),exportButton=get("export"),status=get("status");
+    const primary=get("judge1"),secondary=get("judge2"),runButton=get("run"),cancelButton=get("cancel"),exportButton=get("export"),status=get("status"),
+      settings=get("settings"),settingsTitle=get("settings-title");
     if(!["none","0.1","0.2","0.3","0.4","0.5","0.6"].includes(primary.value))primary.value="0.5";
     if(!["none","0.1","0.2","0.3","0.4","0.5","0.6"].includes(secondary.value))secondary.value="none";
     if(!["all","disagree","proof"].includes(get("filter").value))get("filter").value="all";
@@ -16,8 +17,15 @@
     const cache=new Map();
     const versions=()=>[...new Set([primary.value,secondary.value])].filter(v=>v!=="none");
     const cacheKey=()=>versions().join(",");
+    function setSettingsOpen(open){
+      // Do not leave focus inside content about to become hidden.
+      if(!open&&settings.open&&settings.contains?.(document.activeElement))settingsTitle.focus?.({preventScroll:true});
+      settings.open=open;
+    }
     const say=(text,error=false)=>{status.textContent=text;status.classList.toggle("analysis-error",error);};
     function controls(){
+      const vs=versions(),label=vs.length?"Judges: "+vs.map(v=>"v"+v).join(", "):"Proofs only";
+      settingsTitle.textContent=label+(busy?" · Analyzing…":"");
       runButton.disabled=!match||!completedCount||!!busy;
       primary.disabled=secondary.disabled=!!busy;
       cancelButton.hidden=!busy;
@@ -106,8 +114,9 @@
     function clear(){
       report=null;renderReport();
     }
-    function chooseReport(){
+    function chooseReport({compact=false}={}){
       report=cache.get(cacheKey())??null;
+      if(!report||compact)setSettingsOpen(!report);
       say(report?"Analysis ready. Select any recorded move.":completedCount?"Choose judges, then analyze the completed rounds.":"Complete a round to enable analysis.");
       renderReport();
     }
@@ -115,7 +124,7 @@
       const next=A.snapshotKey(m),changed=signature!==next,wasHidden=!match;
       if(changed){cancel();cache.clear();signature=next;completedCount=A.completed(m).records.length;report=null;}
       match=m;location={...at};canReveal=!!revealed;
-      if(changed||wasHidden){chooseReport();}
+      if(changed||wasHidden){chooseReport({compact:true});}
       else{renderSelected();if(report)renderRows();controls();}
     }
     function hide(){
@@ -127,9 +136,9 @@
     async function run(){
       if(!match||!completedCount||busy)return;
       const k=cacheKey(),existing=cache.get(k);
-      if(existing){report=existing;chooseReport();return existing;}
+      if(existing){report=existing;chooseReport({compact:true});return existing;}
       const job={canceled:false};busy=job;const source=match,selectedVersions=versions();
-      report=null;renderReport();say("Loading selected judges…");controls();
+      report=null;setSettingsOpen(true);renderReport();say("Loading selected judges…");controls();
       const active=()=>busy===job&&!job.canceled;
       try{
         await yieldControl();
@@ -142,8 +151,8 @@
           if(active()){say("Analyzing "+n+" / "+total+" decisions…");await yieldControl();}
         }});
         if(!active()||!result)return;
-        cache.set(k,result);report=result;say("Analysis ready. Select any recorded move.");renderReport();return result;
-      }catch(e){if(active()){report=null;say("Analysis unavailable: "+(e.message||String(e)),true);renderReport();}}
+        cache.set(k,result);report=result;say("Analysis ready. Select any recorded move.");renderReport();setSettingsOpen(false);return result;
+      }catch(e){if(active()){report=null;setSettingsOpen(true);say("Analysis unavailable: "+(e.message||String(e)),true);renderReport();}}
       finally{if(active()){busy=null;controls();}}
     }
     runButton.addEventListener("click",()=>run());

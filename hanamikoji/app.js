@@ -398,8 +398,27 @@
     }
     if(!box.childNodes.length)box.append(el("span","empty","—"));
   }
+  function captureAnalysisAnchor(){
+    const panel=$("replay-panel");
+    if(panel.hidden||panel.scrollTop<=0||!$("replay-analysis").open||panel.clientHeight<=0)return null;
+    const viewport=panel.getBoundingClientRect(),nav=$("replay-nav").getBoundingClientRect();
+    const top=Math.max(viewport.top,nav.bottom),bottom=viewport.bottom;
+    // Prefer the actual selected-move result, then the nearby section
+    // headings. The nodes themselves survive renderReplay().
+    for(const id of ["analysis-selected","analysis-title","analysis-settings","analysis-results"]){
+      const node=$(id),rect=node.getBoundingClientRect();
+      if(!node.hidden&&rect.bottom>rect.top&&rect.bottom>top&&rect.top<bottom)return {panel,node,top:rect.top};
+    }
+    return null;
+  }
+  function restoreAnalysisAnchor(anchor){
+    if(!anchor)return;
+    const {panel,node,top}=anchor,delta=node.getBoundingClientRect().top-top;
+    if(Number.isFinite(delta)&&Math.abs(delta)>.5)panel.scrollTop+=delta;
+  }
   function renderReplay(){
     if(!replayAt)return;
+    const anchor=captureAnalysisAnchor();
     const {round,step}=replayAt,locs=replay.locations(),i=locs.findIndex(x=>x.round===round&&x.step===step);
     const frame=replay.get(round,step,viewer,spectator());
     if(!frame)return;
@@ -431,6 +450,7 @@
       }));
     }
     analysisPanel.update({players,state,archive,replay,decisionSeed},replayAt,frame.canReveal);
+    restoreAnalysisAnchor(anchor);
   }
   function openReplay(round,step){
     if(privacyLocked()||!replay.get(round,step,viewer,spectator()))return;
