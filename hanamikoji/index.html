@@ -25,14 +25,14 @@
 <script defer src="neural/adapter.js?v=3"></script>
 <script defer src="game-analysis.js?v=3.0.0"></script>
 <script defer src="move-display.js?v=2.2.10"></script>
-<script defer src="analysis-panel.js?v=3.0.0"></script>
-<script defer src="app.js?v=3.0.0"></script>
+<script defer src="analysis-panel.js?v=3.1.0"></script>
+<script defer src="app.js?v=3.1.0"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v3.0.0">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v3.1.0">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="history-toggle" class="secondary" title="History (H)" aria-keyshortcuts="H" aria-haspopup="dialog" aria-controls="history-dialog">History</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -157,7 +157,7 @@
   <div class="controls"><p id="export-status" role="status"></p><button id="export-copy" class="primary" type="button">Copy</button></div>
 </dialog>
 <dialog id="history-dialog" class="overlay history" aria-labelledby="history-title">
-  <div class="dialog-title"><div><h2 id="history-title">Match history</h2><p class="muted small">Select a move to open replay</p></div><div class="history-tools"><button id="history-replay" class="secondary" type="button" aria-controls="replay-panel" aria-expanded="false">Replay</button><button class="secondary close" data-close="history-dialog" aria-label="Close history"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div></div>
+  <div class="dialog-title"><div><h2 id="history-title">Match history</h2><p class="muted small">Select a move to open replay</p></div><div class="history-tools"><button id="history-replay" class="secondary" type="button" aria-controls="replay-panel" aria-expanded="false">Replay</button><button id="history-close" class="secondary close" type="button" aria-label="Close history"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div></div>
   <div id="history-layout">
     <div id="history" class="history-rounds" aria-label="Move list"></div>
     <section id="replay-panel" class="replay" aria-label="Read-only match replay" tabindex="-1" hidden>
@@ -199,7 +199,7 @@
       <div id="analysis-stats" class="analysis-stats"></div>
       <p id="analysis-summary-note" class="muted small"></p>
       <div class="analysis-controls"><label for="analysis-filter">Show<select id="analysis-filter"><option value="all">All decisions</option><option id="analysis-disagree-option" value="disagree">Judge disagreements</option><option value="proof">Proof and risk findings</option></select></label><button id="analysis-export" class="secondary" type="button" disabled>Export JSON</button></div>
-      <div class="analysis-table-wrap" tabindex="0" role="region" aria-label="Analysis of recorded moves"><table class="analysis-table"><thead><tr><th scope="col">Round / move</th><th scope="col">Actual move</th><th id="analysis-judge-heading" scope="col">Judge recommendation</th><th scope="col">Exact check</th></tr></thead><tbody id="analysis-rows"></tbody></table></div>
+      <div id="analysis-table-wrap" class="analysis-table-wrap" tabindex="0" role="region" aria-label="Analysis of recorded moves"><table class="analysis-table"><thead><tr><th scope="col">Round / move</th><th scope="col">Actual move</th><th id="analysis-judge-heading" scope="col">Judge recommendation</th><th scope="col">Exact check</th></tr></thead><tbody id="analysis-rows"></tbody></table></div>
       <p class="muted small analysis-note">Outcome certificate: +1 = win, 0 = another round, −1 = loss. The recorded Secret is used only as a feasible counterexample. Exact checks are only run for the final action of a round and its response, if any. No proven mistake means no missed guarantee was established, not that the move was optimal.</p>
     </details>
     </details>

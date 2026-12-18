@@ -12,8 +12,8 @@
     if(!["none","0.1","0.2","0.3","0.4","0.5","0.6"].includes(secondary.value))secondary.value="none";
     if(!["all","disagree","proof"].includes(get("filter").value))get("filter").value="all";
     let match=null,location=null,canReveal=false,signature=null,report=null,busy=null,completedCount=0,rowRefs=[];
-    // Keep reports across replay navigation/closing, but never across different
-    // completed snapshots. In-progress moves do not change the snapshot.
+    // Keep reports across replay navigation and ordinary dialog dismissal.
+    // In-progress moves do not change the completed snapshot.
     const cache=new Map();
     const versions=()=>[...new Set([primary.value,secondary.value])].filter(v=>v!=="none");
     const cacheKey=()=>versions().join(",");
@@ -191,9 +191,14 @@
     }
     function hide(){
       cancel();match=null;location=null;canReveal=false;report=null;
-      // Scrub the DOM on dialog closure or handoff. Completed-snapshot reports
-      // are reusable only if the next opened match has the identical signature.
+      // Explicit Hide replay scrubs the panel but retains cached reports.
+      // Closing the outer History dialog leaves the panel mounted.
       clear();say("");controls();
+    }
+    function reset(){
+      hide();cache.clear();signature=null;completedCount=0;
+      get("results").open=false;get("filter").value="all";setSettingsOpen(true);
+      controls();
     }
     async function run(){
       if(!match||!completedCount||busy)return;
@@ -235,7 +240,7 @@
       const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:"application/json"})),a=document.createElement("a");
       a.href=url;a.download="hanamikoji-analysis.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     });
-    controls();return Object.freeze({update,hide,run});
+    controls();return Object.freeze({update,hide,reset,run});
   }
   root.HanamikojiAnalysisPanel=Object.freeze({create});
   if(typeof module==="object"&&module.exports)module.exports=root.HanamikojiAnalysisPanel;

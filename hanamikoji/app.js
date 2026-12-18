@@ -56,7 +56,40 @@
       return true;
     }catch{return false;}
   }
-  let replayAt=null,historyScroll=0;
+  let replayAt=null,historyScroll=0,historyScrollLeft=0,historyStamp=null,replayStamp=null;
+  const historyScrollIds=["history-dialog","history-layout","history","replay-panel","analysis-table-wrap"];
+  const reviewScroll=new Map();
+  let historyFocus=null;
+  // Native dialogs are display:none when closed, which can discard scroll
+  // offsets. Capture them while laid out, independently of the retained DOM.
+  function scrollVisible(id){
+    const node=$(id);
+    if(!node||node.hidden)return false;
+    if(id==="history"&&replayAt&&narrowHistory())return false;
+    if(id==="analysis-table-wrap"&&(!replayAt||!$("replay-analysis").open||!$("analysis-results").open||$("analysis-results").hidden))return false;
+    return !node.getClientRects||node.getClientRects().length>0;
+  }
+  function rememberReviewScroll(id){
+    if(!$("history-dialog").open||!scrollVisible(id))return;
+    const node=$(id);
+    reviewScroll.set(id,{top:node.scrollTop||0,left:node.scrollLeft||0});
+  }
+  function restoreReviewScroll(id){
+    if(!$("history-dialog").open||!scrollVisible(id))return;
+    const saved=reviewScroll.get(id);
+    if(!saved)return;
+    const node=$(id);node.scrollTop=saved.top;node.scrollLeft=saved.left;
+  }
+  function dismissHistory(){
+    const dialog=$("history-dialog");
+    if(!dialog.open)return;
+    for(const id of historyScrollIds)rememberReviewScroll(id);
+    // The close button itself is not a useful place to resume a review.
+    if(dialog.contains(document.activeElement)&&document.activeElement!==$("history-close"))historyFocus=document.activeElement;
+    dialog.close();
+  }
+  const reviewStamp=()=>[state,state.events.length,archive,viewer,players,neuralMoves.length];
+  const sameStamp=(a,b)=>!!a&&a.length===b.length&&a.every((x,i)=>x===b[i]);
   const moveDisplay=globalThis.HanamikojiMoveDisplay.create(counter);
   const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay,moveDisplay});
   const narrowHistory=()=>typeof window.matchMedia==="function"&&window.matchMedia("(max-width:759px)").matches;
@@ -312,7 +345,7 @@
       if(online){hostStarter=firstStarter();openOnline(true);return;}
       if(!canPlay())return;
       pauseActions();paused=true;stepPending=false;
-      const starter=firstStarter();archive=[];neuralMoves=[];replay.clear();closeReplay();state=E.newGame(Math.random,starter);if(localTwo())viewerConfirmed=false;
+      const starter=firstStarter();resetHistory();archive=[];neuralMoves=[];replay.clear();state=E.newGame(Math.random,starter);if(localTwo())viewerConfirmed=false;
       afterMove();
     });s.append(b);
   }
@@ -354,9 +387,15 @@
     dialog.showModal();if(field.value)copyExport();
   }
   function renderHistory(v){
-    const list=$("history"),rounds=[...archive.map(r=>orient(replay.get(r.round,r.events.length,viewer).human,viewer)),v],dialog=$("history-dialog");
-    if(privacyLocked()){list.replaceChildren();return;}
-    const oldTop=list.scrollTop;
+    const list=$("history"),dialog=$("history-dialog");
+    if(privacyLocked()){historyStamp=null;list.replaceChildren();return;}
+    const stamp=reviewStamp();
+    // Selection changes, pause/repaint and reopening must not rebuild an
+    // unchanged move list or discard its focused row.
+    if(sameStamp(historyStamp,stamp))return;
+    historyStamp=stamp;
+    const rounds=[...archive.map(r=>orient(replay.get(r.round,r.events.length,viewer).human,viewer)),v];
+    const oldTop=list.scrollTop,oldLeft=list.scrollLeft||0;
     const focused=list.contains(document.activeElement)?document.activeElement.closest("button[data-step]"):null;
     const focusRound=focused?.dataset.round,focusStep=focused?.dataset.step;
     const atBottom=list.scrollHeight-list.clientHeight-oldTop<40;
@@ -387,10 +426,12 @@
       }
       return block;
     }));
-    if(dialog.open){
+    if(dialog.open&&scrollVisible("history")){
       // Bot turns rebuild the list; keep the user's keyboard position.
       if(focused)list.querySelector('button[data-round="'+focusRound+'"][data-step="'+focusStep+'"]')?.focus({preventScroll:true});
       list.scrollTop=atBottom&&!replayAt&&!focused?list.scrollHeight:oldTop;
+      list.scrollLeft=oldLeft;
+      rememberReviewScroll("history");
     }
     markReplay(false);
   }
@@ -436,11 +477,13 @@
     if(Number.isFinite(delta)&&Math.abs(delta)>.5)panel.scrollTop+=delta;
   }
   function renderReplay(){
-    if(!replayAt)return;
-    const anchor=captureAnalysisAnchor();
-    const {round,step}=replayAt,locs=replay.locations(),i=locs.findIndex(x=>x.round===round&&x.step===step);
+    if(!replayAt||privacyLocked())return;
+    const {round,step}=replayAt,stamp=[...reviewStamp(),round,step];
+    if(sameStamp(replayStamp,stamp))return;
+    const anchor=captureAnalysisAnchor(),locs=replay.locations(),i=locs.findIndex(x=>x.round===round&&x.step===step);
     const frame=replay.get(round,step,viewer,spectator());
     if(!frame)return;
+    replayStamp=stamp;
     const v=orient(frame.human,viewer),b=frame.bot;
     $("replay-prev").disabled=i<=0;$("replay-next").disabled=i>=locs.length-1;
     $("replay-position").textContent="Round "+round+" · "+(step?"Move "+step:"Start")+" ("+(i+1)+"/"+locs.length+")";
@@ -478,27 +521,48 @@
   function openReplay(round,step){
     if(privacyLocked()||!replay.get(round,step,viewer,spectator()))return;
     const opening=!replayAt;
-    if(opening)historyScroll=$("history").scrollTop;
+    if(opening){
+      historyScroll=$("history").scrollTop;
+      historyScrollLeft=$("history").scrollLeft||0;
+      rememberReviewScroll("history");
+    }
     replayAt={round,step};
     const h=$("history-dialog");
     h.classList.add("history-expanded");
     $("replay-panel").hidden=false;
     $("history-replay").textContent="Hide replay";$("history-replay").setAttribute("aria-expanded","true");
-    if(opening)$("replay-panel").scrollTop=0;
+    if(opening){
+      $("replay-panel").scrollTop=0;$("replay-panel").scrollLeft=0;
+      reviewScroll.delete("replay-panel");reviewScroll.delete("analysis-table-wrap");
+    }
     renderReplay();markReplay(true);
     // The active history step is indicated by markReplay, not lingering focus.
     $("replay-panel").focus({preventScroll:true});
   }
-  function closeReplay(){
-    analysisPanel.hide();
+  // The explicit Hide replay action is distinct from closing the entire
+  // dialog. A new match or a private handoff additionally resets the view.
+  function closeReplay(reset=false){
+    if(reset)analysisPanel.reset();else analysisPanel.hide();
     const dialog=$("history-dialog"),wasExpanded=!!replayAt;
     dialog.classList.remove("history-expanded");
     $("replay-panel").hidden=true;
     $("history-replay").textContent="Replay";$("history-replay").setAttribute("aria-expanded","false");
-    if(wasExpanded&&dialog.open&&narrowHistory()){
-      $("history").scrollTop=historyScroll;markReplay(true);
+    if(!reset&&wasExpanded&&dialog.open&&narrowHistory()){
+      $("history").scrollTop=historyScroll;$("history").scrollLeft=historyScrollLeft;
+      markReplay(true);
     }
-    replayAt=null;markReplay(false);
+    replayAt=null;replayStamp=null;markReplay(false);
+  }
+  function resetHistory(){
+    closeReplay(true);
+    historyStamp=null;historyScroll=historyScrollLeft=0;historyFocus=null;
+    reviewScroll.clear();
+    $("history").replaceChildren();
+    for(const id of ["replay-human-hand","replay-bot-hand","replay-secret","replay-discards","replay-bot-secret","replay-bot-discards","replay-unused","replay-event","replay-offer-groups","replay-board","replay-human-actions","replay-bot-actions","replay-human-score","replay-bot-score"])$(id).replaceChildren();
+    $("replay-position").textContent=$("replay-state").textContent="";
+    $("replay-offer").hidden=true;
+    $("replay-analysis").open=false;
+    for(const id of historyScrollIds){$(id).scrollTop=0;$(id).scrollLeft=0;}
   }
   function stepReplay(delta){
     if(!replayAt)return;
@@ -577,10 +641,10 @@
     renderPlayback();
     renderBoard(v,position,stage?.draw);renderAction(v,stage?.draw);renderChoice(v,stage?.offerStage,stage?.caption);renderResult(v);
     if(locked){
-      analysisPanel.hide();
+      resetHistory();
+      if($("history-dialog").open)$("history-dialog").close();
       replaceWithBacks("secret",raw.secretSizes[0],"Hidden secret");
       replaceWithBacks("discards",raw.discardSizes[0],"Hidden discards");
-      for(const id of ["replay-human-hand","replay-bot-hand","replay-secret","replay-discards","replay-bot-secret","replay-bot-discards","replay-unused","replay-event","replay-offer-groups"])$(id).replaceChildren();
       $("export-text").value="";
     }else{replaceWithCards("secret",v.secret);replaceWithCards("discards",v.discard);}
     if(v.revealedUnused!==null||spectator())replaceWithCards("unused",[spectator()?position.removed:v.revealedUnused]);
@@ -918,7 +982,7 @@
     $("online-message").textContent=copied?"Link copied.":"Select and copy this link.";
   }
   function installMatch(r){
-    closeReplay();state=r.state;archive=r.archive;replay=r.replay;players=r.players.slice();neuralMoves=r.neuralMoves??[];
+    resetHistory();state=r.state;archive=r.archive;replay=r.replay;players=r.players.slice();neuralMoves=r.neuralMoves??[];
     online=r.online??null;selected=r.selected;decisionSeed=r.decisionSeed;restoreIssue=false;
     viewer=0;viewerConfirmed=!localTwo();paused=true;stepPending=false;handover=false;
   }
@@ -981,7 +1045,7 @@
   }
   function hostOnline(){
     if(joining)return;
-    pauseActions();stopTransport();closeReplay();online={room:Online.newRoom(),seat:0,mode:"live"};
+    pauseActions();stopTransport();resetHistory();online={room:Online.newRoom(),seat:0,mode:"live"};
     players=["local","remote"];viewer=0;viewerConfirmed=true;handover=false;paused=true;stepPending=false;state=E.newGame(Math.random,hostStarter);archive=[];neuralMoves=[];replay=globalThis.HanamikojiReplay.create();clearSelection();
     onlineSetup=false;setOnlineField();clearLink();$("online-message").textContent="Share the invitation with one opponent.";
     startTransport(online);
@@ -1052,7 +1116,7 @@
     if(order.includes("remote")){hostStarter=c.starter;$("new-game-dialog").close();openOnline(true);return;}
     pauseActions();stopTransport();joining=online=null;networkStatus="";
     players=c.players;viewer=0;viewerConfirmed=!localTwo();paused=true;stepPending=false;handover=false;
-    archive=[];neuralMoves=[];replay=globalThis.HanamikojiReplay.create();closeReplay();state=E.newGame(Math.random,c.starter);clearSelection();
+    resetHistory();archive=[];neuralMoves=[];replay=globalThis.HanamikojiReplay.create();state=E.newGame(Math.random,c.starter);clearSelection();
     $("new-game-dialog").close();render();schedule();
   });
   $("handover-dialog").addEventListener("cancel",e=>e.preventDefault());
@@ -1078,12 +1142,17 @@
   });
   $("rules-toggle").addEventListener("click",()=>{pauseSpectator();$("rules").showModal();});
   function openHistory(){
-    if(privacyLocked())return;pauseSpectator();
+    if(privacyLocked())return;
     const dialog=$("history-dialog");
     if(dialog.open)return;
-    closeReplay();dialog.showModal();
-    const list=$("history");
-    list.scrollTop=0;list.querySelector(".replay-start")?.focus({preventScroll:true});
+    pauseSpectator();
+    dialog.showModal();
+    // Refresh only if the game actually advanced while hidden. A still-valid
+    // report, its disclosures, and the selected replay frame stay mounted.
+    if(replayAt)renderReplay();
+    const focus=historyFocus&&dialog.contains(historyFocus)&&(!historyFocus.getClientRects||historyFocus.getClientRects().length)?historyFocus:replayAt?$("replay-panel"):$("history").querySelector(".replay-start");
+    focus?.focus({preventScroll:true});
+    for(const id of historyScrollIds)restoreReviewScroll(id);
   }
   function editingText(target){
     return !!target?.closest?.("textarea,input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]),select,[contenteditable]:not([contenteditable=false])");
@@ -1126,7 +1195,13 @@
   });
   $("replay-prev").addEventListener("click",()=>stepReplay(-1));
   $("replay-next").addEventListener("click",()=>stepReplay(1));
-  $("history-dialog").addEventListener("close",()=>{closeReplay();syncHandover();schedule();});
+  $("history-close").addEventListener("click",dismissHistory);
+  $("history-dialog").addEventListener("cancel",e=>{e.preventDefault();dismissHistory();});
+  $("history-dialog").addEventListener("close",()=>{syncHandover();schedule();});
+  for(const id of historyScrollIds)$(id).addEventListener("scroll",()=>rememberReviewScroll(id));
+  // Restore a nested table offset even if its disclosure was closed when
+  // the dialog was reopened.
+  for(const id of ["replay-analysis","analysis-results"])$(id).addEventListener("toggle",()=>restoreReviewScroll("analysis-table-wrap"));
   for(const id of ["new-game-dialog","rules","import-dialog","export-dialog"])$(id).addEventListener("close",()=>{syncHandover();schedule();});
   $("history-dialog").addEventListener("keydown",e=>{
     if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||editingText(e.target)||e.target?.closest?.("#replay-analysis"))return;

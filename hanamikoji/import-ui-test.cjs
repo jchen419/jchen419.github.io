@@ -33,7 +33,11 @@ const fixture=require("./recorded-games.json").find(f=>f.rounds.length>1),finish
 const panel=$("replay-panel"),history=$("history-dialog"),importDialog=$("import-dialog"),unused=$("replay-unused");
 const visible=()=>history.open&&!panel.hidden&&history.classList.contains("history-expanded");
 function paste(code){$("import-toggle").fire("click");$("import-text").value=code;$("import-submit").fire("click");check(!importDialog.open,"Successful import closes dialog");}
-function closeHistory(){history.close();check(panel.hidden,"Close history hides replay");}
+function closeHistory(){
+  const expanded=!panel.hidden;
+  $("history-close").fire("click");
+  check(!history.open&&panel.hidden===!expanded,"Close History retains replay expansion");
+}
 function checkUnused(id){const c=unused.childNodes[0];check(unused.childNodes.length===1&&c.className==="card"&&c.title===E.suits[E.suitOf(id)].value+" · "+I.itemNames[E.suitOf(id)],"Correct unused card in real replay renderer");}
 function checkStart(m){check(visible()&&$("replay-position").textContent.startsWith("Round 1 · Start")&&document.activeElement===panel,"Completed import opens focused replay at first position");checkUnused(m.archive[0]?.revealedUnused??m.state.removed);}
 paste(fixture.fragment);checkStart(finished);check(document.title==="Hanamikoji · Bot v"+finished.level,"Imported bot version in title");

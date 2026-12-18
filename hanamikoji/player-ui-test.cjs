@@ -18,7 +18,7 @@ function runTimer(){const next=timers.entries().next().value;check(next,"Expecte
 async function tick(){await runTimer();}
 class FakeElement{
   constructor(tag="div"){
-    this.tag=tag;this.open=false;this.hidden=false;this.value="";this.textContent="";this.className="";this.dataset={};this.childNodes=[];this.style={setProperty(){}};this.scrollTop=0;this.scrollHeight=0;this.clientHeight=0;
+    this.tag=tag;this.open=false;this.hidden=false;this.value="";this.textContent="";this.className="";this.dataset={};this.childNodes=[];this.style={setProperty(){}};this.scrollTop=0;this.scrollLeft=0;this.scrollHeight=0;this.clientHeight=0;
     const classes=new Set(),listeners={},attrs={};
     this.classList={add:x=>classes.add(x),remove:x=>classes.delete(x),contains:x=>classes.has(x),toggle:(x,on)=>on?classes.add(x):classes.delete(x)};
     this.setAttribute=(k,v)=>attrs[k]=v;this.removeAttribute=k=>delete attrs[k];this.getAttribute=k=>attrs[k]??null;
@@ -121,8 +121,9 @@ module.exports=(async()=>{
   clicks("history-toggle");clicks("history-replay");
   check(eq(cardIds("replay-human-hand"),sorted(r.state.hands[1]))&&cardIds("replay-bot-hand").length===0&&cardIds("replay-bot-secret").length===0,"Active replay respects second player's perspective");
   check($("analysis-run").disabled&&$("analysis-selected").textContent.includes("after scoring"),"Analysis unavailable for an unscored first round");
-  $("history-dialog").close();play(3);
+  $("replay-panel").scrollTop=27;clicks("history-close");play(3);
   check($("handover-dialog").open&&current().state.phase==="choose","Offer requires handover to chooser");
+  check($("replay-panel").hidden&&$("replay-panel").scrollTop===0&&$("analysis-selected").children.length===0,"Private handoff resets retained review state");
   check($("handover-title").textContent==="Player 1 — choose a card"&&$("handover-detail").textContent.includes("Player 2 played Gift"),"Gift handoff identifies the offer and choice");
   clicks("handover-continue");const offer=$("choice-panel").children[2].children[0];check(!offer.disabled,"Local opponent may choose");offer.fire("click");
   check(!$("handover-dialog").open&&current().state.turn===0,"Same player choosing then acting needs no second handover");
@@ -489,7 +490,69 @@ module.exports=(async()=>{
   check(panel.scrollTop===400,"Collapsed analysis doesn't anchor");
   for(const node of [panel,nav,result])delete node.getBoundingClientRect;
   panel.clientHeight=0;panel.scrollHeight=0;panel.scrollTop=0;
-  $("history-dialog").close();
+  // Completed-game review: exercise actual Analyze handler, then close
+  // through the close button and Escape, simulating a browser that drops
+  // every scroll offset when the native dialog becomes display:none.
+  const historyDialog=$("history-dialog"),historyList=$("history"),table=$("analysis-table-wrap"),layout=$("history-layout");
+  const finalPosition=review.replay.locations().find(l=>l.step===12);
+  historyList.children[finalPosition.round-1].children[2].children[finalPosition.step-1].children.find(n=>n.className==="history-event").fire("click");
+  analysis.open=true;$("analysis-judge1").value="0.5";$("analysis-judge1").fire("change");
+  clicks("analysis-run");
+  clicks("history-close");
+  check(!historyDialog.open&&!$("analysis-cancel").hidden,"Running analysis continues after dismissal");
+  for(let i=0;i<120&&$("analysis-export").disabled;i++){
+    if(timers.size)await tick();else await Promise.resolve();
+  }
+  check(!historyDialog.open&&!$("analysis-export").disabled,"Report completed while History hidden");
+  clicks("history-toggle");
+  check(!$("analysis-results").hidden&&analysis.open,"Reopening shows analysis completed while hidden");
+  $("analysis-settings").open=true;$("analysis-results").open=true;
+  const rows=$("analysis-rows").children.slice(),selectedNodes=result.children.slice(),listNodes=historyList.children.slice();
+  const cert=rows.flatMap(descendants).find(n=>n.tag==="details");
+  check(cert,"Report has an outcome certificate");cert.open=true;
+  const selectedCert=descendants(result).find(n=>n.tag==="details");
+  check(selectedCert,"Selected final decision has an outcome certificate");selectedCert.open=true;
+  const retainedPosition=$("replay-position").textContent;
+  const scrollNodes=[historyDialog,layout,historyList,panel,table];
+  const offsets=scrollNodes.map((n,i)=>({top:13+i*19,left:7+i*11}));
+  function setOffsets(){scrollNodes.forEach((n,i)=>{n.scrollTop=offsets[i].top;n.scrollLeft=offsets[i].left;n.fire("scroll");});}
+  const originalClose=historyDialog.close.bind(historyDialog);
+  historyDialog.close=()=>{scrollNodes.forEach(n=>{n.scrollTop=0;n.scrollLeft=0;});originalClose();};
+  function verifyRetained(){
+    check(historyDialog.open&&!panel.hidden&&$("replay-position").textContent===retainedPosition,"Reopen retains expanded replay and selected frame");
+    check(analysis.open&&$("analysis-settings").open&&$("analysis-results").open&&cert.open&&selectedCert.open,"All analysis disclosures remain open");
+    check(rows.every((n,i)=>$("analysis-rows").children[i]===n)&&selectedNodes.every((n,i)=>result.children[i]===n)&&listNodes.every((n,i)=>historyList.children[i]===n),"Unchanged review DOM not rebuilt");
+    check(scrollNodes.every((n,i)=>n.scrollTop===offsets[i].top&&n.scrollLeft===offsets[i].left),"Reopen restores both scroll axes for all panes");
+  }
+  setOffsets();clicks("history-close");
+  check(!historyDialog.open&&!panel.hidden&&!$("analysis-results").hidden,"Close dismisses without unloading analysis");
+  clicks("history-toggle");verifyRetained();
+  setOffsets();historyDialog.fire("cancel");check(!historyDialog.open,"Escape dismisses History");
+  clicks("history-toggle");verifyRetained();
+  // Preserve table position if the report is closed on outer dismissal.
+  setOffsets();$("analysis-results").open=false;
+  clicks("history-close");clicks("history-toggle");
+  check(!$("analysis-results").open,"Closed disclosure remains closed");
+  $("analysis-results").open=true;$("analysis-results").fire("toggle");
+  check(table.scrollLeft===offsets.at(-1).left,"Nested table offset restored when disclosure reopens");
+  historyDialog.close=originalClose;
+  clicks("history-close");
+  start("0.1","0.2");
+  check(panel.hidden&&!analysis.open&&!$("analysis-results").open&&$("analysis-results").hidden&&$("analysis-rows").children.length===0,"New game clears old review and report");
+  clicks("history-toggle");
+  check(panel.hidden&&historyList.scrollTop===0&&historyList.scrollLeft===0,"New game opens fresh history");
+  clicks("history-close");
+  // Closing while a normal bot is thinking must not freeze the move list.
+  start("local","0.1");play(1);
+  clicks("history-toggle");clicks("history-replay");
+  const livePosition=$("replay-position").textContent;
+  historyList.scrollTop=21;panel.scrollTop=37;clicks("history-close");
+  await tick();await remaining();
+  check(current().state.events.length===2,"Bot advanced while review hidden");
+  clicks("history-toggle");
+  check($("replay-position").textContent.split(" (")[0]===livePosition.split(" (")[0]&&$("history").children[0].children[2].children.length===2,"Reopen refreshes live history without moving selected frame");
+  check(historyList.scrollTop===21&&panel.scrollTop===37,"Live refresh restores review offsets");
+  clicks("history-close");
   // file: neural decisions must not construct a worker or commit a stale async result.
   let release,decisions=0;
   const localBot={decide(v){decisions++;return v.phase==="act"?E.legalMoves(v)[0]:0;}};

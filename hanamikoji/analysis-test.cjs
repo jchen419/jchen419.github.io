@@ -153,16 +153,22 @@ async function main(){
   check($("analysis-results").hidden&&$("analysis-rows").children.length===0&&$("analysis-selected").children.length===0,"Close scrubs panel");
   panel.update(fixture,{round:1,step:1},true);
   check(!$("analysis-results").hidden&&loaded.length===1&&!$("analysis-settings").open,"Report reused after reopening with compact settings");
+  panel.reset();
+  check($("analysis-results").hidden&&!$("analysis-results").open&&$("analysis-settings").open&&$("analysis-filter").value==="all","Hard reset clears review disclosures and filter");
+  panel.update(fixture,{round:1,step:1},true);
+  check($("analysis-results").hidden&&!$("analysis-run").disabled,"Hard reset discards cached report even for the same snapshot");
+  await panel.run();check(loaded.length===2,"Hard reset requires a new analysis");
+
   $("analysis-add-judge").fire("click");
   check(!$("analysis-judge2-label").hidden&&$("analysis-judge2").value==="0.6"&&$("analysis-add-judge").textContent==="Remove judge"&&$("analysis-add-judge").attrs["aria-expanded"]==="true","Add judge reveals complementary second judge");
   $("analysis-judge2").value="0.2";$("analysis-judge2").fire("change");
   check($("analysis-results").hidden&&$("analysis-settings").open,"Changed judges invalidate visible report and show settings");
-  await panel.run();check(loaded.length===3&&!$("analysis-settings").open&&$("analysis-settings-title").textContent==="Judges: v0.5, v0.2","Two-judge selection collapses with both names");
+  await panel.run();check(loaded.length===4&&!$("analysis-settings").open&&$("analysis-settings-title").textContent==="Judges: v0.5, v0.2","Two-judge selection collapses with both names");
   $("analysis-add-judge").fire("click");
   check(!$("analysis-results").hidden&&$("analysis-judge2-label").hidden,"Removing judge restores previous cached report");
   $("analysis-judge1").value="none";$("analysis-judge1").fire("change");
   check($("analysis-add-judge").disabled&&$("analysis-judge2-label").hidden,"Proofs only doesn't show another judge");
-  const proofsOnly=await panel.run();check(proofsOnly.summary.judges.length===0&&loaded.length===3&&$("analysis-settings-title").textContent==="Proofs only","Proofs-only report runs no judges");
+  const proofsOnly=await panel.run();check(proofsOnly.summary.judges.length===0&&loaded.length===4&&$("analysis-settings-title").textContent==="Proofs only","Proofs-only report runs no judges");
   check($("analysis-judge-heading").hidden&&$("analysis-disagree-option").hidden&&$("analysis-disagree-option").disabled&&$("analysis-rows").children.every(r=>r.children.length===3),"Proofs-only report omits judge column and disagreement filter");
   const finalLabels=proofsOnly.decisions.map((d,i)=>({d,i})).filter(x=>x.d.proof.status==="checked"&&x.d.proof.classification==="no-proof-found").map(({d,i})=>({d,label:$("analysis-rows").children[i].children[2].children[0].children[0]}));
   check(finalLabels.length>0,"Fixture covers no proven mistake");
