@@ -229,3 +229,7 @@ Inline Gift and Competition notation aligns with the surrounding text baseline. 
 ## App v2.2.8
 
 Judge recommendations precede exact-check results in both the selected-move analysis and the match report. On wide replay panels the judge section retains two-thirds of the available column width; on narrow panels it comes first vertically. No change to evaluation or proof algorithms.
+
+## App v2.2.10
+
+New Game describes the neural self-play evaluator without the implementation-specific WASM suffix in its menu. Rules uses three sections (Setup and turns, Scoring and winning, Playing in the webapp), with more spacing and unchanged rules. All displayed move groups in History, Replay, and Analysis use the same bordered background; Competition keeps two separate pairs. Scoring reveals and hidden cards retain their existing treatment.

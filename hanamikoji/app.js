@@ -4,7 +4,7 @@
   const E=globalThis.Hanamikoji,forcedFinal=globalThis.HanamikojiForcedAction,selection=globalThis.HanamikojiSelection;
   const bots={"0.1":globalThis.HanamikojiBotV01,"0.2":globalThis.HanamikojiBotV02,"0.3":globalThis.HanamikojiBotV03,"0.4":globalThis.HanamikojiBotV04,"0.5":globalThis.HanamikojiBotV05};
   // Prefer worker inference on HTTP(S); use the same WASM policy on the page under file:.
-  bots["0.6"]=Object.freeze({name:"Neural v0.6 (WASM)"});
+  bots["0.6"]=Object.freeze({name:"Neural v0.6"});
   const $=id=>document.getElementById(id),preferenceKey="hanamikoji.players";
   const Save=globalThis.HanamikojiSave,IO=globalThis.HanamikojiIO,Online=globalThis.HanamikojiOnline;
   let restored=null,restoreIssue=false,legacyLoaded=false,preferred=["local","0.5"],animations=true;
@@ -305,14 +305,14 @@
       afterMove();
     });s.append(b);
   }
-  function historyCards(cards){
-    return moveDisplay.suitGroup(cards.map(E.suitOf));
+  function historyCards(cards,boxed){
+    return moveDisplay.suitGroup(cards.map(E.suitOf),{boxed});
   }
   function historyEntry(e,v,plain=false,other=null){
     const line=el("li","");
     IO.describe(e,v,text=>line.append(document.createTextNode(text)),ids=>{
       if(plain)line.append(document.createTextNode(ids.map(id=>{const i=E.suitOf(id);return E.suits[i].label+" ("+itemNames[i]+")";}).join(", ")));
-      else line.append(historyCards(ids));
+      else line.append(historyCards(ids,e.kind!=="score"));
     },names(),other,plain?null:e=>line.append(moveDisplay.move(globalThis.HanamikojiAnalysis.moveDisplay(v,{action:e.action,cards:e.groups.flat()}),"history-offer-move")));
     return line;
   }

@@ -305,8 +305,13 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #export-status{color:var(--accent);overflow-wrap:anywhere;margin:0;text-align:left}
 
 /* Match the Rules action list to the surrounding dialog copy. */
-.rules ul{font-size:.86rem;margin:0 0 7px;padding-left:1.35em}
-.rules li+li{margin-top:4px}
+.rules .rules-section{line-height:1.5}
+.rules .rules-section+.rules-section{margin-top:15px;padding-top:11px;border-top:1px solid #40546e}
+.rules .rules-section h3{color:var(--accent);font-size:.95rem;margin:0 0 7px}
+.rules .rules-section p{margin:0 0 8px}
+.rules .rules-section p:last-child{margin-bottom:0}
+.rules ul{font-size:.86rem;margin:3px 0 9px;padding-left:1.35em}
+.rules li+li{margin-top:5px}
 
 /* v1.10: independent seats, local privacy, and spectator playback. */
 .statusbar>div.status-controls,.status-controls #spectator-controls{display:flex;align-items:center;gap:4px;flex:none}
@@ -412,7 +417,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .move-display{display:inline-flex;align-items:center;flex-wrap:wrap;gap:3px 4px;min-width:0;max-width:100%;vertical-align:baseline}
 .move-display .history-cards,.analysis-certificate .history-cards{flex:none}
 .move-display .counter,.analysis-certificate .counter{width:20px}
-.move-pair{border:1px solid #526780;border-radius:4px;padding:1px 2px}
+.move-group{background:#283b52;border:1px solid #526780;border-radius:4px;padding:1px 2px}
 .move-pair-divider{color:#b7c6da}
 .analysis-proof-alternative{display:flex;margin-top:3px}
 .analysis-proof>.analysis-badge+.analysis-badge{margin-left:4px}

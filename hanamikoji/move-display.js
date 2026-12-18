@@ -10,8 +10,9 @@
       if(text!==undefined)n.textContent=text;
       return n;
     }
-    function suitGroup(suits,paired=false){
+    function suitGroup(suits,{boxed=false,paired=false}={}){
       const group=el("span","history-cards");
+      if(boxed&&suits.length)group.classList.add("move-group");
       if(paired)group.classList.add("move-pair");
       for(const i of suits)group.append(counter(i));
       return group;
@@ -22,7 +23,7 @@
       node.append(el("span","",prefix+display.label));
       display.groups.forEach((g,i)=>{
         if(i)node.append(el("span","move-pair-divider","/"));
-        node.append(suitGroup(g,display.groups.length>1));
+        node.append(suitGroup(g,{boxed:true,paired:display.groups.length>1}));
       });
       return node;
     }

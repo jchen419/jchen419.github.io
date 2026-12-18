@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
-<link rel="stylesheet" href="style.css?v=2.2.8">
+<link rel="stylesheet" href="style.css?v=2.2.10">
 <script defer src="engine.js?v=2.0.0"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -24,15 +24,15 @@
 <script defer src="selection.js?v=2.0.0"></script>
 <script defer src="neural/adapter.js?v=3"></script>
 <script defer src="game-analysis.js?v=2.2.6"></script>
-<script defer src="move-display.js?v=2.2.6"></script>
+<script defer src="move-display.js?v=2.2.10"></script>
 <script defer src="analysis-panel.js?v=2.2.8"></script>
-<script defer src="app.js?v=2.2.6"></script>
+<script defer src="app.js?v=2.2.10"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v2.2.9">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v2.2.10">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="history-toggle" class="secondary" title="History (H)" aria-keyshortcuts="H" aria-haspopup="dialog" aria-controls="history-dialog">History</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -44,7 +44,7 @@
     <option value="0.3">Search · v0.3</option>
     <option value="0.4">Information-set · v0.4</option>
     <option value="0.5">Adaptive search · v0.5</option>
-    <option value="0.6">Neural · v0.6 (WASM)</option>
+    <option value="0.6">Neural · v0.6</option>
     <option value="remote">Online opponent</option></select>
   <div class="swap-row"><button id="swap-players" class="secondary" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" ><path d="M8 4v16m-4-4 4 4 4-4M16 20V4m-4 4 4-4 4 4"/></svg> Swap players</button></div>
   <label for="player-2">Player 2</label>
@@ -54,10 +54,10 @@
     <option value="0.3">Search · v0.3</option>
     <option value="0.4">Information-set · v0.4</option>
     <option value="0.5" selected>Adaptive search · v0.5</option>
-    <option value="0.6">Neural · v0.6 (WASM)</option>
+    <option value="0.6">Neural · v0.6</option>
     <option value="remote">Online opponent</option></select>
   <p id="player-mode-hint" class="muted small" aria-live="polite"></p>
-  <p class="muted small">Classic evaluates individual suits. Action-aware considers remaining actions and victory conditions. Search simulates future play. Information-set also models decisions under uncertainty. Adaptive search uses a faster tactical simulator and allocates more samples to close decisions.</p>
+  <p class="muted small">Classic evaluates individual suits. Action-aware considers remaining actions and victory conditions. Search simulates future play. Information-set also models decisions under uncertainty. Adaptive search uses a faster tactical simulator and allocates more samples to close decisions. Neural uses a value network trained through self-play to evaluate moves, with exact analysis for final decisions.</p>
   <p id="new-game-warning" class="muted small">Starting a new game discards the current match and its history.</p>
   <button id="start-game" class="primary" type="button">Start game</button>
 </dialog>
@@ -88,16 +88,27 @@
 </dialog>
 <dialog id="rules" class="overlay rules" aria-labelledby="rules-title">
   <div class="dialog-title"><h2 id="rules-title">How to play</h2><button class="secondary close" data-close="rules" aria-label="Close rules"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-  <p>Each of the 7 suits has a specified number of cards (between 2 and 5) in the deck, for a total of 21. At the start of each round, one random card is set aside face down, and each player receives 6 cards. Player 1 starts the first round. Each round consists of 4 turns per player, alternating between players. On each turn, draw 1 card, then perform one of 4 actions:</p>
+  <section class="rules-section" aria-labelledby="rules-round">
+    <h3 id="rules-round">Setup and turns</h3>
+    <p>Each of the 7 suits has a specified number of cards (between 2 and 5) in the deck, for a total of 21. At the start of each round, one random card is set aside face down, and each player receives 6 cards. Player 1 starts the first round.</p>
+    <p>Each round consists of 4 turns per player, alternating between players. On each turn, draw 1 card, then perform one of 4 actions:</p>
   <ul>
     <li><strong>Secret:</strong> choose 1 card (unknown to your opponent) to be played on your side at the end of the round.</li>
     <li><strong>Trade-off:</strong> choose 2 cards to discard (unknown to your opponent).</li>
     <li><strong>Gift:</strong> choose 3 cards. Your opponent plays 1 on their side, then you play the other 2 on your side.</li>
     <li><strong>Competition:</strong> choose 2 pairs of 2 cards. Your opponent plays 1 pair on their side, then you play the other pair on your side.</li>
   </ul>
-  <p>Actions cannot be repeated by a player within a round. At the end of the round, secrets are played, and discards and the unused card are revealed. Each suit is awarded to the player who has played more cards of that suit than their opponent, using the Victory markers: in case of a tie, the Victory marker does not move. Each awarded suit is worth its printed value in points, equal to the number of cards of that suit in the deck.</p>
-  <p>A player with at least 11 points wins; if neither player has 11 points, a player with at least 4 suits wins; otherwise all cards are shuffled for a new round with the other player starting (Victory markers are not reset).</p>
-  <p class="muted">Select or deselect cards by tapping them, then tap the matching action icon to play. For Competition, the first 2 selected cards form one pair and the last 2 form the other. If your last remaining action in a round is not Competition, it is played automatically using your remaining cards.</p>
+    <p>Actions cannot be repeated by a player within a round.</p>
+  </section>
+  <section class="rules-section" aria-labelledby="rules-scoring">
+    <h3 id="rules-scoring">Scoring and winning</h3>
+    <p>At the end of the round, secrets are played, and discards and the unused card are revealed. Each suit is awarded to the player who has played more cards of that suit than their opponent, using the Victory markers: in case of a tie, the Victory marker does not move. Each awarded suit is worth its printed value in points, equal to the number of cards of that suit in the deck.</p>
+    <p>A player with at least 11 points wins; if neither player has 11 points, a player with at least 4 suits wins; otherwise all cards are shuffled for a new round with the other player starting (Victory markers are not reset).</p>
+  </section>
+  <section class="rules-section" aria-labelledby="rules-controls">
+    <h3 id="rules-controls">Playing in the webapp</h3>
+    <p class="muted">Select or deselect cards by tapping them, then tap the matching action icon to play. For Competition, the first 2 selected cards form one pair and the last 2 form the other. If your last remaining action in a round is not Competition, it is played automatically using your remaining cards.</p>
+  </section>
 </dialog>
 <section class="statusbar" aria-label="Game status">
   <div><span class="label">ROUND</span><strong id="round">1</strong></div>

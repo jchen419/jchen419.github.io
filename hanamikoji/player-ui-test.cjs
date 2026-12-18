@@ -168,16 +168,27 @@ module.exports=(async()=>{
           check(rendered&&rendered.classList.contains("move-display"),"History and Replay use the shared offer renderer");
           const suitGroups=rendered.querySelectorAll(".history-cards");
           check(eq(suitGroups.map(g=>g.children.map(c=>c.title)),groups.map(suitNames)),"Offer circles retain actual suit order and groups");
-          check(suitGroups.every(g=>g.classList.contains("move-pair")===(e.action===4)),"Only Competition has bordered pairs");
+          check(suitGroups.every(g=>g.classList.contains("move-group")),"Both Gift and Competition use move boxes");
+          check(suitGroups.every(g=>g.classList.contains("move-pair")===(e.action===4)),"Only Competition marks two separate pairs");
           check(rendered.querySelectorAll(".move-pair-divider").length===(e.action===4?1:0),"Only Competition has a pair divider");
         }
         const text=label(e.player)+" played "+E.actions[e.action].name+" "+(e.action===3?plainNames(groups[0]):groups.map(g=>"["+plainNames(g)+"]").join(" / "))+".";
         check(b.getAttribute("aria-label")==="Replay round "+s.round+", move "+(i+1)+": "+text,"Accessible offer text preserves action and pair groups");
         auditedOffers.add(e.action);
       }
+      if(e.kind==="choice"){
+        for(const box of [b,$("replay-event")]){
+          const groups=box.querySelectorAll(".history-cards");
+          check(eq(groups.map(g=>g.children.map(c=>c.title)),[suitNames(e.taken),suitNames(e.given)])&&groups.every(g=>g.classList.contains("move-group")),"Response's taken and given cards have separate boxes");
+        }
+      }
       if(e.kind==="hidden"){
         const ids=e.player===p?(e.action===1?s.secret[p]:s.discard[p]):[];
         check(eq($("replay-event").querySelectorAll(".counter").map(n=>n.title),suitNames(ids)),"Replay caption respects viewer");
+        for(const box of [b,$("replay-event")]){
+          const groups=box.querySelectorAll(".history-cards");
+          check(groups.length===(ids.length?1:0)&&groups.every(g=>g.classList.contains("move-group")),"Visible Secret and Trade-off cards use move boxes; hidden cards remain hidden");
+        }
       }
     });
     $("history-dialog").close();

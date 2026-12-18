@@ -90,11 +90,13 @@ async function main(){
   const moveDisplay=D.create(suitCounter);
   const descendants=n=>[n,...n.children.flatMap(descendants)];
   const renderedGroups=node=>descendants(node).filter(n=>n.className==="history-cards"||n.classList.contains("move-pair")).map(n=>n.children.map(c=>c.attrs.suit));
-  for(const [label,groups] of [["Gift",[[0,3,6]]],["Competition",[[0,2],[4,5]]]]){
+  for(const [label,groups] of [["Secret",[[0]]],["Trade-off",[[0,3]]],["Gift",[[0,3,6]]],["Competition",[[0,2],[4,5]]],["Take",[[4,5]]]]){
     const m=moveDisplay.move({label,groups},"test-move");
     check(eq(renderedGroups(m),groups)&&m.classList.contains("move-display"),"Shared offer renderer retains suit order");
+    const boxes=descendants(m).filter(n=>n.classList.contains("move-group"));
+    check(boxes.length===groups.length,"Every move's suit groups have boxes");
     const pairs=descendants(m).filter(n=>n.classList.contains("move-pair"));
-    check(pairs.length===(label==="Competition"?2:0),"Only Competition uses bordered pairs");
+    check(pairs.length===(label==="Competition"?2:0),"Only Competition marks two separate pairs");
     check(descendants(m).filter(n=>n.className==="move-pair-divider").length===(label==="Competition"?1:0),"Only Competition uses pair separator");
   }
   const panel=P.create({moveDisplay,select:(r,s)=>jumps.push([r,s]),judgeLoader:async v=>{loaded.push(v);return judge;},yieldControl:()=>Promise.resolve()});
