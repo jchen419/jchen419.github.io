@@ -233,3 +233,7 @@ Judge recommendations precede exact-check results in both the selected-move anal
 ## App v2.2.10
 
 New Game describes the neural self-play evaluator without the implementation-specific WASM suffix in its menu. Rules uses three sections (Setup and turns, Scoring and winning, Playing in the webapp), with more spacing and unchanged rules. All displayed move groups in History, Replay, and Analysis use the same bordered background; Competition keeps two separate pairs. Scoring reveals and hidden cards retain their existing treatment.
+
+## App v2.2.11
+
+The neural bot description is more concise. The scoring/reveal event (move 13) uses the same move-group boxes as other History and Replay events. The status bar no longer shows a routine successful-save tooltip; storage and restore warnings remain available.

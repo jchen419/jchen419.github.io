@@ -305,14 +305,14 @@
       afterMove();
     });s.append(b);
   }
-  function historyCards(cards,boxed){
-    return moveDisplay.suitGroup(cards.map(E.suitOf),{boxed});
+  function historyCards(cards){
+    return moveDisplay.suitGroup(cards.map(E.suitOf),{boxed:true});
   }
   function historyEntry(e,v,plain=false,other=null){
     const line=el("li","");
     IO.describe(e,v,text=>line.append(document.createTextNode(text)),ids=>{
       if(plain)line.append(document.createTextNode(ids.map(id=>{const i=E.suitOf(id);return E.suits[i].label+" ("+itemNames[i]+")";}).join(", ")));
-      else line.append(historyCards(ids,e.kind!=="score"));
+      else line.append(historyCards(ids));
     },names(),other,plain?null:e=>line.append(moveDisplay.move(globalThis.HanamikojiAnalysis.moveDisplay(v,{action:e.action,cards:e.groups.flat()}),"history-offer-move")));
     return line;
   }
@@ -546,7 +546,7 @@
     if(online&&online.mode==="links"&&Online.nextActor(position)===1)status="Send turn link";
     if(stage)status=stage.caption;
     $("status").textContent=status+(!lastSaved?" · Not saved":restoreIssue?" · Previous save unavailable":"");
-    $("status").title=!lastSaved?"Browser storage unavailable; a reload may lose this match.":restoreIssue?"The previous match could not be restored.":"Match saved locally";
+    $("status").title=!lastSaved?"Browser storage unavailable; a reload may lose this match.":restoreIssue?"The previous match could not be restored.":"";
     restoreIssue=false;
     $("play-area").dataset.phase=v.phase;
     if(!stage)renderOnline();

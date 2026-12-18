@@ -26,13 +26,13 @@
 <script defer src="game-analysis.js?v=2.2.6"></script>
 <script defer src="move-display.js?v=2.2.10"></script>
 <script defer src="analysis-panel.js?v=2.2.8"></script>
-<script defer src="app.js?v=2.2.10"></script>
+<script defer src="app.js?v=2.2.11"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v2.2.10">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v2.2.11">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="history-toggle" class="secondary" title="History (H)" aria-keyshortcuts="H" aria-haspopup="dialog" aria-controls="history-dialog">History</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -57,7 +57,7 @@
     <option value="0.6">Neural · v0.6</option>
     <option value="remote">Online opponent</option></select>
   <p id="player-mode-hint" class="muted small" aria-live="polite"></p>
-  <p class="muted small">Classic evaluates individual suits. Action-aware considers remaining actions and victory conditions. Search simulates future play. Information-set also models decisions under uncertainty. Adaptive search uses a faster tactical simulator and allocates more samples to close decisions. Neural uses a value network trained through self-play to evaluate moves, with exact analysis for final decisions.</p>
+  <p class="muted small">Classic evaluates individual suits. Action-aware considers remaining actions and victory conditions. Search simulates future play. Information-set also models decisions under uncertainty. Adaptive search uses a faster tactical simulator and allocates more samples to close decisions. Neural uses a compact neural network trained through self-play to evaluate moves.</p>
   <p id="new-game-warning" class="muted small">Starting a new game discards the current match and its history.</p>
   <button id="start-game" class="primary" type="button">Start game</button>
 </dialog>

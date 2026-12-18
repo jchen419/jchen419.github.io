@@ -99,6 +99,7 @@ function play(action){const ids=current().state.hands[current().state.turn].slic
 function oneStep(){clicks("playback-step");check(timers.size===1,"Exactly one pending decision");return tick();}
 module.exports=(async()=>{
   check(!storage.has(S.legacyKey)&&eq(current().players,["local","0.1"]),"One-time autosave migration");
+  check($("status").title==="","Successful autosave has no redundant status tooltip");
   check(current().state.starter===0,"Migrated starter preserved");
   check(I.scoreText({scores:[{points:11,favors:4},{points:5,favors:1}]},0)==="11 pts, 4 suits"&&I.scoreText({scores:[{points:11,favors:4},{points:5,favors:1}]},1)==="5 pts, 1 suit","Points-first score format and singular suit");
   press("A");check($("animation-toggle").getAttribute("aria-pressed")==="false","A toggles animations");
@@ -234,6 +235,16 @@ module.exports=(async()=>{
     const result=E.view(end,lastViewer),other=1-lastViewer;
     check(block.children[1].textContent==="Player "+(end.starter===starter?1:2)+" started"&&
       footer.textContent==="Player "+(lastViewer===starter?1:2)+": "+I.scoreText(result,lastViewer)+" · Player "+(other===starter?1:2)+": "+I.scoreText(result,other),"Round footer uses the current viewer's player names and correct scores");
+    if(last0===4&&last1===4){
+      const scoreButton=block.children[2].children.at(-1).children.find(n=>n.className==="history-event");
+      const revealed=[result.revealedSecrets[lastViewer],result.revealedSecrets[other],result.revealedDiscards[lastViewer],result.revealedDiscards[other],[result.revealedUnused]];
+      clicks("history-toggle");scoreButton.fire("click");
+      for(const box of [scoreButton,$("replay-event")]){
+        const groups=box.querySelectorAll(".history-cards");
+        check(eq(groups.map(g=>g.children.map(c=>c.title)),revealed.map(suitNames))&&groups.every(g=>g.classList.contains("move-group")),"Move 13 boxes all five revealed card groups in History and Replay");
+      }
+      $("history-dialog").close();
+    }
     if(end.phase==="roundEnd"){
       const nextStarter=1-end.starter,same=lastViewer===nextStarter;
       if(same){sameSeatNextRound++;check($("result-panel").children.at(-1).textContent.includes("Player "+(lastViewer===starter?1:2)),"Same player gets a named next-round button");}
