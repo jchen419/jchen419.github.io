@@ -2,7 +2,7 @@
 // Analysis core and Replay panel regression tests (no compiled WASM required).
 require("./engine.js");require("./replay.js");require("./match-save.js");require("./turn-codec.js");require("./online-game.js");require("./match-io.js");
 require("./bot-v0.1.js");require("./bot-v0.2.js");require("./bot-v0.3.js");require("./bot.js");require("./bot-v0.5.js");
-const A=require("./game-analysis.js"),P=require("./analysis-panel.js");
+const A=require("./game-analysis.js"),D=require("./move-display.js"),P=require("./analysis-panel.js");
 const E=globalThis.Hanamikoji,S=globalThis.HanamikojiSave,I=globalThis.HanamikojiIO;
 const check=(ok,m)=>{if(!ok)throw Error(m);},eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const sample="2.9rdOXawUKttBMfJ3e1wQsAoBAgiGhgmEaOUymr5VMzgARxRR4AQgwgCpQg";
@@ -87,9 +87,17 @@ async function main(){
   globalThis.document={getElementById:$,createElement:t=>new Element(t)};
   const jumps=[],loaded=[];
   const suitCounter=i=>{const node=new Element("span");node.className="counter";node.setAttribute("suit",i);return node;};
+  const moveDisplay=D.create(suitCounter);
   const descendants=n=>[n,...n.children.flatMap(descendants)];
-  const renderedGroups=node=>descendants(node).filter(n=>n.className==="history-cards"||n.classList.contains("analysis-pair")).map(n=>n.children.map(c=>c.attrs.suit));
-  const panel=P.create({suitCounter,select:(r,s)=>jumps.push([r,s]),judgeLoader:async v=>{loaded.push(v);return judge;},yieldControl:()=>Promise.resolve()});
+  const renderedGroups=node=>descendants(node).filter(n=>n.className==="history-cards"||n.classList.contains("move-pair")).map(n=>n.children.map(c=>c.attrs.suit));
+  for(const [label,groups] of [["Gift",[[0,3,6]]],["Competition",[[0,2],[4,5]]]]){
+    const m=moveDisplay.move({label,groups},"test-move");
+    check(eq(renderedGroups(m),groups)&&m.classList.contains("move-display"),"Shared offer renderer retains suit order");
+    const pairs=descendants(m).filter(n=>n.classList.contains("move-pair"));
+    check(pairs.length===(label==="Competition"?2:0),"Only Competition uses bordered pairs");
+    check(descendants(m).filter(n=>n.className==="move-pair-divider").length===(label==="Competition"?1:0),"Only Competition uses pair separator");
+  }
+  const panel=P.create({moveDisplay,select:(r,s)=>jumps.push([r,s]),judgeLoader:async v=>{loaded.push(v);return judge;},yieldControl:()=>Promise.resolve()});
   panel.update(partial,{round:1,step:0},false);
   check($("analysis-run").disabled&&$("analysis-selected").textContent.includes("after scoring"),"Incomplete match disabled");
   panel.update(fixture,{round:1,step:1},true);
@@ -159,12 +167,12 @@ async function main(){
   check(!$("analysis-run").disabled&&$("analysis-selected").textContent.includes("after scoring"),"Completed rounds available during later round");
   const oldReport=await panel.run();check(oldReport.summary.decisions===12&&eq(oldReport.skippedRounds,[2]),"Only earlier completed round analyzed");
   let release;
-  const slow=P.create({suitCounter,judgeLoader:()=>new Promise(resolve=>{release=resolve;}),yieldControl:()=>Promise.resolve()});
+  const slow=P.create({moveDisplay,judgeLoader:()=>new Promise(resolve=>{release=resolve;}),yieldControl:()=>Promise.resolve()});
   slow.update(fixture,{round:1,step:1},true);
   const pending=slow.run();await Promise.resolve();check(typeof release==="function","Asynchronous judge loading");
   slow.hide();release(judge);await pending;
   check($("analysis-results").hidden&&$("analysis-selected").children.length===0,"Late result after close ignored");
-  const unavailable=P.create({suitCounter,judgeLoader:async()=>{throw Error("WASM unavailable");},yieldControl:()=>Promise.resolve()});
+  const unavailable=P.create({moveDisplay,judgeLoader:async()=>{throw Error("WASM unavailable");},yieldControl:()=>Promise.resolve()});
   $("analysis-judge1").value="0.6";unavailable.update(fixture,{round:1,step:1},true);
   await unavailable.run();
   check($("analysis-status").textContent.includes("WASM unavailable")&&$("analysis-results").hidden&&$("analysis-settings").open,"Unavailable judge never silently replaced and error stays visible");

@@ -7,7 +7,7 @@ globalThis.HanamikojiIO=(function(E,S){
   const complete=v=>v.phase==="roundEnd"||v.phase==="gameOver";
   const historyTitle=r=>"Round "+r.round+(complete(r)?" · Complete":" · In progress");
   const historySummary=(r,names=["You","Opponent"])=>names[r.starter]+" started"+(complete(r)?" · "+names[0]+": "+scoreText(r,0)+" · "+names[1]+": "+scoreText(r,1):"");
-  function describe(e,v,words,cards,names=["You","Opponent"],other=null){
+  function describe(e,v,words,cards,names=["You","Opponent"],other=null,offer=null){
     const subject=names[e.player];
     if(e.kind==="hidden"){
       words(subject+" played "+E.actions[e.action].name);
@@ -16,8 +16,16 @@ globalThis.HanamikojiIO=(function(E,S){
       if(visible){words(": ");cards(visible);}
       words(".");
     }else if(e.kind==="offer"){
-      words(subject+" offered ");
-      e.groups.forEach((g,i)=>{if(i)words(" / ");words("[");cards(g);words("]");});words(".");
+      words(subject+" played ");
+      if(offer)offer(e);
+      else{
+        // Accessible text retains the action name and the distinction between
+        // a Gift's three cards and Competition's two pairs.
+        words(E.actions[e.action].name+" ");
+        if(e.action===3)cards(e.groups.flat());
+        else e.groups.forEach((g,i)=>{if(i)words(" / ");words("[");cards(g);words("]");});
+      }
+      words(".");
     }else if(e.kind==="choice"){
       words(subject+" took ");cards(e.taken);
       words("; "+names[1-e.player]+" received ");cards(e.given);words(".");

@@ -3,7 +3,7 @@
 (function(root){
   const proofLabels={"missed-guaranteed-win":"Proven missed guaranteed win","missed-immediate-win":"Missed guaranteed immediate win","risked-immediate-loss":"Risked immediate loss","no-proof-found":"No proven mistake"};
   const finding=d=>d.proof.status==="checked"&&d.proof.classification!=="no-proof-found";
-  function create({select,suitCounter,judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
+  function create({select,moveDisplay,judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
     const A=root.HanamikojiAnalysis,$=id=>document.getElementById(id),get=id=>$("analysis-"+id);
     const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
     const primary=get("judge1"),secondary=get("judge2"),runButton=get("run"),cancelButton=get("cancel"),exportButton=get("export"),status=get("status"),
@@ -37,23 +37,7 @@
       cancelButton.hidden=!busy;
       exportButton.disabled=!report||!!busy;
     }
-    function suitGroup(suits){
-      const group=el("span",undefined,"history-cards");
-      for(const i of suits)group.append(suitCounter(i));
-      return group;
-    }
-    function moveContent(display,cls,prefix=""){
-      const move=el("span",undefined,cls);
-      move.classList.add("analysis-move");
-      move.append(el("span",prefix+display.label));
-      display.groups.forEach((g,i)=>{
-        if(i)move.append(el("span","/","analysis-pair-divider"));
-        const group=suitGroup(g);
-        if(display.groups.length>1)group.classList.add("analysis-pair");
-        move.append(group);
-      });
-      return move;
-    }
+    const {suitGroup,move:moveContent}=moveDisplay;
     function secretContent(label){
       if(label===null)return el("span","none");
       return suitGroup([root.Hanamikoji.suits.findIndex(s=>s.label===label)]);

@@ -76,7 +76,7 @@ globalThis.Worker=class{
   reply(){const {id,view}=this.msg;this.onmessage({data:{id,move:view.phase==="act"?E.legalMoves(view)[0]:0}});}
 };
 const old=JSON.parse(S.encode("0.1",E.newGame(S.rng(18),0),[],null,[],6));old.schema=1;old.level="0.1";delete old.players;storage.set(S.legacyKey,JSON.stringify(old));
-require("./game-analysis.js");require("./analysis-panel.js");
+require("./game-analysis.js");require("./move-display.js");require("./analysis-panel.js");
 require("./app.js");
 const current=()=>I.restore(storage.get(S.key));
 const clicks=id=>$(id).fire("click"),cardIds=id=>$(id).children.filter(n=>n.dataset?.cardId!==undefined).map(n=>Number(n.dataset.cardId)).sort((a,b)=>a-b);
@@ -132,7 +132,7 @@ module.exports=(async()=>{
   // count actual modal openings against the minimum for manual decisions.
   const forcedAction=s=>s.phase==="act"&&s.used[s.turn].length===3?[1,2,3,4].find(k=>!s.used[s.turn].includes(k)):null;
   let automaticOtherSeat=0,automaticGiftChoice=0,sameSeatNextRound=0,otherSeatNextRound=0,forcedImport=null;
-  const auditedHidden=new Set();
+  const auditedHidden=new Set(),auditedOffers=new Set();
   const suitNames=ids=>ids.map(id=>{const i=E.suitOf(id);return E.suits[i].value+" · "+I.itemNames[i];});
   const plainNames=ids=>ids.map(id=>{const i=E.suitOf(id);return E.suits[i].label+" ("+I.itemNames[i]+")";}).join(", ");
   function auditHistory(s,p){
@@ -161,6 +161,20 @@ module.exports=(async()=>{
         auditedHidden.add(p+":"+e.player+":"+e.action);
       }
       b.fire("click");assertFrame(i+1);
+      if(e.kind==="offer"){
+        const groups=e.action===3?[e.groups.flat()]:e.groups;
+        for(const box of [b,$("replay-event")]){
+          const rendered=box.querySelectorAll(".history-offer-move")[0];
+          check(rendered&&rendered.classList.contains("move-display"),"History and Replay use the shared offer renderer");
+          const suitGroups=rendered.querySelectorAll(".history-cards");
+          check(eq(suitGroups.map(g=>g.children.map(c=>c.title)),groups.map(suitNames)),"Offer circles retain actual suit order and groups");
+          check(suitGroups.every(g=>g.classList.contains("move-pair")===(e.action===4)),"Only Competition has bordered pairs");
+          check(rendered.querySelectorAll(".move-pair-divider").length===(e.action===4?1:0),"Only Competition has a pair divider");
+        }
+        const text=label(e.player)+" played "+E.actions[e.action].name+" "+(e.action===3?plainNames(groups[0]):groups.map(g=>"["+plainNames(g)+"]").join(" / "))+".";
+        check(b.getAttribute("aria-label")==="Replay round "+s.round+", move "+(i+1)+": "+text,"Accessible offer text preserves action and pair groups");
+        auditedOffers.add(e.action);
+      }
       if(e.kind==="hidden"){
         const ids=e.player===p?(e.action===1?s.secret[p]:s.discard[p]):[];
         check(eq($("replay-event").querySelectorAll(".counter").map(n=>n.title),suitNames(ids)),"Replay caption respects viewer");
@@ -221,6 +235,7 @@ module.exports=(async()=>{
   }
   check(automaticOtherSeat>0&&automaticGiftChoice>0&&sameSeatNextRound>0&&otherSeatNextRound>0&&forcedImport,"Exercised forced actions, choices and both next-round paths");
   check(auditedHidden.size===8,"Audited Secret and Trade-off history for both viewers, both actors");
+  check(auditedOffers.has(3)&&auditedOffers.has(4),"Audited Gift and Competition history notation");
   // Import/reload at an automatic action has no confirmed viewer. Nothing
   // private should be displayed before it executes or the next manual prompt.
   paste(I.exportGame(["local","local"],forcedImport,[],[],1));

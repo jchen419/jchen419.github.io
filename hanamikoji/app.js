@@ -57,7 +57,8 @@
     }catch{return false;}
   }
   let replayAt=null,historyScroll=0;
-  const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay,suitCounter:counter});
+  const moveDisplay=globalThis.HanamikojiMoveDisplay.create(counter);
+  const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay,moveDisplay});
   const narrowHistory=()=>typeof window.matchMedia==="function"&&window.matchMedia("(max-width:759px)").matches;
   let worker=null,workerJob=null,workerDisabled=false,requestId=0,neuralFallback=false;
   let mainJob=null,mainNeuralFailed=false;
@@ -305,16 +306,14 @@
     });s.append(b);
   }
   function historyCards(cards){
-    const group=el("span","history-cards");
-    for(const id of cards)group.append(counter(E.suitOf(id)));
-    return group;
+    return moveDisplay.suitGroup(cards.map(E.suitOf));
   }
   function historyEntry(e,v,plain=false,other=null){
     const line=el("li","");
     IO.describe(e,v,text=>line.append(document.createTextNode(text)),ids=>{
       if(plain)line.append(document.createTextNode(ids.map(id=>{const i=E.suitOf(id);return E.suits[i].label+" ("+itemNames[i]+")";}).join(", ")));
       else line.append(historyCards(ids));
-    },names(),other);
+    },names(),other,plain?null:e=>line.append(moveDisplay.move(globalThis.HanamikojiAnalysis.moveDisplay(v,{action:e.action,cards:e.groups.flat()}),"history-offer-move")));
     return line;
   }
   async function copyExport(){

@@ -12,22 +12,22 @@ function node(tag="div"){
     append(...xs){this.childNodes.push(...xs);},replaceChildren(...xs){this.childNodes=xs;},
     setAttribute(k,v){attrs[k]=v;},removeAttribute(k){delete attrs[k];},
     addEventListener(k,f){(listeners[k]??=[]).push(f);},fire(k){for(const f of listeners[k]??[])f({target:this,currentTarget:this});},
-    showModal(){this.open=true;},close(){if(this.open){this.open=false;this.fire("close");}},focus(){document.activeElement=this;},
+    showModal(){this.tag="dialog";this.open=true;},close(){if(this.open){this.open=false;this.fire("close");}},focus(){document.activeElement=this;},
     contains(){return false;},querySelector(){return null;},querySelectorAll(){return [];},
     get children(){return this.childNodes;}};
 }
 function $(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);}
 globalThis.document={getElementById:$,createElement:node,createTextNode:text=>({textContent:text}),activeElement:null,
-  addEventListener(){},querySelectorAll(){return [];},querySelector(sel){return sel==="dialog[open]"?[...nodes.values()].find(x=>x.open)??null:null;}};
+  addEventListener(){},querySelectorAll(){return [];},querySelector(sel){return sel==="dialog[open]"?[...nodes.values()].find(x=>x.tag==="dialog"&&x.open)??null:null;}};
 globalThis.location={hash:"",href:"file:///hanamikoji/index.html",protocol:"file:"};
 globalThis.window={addEventListener(k,f){windowEvents[k]=f;},history:{replaceState(){location.hash="";location.href=location.href.split("#")[0];}}};
 Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)}});
 globalThis.setTimeout=()=>1;globalThis.clearTimeout=()=>{};
 globalThis.HanamikojiPeer={create(){throw Error("Completed game must not reconnect");}};
-require("./app.js");
+require("./game-analysis.js");require("./move-display.js");require("./analysis-panel.js");require("./app.js");
 check(document.title==="Hanamikoji · Bot v0.5","Default bot title");
 check(E.actions[2].name==="Trade-off","Trade-off action name");
-check(I.scoreText({scores:[{favors:1,points:3}]},0)==="1 suit · 3 pts"&&I.scoreText({scores:[{favors:2,points:4}]},0)==="2 suits · 4 pts","Suit terminology");
+check(I.scoreText({scores:[{favors:1,points:3}]},0)==="3 pts, 1 suit"&&I.scoreText({scores:[{favors:2,points:4}]},0)==="4 pts, 2 suits","Suit terminology");
 check($("board").childNodes.every(c=>c.childNodes[1].childNodes[0].title==="Victory marker: neutral"),"Victory marker tooltip");
 const fixture=require("./recorded-games.json").find(f=>f.rounds.length>1),finished=I.restore(fixture.fragment);
 const panel=$("replay-panel"),history=$("history-dialog"),importDialog=$("import-dialog"),unused=$("replay-unused");

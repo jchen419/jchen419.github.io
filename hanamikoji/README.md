@@ -204,14 +204,20 @@ The app's major version now reflects the breaking game-code change introduced wi
 
 App v2.0.1 sizes desktop portraits from the available viewport height and width, with compact hand and hidden-card rows and an allowance for the active spectator hand. The shared panel width follows the portrait row, preserving more side gutter for the lanterns. The minimum toolbar width, bounded portrait size and natural scrolling fallback prevent excessive compression; mobile and short landscape sizing are unchanged. Card 2A receives a slightly stronger right-edge crop to remove a residual screenshot rim.
 
-## Neural v0.6 (optional WASM controller)
+## Neural v0.6 (app v2.1.0; optional WASM controller)
 
 The experimental neural controller is the hana3/v3 greedy network plus exact final-decision analysis, without Monte Carlo rollouts. v0.5 remains the default. Build and export instructions, asset paths, and parity/benchmark tests are in [neural/README.md](neural/README.md). The single-file WASM loader and separately exported weights script support direct file:// play as well as HTTP(S); until both assets are available, v0.6 uses an explicitly labeled v0.5 fallback. The new controller uses the previously unused compact code ID 7; existing saved matches and controller IDs are unchanged.
 
-## Replay analysis
+## Replay analysis (app v2.2.0)
 
 Round scores appear after the scoring/reveal event in History. The collapsible Analysis section follows the recorded move caption below the replay Secret/discards row. Open or import a match normally, select Replay, expand Analysis, choose a judge (or proofs only), and Analyze match. Use Add judge to optionally compare a second evaluator. Results cover completed rounds only and follow the selected history move. The full report retains summaries, filters, outcome certificates, and JSON export; round/move links jump to the corresponding replay frame. Reports are cached for the same completed snapshot and judge selection. Judge settings collapse after a successful analysis; expand the Judges line to change the selection. Replay navigation stays visible while scrolling, and stepping preserves the visible analysis position when offer cards appear or disappear. Closing the replay, changing matches, or a privacy handoff cancels stale work and clears the displayed report.
 
 The exact check is deliberately limited to final decisions; earlier decisions receive judge comparisons only. Forced moves have one distinct legal option by suit, so they are labeled separately rather than counted as judge agreements. A final move can be certified as a guaranteed win or as unable to lose immediately; otherwise no proven mistake only means the specific missed-guarantee tests did not establish one. Disagreements and immediate-loss risks do not by themselves establish mistakes. Raw evaluator scores have different meanings; no cross-bot average is computed. Neural v0.6 currently returns recommendations only; an unavailable neural judge reports an error instead of silently substituting v0.5. Analysis yields between decisions and works from file URLs without a worker or server.
 
 For command-line research: node game-analysis.js GAME_CODE --judge 0.5,0.6 (or --judge none for proofs only). Run node analysis-test.cjs for the analysis regression suite.
+
+## App v2.2.6
+
+Version catch-up: the neural-controller and integrated-analysis additions correspond to v2.1.0 and v2.2.0; the six subsequent History/Replay interface refinements correspond to v2.2.1–v2.2.6. The title tooltip and changed application asset cache keys are updated accordingly. This is a bookkeeping correction for the intervening commits, not a change to game-code format 2, save schema 2, bot versions or neural weights.
+
+History, Replay captions, judge recommendations, and outcome certificates now share the same move renderer: Gift shows three adjacent suit circles, and Competition shows two bordered pairs separated by a slash. Accessible History text explicitly names the action and preserves Competition pair boundaries. Hidden-card visibility is unchanged.

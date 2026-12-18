@@ -407,11 +407,11 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .analysis-judge>.analysis-detail{display:inline;min-width:0}
 .analysis-judge-name{font-weight:600}
 .analysis-recommendation,.analysis-table-move{color:#f8e9d2;font-weight:600}
-.analysis-move{display:inline-flex;align-items:center;flex-wrap:wrap;gap:3px 4px;min-width:0;max-width:100%;vertical-align:middle}
-.analysis-move .history-cards,.analysis-certificate .history-cards{flex:none}
-.analysis-move .counter,.analysis-certificate .counter{width:20px}
-.analysis-pair{border:1px solid #526780;border-radius:4px;padding:1px 2px}
-.analysis-pair-divider{color:#b7c6da}
+.move-display{display:inline-flex;align-items:center;flex-wrap:wrap;gap:3px 4px;min-width:0;max-width:100%;vertical-align:middle}
+.move-display .history-cards,.analysis-certificate .history-cards{flex:none}
+.move-display .counter,.analysis-certificate .counter{width:20px}
+.move-pair{border:1px solid #526780;border-radius:4px;padding:1px 2px}
+.move-pair-divider{color:#b7c6da}
 .analysis-proof-alternative{display:flex;margin-top:3px}
 .analysis-proof>.analysis-badge+.analysis-badge{margin-left:4px}
 .analysis-certificate{font-size:.72rem;line-height:1.35;margin:5px 0}
