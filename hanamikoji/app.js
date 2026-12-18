@@ -275,6 +275,7 @@
         commitMove(viewer,k,selected.slice());
       });return b;
     }));
+    $("play-area").style.setProperty("--hand-count",String(Math.max(1,v.hand.length+(draw?.player===viewer?1:0))));
     $("hand-size").textContent="("+v.hand.length+")";
     $("hand").setAttribute("aria-label",name(0)+" hand ("+v.hand.length+")");
     $("hand").replaceChildren(...handWithArrival(v.hand,draw,viewer,id=>{
@@ -296,7 +297,9 @@
     show("choice-panel",v.phase==="choose");
     if(v.phase!=="choose")return;
     const human=!review&&v.pending.actor===1&&players[viewer]==="local"&&!privacyLocked(),box=$("choice-panel"),gift=v.pending.action===3;
-    box.replaceChildren(el("h2","",maskOffer?caption:human?(gift?"Choose one card":"Choose one pair"):name(v.pending.actor)+" offered"),el("p","muted small",maskOffer?"":human?"Your selection goes to your side; the opponent receives the rest.":name(1-v.pending.actor)+" to choose."));
+    $("play-area").style.setProperty("--offer-count",gift?"3":"4");
+    $("play-area").style.setProperty("--offer-overhead",gift?"38px":"30px");
+    box.replaceChildren(el("h2","",maskOffer?caption:human?(gift?"Choose one card":"Choose one pair"):name(v.pending.actor)+" offered"),el("p","muted small",maskOffer?"":human?"Keep your choice; opponent gets the rest.":name(1-v.pending.actor)+" to choose."));
     const grid=el("div","offer-grid");
     v.pending.groups.forEach((g,i)=>{
       const b=el(review?"div":"button","offer-group");if(!review){b.type="button";b.disabled=!human||!canPlay();}b.append(el("span","",gift?"Card "+(i+1):"Pair "+String.fromCharCode(65+i)));
@@ -498,7 +501,7 @@
     if(os)replaceWithCards("bot-secret",os);else replaceWithBacks("bot-secret",v.secretSizes[1],"Opponent's unrevealed secret");
     if(od)replaceWithCards("bot-discards",od);else replaceWithBacks("bot-discards",v.discardSizes[1],"Opponent's face-down discard");
     if(frame.unused!==null)replaceWithCards("unused",[frame.unused]);else replaceWithBacks("unused",1,"Unused card (face down)");
-    renderHistory(ownView());updateAnalysis(replayAt,frame);
+    renderHistory(ownView());updateAnalysis(replayAt,frame);fitPortraits();
   }
   function openReplay(round,step){
     if(privacyLocked()||!replay.get(round,step,viewer,spectator()))return;
@@ -620,6 +623,7 @@
       if(!locked){const at=latestPosition();if(at)updateAnalysis(at,replay.get(at.round,at.step,viewer,spectator()));}
       syncHandover();
     }
+    fitPortraits();
   }
   function canPlay(){return !joining&&!handover&&!animating&&(!online||online.mode==="links"||networkReady);}
   function schedule(){
@@ -1141,6 +1145,17 @@
   $("replay-prev").addEventListener("click",()=>stepReplay(-1));
   $("replay-next").addEventListener("click",()=>stepReplay(1));
   $("replay-live").addEventListener("click",returnToLive);
+  // A wheel over the timeline browses the history horizontally, without
+  // selecting a move. Keep pinch-to-zoom and unneeded scrolling native.
+  $("timeline").addEventListener("wheel",e=>{
+    const list=$("history");
+    if(e.defaultPrevented||e.ctrlKey||e.metaKey||list.scrollWidth<=list.clientWidth)return;
+    const delta=Math.abs(e.deltaX||0)>Math.abs(e.deltaY||0)?e.deltaX:e.deltaY;
+    if(!delta)return;
+    const scale=e.deltaMode===1?16:e.deltaMode===2?list.clientWidth:1;
+    e.preventDefault();
+    list.scrollLeft+=delta*scale;
+  },{passive:false});
   $("analysis-table-wrap").addEventListener("scroll",()=>rememberReviewScroll("analysis-table-wrap"));
   for(const id of ["replay-analysis","analysis-results"])$(id).addEventListener("toggle",()=>{
     restoreReviewScroll("analysis-table-wrap");restoreReviewScroll("analysis-ranking-wrap");
@@ -1163,14 +1178,63 @@
     }
   },true);
   document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>$(b.dataset.close).close()));
-  // Side windows use the actual panel edge, including scrollbar and narrow layouts.
+  // Fit the portrait row to the *collapsed* app, not to the expanded
+  // analysis report. Measure actual toolbar wrapping, hand/offer rows and
+  // the timeline scrollbar rather than estimating all their fixed heights.
+  const shell=document.querySelector(".shell.grouped");
   const boardPanel=document.querySelector(".shell .board-panel");
+  const fitQuery=typeof window.matchMedia==="function"?window.matchMedia("(min-width:601px) and (min-height:521px)"):null;
+  function fitPortraits(){
+    if(!shell||!boardPanel||!fitQuery||typeof getComputedStyle!=="function")return;
+    if(!fitQuery.matches){shell.style.removeProperty("--fit-portrait-w");return;}
+    const first=$("board").children[0]?.children[1];
+    if(!first)return;
+    const top=shell.querySelector(".topbar"),status=shell.querySelector(".statusbar"),interaction=shell.querySelector(".interaction"),analysis=$("review-analysis"),summary=$("analysis-title");
+    if(!top||!status||!interaction)return;
+    const px=(style,key)=>parseFloat(style[key])||0;
+    const viewport=window.innerHeight,cap=Math.min(144,Math.max(32,(window.innerWidth-126)/7));
+    // Changing portrait width can change panel width, which in turn can
+    // wrap the toolbar or offer text. Re-measure after changing the width.
+    for(let i=0;i<5;i++){
+      const style=getComputedStyle(shell),a=getComputedStyle(analysis);
+      const panels=[top,status,boardPanel,interaction,$("timeline")];
+      let total=panels.reduce((h,n)=>h+n.getBoundingClientRect().height,0);
+      const visible=!analysis.hidden;
+      if(visible)total+=summary.getBoundingClientRect().height+px(a,"paddingTop")+px(a,"paddingBottom")+px(a,"borderTopWidth")+px(a,"borderBottomWidth");
+      total+=px(style,"paddingTop")+px(style,"paddingBottom")+(panels.length-1+(visible?1:0))*px(style,"rowGap");
+      const portrait=first.getBoundingClientRect();
+      if(!portrait.height)return;
+      // A one-pixel reserve absorbs subpixel rounding. Keep a readable
+      // minimum; exceptionally cramped windows may still need scrolling.
+      const ideal=Math.max(32,Math.min(cap,Math.floor((viewport-total+portrait.height-1)*108/154)));
+      if(Math.abs(ideal-portrait.width)<1.1)break;
+      const value=ideal+"px";
+      if(shell.style.getPropertyValue("--fit-portrait-w")===value)break;
+      shell.style.setProperty("--fit-portrait-w",value);
+    }
+  }
+  // Side windows use the actual panel edge, including scrollbar and narrow layouts.
   function measureLanterns(){
     const r=boardPanel.getBoundingClientRect(),root=document.documentElement;
     root.style.setProperty("--side-gutter",Math.max(0,Math.min(r.left,root.clientWidth-r.right))+"px");
     root.style.setProperty("--board-height",Math.max(0,r.height)+"px");
   }
-  if(boardPanel){window.addEventListener("resize",measureLanterns);if(typeof ResizeObserver==="function")new ResizeObserver(measureLanterns).observe(boardPanel);measureLanterns();}
+  if(boardPanel){
+    window.addEventListener("resize",()=>{fitPortraits();measureLanterns();});
+    if(typeof ResizeObserver==="function"){
+      new ResizeObserver(measureLanterns).observe(boardPanel);
+      // The horizontal scrollbar may appear after an annotation is added.
+      // Coalesce refits outside the resize observer's delivery cycle.
+      let fitFrame=null;
+      const observer=new ResizeObserver(()=>{
+        if(fitFrame!==null)return;
+        fitFrame=window.requestAnimationFrame(()=>{fitFrame=null;fitPortraits();measureLanterns();});
+      });
+      observer.observe($("timeline"));
+      if(shell){observer.observe(shell.querySelector(".topbar"));observer.observe(shell.querySelector(".statusbar"));observer.observe(shell.querySelector(".interaction"));}
+    }
+    measureLanterns();
+  }
   render();if(online?.mode==="live"&&state.phase!=="gameOver")startTransport(online);else schedule();
   handleGameLink();
 })();

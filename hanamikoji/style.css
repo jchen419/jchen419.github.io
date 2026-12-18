@@ -360,7 +360,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
   --mini-card-w:clamp(38px,calc(46px + (100dvh - 644px)*.1),56px);
   --mini-h:calc(var(--mini-card-w)*138/101);
   --spectator-extra:0px;
-  --desktop-portrait-w:clamp(64px,min(calc((100dvh - 298px - var(--hand-h) - var(--mini-h) - var(--spectator-extra))*108/154),calc((100vw - 126px)/7)),144px);
+  --desktop-portrait-w:var(--fit-portrait-w,clamp(32px,min(calc((100dvh - 328px - var(--hand-h) - var(--mini-h) - var(--spectator-extra))*108/154),calc((100vw - 126px)/7)),144px));
   --portrait-gap:6px;
   max-width:min(100%,max(744px,calc(7 * var(--desktop-portrait-w) + 6 * var(--portrait-gap) + 50px)));
   padding-block:6px;gap:5px;--counter-h:20px;--action-w:30px
@@ -523,4 +523,59 @@ html,body{overflow-x:hidden;overflow-y:auto}
  .timeline-action.marker{width:21px}
  .timeline-item .counter{width:15px}
  #review-analysis{padding:5px 7px}
+}
+
+/* Keep the choice and hand on one line when space permits. The hand's
+   preferred width is based on the real card count (including draw slots). */
+.grouped .play-area{
+ --hand-count:7;
+ --hand-target:82px;
+ --hand-gap:5px;
+ --offer-count:4;
+ --offer-overhead:30px;
+ --offer-min:26px;
+ --offer-target:62px;
+ --choice-caption:92px;
+ --choice-gap:8px;
+ --choice-min:calc(var(--choice-caption) + 6px + var(--offer-count)*var(--offer-min) + var(--offer-overhead));
+ --hand-required:calc(var(--hand-count)*var(--hand-target) + (var(--hand-count) - 1)*var(--hand-gap) + 13px)
+}
+.grouped .hand{gap:var(--hand-gap);padding-inline:3px}
+.grouped .hand .card,.grouped .play-area[data-phase=choose] .hand .card{
+ width:min(var(--hand-target),max(0px,calc((100% - (var(--hand-count) - 1)*var(--hand-gap))/var(--hand-count))))
+}
+.grouped #choice-panel{
+ grid-template-columns:minmax(0,var(--choice-caption)) minmax(0,1fr);
+ grid-template-rows:auto auto;
+ grid-template-areas:"offer-title offers" "offer-detail offers";
+ align-content:center;align-items:center;gap:2px 6px;text-align:left
+}
+.grouped #choice-panel h2{grid-area:offer-title;align-self:end;font-size:.79rem;line-height:1.2;overflow-wrap:anywhere}
+.grouped #choice-panel p{display:block;grid-area:offer-detail;align-self:start;font-size:.66rem;line-height:1.2;overflow-wrap:anywhere}
+.grouped #choice-panel .offer-grid{grid-area:offers;container-type:inline-size;gap:4px;min-width:0;align-items:stretch}
+.grouped .offer-group{padding:2px 4px;gap:2px;font-size:.66rem}
+.grouped .offer-cards{gap:3px}
+.grouped .offer-cards .card{width:min(var(--offer-target),max(0px,calc((100cqw - var(--offer-overhead))/var(--offer-count))))}
+@media(min-width:720px) and (min-height:521px){
+ .grouped .play-area[data-phase=choose]{
+  grid-template-columns:minmax(0,1fr) minmax(0,min(max(40%,var(--hand-required)),max(0px,calc(100% - var(--choice-min) - var(--choice-gap)))));
+  grid-template-rows:auto;gap:var(--choice-gap)
+ }
+ .grouped .play-area[data-phase=choose] #action-panel{padding-left:6px;border-left:1px solid #465b7799}
+}
+@media(min-width:761px) and (min-height:521px){
+ .grouped .play-area{--hand-target:var(--hand-w);--offer-target:clamp(26px,calc((var(--hand-h) - 24px)*101/138),62px)}
+ .grouped .result{min-height:var(--hand-h)}
+}
+@media(min-width:601px) and (max-width:760px) and (min-height:521px){
+ .grouped .board-panel{--portrait-w:var(--fit-portrait-w,108px)}
+ .grouped .board-panel .board{width:min(100%,calc(7*var(--portrait-w) + 36px))}
+}
+@media(max-width:600px){
+ .grouped .play-area{--hand-target:72px;--hand-gap:5px;--choice-caption:clamp(68px,22vw,92px);--offer-target:48px}
+ .grouped #choice-panel h2{font-size:.72rem}
+ .grouped #choice-panel p{font-size:.61rem}
+}
+@media(max-height:520px) and (min-width:601px){
+ .grouped .play-area{--hand-target:61px;--hand-gap:4px;--choice-caption:78px;--offer-target:48px}
 }

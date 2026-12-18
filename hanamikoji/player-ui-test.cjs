@@ -18,7 +18,7 @@ function runTimer(){const next=timers.entries().next().value;check(next,"Expecte
 async function tick(){await runTimer();}
 class FakeElement{
   constructor(tag="div"){
-    this.tag=tag;this.open=false;this.hidden=false;this.value="";this.textContent="";this.className="";this.dataset={};this.childNodes=[];this.style={setProperty(){}};this.scrollTop=0;this.scrollLeft=0;this.scrollHeight=0;this.clientHeight=0;
+    this.tag=tag;this.open=false;this.hidden=false;this.value="";this.textContent="";this.className="";this.dataset={};this.childNodes=[];this.style={setProperty(k,v){this[k]=v;},getPropertyValue(k){return this[k]??"";},removeProperty(k){delete this[k];}};this.scrollTop=0;this.scrollLeft=0;this.scrollHeight=0;this.clientHeight=0;
     const classes=new Set(),listeners={},attrs={};
     this.classList={add:x=>classes.add(x),remove:x=>classes.delete(x),contains:x=>classes.has(x),toggle:(x,on)=>on?classes.add(x):classes.delete(x)};
     this.setAttribute=(k,v)=>attrs[k]=v;this.removeAttribute=k=>delete attrs[k];this.getAttribute=k=>attrs[k]??null;
@@ -127,11 +127,12 @@ module.exports=(async()=>{
   check(eq(cardIds("hand"),sorted(past.hand))&&cardIds("spectator-hand").length===0&&cardIds("bot-secret").length===0,"Active replay respects second player's perspective");
   check($("analysis-run").disabled&&$("analysis-selected").textContent.includes("after scoring"),"Analysis unavailable for an unscored first round");
   check(!$("replay-live").hidden&&$("status").textContent.startsWith("Replay"),"Replay indicated in status bar");
+  check(Number($("play-area").style.getPropertyValue("--hand-count"))===past.hand.length,"Historical hand sizing uses its actual card count");
   clicks("replay-live");$("replay-analysis").open=true;play(3);
   check($("handover-dialog").open&&current().state.phase==="choose","Offer requires handover to chooser");
   check($("review-analysis").hidden&&!$("replay-analysis").open&&$("analysis-selected").children.length===0,"Private handoff resets review");
   check($("handover-title").textContent==="Player 1 — choose a card"&&$("handover-detail").textContent.includes("Player 2 played Gift"),"Gift handoff identifies the offer and choice");
-  clicks("handover-continue");const offer=$("choice-panel").children[2].children[0];check(!offer.disabled,"Local opponent may choose");offer.fire("click");
+  clicks("handover-continue");check($("play-area").style.getPropertyValue("--offer-count")==="3"&&Number($("play-area").style.getPropertyValue("--hand-count"))===current().state.hands[0].length,"Choice width follows actual offer and hand sizes");const offer=$("choice-panel").children[2].children[0];check(!offer.disabled,"Local opponent may choose");offer.fire("click");
   check(!$("handover-dialog").open&&current().state.turn===0,"Same player choosing then acting needs no second handover");
   const seat1=E.newGame(S.rng(22),1),code=I.exportGame(["local","local"],seat1,[],[seat1.hands[1][0]],12);
   paste(code);check($("handover-dialog").open&&cardIds("hand").length===0&&eq(current().selected,[seat1.hands[1][0]]),"Local import hides private hand and preserves active selection");
@@ -494,6 +495,15 @@ module.exports=(async()=>{
   check(!press("ArrowUp").defaultPrevented&&positionIs(locations[1].round,locations[1].step),"Up does not navigate");
   check(!press("ArrowDown").defaultPrevented,"Down does not navigate");
   check(press("End").defaultPrevented&&$("replay-live").hidden,"End restores live");
+  const strip=$("history"),timeline=$("timeline"),selectedBeforeWheel=strip.querySelectorAll("[data-step]").find(n=>n.getAttribute("aria-current")==="step");
+  strip.scrollWidth=1200;strip.clientWidth=400;strip.scrollLeft=100;
+  check(timeline.fire("wheel",{deltaY:60,deltaX:0,deltaMode:0}).defaultPrevented&&strip.scrollLeft===160,"Wheel down browses right");
+  check(timeline.fire("wheel",{deltaY:-2,deltaX:0,deltaMode:1}).defaultPrevented&&strip.scrollLeft===128,"Line-mode wheel up browses left");
+  check(timeline.fire("wheel",{deltaY:0,deltaX:25,deltaMode:0}).defaultPrevented&&strip.scrollLeft===153,"Horizontal trackpad input stays horizontal");
+  check(!timeline.fire("wheel",{deltaY:40,ctrlKey:true}).defaultPrevented&&strip.scrollLeft===153,"Pinch/zoom stays native");
+  check(selectedBeforeWheel.getAttribute("aria-current")==="step","Wheel scrolling never selects a move");
+  strip.scrollWidth=strip.clientWidth;
+  check(!timeline.fire("wheel",{deltaY:60}).defaultPrevented,"No overflow leaves page scrolling native");
   selectFrame(finalAt.round,finalAt.step);
   const analysis=$("replay-analysis"),table=$("analysis-table-wrap");
   analysis.open=true;$("analysis-judge1").value="0.5";$("analysis-judge1").fire("change");
