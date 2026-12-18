@@ -76,6 +76,7 @@ globalThis.Worker=class{
   reply(){const {id,view}=this.msg;this.onmessage({data:{id,move:view.phase==="act"?E.legalMoves(view)[0]:0}});}
 };
 const old=JSON.parse(S.encode("0.1",E.newGame(S.rng(18),0),[],null,[],6));old.schema=1;old.level="0.1";delete old.players;storage.set(S.legacyKey,JSON.stringify(old));
+require("./game-analysis.js");require("./analysis-panel.js");
 require("./app.js");
 const current=()=>I.restore(storage.get(S.key));
 const clicks=id=>$(id).fire("click"),cardIds=id=>$(id).children.filter(n=>n.dataset?.cardId!==undefined).map(n=>Number(n.dataset.cardId)).sort((a,b)=>a-b);
@@ -117,6 +118,7 @@ module.exports=(async()=>{
   check($("bottom-name").textContent==="Player 2"&&eq(cardIds("hand"),sorted(r.state.hands[1]))&&cardIds("bot-secret").length===0,"Second player sees only own hand");
   clicks("history-toggle");clicks("history-replay");
   check(eq(cardIds("replay-human-hand"),sorted(r.state.hands[1]))&&cardIds("replay-bot-hand").length===0&&cardIds("replay-bot-secret").length===0,"Active replay respects second player's perspective");
+  check($("analysis-run").disabled&&$("analysis-selected").textContent.includes("after scoring"),"Analysis unavailable for an unscored first round");
   $("history-dialog").close();play(3);
   check($("handover-dialog").open&&current().state.phase==="choose","Offer requires handover to chooser");
   check($("handover-title").textContent==="Player 1 — choose a card"&&$("handover-detail").textContent.includes("Player 2 played Gift"),"Gift handoff identifies the offer and choice");

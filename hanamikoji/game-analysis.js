@@ -1,0 +1,203 @@
+"use strict";
+// Shared analysis core: replay observations, independent judges, exact final-decision checks.
+// No judge sees revealed cards or the opponent's private observation.
+(function(root){
+  const E=()=>root.Hanamikoji, S=()=>root.HanamikojiSave;
+  const clone=x=>JSON.parse(JSON.stringify(x));
+  const check=(ok,m)=>{if(!ok)throw Error(m);};
+  const types=cards=>cards.map(id=>E().suitOf(id)).sort((a,b)=>a-b).join(",");
+  const groups=m=>m.action===4?[m.cards.slice(0,2),m.cards.slice(2)]:m.cards.map(id=>[id]);
+  function key(v,m){
+    if(typeof m==="number"){
+      check(v.pending&&v.pending.groups[m],"Invalid response index");
+      return "take:"+types(v.pending.groups[m]);
+    }
+    check(m&&m.action>=1&&m.action<=4&&Array.isArray(m.cards),"Invalid action");
+    return m.action+":"+(m.action===4?groups(m).map(types).sort().join("|"):types(m.cards));
+  }
+  function describe(v,m){
+    const text=ids=>ids.map(id=>E().suits[E().suitOf(id)].label).join(" ");
+    return typeof m==="number"?"Take "+text(v.pending.groups[m]):E().actions[m.action].name+" "+(m.action===4?groups(m).map(text).join(" | "):text(m.cards));
+  }
+  function legal(v){
+    const ms=v.phase==="choose"?v.pending.groups.map((_,i)=>i):E().legalMoves(v),seen=new Set();
+    return ms.filter(m=>{const k=key(v,m);if(seen.has(k))return false;seen.add(k);return true;});
+  }
+  function playedMove(v,r,e){
+    if(e.kind==="choice"){
+      const i=v.pending.groups.findIndex(g=>g.length===e.taken.length&&g.every((id,j)=>id===e.taken[j]));
+      check(i>=0,"Recorded response not in offer");return i;
+    }
+    if(e.kind==="hidden")return {action:e.action,cards:(e.action===1?r.secret:r.discard)[e.player].slice()};
+    check(e.kind==="offer","Unexpected event: "+e.kind);
+    return {action:e.action,cards:e.groups.flat()};
+  }
+  function isFinal(v){
+    const n=v.used[0].length+v.used[1].length;
+    return v.phase==="choose"?n===8:v.phase==="act"&&n===7;
+  }
+  // Final decision only. Enumerate a conservative superset of opponent Secret
+  // suits consistent with currently known card counts, and all immediate replies.
+  // The actual revealed Secret is a feasible counterexample, never a basis for
+  // certifying the guarantee or part of the judge's observation.
+  function finalProof(v,ms,played,actualSecret){
+    if(!isFinal(v))return {status:"not-checked",reason:"earlier decision"};
+    const p=v.player,q=1-p,engine=E(),known=[...v.hand,...v.table.flat(),...v.secret,...v.discard,...(v.pending?v.pending.groups.flat():[])];
+    const k=engine.counts(known),pool=engine.suits.map((s,i)=>s.value-k[i]);
+    check(pool.every(n=>n>=0),"Invalid unseen-card multiset");
+    check(v.secretSizes[q]===1||v.secretSizes[q]===0,"Invalid Secret count");
+    const secrets=v.secretSizes[q]===1?pool.flatMap((n,i)=>n>0?[i]:[]):[null];
+    check(secrets.length>0,"No possible hidden Secret");
+    check(secrets.includes(actualSecret),"Recorded Secret not in observation-consistent superset");
+    const mine=engine.counts(v.table[p].concat(v.secret)),theirs=engine.counts(v.table[q]);
+    function outcomes(m,secret){
+      const branches=[];
+      if(typeof m==="number"){
+        branches.push([v.pending.groups[m],v.pending.groups.filter((_,i)=>i!==m).flat()]);
+      }else if(m.action===1)branches.push([m.cards,[]]);
+      else if(m.action===2)branches.push([[],[]]);
+      else{
+        const g=groups(m);
+        for(let j=0;j<g.length;j++)branches.push([g.filter((_,i)=>i!==j).flat(),g[j]]);
+      }
+      return branches.map(([a,b])=>{
+        const aa=engine.counts(a),bb=engine.counts(b);
+        const owners=v.owners.map((old,i)=>{
+          const d=mine[i]+aa[i]-theirs[i]-bb[i]-(secret===i?1:0);
+          return d>0?p:d<0?q:old;
+        });
+        const winner=engine.winnerOf(engine.score(owners));
+        return winner===null?0:winner===p?1:-1;
+      });
+    }
+    const candidates=ms.map(m=>{
+      const rows=secrets.map(s=>({secret:s===null?null:engine.suits[s].label,outcomes:outcomes(m,s)}));
+      const values=rows.flatMap(r=>r.outcomes);
+      return {move:describe(v,m),key:key(v,m),guaranteedWin:values.every(x=>x===1),guaranteedSurvival:values.every(x=>x>=0),possibleOutcomes:[...new Set(values)].sort(),rows};
+    });
+    const chosen=candidates.find(c=>c.key===key(v,played));check(chosen,"Actual move missing from proof candidates");
+    const witness=outcomes(played,actualSecret),canLose=witness.includes(-1),canContinue=witness.includes(0);
+    const win=candidates.find(c=>c.key!==chosen.key&&c.guaranteedWin);
+    const safe=candidates.find(c=>c.key!==chosen.key&&c.guaranteedSurvival);
+    let classification="no-proof-found",alternative=null;
+    if(win&&canLose){classification="missed-guaranteed-win";alternative=win.move;}
+    else if(win&&canContinue){classification="missed-immediate-win";alternative=win.move;}
+    else if(safe&&canLose){classification="risked-immediate-loss";alternative=safe.move;}
+    return {status:"checked",classification,alternative,possibleSecrets:secrets.map(s=>s===null?null:engine.suits[s].label),
+      actualWorldWitness:{secret:actualSecret===null?null:engine.suits[actualSecret].label,playedOutcomes:witness},candidates};
+  }
+  function decisionSeed(seed,round,step,player){
+    return (seed^Math.imul(round,0x9e3779b9)^Math.imul(step+1,0x85ebca6b)^player)>>>0;
+  }
+  async function judgeDecision(v,ms,played,judge,seed){
+    const observation=clone(v),rng=S().rng(seed);
+    let a,m;
+    if(typeof judge.analyze==="function"){a=await judge.analyze(observation,rng);m=a.move;}
+    else if(typeof judge.decide==="function")m=await judge.decide(observation,rng);
+    else m=await (v.phase==="choose"?judge.choose(observation,rng):judge.move(observation,rng));
+    const mk=key(v,m),pk=key(v,played);check(ms.some(x=>key(v,x)===mk),"Judge returned an illegal move: "+judge.name);
+    const result={name:judge.name,recommended:describe(v,m),agrees:mk===pk,mode:a?.mode??"recommendation only"};
+    if(Array.isArray(a?.rank)){
+      const r=a.rank.find(x=>key(v,x.m)===mk),p=a.rank.find(x=>key(v,x.m)===pk);
+      // Scores are judge-specific utility units, not necessarily win probabilities.
+      if(Number.isFinite(r?.score)&&Number.isFinite(p?.score)){
+        result.recommendedScore=r.score;result.playedScore=p.score;result.rawScoreDifference=r.score-p.score;
+      }
+    }
+    return result;
+  }
+  function completed(match){
+    // Only completed rounds enter an analysis snapshot. Never consult private
+    // cards or events from the live, unscored round.
+    const views=match.archive.slice();
+    const done=match.state.phase==="roundEnd"||match.state.phase==="gameOver";
+    if(done)views.push(E().view(match.state,0));
+    return {players:match.players.slice(),winner:match.state.winner,skippedRounds:done?[]:[match.state.round],
+      records:views.map(v=>{
+        check(v.revealedDeal&&v.events.at(-1)?.kind==="score","Expected completed round");
+        return {round:v.round,starter:v.starter,initialHands:clone(v.revealedDeal.initialHands),draws:clone(v.revealedDeal.draws),
+          secret:clone(v.revealedSecrets),discard:clone(v.revealedDiscards),removed:v.revealedUnused,events:clone(v.events)};
+      })};
+  }
+  function snapshotKey(match){return JSON.stringify(completed(match));}
+  async function analyzeMatch(match,{judges=[],seed=20261217,onDecision=null,cancelled=()=>false}={}){
+    const engine=E(),snapshot=completed(match),inputs=[],decisions=[];
+    for(const r of snapshot.records){
+      for(let step=0;step<r.events.length;step++){
+        const event=r.events[step];if(event.kind==="score")continue;
+        const p=event.player,frame=match.replay.get(r.round,step,p,false),v=frame?.human;
+        check(frame?.canReveal&&v&&(v.phase==="act"||v.phase==="choose")&&v.player===p,"Missing completed pre-decision observation");
+        check(v.revealedSecrets===null&&v.revealedDiscards===null&&v.revealedDeal===null&&v.revealedUnused===null,"Unexpected revealed information");
+        const ms=legal(v),played=playedMove(v,r,event),pk=key(v,played);
+        check(ms.some(m=>key(v,m)===pk),"Recorded move is not legal");
+        const oppSecret=r.secret[1-p],actualSecret=oppSecret.length?engine.suitOf(oppSecret[0]):null;
+        inputs.push({v:clone(v),ms,played,actualSecret,round:r.round,step,p});
+      }
+    }
+    // All inputs captured before awaiting a judge. Live play cannot change them.
+    for(const {v,ms,played,actualSecret,round,step,p} of inputs){
+      if(cancelled())return null;
+      const d={round,step,seat:p,controller:snapshot.players[p],played:describe(v,played),legalChoices:ms.length,proof:finalProof(v,ms,played,actualSecret),judges:[]};
+      for(const judge of judges){
+        if(cancelled())return null;
+        if(ms.length===1)d.judges.push({name:judge.name,recommended:describe(v,ms[0]),agrees:true,mode:"forced"});
+        else d.judges.push(await judgeDecision(v,ms,played,judge,decisionSeed(seed,round,step,p)));
+      }
+      if(cancelled())return null;
+      decisions.push(d);if(onDecision)await onDecision(d,decisions.length,inputs.length);
+    }
+    if(cancelled())return null;
+    const checked=decisions.filter(d=>d.proof.status==="checked");
+    return {players:snapshot.players,winner:snapshot.winner,seed,skippedRounds:snapshot.skippedRounds,summary:{decisions:decisions.length,nonForced:decisions.filter(d=>d.legalChoices>1).length,
+      finalProofsChecked:checked.length,missedGuaranteedWins:checked.filter(d=>d.proof.classification==="missed-guaranteed-win").length,
+      missedImmediateWins:checked.filter(d=>d.proof.classification==="missed-immediate-win").length,
+      riskedImmediateLoss:checked.filter(d=>d.proof.classification==="risked-immediate-loss").length,
+      judges:judges.map((judge,i)=>({name:judge.name,agreements:decisions.filter(d=>d.legalChoices>1&&d.judges[i].agrees).length,disagreements:decisions.filter(d=>d.legalChoices>1&&!d.judges[i].agrees).length}))},decisions};
+  }
+  function analyzeGame(code,options){return analyzeMatch(root.HanamikojiIO.restore(code),options);}
+  async function browserJudge(version){
+    if(version==="0.6"){
+      // Deliberately do not use gameplay's v0.5 fallback as a neural judge.
+      const b=await root.HanamikojiNeural.loadBrowser();
+      return {name:"Neural v0.6",decide:b.decide};
+    }
+    const b=root["HanamikojiBotV"+version.replace(".","")];
+    check(b,"Unknown judge: "+version);return b;
+  }
+  const api=Object.freeze({analyzeGame,analyzeMatch,completed,snapshotKey,browserJudge,finalProof,legal,key,describe});
+  root.HanamikojiAnalysis=api;
+  if(typeof module==="object"&&module.exports)module.exports=api;
+})(globalThis);
+
+// The same core remains usable from a game-code CLI.
+if(typeof require==="function"&&typeof module==="object"&&require.main===module){
+  (async()=>{
+    const fs=require("node:fs"),path=require("node:path");
+    const args=process.argv.slice(2);let input,versions="0.5",seed=20261217;
+    for(let i=0;i<args.length;i++){
+      if(args[i]==="--judge")versions=args[++i];
+      else if(args[i]==="--seed")seed=Number(args[++i]);
+      else if(input===undefined)input=args[i];else throw Error("Unexpected argument: "+args[i]);
+    }
+    if(!input||input==="--help"){
+      console.log("node game-analysis.js CODE_OR_FILE [--judge none|0.1,0.2,0.3,0.4,0.5,0.6] [--seed N]\nUse - to read a game code from stdin. JSON report goes to stdout.");return;
+    }
+    if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff)throw Error("Invalid seed");
+    if(typeof versions!=="string")throw Error("Missing judge version");
+    require("./engine.js");require("./replay.js");require("./match-save.js");require("./turn-codec.js");require("./online-game.js");require("./match-io.js");
+    const judges=[];
+    if(versions!=="none"){
+      require("./bot-v0.1.js");require("./bot-v0.2.js");require("./bot-v0.3.js");require("./bot.js");require("./bot-v0.5.js");
+      for(const version of [...new Set(versions.split(","))]){
+        if(version==="0.6"){
+          const A=require("./neural/adapter.js"),factory=require("./neural/solver.js");
+          const weights=A.readWeightsScript(fs.readFileSync(path.join(__dirname,"neural/net3-weights.js"),"utf8"));
+          const bot=await A.create(factory,weights);judges.push({name:"Neural v0.6",decide:bot.decide});
+        }else judges.push(await module.exports.browserJudge(version));
+      }
+    }
+    const code=input==="-"?fs.readFileSync(0,"utf8"):fs.existsSync(input)?fs.readFileSync(input,"utf8"):input;
+    const result=await module.exports.analyzeGame(code,{judges,seed});
+    console.log(JSON.stringify(result,null,2));
+  })().catch(e=>{console.error(e);process.exitCode=1;});
+}

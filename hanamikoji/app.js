@@ -57,6 +57,7 @@
     }catch{return false;}
   }
   let replayAt=null,historyScroll=0;
+  const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay});
   const narrowHistory=()=>typeof window.matchMedia==="function"&&window.matchMedia("(max-width:759px)").matches;
   let worker=null,workerJob=null,workerDisabled=false,requestId=0,neuralFallback=false;
   let mainJob=null,mainNeuralFailed=false;
@@ -425,6 +426,7 @@
         const box=el("div","replay-offer-group");g.forEach(id=>box.append(card(id)));return box;
       }));
     }
+    analysisPanel.update({players,state,archive,replay,decisionSeed},replayAt,frame.canReveal);
   }
   function openReplay(round,step){
     if(privacyLocked()||!replay.get(round,step,viewer,spectator()))return;
@@ -441,6 +443,7 @@
     $("replay-panel").focus({preventScroll:true});
   }
   function closeReplay(){
+    analysisPanel.hide();
     const dialog=$("history-dialog"),wasExpanded=!!replayAt;
     dialog.classList.remove("history-expanded");
     $("replay-panel").hidden=true;
@@ -527,6 +530,7 @@
     renderPlayback();
     renderBoard(v,position,stage?.draw);renderAction(v,stage?.draw);renderChoice(v,stage?.offerStage,stage?.caption);renderResult(v);
     if(locked){
+      analysisPanel.hide();
       replaceWithBacks("secret",raw.secretSizes[0],"Hidden secret");
       replaceWithBacks("discards",raw.discardSizes[0],"Hidden discards");
       for(const id of ["replay-human-hand","replay-bot-hand","replay-secret","replay-discards","replay-bot-secret","replay-bot-discards","replay-unused","replay-event","replay-offer-groups"])$(id).replaceChildren();
@@ -1072,7 +1076,7 @@
   $("history-dialog").addEventListener("close",()=>{closeReplay();syncHandover();schedule();});
   for(const id of ["new-game-dialog","rules","import-dialog","export-dialog"])$(id).addEventListener("close",()=>{syncHandover();schedule();});
   $("history-dialog").addEventListener("keydown",e=>{
-    if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||editingText(e.target))return;
+    if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||editingText(e.target)||e.target?.closest?.("#replay-analysis"))return;
     const delta=e.key==="ArrowRight"||e.key==="ArrowDown"?1:e.key==="ArrowLeft"||e.key==="ArrowUp"?-1:0;
     const jumpKey=["Home","End","PageUp","PageDown"].includes(e.key);
     if(!delta&&!jumpKey)return;

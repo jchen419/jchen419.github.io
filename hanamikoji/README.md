@@ -207,3 +207,11 @@ App v2.0.1 sizes desktop portraits from the available viewport height and width,
 ## Neural v0.6 (optional WASM controller)
 
 The experimental neural controller is the hana3/v3 greedy network plus exact final-decision analysis, without Monte Carlo rollouts. v0.5 remains the default. Build and export instructions, asset paths, and parity/benchmark tests are in [neural/README.md](neural/README.md). The single-file WASM loader and separately exported weights script support direct file:// play as well as HTTP(S); until both assets are available, v0.6 uses an explicitly labeled v0.5 fallback. The new controller uses the previously unused compact code ID 7; existing saved matches and controller IDs are unchanged.
+
+## Replay analysis
+
+The Analysis section below the replay Secret/discards row brings the standalone game analyzer into History. Open or import a match normally, select Replay, choose one or two judges (or proofs only), and Analyze match. Results cover completed rounds only and follow the selected history move. The full report retains summaries, filters, outcome certificates, and JSON export; round/move links jump to the corresponding replay frame. Reports are cached for the same completed snapshot and judge selection. Closing the replay, changing matches, or a privacy handoff cancels stale work and clears the displayed report.
+
+The exact check is deliberately limited to final decisions; earlier decisions receive judge comparisons only. Disagreements and immediate-loss risks do not by themselves establish mistakes. Raw evaluator scores have different meanings; no cross-bot average is computed. Neural v0.6 currently returns recommendations only; an unavailable neural judge reports an error instead of silently substituting v0.5. Analysis yields between decisions and works from file URLs without a worker or server.
+
+For command-line research: node game-analysis.js GAME_CODE --judge 0.5,0.6 (or --judge none for proofs only). Run node analysis-test.cjs for the analysis regression suite.

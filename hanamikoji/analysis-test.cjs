@@ -1,0 +1,130 @@
+"use strict";
+// Analysis core and Replay panel regression tests (no compiled WASM required).
+require("./engine.js");require("./replay.js");require("./match-save.js");require("./turn-codec.js");require("./online-game.js");require("./match-io.js");
+require("./bot-v0.1.js");require("./bot-v0.2.js");require("./bot-v0.3.js");require("./bot.js");require("./bot-v0.5.js");
+const A=require("./game-analysis.js"),P=require("./analysis-panel.js");
+const E=globalThis.Hanamikoji,S=globalThis.HanamikojiSave,I=globalThis.HanamikojiIO;
+const check=(ok,m)=>{if(!ok)throw Error(m);},eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const sample="2.9rdOXawUKttBMfJ3e1wQsAoBAgiGhgmEaOUymr5VMzgARxRR4AQgwgCpQg";
+const fixture=I.restore(sample);
+const frames=fixture.replay.locations();
+function mockJudge(v){
+  check(v.revealedSecrets===null&&v.revealedDiscards===null&&v.revealedDeal===null&&v.revealedUnused===null,"Judge must not receive hindsight");
+  check(v.player===(v.phase==="act"?v.turn:1-v.pending.actor),"Acting player's observation");
+  const options=A.legal(v);
+  const m=options[0];
+  // Give equal scores to all moves: disagreement is not proof of inferiority.
+  return {move:m,mode:"test judge",rank:options.map(m=>({m,score:.1}))};
+}
+const judge={name:"Test judge",analyze:mockJudge};
+function ongoing(){const s=E.newGame(S.rng(13),0),r=globalThis.HanamikojiReplay.create();r.record(s);return {players:["local","0.6"],state:s,archive:[],replay:r,decisionSeed:5};}
+class Element{
+  constructor(tag){this.tag=tag;this.children=[];this.hidden=false;this.disabled=false;this.value="";this.listeners={};this.attrs={};const set=new Set();this.classList={add:s=>set.add(s),toggle:(s,on)=>on?set.add(s):set.delete(s),contains:s=>set.has(s)};}
+  append(...xs){this.children.push(...xs);}
+  replaceChildren(...xs){this.children=xs;this._text="";}
+  set textContent(s){this._text=String(s);this.children=[];}
+  get textContent(){return (this._text||"")+this.children.map(c=>c.textContent||"").join("");}
+  addEventListener(k,f){this.listeners[k]=f;}
+  fire(k){return this.listeners[k]?.({target:this});}
+  setAttribute(k,v){this.attrs[k]=v;}
+}
+async function main(){
+  const codes=require("./recorded-games.json");
+  let total=0,exact=0;
+  for(const game of codes){const r=await A.analyzeGame(game.fragment);total+=r.summary.decisions;exact+=r.summary.finalProofsChecked;}
+  check(total===180&&exact===22,"Archived game regression");
+  const before=JSON.stringify(fixture.state),base=await A.analyzeMatch(fixture);
+  const judged=await A.analyzeGame(sample,{judges:[judge,globalThis.HanamikojiBotV05]});
+  check(eq(judged.players,["0.6","0.5"])&&judged.summary.decisions===24&&judged.summary.nonForced===22,"v0.6-v0.5 code");
+  check(eq(base.decisions.map(d=>d.proof),judged.decisions.map(d=>d.proof)),"Proofs independent of selected judges");
+  check(JSON.stringify(fixture.state)===before,"Analysis never changes game state");
+  check(judged.decisions.every(d=>d.judges.length===2),"Both judges reported");
+  check(judged.decisions.filter(d=>d.legalChoices===1).every(d=>d.judges.every(j=>j.agrees&&j.mode==="forced")),"Suit-equivalent forced actions agree");
+  const partial=ongoing(),none=await A.analyzeMatch(partial,{judges:[{name:"Must not run",decide(){throw Error("Unscored round leaked");}}]});
+  check(none.summary.decisions===0&&eq(none.skippedRounds,[1]),"Unscored round is excluded");
+  let count=0;
+  check(await A.analyzeMatch(fixture,{onDecision(){count++;},cancelled:()=>count>=2})===null&&count===2,"Cancelable after a decision");
+  // Search deterministic legal random games for actual certificate cases, and
+  // independently verify each final-decision outcome in the game engine.
+  const rng=S.rng(71203);let certificates=0,proven=0,risks=0,checkedWorlds=0;
+  for(let g=0;g<160&&(!proven||!risks);g++){
+    let s=E.newGame(rng,g%2),replay=globalThis.HanamikojiReplay.create(),archive=[],finals=[];
+    replay.record(s);
+    while(s.round<=8){
+      if(s.phase==="gameOver")break;
+      if(s.phase==="roundEnd"){archive.push(E.view(s,0));s=E.nextRound(s,rng);replay.record(s);continue;}
+      const p=s.phase==="choose"?1-s.pending.actor:s.turn,v=E.view(s,p),opts=A.legal(v),chosen=opts[Math.floor(rng()*opts.length)];
+      const n=s.used[0].length+s.used[1].length;
+      if(s.phase==="choose"?n===8:n===7)finals.push({state:JSON.parse(JSON.stringify(s)),v,opts,chosen});
+      if(typeof chosen==="number")E.choose(s,p,chosen);else E.play(s,p,chosen.action,chosen.cards);
+      replay.record(s);
+    }
+    for(const {state,v,opts,chosen} of finals){
+      const p=v.player,q=1-p,sec=state.secret[q],secret=sec.length?E.suitOf(sec[0]):null,proof=A.finalProof(v,opts,chosen,secret);
+      certificates++;
+      if(proof.classification==="missed-guaranteed-win")proven++;
+      if(proof.classification==="risked-immediate-loss")risks++;
+      // Compare the certificate's witness outcomes with actual engine scoring
+      // after each possible immediate response, on the same recorded world.
+      for(const m of opts){
+        const t=JSON.parse(JSON.stringify(state));
+        if(typeof m==="number")E.choose(t,p,m);else E.play(t,p,m.action,m.cards);
+        const ends=t.phase==="choose"?t.pending.groups.map((_,i)=>{const u=JSON.parse(JSON.stringify(t));E.choose(u,1-u.pending.actor,i);return u;}):[t];
+        const results=ends.map(x=>x.winner===null?0:x.winner===p?1:-1);
+        check(ends.every(x=>x.phase==="gameOver"||x.phase==="roundEnd"),"Final check finishes round");
+        const label=secret===null?null:E.suits[secret].label,row=proof.candidates.find(c=>c.key===A.key(v,m)).rows.find(r=>r.secret===label);
+        check(eq(results,row.outcomes),"Certificate agrees with authoritative engine");checkedWorlds++;
+      }
+    }
+  }
+  check(proven>0&&risks>0,"Random regression covers missed wins and risk findings");
+  const elements=new Map(),$=id=>{if(!elements.has(id))elements.set(id,new Element("div"));return elements.get(id);};
+  globalThis.document={getElementById:$,createElement:t=>new Element(t)};
+  const jumps=[],loaded=[];
+  const panel=P.create({select:(r,s)=>jumps.push([r,s]),judgeLoader:async v=>{loaded.push(v);return judge;},yieldControl:()=>Promise.resolve()});
+  panel.update(partial,{round:1,step:0},false);
+  check($("analysis-run").disabled&&$("analysis-selected").textContent.includes("after scoring"),"Incomplete match disabled");
+  panel.update(fixture,{round:1,step:1},true);
+  check(!$("analysis-run").disabled,"Complete match enabled");
+  const report=await panel.run();check(report.summary.decisions===24&&loaded.length===1,"Embedded report");
+  check(!$("analysis-results").hidden&&!$("analysis-export").disabled&&$("analysis-selected").textContent.includes("Played:"),"Selected move shown");
+  check($("analysis-rows").children.length===24,"Full report table");
+  $("analysis-rows").children[1].children[0].children[0].fire("click");
+  check(eq(jumps,[[1,2]]),"Report link navigates to correct post-decision frame");
+  panel.update(fixture,{round:1,step:2},true);
+  check($("analysis-selected").textContent.includes(report.decisions[1].played),"Replay follows selected decision");
+  $("analysis-filter").value="proof";$("analysis-filter").fire("change");
+  check($("analysis-rows").textContent.includes("No matching decisions"),"Proof filter");
+  $("analysis-filter").value="all";$("analysis-filter").fire("change");
+  panel.hide();
+  check($("analysis-results").hidden&&$("analysis-rows").children.length===0&&$("analysis-selected").children.length===0,"Close scrubs panel");
+  panel.update(fixture,{round:1,step:1},true);
+  check(!$("analysis-results").hidden&&loaded.length===1,"Report reused after reopening");
+  $("analysis-judge2").value="0.2";$("analysis-judge2").fire("change");
+  check($("analysis-results").hidden,"Changed judges invalidate visible report");
+  await panel.run();check(loaded.length===3,"Two-judge selection");
+  $("analysis-judge2").value="none";$("analysis-judge2").fire("change");
+  check(!$("analysis-results").hidden,"Previous judge report cached");
+  panel.update(partial,{round:1,step:0},false);
+  check($("analysis-results").hidden&&$("analysis-run").disabled,"Different match drops prior report");
+  // Incomplete second round may still review the already completed first round.
+  const firstRound=fixture.archive[0];
+  const other=I.restore(sample),unfinished=E.newGame(S.rng(8),1);
+  unfinished.round=2;unfinished.owners=firstRound.owners.slice();
+  const active={...other,state:unfinished,archive:[firstRound]};
+  panel.update(active,{round:2,step:0},false);
+  check(!$("analysis-run").disabled&&$("analysis-selected").textContent.includes("after scoring"),"Completed rounds available during later round");
+  const oldReport=await panel.run();check(oldReport.summary.decisions===12&&eq(oldReport.skippedRounds,[2]),"Only earlier completed round analyzed");
+  let release;
+  const slow=P.create({judgeLoader:()=>new Promise(resolve=>{release=resolve;}),yieldControl:()=>Promise.resolve()});
+  slow.update(fixture,{round:1,step:1},true);
+  const pending=slow.run();await Promise.resolve();check(typeof release==="function","Asynchronous judge loading");
+  slow.hide();release(judge);await pending;
+  check($("analysis-results").hidden&&$("analysis-selected").children.length===0,"Late result after close ignored");
+  const unavailable=P.create({judgeLoader:async()=>{throw Error("WASM unavailable");},yieldControl:()=>Promise.resolve()});
+  $("analysis-judge1").value="0.6";unavailable.update(fixture,{round:1,step:1},true);
+  await unavailable.run();
+  check($("analysis-status").textContent.includes("WASM unavailable")&&$("analysis-results").hidden,"Unavailable judge never silently replaced");
+  console.log("PASS: archived/code/observation checks; "+certificates+" final certificates, "+checkedWorlds+" engine comparisons, "+proven+" missed wins, "+risks+" risk findings; Replay panel navigation, filtering, caching, privacy and cancellation.");
+}
+module.exports=main().catch(e=>{console.error(e);if(typeof process!=="undefined")process.exitCode=1;throw e;});
