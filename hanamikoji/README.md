@@ -221,3 +221,7 @@ For command-line research: node game-analysis.js GAME_CODE --judge 0.5,0.6 (or -
 Version catch-up: the neural-controller and integrated-analysis additions correspond to v2.1.0 and v2.2.0; the six subsequent History/Replay interface refinements correspond to v2.2.1–v2.2.6. The title tooltip and changed application asset cache keys are updated accordingly. This is a bookkeeping correction for the intervening commits, not a change to game-code format 2, save schema 2, bot versions or neural weights.
 
 History, Replay captions, judge recommendations, and outcome certificates now share the same move renderer: Gift shows three adjacent suit circles, and Competition shows two bordered pairs separated by a slash. Accessible History text explicitly names the action and preserves Competition pair boundaries. Hidden-card visibility is unchanged.
+
+## App v2.2.7
+
+Inline Gift and Competition notation aligns with the surrounding text baseline. Exact-proof results are displayed only for the final action and its response, if any; earlier replay decisions use the full analysis width for judge results and leave the exact-check column blank in the match report. The existing proof algorithm and JSON output are unchanged.

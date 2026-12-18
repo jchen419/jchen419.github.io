@@ -43,12 +43,8 @@
       return suitGroup([root.Hanamikoji.suits.findIndex(s=>s.label===label)]);
     }
     function proofContent(d){
+      if(d.proof.status!=="checked")return null;
       const frag=el("div",undefined,"analysis-proof");
-      if(d.proof.status!=="checked"){
-        const badge=el("span","Exact check: final decisions only","analysis-badge");
-        badge.title="The proof checker covers the final action of a round and any response to that action. Earlier moves may still have judge recommendations.";
-        frag.append(badge);return frag;
-      }
       const p=d.proof,cls=p.classification,played=p.candidates.find(c=>c.key===p.playedKey);
       let label=proofLabels[cls],color=cls==="missed-guaranteed-win"?" proven":finding(d)?" risk":"",explanation="";
       if(cls==="no-proof-found"){
@@ -90,7 +86,7 @@
         badge.title="Only one distinct legal move by suit. No judge evaluation is needed.";
         box.append(badge);return box;
       }
-      if(!d.judges.length)box.append(el("span","No judge","analysis-detail"));
+      if(!d.judges.length)box.append(el("span",d.proof.status==="checked"?"No judge selected":"No analysis for this move","analysis-detail"));
       for(const j of d.judges){
         const b=el("div",undefined,"analysis-judge");
         b.append(el("span",j.name,"analysis-detail analysis-judge-name"),el("span",j.agrees?"Agrees":"Disagrees","analysis-badge "+(j.agrees?"agree":"risk")));
@@ -113,7 +109,8 @@
         box.append(el("p",report?"Select a recorded decision to see its analysis.":"Analyze the match to compare this move with the selected judges.","muted small"));return;
       }
       const grid=el("div",undefined,"analysis-selected-grid"),proof=proofContent(d);
-      grid.append(proof,judgesContent(d));box.append(grid);
+      if(proof){grid.classList.add("has-proof");grid.append(proof);}
+      grid.append(judgesContent(d));box.append(grid);
     }
     function renderRows(){
       const body=get("rows");body.replaceChildren();
@@ -127,7 +124,9 @@
         if(d===chosen){tr.classList.add("analysis-current");go.setAttribute("aria-current","step");}
         when.append(go);
         const move=el("td");move.append(el("span","Seat "+(d.seat+1)+" · "+d.controller,"analysis-detail"),moveContent(d.playedDisplay,"analysis-table-move"));
-        const proof=el("td"),judges=el("td");proof.append(proofContent(d));judges.append(judgesContent(d));
+        const proof=el("td"),judges=el("td"),exact=proofContent(d);
+        if(exact)proof.append(exact);
+        judges.append(judgesContent(d));
         tr.append(when,move,proof,judges);body.append(tr);
       }
       if(!body.children.length){const tr=el("tr"),td=el("td","No matching decisions.");td.colSpan=4;tr.append(td);body.append(tr);}
