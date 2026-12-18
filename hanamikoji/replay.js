@@ -47,5 +47,12 @@ globalThis.HanamikojiReplay=(function(E){
     if(key==="PageDown")return starts.find(p=>p.round>current.round)??null;
     return null;
   }
-  return Object.freeze({create,jump});
+  // Engine step IDs stay stable for snapshots, saves and analysis. Display
+  // numbering counts actual actions; a response belongs to the same turn.
+  function turnInfo(events,step=events.length){
+    const e=events[step-1],turn=events.slice(0,step).filter(x=>x.kind==="hidden"||x.kind==="offer").length;
+    const kind=e?.kind??"start";
+    return {turn,kind,label:kind==="start"?"Start":kind==="score"?"Reveal":"Move "+turn+(kind==="choice"?" · Response":"")};
+  }
+  return Object.freeze({create,jump,turnInfo});
 })(globalThis.Hanamikoji);

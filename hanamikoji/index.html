@@ -7,14 +7,14 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
-<link rel="stylesheet" href="style.css?v=3.2.1-r2">
+<link rel="stylesheet" href="style.css?v=3.3.0-preview">
 <script defer src="engine.js?v=2.0.0"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
 <script defer src="bot-v0.3.js?v=0.3"></script>
 <script defer src="bot.js?v=0.4"></script>
 <script defer src="bot-v0.5.js?v=0.5"></script>
-<script defer src="replay.js?v=2.0.0"></script>
+<script defer src="replay.js?v=3.3.0-preview"></script>
 <script defer src="match-save.js?v=3.0.0"></script>
 <script defer src="match-io.js?v=3.0.0"></script>
 <script defer src="turn-codec.js?v=3.0.0"></script>
@@ -25,15 +25,15 @@
 <script defer src="neural/adapter.js?v=3.2.0"></script>
 <script defer src="game-analysis.js?v=3.2.3"></script>
 <script defer src="move-display.js?v=2.2.10"></script>
-<script defer src="analysis-panel.js?v=3.2.2-r3"></script>
-<script defer src="app.js?v=3.2.3"></script>
+<script defer src="analysis-panel.js?v=3.3.0-preview"></script>
+<script defer src="app.js?v=3.3.0-preview"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v3.2.3">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
-  <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="history-toggle" class="secondary" title="History (H)" aria-keyshortcuts="H" aria-haspopup="dialog" aria-controls="history-dialog">History</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button></div>
+  <div class="brand"><h1 title="v3.3.0-preview">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
   <div class="dialog-title"><h2 id="new-game-title">New game</h2><button class="secondary close" data-close="new-game-dialog" aria-label="Cancel new game"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
@@ -114,20 +114,20 @@
   <div><span class="label">ROUND</span><strong id="round">1</strong></div>
   <div><span class="label">DECK</span><strong id="deck">7</strong></div>
   <div class="status-controls"><button id="music-toggle" type="button" class="secondary music-toggle" title="Play music (M)" aria-label="Background music" aria-keyshortcuts="M" aria-pressed="false"><svg class="music-note" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M10 4v12a4 4 0 1 0 2 3.46V8c2 .4 4 .1 6-1.5V3c-2.4 2-4.5 2-8 1Z"/><path class="music-slash" d="M3 3l18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span class="status-control-label">Music</span></button><button id="animation-toggle" class="secondary icon-toggle" type="button" title="Disable animations (A)" aria-label="Move animations" aria-keyshortcuts="A" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" ><path d="M3 8h7M2 12h5M5 16h4"/><rect x="12" y="4" width="8" height="14" rx="1.5" transform="rotate(12 16 11)"/><path id="animation-slash" d="M3 3l18 18" hidden/></svg><span class="status-control-label">Animation</span></button><span id="spectator-controls" hidden><button id="playback-toggle" class="secondary icon-toggle" type="button" title="Play (Space)" aria-label="Play" aria-keyshortcuts="Space"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" id="playback-play"><path fill="currentColor" stroke="none" d="M8 5v14l11-7z"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" id="playback-pause" hidden><path d="M8 5v14m8-14v14" stroke-width="3"/></svg><span class="status-control-label" id="playback-label">Play</span></button><button id="playback-step" class="secondary icon-toggle" type="button" title="Step one decision (N)" aria-label="Step one decision" aria-keyshortcuts="N"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" ><path fill="currentColor" stroke="none" d="M5 5v14l10-7z"/><path d="M18 5v14" stroke-width="2.4"/></svg><span class="status-control-label">Step</span></button></span></div>
-  <div class="status-text" id="status" role="status" aria-live="polite"></div>
+  <div class="status-text" id="status" role="status" aria-live="polite"></div><button id="replay-live" class="secondary" type="button" title="Return to latest position (End)" hidden>Live →</button>
   <button id="online-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="online-dialog" hidden>Online</button>
 </section>
 <section id="board-panel" class="panel board-panel" aria-label="Game board">
   <div id="spectator-hand" class="spectator-hand" aria-label="Top player hand" hidden></div>
   <div class="player-rail bot-rail"><div class="rail-left"><div class="player-id"><span id="top-name" class="player-title">Opponent</span><span class="player-meta"><span id="bot-hand"></span> <span id="bot-version">· v0.5</span></span></div></div><div id="bot-actions" class="markers rail-actions" aria-label="Opponent's actions"></div><div id="bot-score" class="score rail-right"></div></div>
   <div id="board" class="board"></div>
-  <div class="player-rail human-rail"><div class="rail-left"><div class="player-id"><span id="bottom-name" class="player-title">You</span><span id="human-version" class="player-meta"></span></div></div><div id="action-selection"><div id="actions" class="action-grid rail-actions" aria-label="Choose an action"></div></div><div id="human-score" class="score rail-right"></div></div>
+  <div class="player-rail human-rail"><div class="rail-left"><div class="player-id"><span id="bottom-name" class="player-title">You</span><span id="hand-size" class="player-meta"></span><span id="human-version" class="player-meta"></span></div></div><div id="action-selection"><div id="actions" class="action-grid rail-actions" aria-label="Choose an action"></div></div><div id="human-score" class="score rail-right"></div></div>
 </section>
 <section class="panel interaction" aria-label="Your actions">
   <div class="play-area" id="play-area" data-phase="act">
   <div id="choice-panel" hidden></div>
   <div id="action-panel">
-    <div class="hand-heading"><h2><span id="hand-name">Your hand</span> <span id="hand-size" class="muted small"></span></h2><p id="hint" class="selection-hint muted" aria-live="polite"></p></div>
+    <div class="hand-heading" hidden><span id="hand-name">Your hand</span><span id="hint"></span></div>
     <div id="hand" class="hand" aria-label="Your cards"></div>
   </div>
   <div id="result-panel" class="result" hidden></div>
@@ -156,33 +156,15 @@
   <p id="export-provenance" class="muted small" hidden></p>
   <div class="controls"><p id="export-status" role="status"></p><button id="export-copy" class="primary" type="button">Copy</button></div>
 </dialog>
-<dialog id="history-dialog" class="overlay history" aria-labelledby="history-title">
-  <div class="dialog-title"><div><h2 id="history-title">Match history</h2><p class="muted small">Select a move to open replay</p></div><div class="history-tools"><button id="history-replay" class="secondary" type="button" aria-controls="replay-panel" aria-expanded="false">Replay</button><button id="history-close" class="secondary close" type="button" aria-label="Close history"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div></div>
-  <div id="history-layout">
-    <div id="history" class="history-rounds" aria-label="Move list"></div>
-    <section id="replay-panel" class="replay" aria-label="Read-only match replay" tabindex="-1" hidden>
-  <div id="replay-nav" class="replay-nav"><button id="replay-prev" class="secondary" type="button" aria-label="Previous position">‹ Previous</button><div class="replay-heading-center"><strong id="replay-position" role="status" aria-live="polite"></strong><p id="replay-state" class="muted small"></p></div><button id="replay-next" class="secondary" type="button" aria-label="Next position">Next ›</button></div>
-  <section class="replay-player bot">
-    <div id="replay-bot-hand" class="replay-cards replay-hand"></div>
-    <div class="player-rail bot-rail"><h3 id="replay-bot-hand-label" class="player-title">Opponent hand</h3><div id="replay-bot-actions" class="markers rail-actions"></div><span id="replay-bot-score" class="score rail-right"></span></div>
-  </section>
-  <div id="replay-board" class="board" aria-label="Historical board position"></div>
-  <section class="replay-player human">
-    <div class="player-rail human-rail"><h3 id="replay-human-hand-label" class="player-title">Your hand</h3><div id="replay-human-actions" class="markers rail-actions"></div><span id="replay-human-score" class="score rail-right"></span></div>
-    <div id="replay-human-hand" class="replay-cards replay-hand"></div>
-  </section>
-  <section id="replay-offer" hidden><h3 id="replay-offer-title">Offer</h3><div id="replay-offer-groups"></div></section>
-  <div class="replay-hidden">
-    <div><span id="replay-secret-label" class="label">YOUR SECRET</span><div id="replay-secret" class="replay-cards"></div></div>
-    <div><span id="replay-discards-label" class="label">YOUR DISCARDS</span><div id="replay-discards" class="replay-cards"></div></div>
-    <div><span class="label">UNUSED</span><div id="replay-unused" class="replay-cards"></div></div>
-    <div><span id="replay-bot-discards-label" class="label">BOT DISCARDS</span><div id="replay-bot-discards" class="replay-cards"></div></div>
-    <div><span id="replay-bot-secret-label" class="label">BOT SECRET</span><div id="replay-bot-secret" class="replay-cards"></div></div>
-  </div>
-  <section class="replay-analysis" aria-label="Recorded move and analysis">
-    <p id="replay-event" class="replay-event"></p>
+<section id="timeline" class="timeline panel" aria-label="Match history">
+  <button id="replay-prev" class="secondary timeline-nav" type="button" title="Previous position (Left arrow)" aria-label="Previous position">‹</button>
+  <div id="history" class="timeline-track" tabindex="0" role="group" aria-label="Move timeline"></div>
+  <button id="replay-next" class="secondary timeline-nav" type="button" title="Next position (Right arrow)" aria-label="Next position">›</button>
+</section>
+  <section id="review-analysis" class="panel replay-analysis" aria-label="Recorded move and analysis">
     <details id="replay-analysis" aria-labelledby="analysis-title">
       <summary id="analysis-title">Analysis</summary>
+    <p id="replay-event" class="replay-event"></p>
     <details id="analysis-settings" class="analysis-settings" open>
       <summary id="analysis-settings-title">Judge: v0.5</summary>
     <div class="analysis-controls">
@@ -204,9 +186,7 @@
     </details>
     </details>
   </section>
-    </section>
-  </div>
-</dialog>
+
 </main>
 <dialog id="handover-dialog" class="overlay handover" aria-labelledby="handover-title" aria-describedby="handover-position handover-detail handover-instructions"><h2 id="handover-title">Pass the device</h2><p id="handover-position" class="muted small"></p><p id="handover-detail" hidden></p><p id="handover-instructions"></p><button id="handover-continue" class="primary" type="button">Reveal my hand</button></dialog>
 <div class="lantern-scene" aria-hidden="true"><div class="lantern-window left"><div class="painted-lantern left"><img src="painted-lantern-small.webp" alt=""></div></div><div class="lantern-window right"><div class="painted-lantern right"><img src="painted-lantern-large.webp" alt=""></div></div></div>

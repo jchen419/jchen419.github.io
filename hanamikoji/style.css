@@ -478,3 +478,49 @@ html,body{overflow-x:hidden;overflow-y:auto}
  #replay-panel .rail-right{grid-area:1 / 2;justify-self:end}
  #replay-panel .rail-actions{grid-area:2 / 1 / 3 / -1;justify-self:center}
 }
+
+/* One board, a compact horizontal history, and full-width review details. */
+.grouped #action-panel,.grouped .play-area[data-phase=choose] #action-panel{grid-template-areas:"hand";grid-template-rows:auto}
+.grouped .hand{padding-block:4px 3px}
+.grouped .interaction{gap:4px;padding-block:5px 6px}
+.grouped .hidden-info{padding-top:4px}
+#replay-live{flex:none;padding:3px 7px;font-size:.72rem;color:var(--gold)}
+.timeline.panel{display:flex;align-items:center;gap:4px;min-width:0;padding:2px 4px;grid-column:1/-1;background:#17253bf0;position:sticky;top:0;z-index:6}
+.timeline-nav{flex:none;font-size:1.22rem;line-height:1;padding:3px 7px;min-height:29px;align-self:stretch}
+#history.timeline-track{display:flex;align-items:stretch;flex:1;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-gutter:auto;padding:0;gap:4px;overscroll-behavior-inline:contain}
+.timeline-round,.timeline-turn{display:flex;align-items:stretch;flex:none;gap:0}
+.timeline-round+.timeline-round{border-left:2px solid #a89064;padding-left:4px}
+.timeline-turn,.timeline-start,.timeline-reveal{border-right:1px solid #465b77}
+.timeline-item{display:inline-flex;flex:none;align-items:center;justify-content:center;gap:3px;position:relative;min-height:30px;padding:3px 6px 4px;border:0;border-radius:3px;background:transparent;color:var(--ink);font:600 .72rem system-ui;white-space:nowrap;cursor:pointer}
+.timeline-item:hover,.timeline-item:focus-visible{background:#344960}
+.timeline-item.replay-selected{background:#40536f;box-shadow:inset 0 -2px var(--gold)}
+#history .timeline-item:focus-visible{outline:1px solid #e5d2ad;outline-offset:-2px}
+.timeline-start,.timeline-reveal{color:var(--accent);font-weight:700}
+.timeline-number,.timeline-player{font-variant-numeric:tabular-nums;color:#c0cce0;font-size:.67rem}
+.timeline-number{color:#f2d3a4}
+.timeline-response{padding-left:3px;border-left:1px dashed #465b77}
+.timeline-choice{color:#bac8dc;font-size:.77rem}
+.timeline-action.marker{width:23px;filter:none;box-shadow:none;border-radius:4px}
+.timeline-item .move-display,.timeline-item .history-cards{flex-wrap:nowrap;gap:2px}
+.timeline-item .counter{width:16px}
+.timeline-item .move-group{padding:0 1px}
+.timeline-item .move-display>span[hidden]{display:none!important}
+.timeline-fallback{color:#f2d3a4}
+.timeline-item[data-finding]:not([data-finding=""])::after{content:"!";display:inline-grid;place-items:center;font-size:.66rem;font-weight:800;width:12px;height:14px;border-radius:3px;background:#364c70;color:#dbeaff}
+.timeline-item[data-finding="risk"]::after{background:#725426;color:#ffe3a8}
+.timeline-item[data-finding="proven"]::after{background:#783e45;color:#ffd2d2}
+#review-analysis{grid-column:1/-1;margin:0;padding:6px 10px;container-type:inline-size}
+#review-analysis #analysis-title{margin:0;line-height:1.2}
+#review-analysis #replay-event{margin:6px 0}
+@media(min-width:761px) and (min-height:521px){
+ .shell.grouped{--hand-h:calc(var(--hand-w)*138/101 + 7px)}
+ /* Removing the separate hand heading recovers most of the timeline's
+    height. Let the page extend for analysis instead of shrinking portraits. */
+ .grouped .hand{min-height:var(--hand-h);height:var(--hand-h)}
+}
+@media(max-width:600px){
+ .timeline-item{min-height:30px;padding-inline:4px}
+ .timeline-action.marker{width:21px}
+ .timeline-item .counter{width:15px}
+ #review-analysis{padding:5px 7px}
+}

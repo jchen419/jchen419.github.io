@@ -56,45 +56,18 @@
       return true;
     }catch{return false;}
   }
-  let replayAt=null,historyScroll=0,historyScrollLeft=0,historyStamp=null,replayStamp=null;
-  const historyScrollIds=["history-dialog","history-layout","history","replay-panel","analysis-table-wrap","analysis-ranking-wrap"];
-  const reviewScroll=new Map();
-  let historyFocus=null;
-  // Native dialogs are display:none when closed, which can discard scroll
-  // offsets. Capture them while laid out, independently of the retained DOM.
-  function scrollVisible(id){
-    const node=$(id);
-    if(!node||node.hidden)return false;
-    if(id==="history"&&replayAt&&narrowHistory())return false;
-    if(id==="analysis-table-wrap"&&(!replayAt||!$("replay-analysis").open||!$("analysis-results").open||$("analysis-results").hidden))return false;
-    return !node.getClientRects||node.getClientRects().length>0;
-  }
+  let replayAt=null,historyStamp=null,replayStamp=null;
+  const Review=globalThis.HanamikojiReplay,reviewScroll=new Map();
   function rememberReviewScroll(id){
-    if(!$("history-dialog").open||!scrollVisible(id))return;
-    const node=$(id);
-    reviewScroll.set(id,{top:node.scrollTop||0,left:node.scrollLeft||0,node});
+    const n=$(id);if(n&&!n.hidden)reviewScroll.set(id,{top:n.scrollTop||0,left:n.scrollLeft||0,node:n});
   }
   function restoreReviewScroll(id){
-    if(!$("history-dialog").open||!scrollVisible(id))return;
-    const saved=reviewScroll.get(id);
-    if(!saved)return;
-    const node=$(id);
-    if(id==="analysis-ranking-wrap"&&saved.node!==node)return;
-    node.scrollTop=saved.top;node.scrollLeft=saved.left;
-  }
-  function dismissHistory(){
-    const dialog=$("history-dialog");
-    if(!dialog.open)return;
-    for(const id of historyScrollIds)rememberReviewScroll(id);
-    // The close button itself is not a useful place to resume a review.
-    if(dialog.contains(document.activeElement)&&document.activeElement!==$("history-close"))historyFocus=document.activeElement;
-    dialog.close();
+    const n=$(id),saved=reviewScroll.get(id);if(n&&saved&&saved.node===n){n.scrollTop=saved.top;n.scrollLeft=saved.left;}
   }
   const reviewStamp=()=>[state,state.events.length,archive,viewer,players,neuralMoves.length];
   const sameStamp=(a,b)=>!!a&&a.length===b.length&&a.every((x,i)=>x===b[i]);
   const moveDisplay=globalThis.HanamikojiMoveDisplay.create(counter);
-  const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay,moveDisplay,onRankingOpen:()=>restoreReviewScroll("analysis-ranking-wrap"),onRankingScroll:()=>rememberReviewScroll("analysis-ranking-wrap")});
-  const narrowHistory=()=>typeof window.matchMedia==="function"&&window.matchMedia("(max-width:759px)").matches;
+  const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay,moveDisplay,onRankingOpen:()=>restoreReviewScroll("analysis-ranking-wrap"),onRankingScroll:()=>rememberReviewScroll("analysis-ranking-wrap"),onReportChange:paintFindings});
   let worker=null,workerJob=null,workerDisabled=false,requestId=0;
   let mainJob=null,mainNeuralFailed=false;
   function stopSearch(){
@@ -236,7 +209,7 @@
     const order=slot===null?ids.slice():ids.concat(slot);
     return order.sort((a,b)=>a-b).map(id=>id===slot?arrivalSlot():make(id));
   }
-  function renderBoard(v,position=state,draw=null){
+  function renderBoard(v,position=state,draw=null,frame=null){
     document.title="Hanamikoji · "+(online?(online.mode==="live"?"Online (live)":"Online (turn links)"):localTwo()?"Local 2-player":spectator()?"v"+players[0]+" vs. v"+players[1]:"Bot v"+players[1]);
     $("bottom-name").textContent=name(0);$("top-name").textContent=name(1);
     const provenance=neuralSummary();
@@ -248,14 +221,15 @@
     $("bot-hand").textContent="("+v.handSizes[1]+")";
     // Keep the hand row stable during moves and scoring, then reclaim its
     // space on the displayed round/game result. It returns with the new deal.
-    const showUpperHand=spectator()&&v.phase!=="roundEnd"&&v.phase!=="gameOver";
+    const showUpperHand=(!!frame||spectator())&&v.phase!=="roundEnd"&&v.phase!=="gameOver";
     show("spectator-hand",showUpperHand);
-    $("spectator-hand").replaceChildren(...(showUpperHand?handWithArrival(E.view(position,1).hand,draw,1,id=>card(id)):[]));
+    if(frame&&showUpperHand)replayCards("spectator-hand",frame.bot?.hand??null,v.handSizes[1],"Hidden opponent card");
+    else $("spectator-hand").replaceChildren(...(showUpperHand?handWithArrival(E.view(position,1).hand,draw,1,id=>card(id)):[]));
     renderScore("bot-score",v,1);renderScore("human-score",v,0);
     $("bot-actions").replaceChildren(...actionMarkers(v,1));
     $("board").replaceChildren(...boardColumns(v));
     $("hand-name").textContent=name(0)==="You"?"Your hand":name(0)+" hand";
-    for(const prefix of ["","replay-"]){
+    for(const prefix of [""]){
       $(prefix+"secret-label").textContent=(name(0)==="You"?"YOUR":name(0).toUpperCase())+" SECRET";
       $(prefix+"discards-label").textContent=(name(0)==="You"?"YOUR":name(0).toUpperCase())+" DISCARDS";
       $(prefix+"bot-secret-label").textContent=name(1).toUpperCase()+" SECRET";
@@ -284,11 +258,12 @@
       return col;
     });
   }
-  function renderAction(v,draw=null){
-    const allowed=canPlay()&&!privacyLocked()&&players[viewer]==="local",forced=allowed&&forcedFinal(v),canAct=allowed&&v.phase==="act"&&v.turn===0&&!forced;
+  function renderAction(v,draw=null,review=false){
+    const allowed=!review&&canPlay()&&!privacyLocked()&&players[viewer]==="local",forced=allowed&&forcedFinal(v),canAct=allowed&&v.phase==="act"&&v.turn===0&&!forced;
     const limit=selection.limit(v),ready=allowed?selection.action(v,selected):null;
-    show("action-panel",v.phase==="act"||v.phase==="choose");
-    $("actions").replaceChildren(...E.actions.slice(1).map((a,i)=>{
+    show("action-panel",v.phase==="act"||v.phase==="choose"||review&&v.phase==="scoring");
+    if(review)$("actions").replaceChildren(...actionMarkers(v,0));
+    else $("actions").replaceChildren(...E.actions.slice(1).map((a,i)=>{
       const k=i+1,used=v.used[0].includes(k),enabled=ready===k,b=el("button","action-btn"+(enabled?" selected":"")+(used?" used":""));
       b.type="button";b.disabled=!enabled;
       actionIcon(b,k);
@@ -296,15 +271,17 @@
       b.setAttribute("aria-label",enabled?"Play "+a.name:b.title);
       b.addEventListener("click",()=>{
         const current=ownView();
-        if(!canPlay()||privacyLocked()||players[viewer]!=="local"||selection.action(current,selected)!==k)return;
+        if(replayAt||!canPlay()||privacyLocked()||players[viewer]!=="local"||selection.action(current,selected)!==k)return;
         commitMove(viewer,k,selected.slice());
       });return b;
     }));
     $("hand-size").textContent="("+v.hand.length+")";
+    $("hand").setAttribute("aria-label",name(0)+" hand ("+v.hand.length+")");
     $("hand").replaceChildren(...handWithArrival(v.hand,draw,viewer,id=>{
+      if(review)return card(id);
       const index=selected.indexOf(id),marked=canAct&&index>=0;
       return card(id,{selected:marked,disabled:!canAct||(!marked&&selected.length>=limit),badge:marked&&selected.length===4?(index<2?"A":"B"):null,click:event=>{
-        if(!canPlay()||privacyLocked()||players[viewer]!=="local")return;
+        if(replayAt||!canPlay()||privacyLocked()||players[viewer]!=="local")return;
         const next=selection.toggle(ownView(),selected,id);
         if(next===selected)return;
         const focused=document.activeElement===event.currentTarget;
@@ -314,38 +291,39 @@
     }));
     $("hint").textContent=forced?"Playing final "+E.actions[forced.action].name+"…":!canAct?"":!selected.length?"Select cards, then an action.":ready===4?"Pairs A and B · tap Competition":ready?"Tap "+E.actions[ready].name:"Select or deselect cards.";
   }
-  function renderChoice(v,offerStage=null,caption=""){
+  function renderChoice(v,offerStage=null,caption="",review=false){
     const maskOffer=offerStage==="arriving"||offerStage==="departing";
     show("choice-panel",v.phase==="choose");
     if(v.phase!=="choose")return;
-    const human=v.pending.actor===1&&players[viewer]==="local"&&!privacyLocked(),box=$("choice-panel"),gift=v.pending.action===3;
+    const human=!review&&v.pending.actor===1&&players[viewer]==="local"&&!privacyLocked(),box=$("choice-panel"),gift=v.pending.action===3;
     box.replaceChildren(el("h2","",maskOffer?caption:human?(gift?"Choose one card":"Choose one pair"):name(v.pending.actor)+" offered"),el("p","muted small",maskOffer?"":human?"Your selection goes to your side; the opponent receives the rest.":name(1-v.pending.actor)+" to choose."));
     const grid=el("div","offer-grid");
     v.pending.groups.forEach((g,i)=>{
-      const b=el("button","offer-group");b.type="button";b.disabled=!human||!canPlay();b.append(el("span","",gift?"Card "+(i+1):"Pair "+String.fromCharCode(65+i)));
+      const b=el(review?"div":"button","offer-group");if(!review){b.type="button";b.disabled=!human||!canPlay();}b.append(el("span","",gift?"Card "+(i+1):"Pair "+String.fromCharCode(65+i)));
       const cards=el("span","offer-cards");g.forEach(id=>cards.append(maskOffer?arrivalSlot(offerStage==="departing"):card(id)));b.append(cards);
-      b.addEventListener("click",()=>{if(!canPlay()||players[viewer]!=="local"||state.phase!=="choose"||state.pending.actor===viewer)return;commitChoice(viewer,i);});grid.append(b);
+      if(!review)b.addEventListener("click",()=>{if(replayAt||!canPlay()||players[viewer]!=="local"||state.phase!=="choose"||state.pending.actor===viewer)return;commitChoice(viewer,i);});grid.append(b);
     });
     box.append(grid);
   }
   function advanceRound(continuous=false){
-    if(state.phase!=="roundEnd"||!canPlay()||online&&Online.nextActor(state)!==0)return;
+    if(replayAt||state.phase!=="roundEnd"||!canPlay()||online&&Online.nextActor(state)!==0)return;
     pauseActions();paused=!continuous;stepPending=false;
     archive.push(E.view(state,0));state=E.nextRound(state);
     afterMove();
   }
-  function renderResult(v){
+  function renderResult(v,review=false){
     const ended=v.phase==="gameOver"||v.phase==="roundEnd";show("result-panel",ended);
     if(!ended)return;
     const over=v.phase==="gameOver",s=$("result-panel");
     s.replaceChildren(el("h2","",over?(name(v.winner)==="You"?"You win!":name(v.winner)+" wins"):"Round complete"),el("p","",over?scoreText(v,v.winner)+" · All hidden cards revealed.":"Neither side has reached a winning condition. Victory markers carry over."));
+    if(review)return;
     const waiting=online&&!over&&Online.nextActor(state)!==0;
     const b=el("button","primary",over?"Play again":waiting?"Waiting for opponent":localTwo()&&viewerConfirmed&&viewer===1-state.starter?seatName(viewer)+" — start next round":"Next round");b.type="button";
     b.disabled=!over&&(waiting||!canPlay());
     b.addEventListener("click",()=>{
       if(!over){advanceRound();return;}
       if(online){hostStarter=firstStarter();openOnline(true);return;}
-      if(!canPlay())return;
+      if(replayAt||!canPlay())return;
       pauseActions();paused=true;stepPending=false;
       const starter=firstStarter();resetHistory();archive=[];neuralMoves=[];replay.clear();state=E.newGame(Math.random,starter);if(localTwo())viewerConfirmed=false;
       afterMove();
@@ -393,199 +371,156 @@
     $("export-copy").disabled=!field.value;
     dialog.showModal();if(field.value)copyExport();
   }
+  const latestPosition=()=>replay.locations().at(-1);
+  const atSame=(a,b)=>!!a&&!!b&&a.round===b.round&&a.step===b.step;
+  const visiblePosition=()=>replayAt??latestPosition();
+  let findingsReport=null;
+  function paintFindings(report){
+    findingsReport=report;
+    const map=new Map((report?.decisions??[]).map(d=>[d.round+":"+(d.step+1),d]));
+    for(const b of $("history").querySelectorAll("[data-step]")){
+      const d=map.get(b.dataset.round+":"+b.dataset.step),classification=d?.proof?.classification;
+      const kind=classification==="risked-immediate-loss"?"risk":classification==="missed-guaranteed-win"||classification==="missed-immediate-win"?"proven":d?.judges.some(j=>!j.agrees)?"disagree":"";
+      const note=kind==="risk"?"Immediate-loss risk":kind==="proven"?"Missed guaranteed win":kind==="disagree"?"Judge disagreement":"";
+      b.dataset.finding=kind;
+      b.setAttribute("aria-label",b.dataset.label+(note?" · "+note:""));
+      b.title=b.dataset.label+(note?" · "+note:"");
+    }
+  }
+  function historyButton(r,step,label){
+    const b=el("button","timeline-item");b.type="button";b.dataset.round=r.round;b.dataset.step=step;b.dataset.label=label;
+    b.title=label;b.setAttribute("aria-label",label);
+    b.addEventListener("click",()=>openReplay(r.round,step));
+    return b;
+  }
+  function actionGlyph(k){
+    const n=el("span","marker timeline-action");actionIcon(n,k);n.setAttribute("aria-hidden","true");return n;
+  }
   function renderHistory(v){
-    const list=$("history"),dialog=$("history-dialog");
-    if(privacyLocked()){historyStamp=null;list.replaceChildren();return;}
+    const list=$("history");
+    if(privacyLocked()){historyStamp=null;list.replaceChildren();show("review-analysis",false);$("replay-prev").disabled=$("replay-next").disabled=true;return;}
+    show("review-analysis",true);
     const stamp=reviewStamp();
-    // Selection changes, pause/repaint and reopening must not rebuild an
-    // unchanged move list or discard its focused row.
-    if(sameStamp(historyStamp,stamp))return;
+    if(sameStamp(historyStamp,stamp)){markReplay(false);return;}
     historyStamp=stamp;
     const rounds=[...archive.map(r=>orient(replay.get(r.round,r.events.length,viewer).human,viewer)),v];
-    const oldTop=list.scrollTop,oldLeft=list.scrollLeft||0;
-    const focused=list.contains(document.activeElement)?document.activeElement.closest("button[data-step]"):null;
-    const focusRound=focused?.dataset.round,focusStep=focused?.dataset.step;
-    const atBottom=list.scrollHeight-list.clientHeight-oldTop<40;
+    const focused=list.contains(document.activeElement)?document.activeElement.closest?.("button[data-step]"):null;
+    const focusAt=focused?{round:Number(focused.dataset.round),step:Number(focused.dataset.step)}:null;
+    const oldLeft=list.scrollLeft||0;
     list.replaceChildren(...rounds.map(r=>{
-      const block=el("section","history-round");
-      const title=el("h3","",historyTitle(r)),start=el("button","replay-start","Start");
-      start.type="button";start.title="Replay from the start of round "+r.round;
-      start.dataset.round=r.round;start.dataset.step=0;
-      start.addEventListener("click",()=>openReplay(r.round,0));
-      const heading=el("div","history-round-heading");heading.append(title,start);
-      block.append(heading,el("p","muted small",name(r.starter)+" started"));
-      const events=el("ol","");
+      const block=el("div","timeline-round"),start=historyButton(r,0,"Round "+r.round+" · Start · "+name(r.starter)+" started");
+      start.classList.add("timeline-start");start.textContent="R"+r.round+" start";block.append(start);
       const other=spectator()&&r.round===state.round?E.view(state,1):null;
-      r.events.forEach((e,i)=>{
-        const line=historyEntry(e,r,false,other),b=el("button","history-event");
-        b.type="button";b.title="Replay this position";
-        b.setAttribute("aria-label","Replay round "+r.round+", move "+(i+1)+": "+historyEntry(e,r,true,other).textContent);
-        const text=el("span","history-event-text");
-        text.append(...Array.from(line.childNodes));b.append(text);line.append(b);
-        b.dataset.round=r.round;b.dataset.step=i+1;
-        b.addEventListener("click",()=>openReplay(r.round,i+1));events.append(line);
-      });
-      if(r.events.length===0)events.append(el("li","empty","No actions yet."));
-      block.append(events);
-      // A completed round's result belongs after its scoring/reveal event.
-      if(r.phase==="roundEnd"||r.phase==="gameOver"){
-        block.append(el("p","muted small history-round-result",name(0)+": "+scoreText(r,0)+" · "+name(1)+": "+scoreText(r,1)));
+      let group=null;
+      for(const [i,e] of r.events.entries()){
+        const info=Review.turnInfo(r.events,i+1),full="Round "+r.round+" · "+info.label+": "+historyEntry(e,r,true,other).textContent;
+        const b=historyButton(r,i+1,full);
+        if(e.kind==="score"){
+          b.classList.add("timeline-reveal");b.textContent="Reveal";b.dataset.label+=" "+name(0)+": "+scoreText(r,0)+" · "+name(1)+": "+scoreText(r,1);
+          block.append(b);continue;
+        }
+        const p="P"+playerNumber(e.player^viewer);
+        if(e.kind!=="choice"){
+          group=el("div","timeline-turn");group.dataset.turn=info.turn;
+          b.append(el("span","timeline-number",String(info.turn)),el("span","timeline-player",p),actionGlyph(e.action));
+          if(e.kind==="offer"){
+            const display=globalThis.HanamikojiAnalysis.moveDisplay(r,{action:e.action,cards:e.groups.flat()});
+            const m=moveDisplay.move(display,"history-offer-move");m.children[0].hidden=true;b.append(m);
+          }else{
+            const revealed=e.action===1?r.revealedSecrets:r.revealedDiscards;
+            const ids=e.player===0?(e.action===1?r.secret:r.discard):revealed?revealed[1]:other?(e.action===1?other.secret:other.discard):null;
+            if(ids)b.append(moveDisplay.suitGroup(ids.map(E.suitOf).sort((a,b)=>a-b),{boxed:true}));
+          }
+          group.append(b);block.append(group);
+        }else{
+          b.classList.add("timeline-response");
+          b.append(el("span","timeline-player",p),el("span","timeline-choice","↳"),moveDisplay.suitGroup(e.taken.map(E.suitOf).sort((a,b)=>a-b),{boxed:true}),el("span","timeline-choice","→"),moveDisplay.suitGroup(e.given.map(E.suitOf).sort((a,b)=>a-b),{boxed:true}));
+          (group??block).append(b);
+        }
+        if(e.kind!=="score"&&players[e.player^viewer]==="0.6"&&Save.actualController("0.6",neuralMoves,r.round,i+1)!=="0.6")b.append(el("span","timeline-fallback","*"));
       }
       return block;
     }));
-    if(dialog.open&&scrollVisible("history")){
-      // Bot turns rebuild the list; keep the user's keyboard position.
-      if(focused)list.querySelector('button[data-round="'+focusRound+'"][data-step="'+focusStep+'"]')?.focus({preventScroll:true});
-      list.scrollTop=atBottom&&!replayAt&&!focused?list.scrollHeight:oldTop;
-      list.scrollLeft=oldLeft;
-      rememberReviewScroll("history");
-    }
-    markReplay(false);
+    list.scrollLeft=oldLeft;
+    paintFindings(findingsReport);
+    if(focusAt)[...list.querySelectorAll("[data-step]")].find(b=>atSame({round:Number(b.dataset.round),step:Number(b.dataset.step)},focusAt))?.focus({preventScroll:true});
+    markReplay(true);
   }
   function markReplay(scroll){
-    const list=$("history");let selectedButton=null;
+    const list=$("history"),at=visiblePosition(),locs=replay.locations(),i=locs.findIndex(p=>atSame(p,at));
+    $("replay-prev").disabled=privacyLocked()||i<=0;
+    $("replay-next").disabled=privacyLocked()||i<0||i>=locs.length-1;
+    let active=null;
     for(const b of list.querySelectorAll("[data-step]")){
-      const active=!!replayAt&&Number(b.dataset.round)===replayAt.round&&Number(b.dataset.step)===replayAt.step;
-      b.classList.toggle("replay-selected",active);
-      if(active){
-        selectedButton=b;
-        b.setAttribute("aria-current","step");
-        if(scroll&&list.clientHeight>0){
-          const a=b.getBoundingClientRect(),r=list.getBoundingClientRect();
-          if(a.top<r.top)list.scrollTop+=a.top-r.top-6;
-          else if(a.bottom>r.bottom)list.scrollTop+=a.bottom-r.bottom+6;
-        }
-      }else b.removeAttribute("aria-current");
+      const selected=atSame({round:Number(b.dataset.round),step:Number(b.dataset.step)},at);
+      b.classList.toggle("replay-selected",selected);
+      if(selected){active=b;b.setAttribute("aria-current","step");}else b.removeAttribute("aria-current");
     }
-    return selectedButton;
+    if(scroll&&active){
+      const a=active.getBoundingClientRect(),r=list.getBoundingClientRect();
+      if(a.left<r.left)list.scrollLeft+=a.left-r.left-4;
+      else if(a.right>r.right)list.scrollLeft+=a.right-r.right+4;
+    }
+    return active;
   }
   function replayCards(id,ids,count,description){
     const box=$(id);box.replaceChildren();
-    if(ids){ids.slice().sort((a,b)=>a-b).forEach(c=>box.append(card(c)));}
+    if(ids)ids.slice().sort((a,b)=>a-b).forEach(c=>box.append(card(c)));
     else for(let i=0;i<count;i++){
       const n=el("span","card back");n.setAttribute("role","img");n.setAttribute("aria-label",description);n.title=description;box.append(n);
     }
     if(!box.childNodes.length)box.append(el("span","empty","—"));
   }
-  function captureAnalysisAnchor(){
-    const panel=$("replay-panel");
-    if(panel.hidden||panel.scrollTop<=0||!$("replay-analysis").open||panel.clientHeight<=0)return null;
-    const viewport=panel.getBoundingClientRect(),nav=$("replay-nav").getBoundingClientRect();
-    const top=Math.max(viewport.top,nav.bottom),bottom=viewport.bottom;
-    // Prefer the actual selected-move result, then the nearby section
-    // headings. The nodes themselves survive renderReplay().
-    for(const id of ["analysis-selected","analysis-title","analysis-settings","analysis-results"]){
-      const node=$(id),rect=node.getBoundingClientRect();
-      if(!node.hidden&&rect.bottom>rect.top&&rect.bottom>top&&rect.top<bottom)return {panel,node,top:rect.top};
-    }
-    return null;
-  }
-  function restoreAnalysisAnchor(anchor){
-    if(!anchor)return;
-    const {panel,node,top}=anchor,delta=node.getBoundingClientRect().top-top;
-    if(Number.isFinite(delta)&&Math.abs(delta)>.5)panel.scrollTop+=delta;
+  function updateAnalysis(at,frame){
+    if(!at||!frame||privacyLocked())return;
+    const stamp=[...reviewStamp(),at.round,at.step];
+    if(sameStamp(replayStamp,stamp))return;
+    replayStamp=stamp;
+    const v=orient(frame.human,viewer),event=v.events.at(-1),caption=$("replay-event");
+    caption.replaceChildren();
+    if(event)caption.append(...Array.from(historyEntry(event,v,false,frame.bot).childNodes));
+    else caption.textContent=name(v.starter)+" started.";
+    analysisPanel.update({players,state,archive,replay,decisionSeed,neuralMoves,seatName},at,frame.canReveal);
   }
   function renderReplay(){
     if(!replayAt||privacyLocked())return;
-    const {round,step}=replayAt,stamp=[...reviewStamp(),round,step];
-    if(sameStamp(replayStamp,stamp))return;
-    const anchor=captureAnalysisAnchor(),locs=replay.locations(),i=locs.findIndex(x=>x.round===round&&x.step===step);
-    const frame=replay.get(round,step,viewer,spectator());
-    if(!frame)return;
-    replayStamp=stamp;
-    const v=orient(frame.human,viewer),b=frame.bot;
-    $("replay-prev").disabled=i<=0;$("replay-next").disabled=i>=locs.length-1;
-    $("replay-position").textContent="Round "+round+" · "+(step?"Move "+step:"Start")+" ("+(i+1)+"/"+locs.length+")";
-    const event=v.events.at(-1),caption=$("replay-event");caption.replaceChildren();
-    if(event)caption.append(...Array.from(historyEntry(event,v,false,b).childNodes));else caption.textContent=name(v.starter)+" started.";
-    const phase=v.phase==="scoring"?"Before reveal":v.phase==="gameOver"?"Game over":v.phase==="roundEnd"?"Round complete":
-      v.phase==="choose"?name(1-v.pending.actor)+" to choose":name(v.turn)+" to play";
-    $("replay-state").textContent=phase+" · Deck: "+v.deckSize;
-    renderScore("replay-human-score",v,0);renderScore("replay-bot-score",v,1);
-    $("replay-board").replaceChildren(...boardColumns(v));
-    $("replay-bot-actions").replaceChildren(...actionMarkers(v,1));$("replay-human-actions").replaceChildren(...actionMarkers(v,0));
-    const provenance=neuralSummary();
-    for(const [id,p] of [["replay-human-hand-label",0],["replay-bot-hand-label",1]]){
-      const seat=p^viewer,node=$(id),label=name(p)==="You"?"Your":name(p);
-      node.textContent=(spectator()?label+" · v"+shownBotVersion(seat,provenance):label+" hand"+(isBot(seat)&&players[seat]==="0.6"?" · v"+shownBotVersion(seat,provenance):""))+" ("+v.handSizes[p]+")";
-      node.title=isBot(seat)?botVersionTitle(seat,provenance):"";
-    }
-    replayCards("replay-human-hand",v.hand,0,"");
-    replayCards("replay-bot-hand",b?b.hand:null,v.handSizes[1],"Hidden opponent card");
-    replayCards("replay-secret",v.secret,0,"");
-    replayCards("replay-discards",v.discard,0,"");
-    replayCards("replay-bot-secret",v.revealedSecrets?v.revealedSecrets[1]:b?b.secret:null,v.secretSizes[1],"Hidden opponent secret");
-    replayCards("replay-bot-discards",v.revealedDiscards?v.revealedDiscards[1]:b?b.discard:null,v.discardSizes[1],"Hidden opponent discard");
-    replayCards("replay-unused",frame.unused===null?null:[frame.unused],1,"Unused card");
-    show("replay-offer",!!v.pending);
-    if(v.pending){
-      $("replay-offer-title").textContent=name(v.pending.actor)+" offered";
-      $("replay-offer-groups").replaceChildren(...v.pending.groups.map(g=>{
-        const box=el("div","replay-offer-group");g.forEach(id=>box.append(card(id)));return box;
-      }));
-    }
-    analysisPanel.update({players,state,archive,replay,decisionSeed,neuralMoves,seatName},replayAt,frame.canReveal);
-    restoreAnalysisAnchor(anchor);
+    const {round,step}=replayAt,frame=replay.get(round,step,viewer,spectator());
+    if(!frame){replayAt=null;renderPosition(state);return;}
+    const v=orient(frame.human,viewer),b=frame.bot,event=v.events.at(-1),info=Review.turnInfo(v.events);
+    const phase=event?.kind==="hidden"||event?.kind==="offer"?name(event.player)+" · "+E.actions[event.action].name:event?.kind==="choice"?name(event.player)+" chose":event?.kind==="score"?"Round scored":name(v.starter)+" starts";
+    $("status").textContent="Replay · "+info.label+" · "+phase;
+    $("status").title="Read-only historical position. End returns to the latest position.";
+    show("replay-live",true);show("spectator-controls",false);
+    $("play-area").dataset.phase=v.phase;
+    renderBoard(v,null,null,frame);renderAction(v,null,true);renderChoice(v,null,"",true);renderResult(v,true);
+    replaceWithCards("secret",v.secret);replaceWithCards("discards",v.discard);
+    const os=v.revealedSecrets?v.revealedSecrets[1]:b?b.secret:null,od=v.revealedDiscards?v.revealedDiscards[1]:b?b.discard:null;
+    if(os)replaceWithCards("bot-secret",os);else replaceWithBacks("bot-secret",v.secretSizes[1],"Opponent's unrevealed secret");
+    if(od)replaceWithCards("bot-discards",od);else replaceWithBacks("bot-discards",v.discardSizes[1],"Opponent's face-down discard");
+    if(frame.unused!==null)replaceWithCards("unused",[frame.unused]);else replaceWithBacks("unused",1,"Unused card (face down)");
+    renderHistory(ownView());updateAnalysis(replayAt,frame);
   }
   function openReplay(round,step){
     if(privacyLocked()||!replay.get(round,step,viewer,spectator()))return;
-    const opening=!replayAt;
-    if(opening){
-      historyScroll=$("history").scrollTop;
-      historyScrollLeft=$("history").scrollLeft||0;
-      rememberReviewScroll("history");
-    }
-    replayAt={round,step};
-    const h=$("history-dialog");
-    h.classList.add("history-expanded");
-    $("replay-panel").hidden=false;
-    $("history-replay").textContent="Hide replay";$("history-replay").setAttribute("aria-expanded","true");
-    if(opening){
-      $("replay-panel").scrollTop=0;$("replay-panel").scrollLeft=0;
-      reviewScroll.delete("replay-panel");reviewScroll.delete("analysis-table-wrap");
-    }
-    renderReplay();markReplay(true);
-    // The active history step is indicated by markReplay, not lingering focus.
-    $("replay-panel").focus({preventScroll:true});
+    const at={round,step},latest=latestPosition();
+    if(atSame(at,latest)){returnToLive();return;}
+    if(!replayAt&&(spectator()||animating))pauseSpectator();
+    replayAt=at;render();markReplay(true);
   }
-  // The explicit Hide replay action is distinct from closing the entire
-  // dialog. A new match or a private handoff additionally resets the view.
-  function closeReplay(reset=false){
-    if(reset)analysisPanel.reset();else analysisPanel.hide();
-    const dialog=$("history-dialog"),wasExpanded=!!replayAt;
-    dialog.classList.remove("history-expanded");
-    $("replay-panel").hidden=true;
-    $("history-replay").textContent="Replay";$("history-replay").setAttribute("aria-expanded","false");
-    if(!reset&&wasExpanded&&dialog.open&&narrowHistory()){
-      $("history").scrollTop=historyScroll;$("history").scrollLeft=historyScrollLeft;
-      markReplay(true);
-    }
-    replayAt=null;replayStamp=null;markReplay(false);
+  function returnToLive(){
+    replayAt=null;render();markReplay(true);schedule();
   }
   function resetHistory(){
-    closeReplay(true);
-    historyStamp=null;historyScroll=historyScrollLeft=0;historyFocus=null;
-    reviewScroll.clear();
-    $("history").replaceChildren();
-    for(const id of ["replay-human-hand","replay-bot-hand","replay-secret","replay-discards","replay-bot-secret","replay-bot-discards","replay-unused","replay-event","replay-offer-groups","replay-board","replay-human-actions","replay-bot-actions","replay-human-score","replay-bot-score"])$(id).replaceChildren();
-    $("replay-position").textContent=$("replay-state").textContent="";
-    $("replay-offer").hidden=true;
-    $("replay-analysis").open=false;
-    for(const id of historyScrollIds){const node=$(id);if(node){node.scrollTop=0;node.scrollLeft=0;}}
+    replayAt=null;historyStamp=null;replayStamp=null;findingsReport=null;reviewScroll.clear();
+    $("history").replaceChildren();$("history").scrollLeft=0;
+    $("replay-event").replaceChildren();$("replay-analysis").open=false;analysisPanel.reset();
+    show("replay-live",false);show("review-analysis",false);
   }
   function stepReplay(delta,focusHistory=false){
-    if(!replayAt||privacyLocked())return;
-    const locs=replay.locations(),i=locs.findIndex(x=>x.round===replayAt.round&&x.step===replayAt.step);
-    if(locs[i+delta]){replayAt=locs[i+delta];renderReplay();}
-    else if(!focusHistory)return;
-    const button=markReplay(true);
-    if(focusHistory){
-      // The history list is not rendered on narrow expanded layouts.
-      // Keep keyboard navigation in Replay there instead of focusing a
-      // hidden element or changing the visible pane.
-      const target=!narrowHistory()&&button&&(!button.getClientRects||button.getClientRects().length)?button:$("replay-panel");
-      target.focus({preventScroll:true});
-    }
+    if(privacyLocked())return;
+    const locs=replay.locations(),i=locs.findIndex(p=>atSame(p,visiblePosition()));
+    const at=locs[i+delta];if(at)openReplay(at.round,at.step);
+    if(focusHistory)markReplay(true)?.focus({preventScroll:true});
   }
   function updateHandover(){
     const p=actor();
@@ -599,7 +534,7 @@
       $("handover-title").textContent=next+" — "+task;
       // History indexes each engine event, including choices and automatic
       // actions. Show the next event's number rather than the last completed one.
-      $("handover-position").textContent="Round "+state.round+" · Move "+(state.events.length+1);
+      $("handover-position").textContent="Round "+state.round+" · Move "+(Review.turnInfo(state.events).turn+(choosing?0:1))+(choosing?" · Response":"");
       show("handover-detail",choosing);
       $("handover-detail").textContent=choosing?other+" played "+E.actions[state.pending.action].name+". Choose "+(state.pending.action===3?"one of the three offered cards.":"one of the two offered pairs."):"";
       $("handover-instructions").textContent=other+": pass the device to "+next+".";
@@ -609,7 +544,7 @@
   }
   function showSvg(id,yes){if(yes)$(id).removeAttribute("hidden");else $(id).setAttribute("hidden","");}
   function renderPlayback(){
-    show("spectator-controls",spectator());
+    show("spectator-controls",spectator()&&!replayAt);
     $("animation-toggle").setAttribute("aria-pressed",String(animations));
     $("animation-toggle").title=(animations?"Disable animations":"Enable animations")+" (A)";
     showSvg("animation-slash",!animations);
@@ -631,7 +566,8 @@
   function render(){
     updateHandover();savePosition();
     if(animating){renderPlayback();return;}
-    renderPosition(state);
+    if(replayAt&&!privacyLocked()){renderReplay();syncHandover();}
+    else renderPosition(state);
   }
   // Render a presentation snapshot, never mutate the authoritative state.
   // During a flight the next observation is not yet painted or described.
@@ -651,6 +587,7 @@
     if(online&&v.phase!=="gameOver"&&online.mode==="live"&&!networkReady)status=networkStatus||"Connecting…";
     if(online&&online.mode==="links"&&Online.nextActor(position)===1)status="Send turn link";
     if(stage)status=stage.caption;
+    show("replay-live",false);
     $("status").textContent=status+(!lastSaved?" · Not saved":restoreIssue?" · Previous save unavailable":"");
     $("status").title=!lastSaved?"Browser storage unavailable; a reload may lose this match.":restoreIssue?"The previous match could not be restored.":"";
     restoreIssue=false;
@@ -658,9 +595,10 @@
     if(!stage)renderOnline();
     renderPlayback();
     renderBoard(v,position,stage?.draw);renderAction(v,stage?.draw);renderChoice(v,stage?.offerStage,stage?.caption);renderResult(v);
+    if(!stage&&!locked&&!online&&!spectator()&&!localTwo()&&status==="Your turn"&&$("hint").textContent)$("status").textContent=$("hint").textContent+(!lastSaved?" · Not saved":"");
+    else if(!stage&&!locked&&localTwo()&&$("hint").textContent)$("status").textContent=name(0)+" · "+$("hint").textContent;
     if(locked){
       resetHistory();
-      if($("history-dialog").open)$("history-dialog").close();
       replaceWithBacks("secret",raw.secretSizes[0],"Hidden secret");
       replaceWithBacks("discards",raw.discardSizes[0],"Hidden discards");
       $("export-text").value="";
@@ -678,7 +616,7 @@
     }
     if(!stage){
       renderHistory(v);
-      if(replayAt&&$("history-dialog").open&&!locked)renderReplay();
+      if(!locked){const at=latestPosition();if(at)updateAnalysis(at,replay.get(at.round,at.step,viewer,spectator()));}
       syncHandover();
     }
   }
@@ -939,7 +877,7 @@
   }
   function afterMove(info=null,publish=true){
     clearSelection();updateHandover();
-    animating=!!info&&!handover;
+    animating=!!info&&!handover&&!replayAt;
     if(animating){
       savePosition();
       try{if(!animateTransition(info)){finishAnimation();render();}}catch{finishAnimation();render();}
@@ -1018,10 +956,9 @@
   function finishImport(dialogId){
     $(dialogId).close();
     if(state.phase==="gameOver"){
-      openHistory();
       const first=replay.locations()[0];
       if(first)openReplay(first.round,first.step);
-    }else if($("history-dialog").open)$("history-dialog").close();
+    }
     syncHandover();schedule();
   }
   function startTransport(meta){
@@ -1148,34 +1085,26 @@
     if(!animations&&animating){finishAnimation();render();schedule();}else renderPlayback();
   });
   $("playback-toggle").addEventListener("click",()=>{
-    if(!spectator()||$("playback-toggle").disabled)return;
+    if(replayAt||!spectator()||$("playback-toggle").disabled)return;
     if(state.phase==="roundEnd"&&!animating){advanceRound(true);return;}
     if(paused){paused=false;stepPending=false;render();schedule();}
     else pauseSpectator();
   });
   $("playback-step").addEventListener("click",()=>{
-    if(!spectator()||$("playback-step").disabled)return;
+    if(replayAt||!spectator()||$("playback-step").disabled)return;
     if(state.phase==="roundEnd"){advanceRound();return;}
     stepPending=true;renderPlayback();schedule();
   });
   $("rules-toggle").addEventListener("click",()=>{pauseSpectator();$("rules").showModal();});
   function openHistory(){
     if(privacyLocked())return;
-    const dialog=$("history-dialog");
-    if(dialog.open)return;
-    pauseSpectator();
-    dialog.showModal();
-    // Refresh only if the game actually advanced while hidden. A still-valid
-    // report, its disclosures, and the selected replay frame stay mounted.
-    if(replayAt)renderReplay();
-    const focus=historyFocus&&dialog.contains(historyFocus)&&(!historyFocus.getClientRects||historyFocus.getClientRects().length)?historyFocus:replayAt?$("replay-panel"):$("history").querySelector(".replay-start");
-    focus?.focus({preventScroll:true});
-    for(const id of historyScrollIds)restoreReviewScroll(id);
+    if(spectator())pauseSpectator();
+    markReplay(true)?.focus({preventScroll:true});
+    $("history").scrollIntoView?.({block:"nearest"});
   }
   function editingText(target){
     return !!target?.closest?.("textarea,input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]),select,[contenteditable]:not([contenteditable=false])");
   }
-  $("history-toggle").addEventListener("click",openHistory);
   // Dismiss without intercepting the underlying click, including controls.
   document.addEventListener("click",()=>{if(fireworks)clearFireworks();},true);
   document.addEventListener("visibilitychange",()=>{if(document.hidden)clearFireworks();});
@@ -1188,7 +1117,7 @@
     }
     if(document.querySelector("dialog[open]"))return;
     if(key==="h"){e.preventDefault();openHistory();}
-    else if(spectator()&&(key===" "||key==="n")){
+    else if(!replayAt&&spectator()&&(key===" "||key==="n")){
       e.preventDefault();const control=$(key===" "?"playback-toggle":"playback-step");if(!control.disabled)control.click();
     }
   });
@@ -1207,43 +1136,29 @@
     $("import-text").value="";$("import-status").textContent="";
     finishImport("import-dialog");
   });
-  $("history-replay").addEventListener("click",()=>{
-    if(replayAt){closeReplay();return;}
-    const last=replay.locations().at(-1);if(last)openReplay(last.round,last.step);
-  });
   $("replay-prev").addEventListener("click",()=>stepReplay(-1));
   $("replay-next").addEventListener("click",()=>stepReplay(1));
-  $("history-close").addEventListener("click",dismissHistory);
-  $("history-dialog").addEventListener("cancel",e=>{e.preventDefault();dismissHistory();});
-  $("history-dialog").addEventListener("close",()=>{syncHandover();schedule();});
-  for(const id of historyScrollIds)if(id!=="analysis-ranking-wrap")$(id)?.addEventListener("scroll",()=>rememberReviewScroll(id));
-  // Restore a nested table offset even if its disclosure was closed when
-  // the dialog was reopened.
+  $("replay-live").addEventListener("click",returnToLive);
+  $("analysis-table-wrap").addEventListener("scroll",()=>rememberReviewScroll("analysis-table-wrap"));
   for(const id of ["replay-analysis","analysis-results"])$(id).addEventListener("toggle",()=>{
     restoreReviewScroll("analysis-table-wrap");restoreReviewScroll("analysis-ranking-wrap");
   });
   for(const id of ["new-game-dialog","rules","import-dialog","export-dialog"])$(id).addEventListener("close",()=>{syncHandover();schedule();});
-  // Disabling or hiding a focused Analysis control can leave the native
-  // dialog open but move activeElement to body. Such key events never pass
-  // through the dialog. Capture the replay shortcut at the document instead.
   document.addEventListener("keydown",e=>{
-    if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;
-    if(!$("history-dialog").open||!replayAt||privacyLocked()||
-      (e.key!=="ArrowLeft"&&e.key!=="ArrowRight"))return;
-    e.preventDefault();
-    stepReplay(e.key==="ArrowRight"?1:-1,true);
-  },true);
-  $("history-dialog").addEventListener("keydown",e=>{
-    if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||editingText(e.target)||e.target?.closest?.("#replay-analysis"))return;
-    const delta=e.key==="ArrowRight"||e.key==="ArrowDown"?1:e.key==="ArrowLeft"||e.key==="ArrowUp"?-1:0;
-    const jumpKey=["Home","End","PageUp","PageDown"].includes(e.key);
-    if(!delta&&!jumpKey)return;
-    e.preventDefault();
-    if(replayAt&&!jumpKey){stepReplay(delta,true);return;}
-    const list=$("history"),button=e.target.closest?.("button[data-step]")||list.querySelector(".replay-start");
-    const focused=button&&list.contains(button)?{round:Number(button.dataset.round),step:Number(button.dataset.step)}:null;
-    const target=jumpKey?globalThis.HanamikojiReplay.jump(replay.locations(),replayAt??focused,e.key):delta>0?focused:null;
-    if(target)openReplay(target.round,target.step);
+    if(e.defaultPrevented||e.isComposing||e.metaKey||e.altKey||e.shiftKey||editingText(e.target)||privacyLocked()||document.querySelector("dialog[open]"))return;
+    // Ordinary live-page arrow scrolling remains available outside the timeline.
+    const onTimeline=e.target===$("history")||$("history").contains(e.target)||e.target===$("replay-prev")||e.target===$("replay-next");
+    if(!replayAt&&!onTimeline&&e.key!=="ArrowLeft")return;
+    if(e.key==="ArrowLeft"||e.key==="ArrowRight"){
+      e.preventDefault();
+      if(e.ctrlKey){
+        const at=Review.jump(replay.locations(),visiblePosition(),e.key==="ArrowLeft"?"PageUp":"PageDown");
+        if(at)openReplay(at.round,at.step);
+      }else stepReplay(e.key==="ArrowLeft"?-1:1,onTimeline);
+    }else if(!e.ctrlKey&&(e.key==="Home"||e.key==="End")){
+      const at=Review.jump(replay.locations(),visiblePosition(),e.key);
+      if(at){e.preventDefault();openReplay(at.round,at.step);}
+    }
   },true);
   document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>$(b.dataset.close).close()));
   // Side windows use the actual panel edge, including scrollbar and narrow layouts.

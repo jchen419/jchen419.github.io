@@ -3,7 +3,7 @@
 (function(root){
   const proofLabels={"missed-guaranteed-win":"Missed guaranteed win · loss possible","missed-immediate-win":"Missed guaranteed win · continuation possible","risked-immediate-loss":"Risked immediate loss","no-proof-found":"No proven mistake"};
   const finding=d=>d.proof.status==="checked"&&d.proof.classification!=="no-proof-found";
-  function create({select,moveDisplay,onRankingOpen=()=>{},onRankingScroll=()=>{},judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
+  function create({select,moveDisplay,onRankingOpen=()=>{},onRankingScroll=()=>{},onReportChange=()=>{},judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
     const A=root.HanamikojiAnalysis,$=id=>document.getElementById(id),get=id=>$("analysis-"+id);
     const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
     const primary=get("judge1"),secondary=get("judge2"),runButton=get("run"),cancelButton=get("cancel"),exportButton=get("export"),status=get("status"),
@@ -170,8 +170,9 @@
       const filter=get("filter").value,showJudges=report.summary.judges.length>0;
       for(const d of report.decisions){
         if(filter==="disagree"&&!d.judges.some(j=>!j.agrees)||filter==="proof"&&!finding(d))continue;
-        const tr=el("tr"),when=el("td"),go=el("button","R"+d.round+" · "+(d.step+1),"analysis-jump");
-        go.type="button";go.title="Replay this decision";
+        const frame=match.replay.get(d.round,d.step+1,d.seat,false),info=root.HanamikojiReplay?.turnInfo(frame?.human.events??[],d.step+1);
+        const tr=el("tr"),when=el("td"),go=el("button","R"+d.round+" · "+(info?info.turn+(info.kind==="choice"?" ↳":""):d.step+1),"analysis-jump");
+        go.type="button";go.title=info?"Replay round "+d.round+" · "+info.label:"Replay this decision";
         go.addEventListener("click",()=>select?.(d.round,d.step+1));
         rowRefs.push({d,tr,go});
         when.append(go);
@@ -198,6 +199,7 @@
       }
     }
     function renderReport(){
+      onReportChange(report);
       const results=get("results"),stats=get("stats");results.hidden=!report;stats.replaceChildren();
       if(!report){rowRefs=[];get("rows").replaceChildren();get("summary-note").textContent="";renderSelected();controls();return;}
       const s=report.summary;
