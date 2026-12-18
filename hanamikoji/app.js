@@ -1207,7 +1207,7 @@
       // A one-pixel reserve absorbs subpixel rounding. Keep a readable
       // minimum; exceptionally cramped windows may still need scrolling.
       const ideal=Math.max(32,Math.min(cap,Math.floor((viewport-total+portrait.height-1)*108/154)));
-      if(Math.abs(ideal-portrait.width)<1.1)break;
+      if(total<=viewport&&Math.abs(ideal-portrait.width)<1.1)break;
       const value=ideal+"px";
       if(shell.style.getPropertyValue("--fit-portrait-w")===value)break;
       shell.style.setProperty("--fit-portrait-w",value);
