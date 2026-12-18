@@ -100,6 +100,7 @@ function oneStep(){clicks("playback-step");check(timers.size===1,"Exactly one pe
 module.exports=(async()=>{
   check(!storage.has(S.legacyKey)&&eq(current().players,["local","0.1"]),"One-time autosave migration");
   check(current().state.starter===0,"Migrated starter preserved");
+  check(I.scoreText({scores:[{points:11,favors:4},{points:5,favors:1}]},0)==="11 pts, 4 suits"&&I.scoreText({scores:[{points:11,favors:4},{points:5,favors:1}]},1)==="5 pts, 1 suit","Points-first score format and singular suit");
   press("A");check($("animation-toggle").getAttribute("aria-pressed")==="false","A toggles animations");
   press("a",{target:{closest:()=>true}});check($("animation-toggle").getAttribute("aria-pressed")==="false","Shortcut leaves text editing alone");
   let musicClicks=0;$("music-toggle").addEventListener("click",()=>musicClicks++);press("m");check(musicClicks===1,"M toggles music");

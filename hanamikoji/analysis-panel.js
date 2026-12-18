@@ -46,9 +46,13 @@
       if(!d.judges.length)box.append(el("span","No judge","analysis-detail"));
       for(const j of d.judges){
         const b=el("div",undefined,"analysis-judge");
-        b.append(el("span",j.name,"analysis-detail"),el("span",j.agrees?"Agrees":"Disagrees","analysis-badge "+(j.agrees?"agree":"risk")),el("div",j.recommended));
-        if(Number.isFinite(j.rawScoreDifference))b.append(el("span","Raw score: "+j.playedScore.toFixed(3)+" → "+j.recommendedScore.toFixed(3),"analysis-detail"));
-        b.append(el("span",j.mode,"analysis-detail"));box.append(b);
+        b.append(el("span",j.name,"analysis-detail analysis-judge-name"),el("span",j.agrees?"Agrees":"Disagrees","analysis-badge "+(j.agrees?"agree":"risk")));
+        if(!j.agrees)b.append(el("strong",j.recommended,"analysis-recommendation"));
+        if(Number.isFinite(j.rawScoreDifference)){
+          const score=j.agrees?j.playedScore.toFixed(3):j.playedScore.toFixed(3)+" → "+j.recommendedScore.toFixed(3);
+          b.append(el("span","Raw score: "+score,"analysis-detail analysis-judge-score"));
+        }
+        b.append(el("span",j.mode,"analysis-detail analysis-judge-mode"));box.append(b);
       }
       return box;
     }

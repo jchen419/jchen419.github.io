@@ -90,6 +90,17 @@ async function main(){
   check(!$("analysis-results").hidden&&!$("analysis-export").disabled&&$("analysis-selected").textContent.includes("Played:"),"Selected move shown");
   check($("analysis-selected").textContent.includes("Exact check: final decisions only")&&$("analysis-selected").textContent.includes(judge.name),"Earlier move explains limited proof coverage while retaining judge advice");
   check($("analysis-rows").children.length===24,"Full report table");
+  // Judge recommendations are only shown when they differ from the played
+  // move. Equal raw scores remain available without a redundant arrow.
+  let agreements=0,disagreements=0;
+  for(let i=0;i<report.decisions.length;i++){
+    const d=report.decisions[i],judgeRow=$("analysis-rows").children[i].children[3].children[0].children[0],j=d.judges[0];
+    const recommendation=judgeRow.children.find(e=>e.className==="analysis-recommendation");
+    const score=judgeRow.children.find(e=>e.className?.includes("analysis-judge-score"));
+    if(j.agrees){agreements++;check(!recommendation,"Agreement omits repeated move");if(score)check(!score.textContent.includes("→"),"Agreement shows raw score once");}
+    else{disagreements++;check(recommendation?.textContent===j.recommended,"Disagreement highlights recommended move");if(score)check(score.textContent.includes("→"),"Disagreement retains both raw scores");}
+  }
+  check(agreements>0&&disagreements>0,"Both agreement and disagreement formatting exercised");
   $("analysis-rows").children[1].children[0].children[0].fire("click");
   check(eq(jumps,[[1,2]]),"Report link navigates to correct post-decision frame");
   panel.update(fixture,{round:1,step:2},true);

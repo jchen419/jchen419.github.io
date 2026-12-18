@@ -3,7 +3,7 @@
 globalThis.HanamikojiIO=(function(E,S){
   const itemNames=Object.freeze(["Scroll","Flute","Fan","Shamisen","Umbrella","Tea set","Flowers"]);
   const person=p=>p===0?"You":"Opponent";
-  const scoreText=(v,p)=>v.scores[p].favors+" suit"+(v.scores[p].favors===1?"":"s")+" · "+v.scores[p].points+" pts";
+  const scoreText=(v,p)=>v.scores[p].points+" pts, "+v.scores[p].favors+" suit"+(v.scores[p].favors===1?"":"s");
   const complete=v=>v.phase==="roundEnd"||v.phase==="gameOver";
   const historyTitle=r=>"Round "+r.round+(complete(r)?" · Complete":" · In progress");
   const historySummary=(r,names=["You","Opponent"])=>names[r.starter]+" started"+(complete(r)?" · "+names[0]+": "+scoreText(r,0)+" · "+names[1]+": "+scoreText(r,1):"");

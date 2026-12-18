@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
-<link rel="stylesheet" href="style.css?v=2.0.1-analysis2">
+<link rel="stylesheet" href="style.css?v=2.0.1-analysis3">
 <script defer src="engine.js?v=2.0.0"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -16,7 +16,7 @@
 <script defer src="bot-v0.5.js?v=0.5"></script>
 <script defer src="replay.js?v=2.0.0"></script>
 <script defer src="match-save.js?v=2.0.0-neural1"></script>
-<script defer src="match-io.js?v=2.0.0"></script>
+<script defer src="match-io.js?v=2.0.0-analysis3"></script>
 <script defer src="turn-codec.js?v=2.0.0-neural1"></script>
 <script defer src="online-game.js?v=2.0.0"></script>
 <script defer src="online-peer.js?v=2.0.0"></script>
@@ -24,7 +24,7 @@
 <script defer src="selection.js?v=2.0.0"></script>
 <script defer src="neural/adapter.js?v=3"></script>
 <script defer src="game-analysis.js?v=1"></script>
-<script defer src="analysis-panel.js?v=2"></script>
+<script defer src="analysis-panel.js?v=3"></script>
 <script defer src="app.js?v=2.0.0-analysis2"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
@@ -178,7 +178,7 @@
     <p class="muted small analysis-note">Completed rounds only. Exact checks cover the final action and its response, if any. Judges see the information available before each move; disagreement is not proof of a mistake.</p>
     <p id="analysis-status" class="muted small" role="status" aria-live="polite"></p>
     <div id="analysis-selected" aria-label="Selected move analysis"></div>
-    <details id="analysis-results" class="analysis-results" hidden open>
+    <details id="analysis-results" class="analysis-results" hidden>
       <summary>Match report</summary>
       <div id="analysis-stats" class="analysis-stats"></div>
       <p id="analysis-summary-note" class="muted small"></p>
