@@ -25,7 +25,11 @@
     }
     function proofContent(d){
       const frag=el("div",undefined,"analysis-proof");
-      if(d.proof.status!=="checked"){frag.append(el("span","Not checked · earlier decision","analysis-badge"));return frag;}
+      if(d.proof.status!=="checked"){
+        const badge=el("span","Exact check: final decisions only","analysis-badge");
+        badge.title="The proof checker covers the final action of a round and any response to that action. Earlier moves may still have judge recommendations.";
+        frag.append(badge);return frag;
+      }
       const p=d.proof,cls=p.classification;
       frag.append(el("span",proofLabels[cls],"analysis-badge"+(cls==="missed-guaranteed-win"?" proven":finding(d)?" risk":"")));
       if(p.alternative)frag.append(el("span","Alternative: "+p.alternative,"analysis-detail"));

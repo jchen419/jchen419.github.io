@@ -382,7 +382,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 
 /* Analysis belongs below the complete replay board and its hidden-card row. */
 .replay-analysis{border-top:1px solid #465b7799;margin-top:5px;padding:9px 0 12px;min-width:0;font-size:.82rem;line-height:1.35}
-.replay-analysis>h3{font-size:.95rem;margin:0 0 4px;color:var(--accent)}
+#replay-analysis>summary{font-size:.95rem;font-weight:600;margin:0 0 4px;color:var(--accent)}
 .replay-analysis .replay-event{border:0;margin:0 0 8px;padding:0;min-height:0}
 .analysis-controls{display:flex;align-items:flex-end;flex-wrap:wrap;gap:7px;margin:6px 0}
 .analysis-controls label{display:flex;flex:1 1 126px;min-width:0;flex-direction:column;gap:3px;font-size:.72rem;color:#c8d5e7}
@@ -418,3 +418,5 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .analysis-table .analysis-current{background:#30435a}
 .analysis-jump{font:inherit;color:var(--accent);text-decoration:underline;text-underline-offset:2px;border:0;background:transparent;padding:2px;cursor:pointer}
 @media(max-width:400px){.analysis-controls label{flex-basis:110px}.analysis-buttons{width:100%}.analysis-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+#history .history-round-result{margin:8px 0 0;padding-top:6px;border-top:1px solid #465b7799}

@@ -136,7 +136,8 @@ module.exports=(async()=>{
   const plainNames=ids=>ids.map(id=>{const i=E.suitOf(id);return E.suits[i].label+" ("+I.itemNames[i]+")";}).join(", ");
   function auditHistory(s,p){
     const label=seat=>"Player "+(seat===(s.starter^((s.round-1)%2))?1:2);
-    const rows=$("history").children.at(-1).children[2].children;
+    const block=$("history").children.at(-1),rows=block.children[2].children;
+    check(block.children.length===3&&block.children[1].textContent===label(s.starter)+" started","Unscored rounds show starter only and no result footer");
     check(s.events.length===0||rows.length===s.events.length,"History event count matches engine");
     clicks("history-toggle");check($("history-dialog").open,"Current player may open history");
     const snapshots=current().replay;
@@ -202,7 +203,11 @@ module.exports=(async()=>{
     }
     check(guard<20&&["roundEnd","gameOver"].includes(current().state.phase)&&!$("handover-dialog").open,"Round completes without extra handoff");
     check(handoffCount-baseline===expectedHandoffs,"Actual handoff count equals the minimum for manual decisions");
-    const end=current().state;
+    const end=current().state,block=$("history").children.at(-1),footer=block.children.at(-1);
+    check(block.children.length===4&&block.children[2].children.length===13&&footer.className.includes("history-round-result"),"Round score follows all 13 history events");
+    const result=E.view(end,lastViewer),other=1-lastViewer;
+    check(block.children[1].textContent==="Player "+(end.starter===starter?1:2)+" started"&&
+      footer.textContent==="Player "+(lastViewer===starter?1:2)+": "+I.scoreText(result,lastViewer)+" · Player "+(other===starter?1:2)+": "+I.scoreText(result,other),"Round footer uses the current viewer's player names and correct scores");
     if(end.phase==="roundEnd"){
       const nextStarter=1-end.starter,same=lastViewer===nextStarter;
       if(same){sameSeatNextRound++;check($("result-panel").children.at(-1).textContent.includes("Player "+(lastViewer===starter?1:2)),"Same player gets a named next-round button");}

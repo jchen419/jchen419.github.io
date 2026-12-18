@@ -88,6 +88,7 @@ async function main(){
   check(!$("analysis-run").disabled,"Complete match enabled");
   const report=await panel.run();check(report.summary.decisions===24&&loaded.length===1,"Embedded report");
   check(!$("analysis-results").hidden&&!$("analysis-export").disabled&&$("analysis-selected").textContent.includes("Played:"),"Selected move shown");
+  check($("analysis-selected").textContent.includes("Exact check: final decisions only")&&$("analysis-selected").textContent.includes(judge.name),"Earlier move explains limited proof coverage while retaining judge advice");
   check($("analysis-rows").children.length===24,"Full report table");
   $("analysis-rows").children[1].children[0].children[0].fire("click");
   check(eq(jumps,[[1,2]]),"Report link navigates to correct post-decision frame");

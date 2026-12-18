@@ -125,7 +125,7 @@
   }
   const shownBotVersion=p=>players[p]==="0.6"&&neuralFallback?"0.5 (fallback)":players[p];
   const palette=["#c5ad53","#b09bc7","#ba5443","#d99b45","#7d9fc9","#87ae55","#d9a0c1"];
-  const {itemNames,scoreText,historyTitle,historySummary}=IO;
+  const {itemNames,scoreText,historyTitle}=IO;
   function actionIcon(n,k){n.style.setProperty("--action-position",((k-1)*100/3)+"%");}
   function paint(node,index){node.style.setProperty("--suit",palette[index]);node.style.setProperty("--art-position",(index*100/6)+"%");}
   const seatName=p=>localTwo()||spectator()?"Player "+playerNumber(p):p===0?"You":"Opponent";
@@ -348,7 +348,7 @@
       start.dataset.round=r.round;start.dataset.step=0;
       start.addEventListener("click",()=>openReplay(r.round,0));
       const heading=el("div","history-round-heading");heading.append(title,start);
-      block.append(heading,el("p","muted small",historySummary(r,names())));
+      block.append(heading,el("p","muted small",name(r.starter)+" started"));
       const events=el("ol","");
       const other=spectator()&&r.round===state.round?E.view(state,1):null;
       r.events.forEach((e,i)=>{
@@ -362,6 +362,10 @@
       });
       if(r.events.length===0)events.append(el("li","empty","No actions yet."));
       block.append(events);
+      // A completed round's result belongs after its scoring/reveal event.
+      if(r.phase==="roundEnd"||r.phase==="gameOver"){
+        block.append(el("p","muted small history-round-result",name(0)+": "+scoreText(r,0)+" · "+name(1)+": "+scoreText(r,1)));
+      }
       return block;
     }));
     if(dialog.open){
