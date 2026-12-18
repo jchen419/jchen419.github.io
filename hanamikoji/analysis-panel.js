@@ -249,6 +249,9 @@
       if(!match||!completedCount||busy)return;
       const k=cacheKey(),existing=cache.get(k);
       if(existing){report=existing;chooseReport({compact:true});return existing;}
+      // Move focus before controls() disables the clicked Analyze button.
+      // Otherwise Chromium can drop focus to body before settings collapses.
+      if(settings.contains?.(document.activeElement))settingsTitle.focus?.({preventScroll:true});
       const job={canceled:false};busy=job;const source=match,selectedVersions=versions();
       report=null;setSettingsOpen(true);renderReport();say("Loading selected judges…");controls();
       const active=()=>busy===job&&!job.canceled;
@@ -263,7 +266,7 @@
           if(active()){say("Analyzing "+n+" / "+total+" decisions…");await yieldControl();}
         }});
         if(!active()||!result)return;
-        cache.set(k,result);report=result;say("Analysis ready. Select any recorded move.");renderReport();setSettingsOpen(false);return result;
+        cache.set(k,result);report=result;say("Analysis ready. Select any recorded move.");setSettingsOpen(false);renderReport();return result;
       }catch(e){if(active()){report=null;setSettingsOpen(true);say("Analysis unavailable: "+(e.message||String(e)),true);renderReport();}}
       finally{if(active()){busy=null;controls();}}
     }

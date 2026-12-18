@@ -10,7 +10,7 @@ for(const version of ["01","02","03","04","05"])globalThis["HanamikojiBotV"+vers
   choose(v){observed.push(v);return 0;}
 };
 const nodes=new Map(),storage=new Map(),timers=new Map(),workers=[];
-let timerId=0,frameId=0,handoffCount=0;const docEvents={},markerOrder=[],frames=new Map();
+let timerId=0,frameId=0,handoffCount=0;const docEvents={},docCaptureEvents={},markerOrder=[],frames=new Map();
 const runFrame=now=>{const pending=[...frames.values()];frames.clear();for(const f of pending)f(now);};
 globalThis.setTimeout=(fn,delay)=>{const id=++timerId;timers.set(id,{fn,delay});return id;};
 globalThis.clearTimeout=id=>timers.delete(id);
@@ -23,7 +23,7 @@ class FakeElement{
     this.classList={add:x=>classes.add(x),remove:x=>classes.delete(x),contains:x=>classes.has(x),toggle:(x,on)=>on?classes.add(x):classes.delete(x)};
     this.setAttribute=(k,v)=>attrs[k]=v;this.removeAttribute=k=>delete attrs[k];this.getAttribute=k=>attrs[k]??null;
     this.addEventListener=(k,f)=>(listeners[k]??=[]).push(f);
-    this.fire=k=>{if(k==="click"&&this.disabled)return;for(const f of listeners[k]??[])f({target:this,currentTarget:this,preventDefault(){}});};
+    this.fire=(k,extra={})=>{if(k==="click"&&this.disabled)return;const event={target:this,currentTarget:this,preventDefault(){this.defaultPrevented=true;},...extra};for(const f of listeners[k]??[])f(event);return event;};
   }
   click(){this.fire('click');}
   append(...xs){this.childNodes.push(...xs);}
@@ -38,7 +38,7 @@ class FakeElement{
   querySelector(sel){return this.querySelectorAll(sel)[0]??null;}
   querySelectorAll(sel){const m=sel?.match(/^\[data-card-id="(\d+)"\]$/),cls=sel?.startsWith(".")?sel.slice(1):null;
     const all=n=>n.childNodes?.flatMap(x=>[x,...all(x)])??[];
-    return all(this).filter(n=>m?n.dataset?.cardId===m[1]:cls?n.className?.split(" ").includes(cls):false);
+    return all(this).filter(n=>sel==="[data-step]"?n.dataset?.step!==undefined:m?n.dataset?.cardId===m[1]:cls?n.className?.split(" ").includes(cls):false);
   }
   getContext(type){
     if(this.tag!=="canvas"||type!=="2d")return null;
@@ -65,7 +65,7 @@ class FakeContext{
 globalThis.Element=FakeElement;
 function $(id){if(!nodes.has(id))nodes.set(id,new FakeElement());return nodes.get(id);}
 globalThis.document={body:new FakeElement("body"),getElementById:$,createElement:tag=>new FakeElement(tag),createTextNode:text=>({textContent:text}),activeElement:null,
-  addEventListener(k,f){(docEvents[k]??=[]).push(f);},querySelectorAll(){return [];},querySelector(sel){return sel==="dialog[open]"?[...nodes.values()].find(x=>x.tag==="dialog"&&x.open)??null:null;}};
+  addEventListener(k,f,options){(options===true||options?.capture?docCaptureEvents:docEvents)[k]??=[];(options===true||options?.capture?docCaptureEvents:docEvents)[k].push(f);},querySelectorAll(){return [];},querySelector(sel){return sel==="dialog[open]"?[...nodes.values()].find(x=>x.tag==="dialog"&&x.open)??null:null;}};
 globalThis.window={innerWidth:1920,innerHeight:1080,devicePixelRatio:3,requestAnimationFrame:f=>{const id=++frameId;frames.set(id,f);return id;},cancelAnimationFrame:id=>frames.delete(id),addEventListener(){},matchMedia:()=>({matches:false}),history:{replaceState(){location.hash="";}}};
 globalThis.location={hash:"",href:"file:///hanamikoji/index.html",protocol:"file:"};
 Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
@@ -88,7 +88,7 @@ function checkArrival(id,hand,drawn){
   const slot=$(id).children[expected.indexOf(null)];
   check(slot.dataset.cardId===undefined&&slot.getAttribute("aria-hidden")==="true","Placeholder exposes no card ID or accessible identity");
 }
-const press=(key,extra={})=>{const event={key,preventDefault(){this.defaultPrevented=true;},...extra};for(const f of docEvents.keydown??[])f(event);return event;};
+const press=(key,extra={})=>{const event={key,target:document.activeElement,preventDefault(){this.defaultPrevented=true;},...extra};for(const f of docCaptureEvents.keydown??[])f(event);for(const f of docEvents.keydown??[])f(event);return event;};
 const descendants=n=>n.children.flatMap(c=>c.children?[c,...descendants(c)]:[c]);
 const offerIds=()=>descendants($("choice-panel")).filter(n=>n.dataset?.cardId!==undefined).map(n=>Number(n.dataset.cardId)).sort((a,b)=>a-b);
 const tableCounts=()=>[2,0].map(row=>$("board").children.map(col=>col.children[row].children.length));
@@ -435,7 +435,7 @@ module.exports=(async()=>{
   check(new Set(origins.map(p=>p.join(","))).size===3&&origins.every(([x,y])=>x>0&&x<window.innerWidth&&y>0&&y<window.innerHeight),"Three separate in-viewport bursts");
   runFrame(2050*10+850);check(fireworks()===loopingCanvas&&frames.size===1&&timers.size===0,"Repeated cycles never accumulate frames or timers");
   const click={preventDefault(){throw Error("Celebration intercepted click");},stopPropagation(){throw Error("Celebration stopped click");}};
-  for(const f of docEvents.click??[])f(click);
+  for(const f of [...(docCaptureEvents.click??[]),...(docEvents.click??[])])f(click);
   check(!fireworks()&&timers.size===0&&frames.size===0,"Next click dismisses fireworks without consuming interaction");
   clicks("history-toggle");$("history-dialog").close();check(!fireworks(),"Repainting a final result does not celebrate again");
   paste(I.exportGame(["local","0.1"],wins[0],[],[],17));chooseLast();await settleToFireworks(true);
@@ -495,9 +495,22 @@ module.exports=(async()=>{
   // every scroll offset when the native dialog becomes display:none.
   const historyDialog=$("history-dialog"),historyList=$("history"),table=$("analysis-table-wrap"),layout=$("history-layout");
   const finalPosition=review.replay.locations().find(l=>l.step===12);
-  historyList.children[finalPosition.round-1].children[2].children[finalPosition.step-1].children.find(n=>n.className==="history-event").fire("click");
+  // Reproduce the first-open sequence, not just a direct click on a move.
+  clicks("history-replay"); // Explicitly return to the History-only pane.
+  const firstStart=historyList.children[0].children[0].children[1];
+  const originalContains=historyList.contains;
+  historyList.contains=n=>n===firstStart;
+  firstStart.closest=sel=>sel==="button[data-step]"?firstStart:null;
+  firstStart.focus();
+  historyDialog.fire("keydown",{key:"ArrowRight",target:firstStart});
+  check(!panel.hidden&&$("replay-position").textContent.startsWith("Round 1 · Start"),"Right opens Replay from first History entry");
+  historyList.contains=originalContains;delete firstStart.closest;
   analysis.open=true;$("analysis-judge1").value="0.5";$("analysis-judge1").fire("change");
-  clicks("analysis-run");
+  const settings=$("analysis-settings"),run=$("analysis-run"),settingsContains=settings.contains;
+  settings.contains=n=>n===run||n===$("analysis-settings-title");
+  run.focus();clicks("analysis-run");
+  check(document.activeElement===$("analysis-settings-title"),"Move focus before disabling Analyze button");
+  settings.contains=settingsContains;
   clicks("history-close");
   check(!historyDialog.open&&!$("analysis-cancel").hidden,"Running analysis continues after dismissal");
   for(let i=0;i<120&&$("analysis-export").disabled;i++){
@@ -506,6 +519,65 @@ module.exports=(async()=>{
   check(!historyDialog.open&&!$("analysis-export").disabled,"Report completed while History hidden");
   clicks("history-toggle");
   check(!$("analysis-results").hidden&&analysis.open,"Reopening shows analysis completed while hidden");
+
+  // Horizontal arrows must work even when the last click was in Analysis.
+  const locations=review.replay.locations();
+  const historyButton=at=>historyList.querySelectorAll("[data-step]").find(n=>Number(n.dataset.round)===at.round&&Number(n.dataset.step)===at.step);
+  function selectFrame(at){historyButton(at).fire("click");}
+  function keyFrom(target,key,extra={}){
+    target.focus();
+    const e=press(key,{target,...extra});
+    // Body focus bypasses the dialog in a real browser. Other targets may
+    // bubble/capture there; a handled document shortcut must not step twice.
+    return target!==document.body?historyDialog.fire("keydown",e):e;
+  }
+  const from=locations.findIndex(l=>l.round===finalPosition.round&&l.step===finalPosition.step);
+  // Native focus can escape to BODY when a focused control is disabled,
+  // hidden or replaced. Do not deliver these events to the dialog handler.
+  check($("replay-position").textContent.startsWith("Round 1 · Start"),"Initial keyboard-opened frame remains selected after analysis");
+  check(keyFrom(document.body,"ArrowRight").defaultPrevented&&document.activeElement===historyButton(locations[1]),"Arrow from body after Analyze steps and restores History focus");
+  check(keyFrom(document.body,"ArrowLeft").defaultPrevented&&document.activeElement===historyButton(locations[0]),"Body focus can step back too");
+  for(const target of [$("analysis-judge1"),$("analysis-judge2"),$("analysis-filter"),$("analysis-settings-title"),$("analysis-export"),table]){
+    target.closest=()=>true; // Models an Analysis control, including a select.
+    selectFrame(locations[from]);
+    const beforeScroll=panel.scrollTop;
+    const forward=keyFrom(target,"ArrowRight");
+    check(forward.defaultPrevented&&document.activeElement===historyButton(locations[from+1])&&$("replay-position").textContent.startsWith("Round "+locations[from+1].round+" · Move "+locations[from+1].step),"Right arrow from Analysis steps and focuses the next History entry");
+    check(panel.scrollTop===beforeScroll,"Keyboard focus does not scroll Replay");
+    const back=keyFrom(target,"ArrowLeft");
+    check(back.defaultPrevented&&document.activeElement===historyButton(locations[from]),"Left arrow from Analysis steps back and focuses History");
+    const up=keyFrom(target,"ArrowUp");
+    check(!up.defaultPrevented&&document.activeElement===target,"Up arrow remains available to Analysis controls");
+    const modified=keyFrom(target,"ArrowRight",{ctrlKey:true});
+    check(!modified.defaultPrevented&&document.activeElement===target,"Modified arrow retains normal browser behavior");
+    delete target.closest;
+  }
+
+  // Alternate horizontal and vertical arrows without clicking another
+  // control. The focused row must always be the selected row, otherwise
+  // the previous row shows a second keyboard-focus outline.
+  selectFrame(locations[4]);
+  function checkArrowFocus(target,key,at){
+    const event=keyFrom(target,key);
+    const button=historyButton(at);
+    check(event.defaultPrevented&&document.activeElement===button&&button.classList.contains("replay-selected"),"Arrow "+key+" follows replay selection with focus");
+    check(historyList.querySelectorAll("[data-step]").filter(n=>n.classList.contains("replay-selected")).length===1,"Only one replay selection");
+  }
+  checkArrowFocus(table,"ArrowLeft",locations[3]);
+  checkArrowFocus(document.activeElement,"ArrowUp",locations[2]);
+  checkArrowFocus(document.activeElement,"ArrowRight",locations[3]);
+  checkArrowFocus(document.activeElement,"ArrowDown",locations[4]);
+  selectFrame(locations[0]);
+  check(keyFrom($("analysis-filter"),"ArrowLeft").defaultPrevented&&document.activeElement===historyButton(locations[0]),"First-frame boundary restores History focus");
+  checkArrowFocus(document.activeElement,"ArrowUp",locations[0]);
+  selectFrame(locations.at(-1));
+  check(keyFrom(table,"ArrowRight").defaultPrevented&&document.activeElement===historyButton(locations.at(-1)),"Last-frame boundary restores History focus");
+  checkArrowFocus(document.activeElement,"ArrowDown",locations.at(-1));
+  selectFrame(locations[from]);
+  window.matchMedia=q=>({matches:q==="(max-width:759px)"});
+  check(keyFrom($("analysis-filter"),"ArrowLeft").defaultPrevented&&document.activeElement===panel&&$("replay-position").textContent.startsWith("Round "+locations[from-1].round+" · Move "+locations[from-1].step),"Narrow Replay steps and focuses visible pane");
+  window.matchMedia=()=>({matches:false});
+  selectFrame(locations[from]);
   $("analysis-settings").open=true;$("analysis-results").open=true;
   const rows=$("analysis-rows").children.slice(),selectedNodes=result.children.slice(),listNodes=historyList.children.slice();
   const cert=rows.flatMap(descendants).find(n=>n.tag==="details");
@@ -537,6 +609,7 @@ module.exports=(async()=>{
   check(table.scrollLeft===offsets.at(-1).left,"Nested table offset restored when disclosure reopens");
   historyDialog.close=originalClose;
   clicks("history-close");
+  check(!keyFrom(document.body,"ArrowRight").defaultPrevented&&$("replay-position").textContent===retainedPosition,"Hidden retained Replay does not capture page arrows");
   start("0.1","0.2");
   check(panel.hidden&&!analysis.open&&!$("analysis-results").open&&$("analysis-results").hidden&&$("analysis-rows").children.length===0,"New game clears old review and report");
   clicks("history-toggle");

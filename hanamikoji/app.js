@@ -438,11 +438,12 @@
     markReplay(false);
   }
   function markReplay(scroll){
-    const list=$("history");
+    const list=$("history");let selectedButton=null;
     for(const b of list.querySelectorAll("[data-step]")){
       const active=!!replayAt&&Number(b.dataset.round)===replayAt.round&&Number(b.dataset.step)===replayAt.step;
       b.classList.toggle("replay-selected",active);
       if(active){
+        selectedButton=b;
         b.setAttribute("aria-current","step");
         if(scroll&&list.clientHeight>0){
           const a=b.getBoundingClientRect(),r=list.getBoundingClientRect();
@@ -451,6 +452,7 @@
         }
       }else b.removeAttribute("aria-current");
     }
+    return selectedButton;
   }
   function replayCards(id,ids,count,description){
     const box=$(id);box.replaceChildren();
@@ -566,10 +568,19 @@
     $("replay-analysis").open=false;
     for(const id of historyScrollIds){const node=$(id);if(node){node.scrollTop=0;node.scrollLeft=0;}}
   }
-  function stepReplay(delta){
-    if(!replayAt)return;
+  function stepReplay(delta,focusHistory=false){
+    if(!replayAt||privacyLocked())return;
     const locs=replay.locations(),i=locs.findIndex(x=>x.round===replayAt.round&&x.step===replayAt.step);
-    if(locs[i+delta]){replayAt=locs[i+delta];renderReplay();markReplay(true);}
+    if(locs[i+delta]){replayAt=locs[i+delta];renderReplay();}
+    else if(!focusHistory)return;
+    const button=markReplay(true);
+    if(focusHistory){
+      // The history list is not rendered on narrow expanded layouts.
+      // Keep keyboard navigation in Replay there instead of focusing a
+      // hidden element or changing the visible pane.
+      const target=!narrowHistory()&&button&&(!button.getClientRects||button.getClientRects().length)?button:$("replay-panel");
+      target.focus({preventScroll:true});
+    }
   }
   function updateHandover(){
     const p=actor();
@@ -1207,18 +1218,28 @@
     restoreReviewScroll("analysis-table-wrap");restoreReviewScroll("analysis-ranking-wrap");
   });
   for(const id of ["new-game-dialog","rules","import-dialog","export-dialog"])$(id).addEventListener("close",()=>{syncHandover();schedule();});
+  // Disabling or hiding a focused Analysis control can leave the native
+  // dialog open but move activeElement to body. Such key events never pass
+  // through the dialog. Capture the replay shortcut at the document instead.
+  document.addEventListener("keydown",e=>{
+    if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;
+    if(!$("history-dialog").open||!replayAt||privacyLocked()||
+      (e.key!=="ArrowLeft"&&e.key!=="ArrowRight"))return;
+    e.preventDefault();
+    stepReplay(e.key==="ArrowRight"?1:-1,true);
+  },true);
   $("history-dialog").addEventListener("keydown",e=>{
-    if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||editingText(e.target)||e.target?.closest?.("#replay-analysis"))return;
+    if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||editingText(e.target)||e.target?.closest?.("#replay-analysis"))return;
     const delta=e.key==="ArrowRight"||e.key==="ArrowDown"?1:e.key==="ArrowLeft"||e.key==="ArrowUp"?-1:0;
     const jumpKey=["Home","End","PageUp","PageDown"].includes(e.key);
     if(!delta&&!jumpKey)return;
     e.preventDefault();
-    if(replayAt&&!jumpKey){stepReplay(delta);return;}
+    if(replayAt&&!jumpKey){stepReplay(delta,true);return;}
     const list=$("history"),button=e.target.closest?.("button[data-step]")||list.querySelector(".replay-start");
     const focused=button&&list.contains(button)?{round:Number(button.dataset.round),step:Number(button.dataset.step)}:null;
     const target=jumpKey?globalThis.HanamikojiReplay.jump(replay.locations(),replayAt??focused,e.key):delta>0?focused:null;
     if(target)openReplay(target.round,target.step);
-  });
+  },true);
   document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>$(b.dataset.close).close()));
   // Side windows use the actual panel edge, including scrollbar and narrow layouts.
   const boardPanel=document.querySelector(".shell .board-panel");

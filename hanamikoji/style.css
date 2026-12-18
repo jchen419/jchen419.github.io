@@ -72,6 +72,8 @@ body{color:var(--ink);line-height:1.3;background-color:var(--bg);background-imag
 .history-event:hover,.history-event:focus-visible,.replay-start:hover,.replay-selected{background:#40536f}
 .history-event:hover::after,.history-event:focus-visible::after,.history-event.replay-selected::after{opacity:1}
 .replay-selected{box-shadow:inset 2px 0 var(--gold)}
+/* The selected replay position already has a visible highlight. Avoid a second focus ring on that same History button. */
+#history button.replay-selected:focus-visible{outline:none}
 .replay{min-width:0;overflow:auto;scrollbar-width:thin}
 .replay-nav{display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:8px}
 #replay-position{text-align:center;font-size:.8rem}
