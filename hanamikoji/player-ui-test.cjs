@@ -152,6 +152,7 @@ module.exports=(async()=>{
     const snapshots=current().replay;
     function assertFrame(step){
       const expected=snapshots.get(s.round,step,p).human,latest=step===s.events.length;
+      if(!latest)check($("status").title==="Read-only historical position.","Replay tooltip is concise");
       check(eq(cardIds("hand"),sorted(expected.hand))&&eq(cardIds("secret"),sorted(expected.secret))&&eq(cardIds("discards"),sorted(expected.discard)),"Replay respects viewer's historical cards");
       check(!$("spectator-hand").hidden&&cardIds("spectator-hand").length===0&&$("spectator-hand").children.filter(n=>n.className==="card back").length===expected.handSizes[1-p],"Opponent hand stays face down in both live and review");
       for(const [id,count] of [["bot-secret",expected.secretSizes[1-p]],["bot-discards",expected.discardSizes[1-p]]]){
@@ -188,10 +189,11 @@ module.exports=(async()=>{
         auditedOffers.add(e.action);
       }
       if(e.kind==="choice"){
-        for(const box of [b,$("replay-event")]){
-          const groups=box.querySelectorAll(".history-cards");
-          check(eq(groups.map(g=>g.children.map(c=>c.title)),[suitNames(e.taken),suitNames(e.given)])&&groups.every(g=>g.classList.contains("move-group")),"Response's taken and given cards have separate boxes");
-        }
+        const groups=b.querySelectorAll(".history-cards"),detail=$("replay-event").querySelectorAll(".history-cards");
+        check(eq(groups.map(g=>g.children.map(c=>c.title)),[suitNames(e.taken)])&&groups[0].classList.contains("move-group"),"Timeline choice shows only the taken card or pair");
+        check(b.children[1].textContent==="→"&&b.children[2].textContent==="P"+(e.player===(s.starter^((s.round-1)%2))?1:2),"Timeline points the selected cards toward the recipient");
+        check(b.getAttribute("aria-label").includes(" received "),"Choice accessibility label still describes both allocations");
+        check(eq(detail.map(g=>g.children.map(c=>c.title)),[suitNames(e.taken),suitNames(e.given)])&&detail.every(g=>g.classList.contains("move-group")),"Analysis caption retains both allocations");
       }
       if(e.kind==="hidden"){
         const ids=e.player===p?(e.action===1?s.secret[p]:s.discard[p]):[];
@@ -241,6 +243,8 @@ module.exports=(async()=>{
     check(guard<20&&["roundEnd","gameOver"].includes(current().state.phase)&&!$("handover-dialog").open,"Round completes without extra handoff");
     check(handoffCount-baseline===expectedHandoffs,"Actual handoff count equals the minimum for manual decisions");
     const end=current().state,block=$("history").children.at(-1),footer=block.children.at(-1);
+    check(!$("result-panel").hidden&&$("result-panel").children.length===1&&$("result-panel").children[0].tag==="button","Round continuation is a single status-bar button");
+    if(end.phase==="roundEnd")check($("status").textContent==="Round complete"&&$("status").title.includes("Victory markers carry over"),"Status bar reports the round result and carry-over");
     check(block.children.length===10&&block.querySelectorAll("[data-step]").length===14&&footer.textContent==="Reveal","Eight turns, start and reveal retain 14 positions");
     const result=E.view(end,lastViewer),other=1-lastViewer;
     check(footer.title.includes("Player "+(lastViewer===starter?1:2)+": "+I.scoreText(result,lastViewer)+" · Player "+(other===starter?1:2)+": "+I.scoreText(result,other)),"Reveal tooltip includes scores");
@@ -484,6 +488,7 @@ module.exports=(async()=>{
       check($("choice-panel").children[2].children.every(n=>n.tag!=="button"),"Historical offers cannot be chosen");
     }
     check($("replay-live").hidden===last,"Latest position restores live");
+    if(!last)check($("result-panel").hidden&&$("result-panel").children.length===0,"Historical results do not expose continuation controls");
     check(JSON.stringify(current().state)===snapshot,"Replay does not mutate live game");
   }
   selectFrame(offerAt.round,offerAt.step-1);

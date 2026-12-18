@@ -337,18 +337,18 @@
     afterMove();
   }
   function renderResult(v,review=false){
-    const ended=v.phase==="gameOver"||v.phase==="roundEnd";show("result-panel",ended);
-    if(!ended)return;
-    const over=v.phase==="gameOver",s=$("result-panel");
-    s.replaceChildren(el("h2","",over?(name(v.winner)==="You"?"You win!":name(v.winner)+" wins"):"Round complete"),el("p","",over?scoreText(v,v.winner)+" · All hidden cards revealed.":"Neither side has reached a winning condition. Victory markers carry over."));
-    if(review)return;
+    const ended=v.phase==="gameOver"||v.phase==="roundEnd",s=$("result-panel");
+    show("result-panel",ended&&!review);
+    if(!ended||review){s.replaceChildren();return;}
+    const over=v.phase==="gameOver";
+    s.replaceChildren();
     const waiting=online&&!over&&Online.nextActor(state)!==0;
     const b=el("button","primary",over?"Play again":waiting?"Waiting for opponent":localTwo()&&viewerConfirmed&&viewer===1-state.starter?seatName(viewer)+" — start next round":"Next round");b.type="button";
-    b.disabled=!over&&(waiting||!canPlay());
+    b.disabled=!canPlay()||!!waiting;
     b.addEventListener("click",()=>{
       if(!over){advanceRound();return;}
-      if(online){hostStarter=firstStarter();openOnline(true);return;}
       if(replayAt||!canPlay())return;
+      if(online){hostStarter=firstStarter();openOnline(true);return;}
       pauseActions();paused=true;stepPending=false;
       const starter=firstStarter();resetHistory();archive=[];neuralMoves=[];replay.clear();state=E.newGame(Math.random,starter);if(localTwo())viewerConfirmed=false;
       afterMove();
@@ -459,7 +459,7 @@
           group.append(b);block.append(group);
         }else{
           b.classList.add("timeline-response");
-          b.append(el("span","timeline-player",p),el("span","timeline-choice","↳"),moveDisplay.suitGroup(e.taken.map(E.suitOf).sort((a,b)=>a-b),{boxed:true}),el("span","timeline-choice","→"),moveDisplay.suitGroup(e.given.map(E.suitOf).sort((a,b)=>a-b),{boxed:true}));
+          b.append(moveDisplay.suitGroup(e.taken.map(E.suitOf).sort((a,b)=>a-b),{boxed:true}),el("span","timeline-choice","→"),el("span","timeline-player",p));
           (group??block).append(b);
         }
         if(e.kind!=="score"&&players[e.player^viewer]==="0.6"&&Save.actualController("0.6",neuralMoves,r.round,i+1)!=="0.6")b.append(el("span","timeline-fallback","*"));
@@ -511,9 +511,9 @@
     const {round,step}=replayAt,frame=replay.get(round,step,viewer,spectator());
     if(!frame){replayAt=null;renderPosition(state);return;}
     const v=orient(frame.human,viewer),b=frame.bot,event=v.events.at(-1),info=Review.turnInfo(v.events);
-    const phase=event?.kind==="hidden"||event?.kind==="offer"?name(event.player)+" · "+E.actions[event.action].name:event?.kind==="choice"?name(event.player)+" chose":event?.kind==="score"?"Round scored":name(v.starter)+" starts";
+    const phase=event?.kind==="hidden"||event?.kind==="offer"?name(event.player)+" · "+E.actions[event.action].name:event?.kind==="choice"?name(event.player)+" chose":event?.kind==="score"?(v.phase==="gameOver"?name(v.winner)+(name(v.winner)==="You"?" won":" wins"):"Round complete"):name(v.starter)+" starts";
     $("status").textContent="Replay · "+info.label+" · "+phase;
-    $("status").title="Read-only historical position. End returns to the latest position.";
+    $("status").title="Read-only historical position.";
     show("replay-live",true);show("spectator-controls",false);
     $("play-area").dataset.phase=v.phase;
     renderBoard(v,null,null,frame);renderAction(v,null,true);renderChoice(v,null,"",true);renderResult(v,true);
@@ -598,7 +598,7 @@
     const locked=privacyLocked(),raw=orient(E.view(position,viewer),viewer),v=locked?{...raw,hand:[],secret:[],discard:[]}:raw;
     let status;
     if(v.phase==="gameOver")status=name(v.winner)+(name(v.winner)==="You"?" won the game":" wins");
-    else if(v.phase==="roundEnd")status="Round scored · next round available";
+    else if(v.phase==="roundEnd")status="Round complete";
     else if(handover)status="Pass to "+seatName(actor());
     else if(spectator())status=name(v.phase==="choose"?1-v.pending.actor:v.turn)+(v.phase==="choose"?" to choose":" to play")+(paused?" · Paused":"");
     else if(localTwo()){
@@ -612,7 +612,7 @@
     if(stage)status=stage.caption;
     show("replay-live",false);
     $("status").textContent=status+(!lastSaved?" · Not saved":restoreIssue?" · Previous save unavailable":"");
-    $("status").title=!lastSaved?"Browser storage unavailable; a reload may lose this match.":restoreIssue?"The previous match could not be restored.":"";
+    $("status").title=!lastSaved?"Browser storage unavailable; a reload may lose this match.":restoreIssue?"The previous match could not be restored.":v.phase==="roundEnd"?"Victory markers carry over to the next round.":"";
     restoreIssue=false;
     $("play-area").dataset.phase=v.phase;
     if(!stage)renderOnline();
