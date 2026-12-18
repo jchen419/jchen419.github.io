@@ -94,8 +94,9 @@ async function main(){
   check($("analysis-run").disabled&&$("analysis-selected").textContent.includes("after scoring"),"Incomplete match disabled");
   panel.update(fixture,{round:1,step:1},true);
   check(!$("analysis-run").disabled&&$("analysis-settings").open,"Complete match enabled with expanded settings");
+  check($("analysis-judge2-label").hidden&&$("analysis-add-judge").textContent==="Add judge","Only one judge shown initially");
   const report=await panel.run();check(report.summary.decisions===24&&loaded.length===1,"Embedded report");
-  check(!$("analysis-settings").open&&$("analysis-settings-title").textContent==="Judges: v0.5","Successful analysis collapses settings with judge summary");
+  check(!$("analysis-settings").open&&$("analysis-settings-title").textContent==="Judge: v0.5","Successful analysis collapses settings with judge summary");
   check(!$("analysis-results").hidden&&!$("analysis-export").disabled&&!$("analysis-selected").textContent.includes("Played:")&&$("analysis-selected").children.length===1,"Selected analysis omits repeated played caption");
   check($("analysis-selected").textContent.includes("Exact check: final decisions only")&&$("analysis-selected").textContent.includes(judge.name),"Earlier move explains limited proof coverage while retaining judge advice");
   check($("analysis-rows").children.length===24,"Full report table");
@@ -104,9 +105,10 @@ async function main(){
   let agreements=0,disagreements=0;
   for(let i=0;i<report.decisions.length;i++){
     const d=report.decisions[i],judgeRow=$("analysis-rows").children[i].children[3].children[0].children[0],j=d.judges[0];
-    const recommendation=judgeRow.children.find(e=>e.className==="analysis-recommendation");
     const actual=$("analysis-rows").children[i].children[1].children[1];
     check(eq(renderedGroups(actual),d.playedDisplay.groups),"Report actual move uses suit circles");
+    if(d.legalChoices===1){check(judgeRow.textContent==="Forced move"&&judgeRow.className.includes("forced"),"Forced move shown instead of judge agreement");continue;}
+    const recommendation=judgeRow.children.find(e=>e.className==="analysis-recommendation");
     const score=judgeRow.children.find(e=>e.className?.includes("analysis-judge-score"));
     if(j.agrees){agreements++;check(!recommendation,"Agreement omits repeated move");if(score)check(!score.textContent.includes("→"),"Agreement shows raw score once");}
     else{disagreements++;check(recommendation&&eq(renderedGroups(recommendation),j.recommendedDisplay.groups),"Disagreement highlights recommended suit circles and preserves pairs");if(score)check(score.textContent.includes("→"),"Disagreement retains both raw scores");}
@@ -129,11 +131,23 @@ async function main(){
   check($("analysis-results").hidden&&$("analysis-rows").children.length===0&&$("analysis-selected").children.length===0,"Close scrubs panel");
   panel.update(fixture,{round:1,step:1},true);
   check(!$("analysis-results").hidden&&loaded.length===1&&!$("analysis-settings").open,"Report reused after reopening with compact settings");
+  $("analysis-add-judge").fire("click");
+  check(!$("analysis-judge2-label").hidden&&$("analysis-judge2").value==="0.6"&&$("analysis-add-judge").textContent==="Remove judge"&&$("analysis-add-judge").attrs["aria-expanded"]==="true","Add judge reveals complementary second judge");
   $("analysis-judge2").value="0.2";$("analysis-judge2").fire("change");
   check($("analysis-results").hidden&&$("analysis-settings").open,"Changed judges invalidate visible report and show settings");
   await panel.run();check(loaded.length===3&&!$("analysis-settings").open&&$("analysis-settings-title").textContent==="Judges: v0.5, v0.2","Two-judge selection collapses with both names");
-  $("analysis-judge2").value="none";$("analysis-judge2").fire("change");
-  check(!$("analysis-results").hidden,"Previous judge report cached");
+  $("analysis-add-judge").fire("click");
+  check(!$("analysis-results").hidden&&$("analysis-judge2-label").hidden,"Removing judge restores previous cached report");
+  $("analysis-judge1").value="none";$("analysis-judge1").fire("change");
+  check($("analysis-add-judge").disabled&&$("analysis-judge2-label").hidden,"Proofs only doesn't show another judge");
+  const proofsOnly=await panel.run();check(proofsOnly.summary.judges.length===0&&loaded.length===3&&$("analysis-settings-title").textContent==="Proofs only","Proofs-only report runs no judges");
+  const finalLabels=proofsOnly.decisions.map((d,i)=>({d,label:$("analysis-rows").children[i].children[2].children[0].children[0]})).filter(x=>x.d.proof.status==="checked"&&x.d.proof.classification==="no-proof-found");
+  check(finalLabels.length>0,"Fixture covers no proven mistake");
+  for(const {d,label} of finalLabels){
+    const c=d.proof.candidates.find(c=>c.key===d.proof.playedKey);
+    check(label.textContent===(c.guaranteedWin?"Guaranteed win":c.guaranteedSurvival?"No immediate loss possible":"No proven mistake")&&label.title.length>0,"Exact label explains what played move guarantees");
+  }
+  $("analysis-judge1").value="0.5";$("analysis-judge1").fire("change");
   panel.update(partial,{round:1,step:0},false);
   check($("analysis-results").hidden&&$("analysis-run").disabled,"Different match drops prior report");
   // Incomplete second round may still review the already completed first round.

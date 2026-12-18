@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
-<link rel="stylesheet" href="style.css?v=2.0.1-analysis5">
+<link rel="stylesheet" href="style.css?v=2.0.1-analysis6">
 <script defer src="engine.js?v=2.0.0"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -23,8 +23,8 @@
 <script defer src="forced-action.js?v=2.0.0"></script>
 <script defer src="selection.js?v=2.0.0"></script>
 <script defer src="neural/adapter.js?v=3"></script>
-<script defer src="game-analysis.js?v=2"></script>
-<script defer src="analysis-panel.js?v=5"></script>
+<script defer src="game-analysis.js?v=3"></script>
+<script defer src="analysis-panel.js?v=6"></script>
 <script defer src="app.js?v=2.0.0-analysis5"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
@@ -171,11 +171,11 @@
     <details id="replay-analysis" aria-labelledby="analysis-title">
       <summary id="analysis-title">Analysis</summary>
     <details id="analysis-settings" class="analysis-settings" open>
-      <summary id="analysis-settings-title">Judges: v0.5</summary>
+      <summary id="analysis-settings-title">Judge: v0.5</summary>
     <div class="analysis-controls">
       <label for="analysis-judge1">Judge<select id="analysis-judge1"><option value="none">Proofs only</option><option value="0.1">Classic · v0.1</option><option value="0.2">Action-aware · v0.2</option><option value="0.3">Search · v0.3</option><option value="0.4">Information-set · v0.4</option><option value="0.5" selected>Adaptive search · v0.5</option><option value="0.6">Neural · v0.6</option></select></label>
-      <label for="analysis-judge2">Second judge<select id="analysis-judge2"><option value="none" selected>None</option><option value="0.1">Classic · v0.1</option><option value="0.2">Action-aware · v0.2</option><option value="0.3">Search · v0.3</option><option value="0.4">Information-set · v0.4</option><option value="0.5">Adaptive search · v0.5</option><option value="0.6">Neural · v0.6</option></select></label>
-      <div class="analysis-buttons"><button id="analysis-run" class="primary" type="button">Analyze match</button><button id="analysis-cancel" class="secondary" type="button" hidden>Cancel</button><button id="analysis-export" class="secondary" type="button" disabled>Export JSON</button></div>
+      <label id="analysis-judge2-label" for="analysis-judge2" hidden>Second judge<select id="analysis-judge2"><option value="none" selected>None</option><option value="0.1">Classic · v0.1</option><option value="0.2">Action-aware · v0.2</option><option value="0.3">Search · v0.3</option><option value="0.4">Information-set · v0.4</option><option value="0.5">Adaptive search · v0.5</option><option value="0.6">Neural · v0.6</option></select></label>
+      <div class="analysis-buttons"><button id="analysis-add-judge" class="secondary" type="button" aria-controls="analysis-judge2-label" aria-expanded="false">Add judge</button><button id="analysis-run" class="primary" type="button">Analyze match</button><button id="analysis-cancel" class="secondary" type="button" hidden>Cancel</button><button id="analysis-export" class="secondary" type="button" disabled>Export JSON</button></div>
     </div>
     <p class="muted small analysis-note">Completed rounds only. Exact checks cover the final action and its response, if any. Judges see the information available before each move; disagreement is not proof of a mistake.</p>
     <p id="analysis-status" class="muted small" role="status" aria-live="polite"></p>
@@ -187,7 +187,7 @@
       <p id="analysis-summary-note" class="muted small"></p>
       <div class="analysis-controls"><label for="analysis-filter">Show<select id="analysis-filter"><option value="all">All decisions</option><option value="disagree">Judge disagreements</option><option value="proof">Proof and risk findings</option></select></label></div>
       <div class="analysis-table-wrap" tabindex="0" role="region" aria-label="Analysis of recorded moves"><table class="analysis-table"><thead><tr><th scope="col">Round / move</th><th scope="col">Actual move</th><th scope="col">Exact check</th><th scope="col">Judge recommendation</th></tr></thead><tbody id="analysis-rows"></tbody></table></div>
-      <p class="muted small analysis-note">Outcome certificate: +1 = win, 0 = another round, −1 = loss. The recorded Secret is used only as a feasible counterexample. Earlier decisions are not proof-checked; no proof found does not certify optimality.</p>
+      <p class="muted small analysis-note">Outcome certificate: +1 = win, 0 = another round, −1 = loss. The recorded Secret is used only as a feasible counterexample. Earlier decisions are not proof-checked. No proven mistake means no missed guarantee was established, not that the move was optimal.</p>
     </details>
     </details>
   </section>

@@ -399,6 +399,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .analysis-badge.proven{background:#593033;color:#ffc7c7}
 .analysis-badge.risk{background:#493c28;color:#f7d59c}
 .analysis-badge.agree{background:#24483f;color:#b7e4d0}
+.analysis-badge.forced{background:#284c70;color:#c4e1ff}
 .analysis-detail{display:block;font-size:.72rem;color:#b7c6da;overflow-wrap:anywhere}
 .analysis-proof,.analysis-judges{min-width:0;overflow-wrap:anywhere}
 .analysis-judge{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 6px;min-width:0}

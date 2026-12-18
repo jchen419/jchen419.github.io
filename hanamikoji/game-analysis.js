@@ -89,7 +89,7 @@
     if(win&&canLose){classification="missed-guaranteed-win";alternative=win.move;alternativeDisplay=win.display;}
     else if(win&&canContinue){classification="missed-immediate-win";alternative=win.move;alternativeDisplay=win.display;}
     else if(safe&&canLose){classification="risked-immediate-loss";alternative=safe.move;alternativeDisplay=safe.display;}
-    return {status:"checked",classification,alternative,alternativeDisplay,possibleSecrets:secrets.map(s=>s===null?null:engine.suits[s].label),
+    return {status:"checked",classification,alternative,alternativeDisplay,playedKey:chosen.key,possibleSecrets:secrets.map(s=>s===null?null:engine.suits[s].label),
       actualWorldWitness:{secret:actualSecret===null?null:engine.suits[actualSecret].label,playedOutcomes:witness},candidates};
   }
   function decisionSeed(seed,round,step,player){

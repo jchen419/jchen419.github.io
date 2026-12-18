@@ -1,13 +1,13 @@
 "use strict";
 // Presentation of the standalone analyzer within the existing Replay panel.
 (function(root){
-  const proofLabels={"missed-guaranteed-win":"Proven missed guaranteed win","missed-immediate-win":"Missed guaranteed immediate win","risked-immediate-loss":"Risked immediate loss","no-proof-found":"No proof found"};
+  const proofLabels={"missed-guaranteed-win":"Proven missed guaranteed win","missed-immediate-win":"Missed guaranteed immediate win","risked-immediate-loss":"Risked immediate loss","no-proof-found":"No proven mistake"};
   const finding=d=>d.proof.status==="checked"&&d.proof.classification!=="no-proof-found";
   function create({select,suitCounter,judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
     const A=root.HanamikojiAnalysis,$=id=>document.getElementById(id),get=id=>$("analysis-"+id);
     const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
     const primary=get("judge1"),secondary=get("judge2"),runButton=get("run"),cancelButton=get("cancel"),exportButton=get("export"),status=get("status"),
-      settings=get("settings"),settingsTitle=get("settings-title");
+      settings=get("settings"),settingsTitle=get("settings-title"),secondLabel=get("judge2-label"),addJudge=get("add-judge");
     if(!["none","0.1","0.2","0.3","0.4","0.5","0.6"].includes(primary.value))primary.value="0.5";
     if(!["none","0.1","0.2","0.3","0.4","0.5","0.6"].includes(secondary.value))secondary.value="none";
     if(!["all","disagree","proof"].includes(get("filter").value))get("filter").value="all";
@@ -24,8 +24,14 @@
     }
     const say=(text,error=false)=>{status.textContent=text;status.classList.toggle("analysis-error",error);};
     function controls(){
-      const vs=versions(),label=vs.length?"Judges: "+vs.map(v=>"v"+v).join(", "):"Proofs only";
+      const vs=versions(),label=vs.length?(vs.length===1?"Judge: ":"Judges: ")+vs.map(v=>"v"+v).join(", "):"Proofs only";
+      const hasSecond=secondary.value!=="none";
       settingsTitle.textContent=label+(busy?" · Analyzing…":"");
+      secondLabel.hidden=!hasSecond;
+      addJudge.textContent=hasSecond?"Remove judge":"Add judge";
+      addJudge.setAttribute("aria-expanded",String(hasSecond));
+      addJudge.disabled=!!busy||primary.value==="none";
+      for(const option of secondary.options??[])option.disabled=option.value===primary.value&&option.value!=="none";
       runButton.disabled=!match||!completedCount||!!busy;
       primary.disabled=secondary.disabled=!!busy;
       cancelButton.hidden=!busy;
@@ -59,8 +65,22 @@
         badge.title="The proof checker covers the final action of a round and any response to that action. Earlier moves may still have judge recommendations.";
         frag.append(badge);return frag;
       }
-      const p=d.proof,cls=p.classification;
-      frag.append(el("span",proofLabels[cls],"analysis-badge"+(cls==="missed-guaranteed-win"?" proven":finding(d)?" risk":"")));
+      const p=d.proof,cls=p.classification,played=p.candidates.find(c=>c.key===p.playedKey);
+      let label=proofLabels[cls],color=cls==="missed-guaranteed-win"?" proven":finding(d)?" risk":"",explanation="";
+      if(cls==="no-proof-found"){
+        if(played?.guaranteedWin){
+          label="Guaranteed win";color=" agree";
+          explanation="The played move wins the game for every possible hidden Secret and every legal immediate reply checked.";
+        }else if(played?.guaranteedSurvival){
+          label="No immediate loss possible";
+          explanation="The played move cannot lose the game at this scoring, for any possible hidden Secret or immediate reply checked. This does not establish optimality.";
+        }else{
+          explanation="The exact final-decision check found no guaranteed winning or safe alternative with a counterexample to the played move in the recorded deal. The move is not certified optimal.";
+        }
+      }
+      const badge=el("span",label,"analysis-badge"+color);
+      if(explanation)badge.title=explanation;
+      frag.append(badge);
       if(p.alternativeDisplay)frag.append(moveContent(p.alternativeDisplay,"analysis-detail analysis-proof-alternative","Alternative: "));
       const details=el("details"),summary=el("summary","Outcome certificate"),certificate=el("div",undefined,"analysis-certificate");
       const witness=el("div",undefined,"analysis-certificate-line");
@@ -81,6 +101,11 @@
     }
     function judgesContent(d){
       const box=el("div",undefined,"analysis-judges");
+      if(d.legalChoices===1){
+        const badge=el("span","Forced move","analysis-badge forced");
+        badge.title="Only one distinct legal move by suit. No judge evaluation is needed.";
+        box.append(badge);return box;
+      }
       if(!d.judges.length)box.append(el("span","No judge","analysis-detail"));
       for(const j of d.judges){
         const b=el("div",undefined,"analysis-judge");
@@ -104,7 +129,6 @@
         box.append(el("p",report?"Select a recorded decision to see its analysis.":"Analyze the match to compare this move with the selected judges.","muted small"));return;
       }
       const grid=el("div",undefined,"analysis-selected-grid"),proof=proofContent(d);
-      if(d.legalChoices===1)proof.append(el("span","Forced move","analysis-badge"));
       grid.append(proof,judgesContent(d));box.append(grid);
     }
     function renderRows(){
@@ -119,7 +143,6 @@
         if(d===chosen){tr.classList.add("analysis-current");go.setAttribute("aria-current","step");}
         when.append(go);
         const move=el("td");move.append(el("span","Seat "+(d.seat+1)+" · "+d.controller,"analysis-detail"),moveContent(d.playedDisplay,"analysis-table-move"));
-        if(d.legalChoices===1)move.append(el("span","Forced","analysis-detail"));
         const proof=el("td"),judges=el("td");proof.append(proofContent(d));judges.append(judgesContent(d));
         tr.append(when,move,proof,judges);body.append(tr);
       }
@@ -187,7 +210,16 @@
     }
     runButton.addEventListener("click",()=>run());
     cancelButton.addEventListener("click",()=>cancel());
-    for(const s of [primary,secondary])s.addEventListener("change",()=>{cancel();chooseReport();});
+    function judgesChanged(){
+      if(primary.value==="none"||secondary.value===primary.value)secondary.value="none";
+      cancel();chooseReport();
+    }
+    for(const s of [primary,secondary])s.addEventListener("change",judgesChanged);
+    addJudge.addEventListener("click",()=>{
+      if(addJudge.disabled)return;
+      secondary.value=secondary.value==="none"?(primary.value==="0.5"?"0.6":"0.5"):"none";
+      judgesChanged();
+    });
     get("filter").addEventListener("change",renderRows);
     exportButton.addEventListener("click",()=>{
       if(!report)return;
