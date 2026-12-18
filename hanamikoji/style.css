@@ -427,6 +427,14 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .analysis-certificate-line{display:flex;align-items:center;flex-wrap:wrap;gap:3px;margin:3px 0}
 .analysis-judge-score{font-variant-numeric:tabular-nums}
 .analysis-judge+.analysis-judge{margin-top:5px}
+.analysis-judge>.analysis-judge-outcomes{flex:1 1 100%;font-variant-numeric:tabular-nums}
+.analysis-ranking{flex:1 1 100%;min-width:0;font-size:.72rem}
+.analysis-ranking-body{margin-top:5px}
+.analysis-ranking-wrap{max-width:100%;max-height:260px;overflow:auto;scrollbar-width:thin}
+.analysis-ranking-table{border-collapse:collapse;width:100%;font-size:.72rem;font-variant-numeric:tabular-nums}
+.analysis-ranking-table th,.analysis-ranking-table td{padding:4px;text-align:left;border-bottom:1px solid #465b7799;vertical-align:top}
+.analysis-ranking-table th{position:sticky;top:0;background:#18283b;color:#b7c6da;z-index:1}
+.analysis-ranking-table .analysis-current{background:#30435a}
 .replay-analysis details>summary{cursor:pointer;color:var(--accent)}
 .analysis-proof details{margin-top:4px}
 .analysis-results{border-top:1px solid #465b7799;margin-top:9px;padding-top:8px}

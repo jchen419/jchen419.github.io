@@ -7,7 +7,7 @@ self.onmessage=async e=>{
   try{
     if(version==="0.6"&&!neuralFailed){
       try{
-        if(!globalThis.HanamikojiNeural)importScripts("neural/adapter.js?v=3");
+        if(!globalThis.HanamikojiNeural)importScripts("neural/adapter.js?v=3.2.0");
         const bot=await globalThis.HanamikojiNeural.loadBrowser();
         self.postMessage({id,move:bot.decide(view)});
         return;

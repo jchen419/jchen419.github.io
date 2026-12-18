@@ -102,12 +102,23 @@
     else if(typeof judge.decide==="function")m=await judge.decide(observation,rng);
     else m=await (v.phase==="choose"?judge.choose(observation,rng):judge.move(observation,rng));
     const mk=key(v,m),pk=key(v,played);check(ms.some(x=>key(v,x)===mk),"Judge returned an illegal move: "+judge.name);
-    const result={name:judge.name,recommended:describe(v,m),recommendedDisplay:moveDisplay(v,m),agrees:mk===pk,mode:a?.mode??"recommendation only"};
+    const result={name:judge.name,recommended:describe(v,m),recommendedDisplay:moveDisplay(v,m),agrees:mk===pk,mode:a?.mode??judge.mode??"recommendation only"};
     if(Array.isArray(a?.rank)){
       const r=a.rank.find(x=>key(v,x.m)===mk),p=a.rank.find(x=>key(v,x.m)===pk);
       // Scores are judge-specific utility units, not necessarily win probabilities.
       if(Number.isFinite(r?.score)&&Number.isFinite(p?.score)){
         result.recommendedScore=r.score;result.playedScore=p.score;result.rawScoreDifference=r.score-p.score;
+      }
+      if(["neural-value","expected-value"].includes(a.scoreKind)){
+        // Neural rankings are exhaustive at the suit-equivalent move level.
+        // Retain full precision and distinguish modeled final outcomes from
+        // the independent adversarial proof certificates.
+        const keys=a.rank.map(x=>key(v,x.m)),legalKeys=new Set(ms.map(x=>key(v,x)));
+        check(keys.length===legalKeys.size&&new Set(keys).size===keys.length&&keys.every(k=>legalKeys.has(k))&&keys[0]===mk&&p&&r,"Incomplete neural ranking");
+        result.scoreKind=a.scoreKind;
+        result.playedRank=keys.indexOf(pk)+1;
+        result.rank=a.rank.map(x=>({move:describe(v,x.m),display:moveDisplay(v,x.m),score:x.score,...(x.outcome?{outcome:{...x.outcome}}:{})}));
+        if(r.outcome&&p.outcome){result.recommendedOutcome={...r.outcome};result.playedOutcome={...p.outcome};}
       }
     }
     return result;
@@ -162,16 +173,19 @@
       judges:judges.map((judge,i)=>({name:judge.name,agreements:decisions.filter(d=>d.legalChoices>1&&d.judges[i].agrees).length,disagreements:decisions.filter(d=>d.legalChoices>1&&!d.judges[i].agrees).length}))},decisions};
   }
   function analyzeGame(code,options){return analyzeMatch(root.HanamikojiIO.restore(code),options);}
+  function neuralJudge(bot){
+    return {name:"Neural v0.6",decide:bot.decide,...(typeof bot.analyze==="function"?{analyze:bot.analyze}:{mode:"recommendation only (older solver)"})};
+  }
   async function browserJudge(version){
     if(version==="0.6"){
       // Deliberately do not use gameplay's v0.5 fallback as a neural judge.
       const b=await root.HanamikojiNeural.loadBrowser();
-      return {name:"Neural v0.6",decide:b.decide};
+      return neuralJudge(b);
     }
     const b=root["HanamikojiBotV"+version.replace(".","")];
     check(b,"Unknown judge: "+version);return b;
   }
-  const api=Object.freeze({analyzeGame,analyzeMatch,completed,snapshotKey,browserJudge,finalProof,legal,key,describe,moveDisplay});
+  const api=Object.freeze({analyzeGame,analyzeMatch,completed,snapshotKey,browserJudge,neuralJudge,finalProof,legal,key,describe,moveDisplay});
   root.HanamikojiAnalysis=api;
   if(typeof module==="object"&&module.exports)module.exports=api;
 })(globalThis);
@@ -199,7 +213,7 @@ if(typeof require==="function"&&typeof module==="object"&&require.main===module)
         if(version==="0.6"){
           const A=require("./neural/adapter.js"),factory=require("./neural/solver.js");
           const weights=A.readWeightsScript(fs.readFileSync(path.join(__dirname,"neural/net3-weights.js"),"utf8"));
-          const bot=await A.create(factory,weights);judges.push({name:"Neural v0.6",decide:bot.decide});
+          const bot=await A.create(factory,weights);judges.push(module.exports.neuralJudge(bot));
         }else judges.push(await module.exports.browserJudge(version));
       }
     }

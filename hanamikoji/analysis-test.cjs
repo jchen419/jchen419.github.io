@@ -215,6 +215,37 @@ async function main(){
   check(rr.decisions.every(d=>d.actualController===(d.controller==="0.6"?moves.find(m=>m[1]===d.step+1)[2]:"local")),"Report identifies actual evaluator per move");
   check(rr.neuralProvenance[0].fallback>0&&rr.neuralProvenance[0].neural>0&&rr.neuralProvenance[0].unverified===0&&$("analysis-summary-note").textContent.includes("fallback"),"Mixed games explicitly identified in report");
   check(base.decisions.filter(d=>d.controller==="0.6").every(d=>d.actualController===null),"Older neural decisions unverified rather than falsely certified");
+  // Neural detailed ranking: same observation-only bridge for browser/CLI.
+  const richBot={decide(v){return Glegal(v)[0];},analyze(v){
+    check(v.revealedSecrets===null&&v.revealedDiscards===null&&v.revealedDeal===null,"Detailed judge receives no revealed information");
+    const ms=Glegal(v),exact=v.used[0].length+v.used[1].length===(v.phase==="choose"?8:7);
+    const rank=ms.map((m,i)=>({m,score:1-i/(ms.length+1),...(exact?{outcome:{win:0,continuation:1,loss:0,worlds:4}}:{})}));
+    return {move:rank[0].m,mode:exact?"exact-final":"greedy",scoreKind:exact?"expected-value":"neural-value",rank};
+  }};
+  function Glegal(v){return A.legal(v);}
+  const oldNeural=A.neuralJudge({decide:richBot.decide});
+  const oldNeuralReport=await A.analyzeMatch(fixture,{judges:[oldNeural]});
+  check(oldNeuralReport.decisions.filter(d=>d.legalChoices>1).every(d=>d.judges[0].mode==="recommendation only (older solver)"&&!d.judges[0].rank),"Legacy solver keeps honest recommendation-only mode");
+  const richJudge=A.neuralJudge(richBot),richReport=await A.analyzeMatch(fixture,{judges:[richJudge]});
+  for(const d of richReport.decisions.filter(d=>d.legalChoices>1)){
+    const j=d.judges[0];check(j.rank.length===d.legalChoices&&j.rank[0].score===j.recommendedScore&&j.rank[j.playedRank-1].score===j.playedScore,"Complete neural ranking and played/recommended scores");
+    check(!!j.playedOutcome===(j.mode==="exact-final"),"Modeled outcomes only for final decisions");
+  }
+  globalThis.HanamikojiNeural={loadBrowser:async()=>richBot};
+  check((await A.browserJudge("0.6")).analyze===richBot.analyze,"Browser judge exposes native ranking capability");
+  const richPanel=P.create({moveDisplay,judgeLoader:async()=>richJudge,yieldControl:()=>Promise.resolve()});
+  $("analysis-judge1").value="0.6";$("analysis-judge2").value="none";$("analysis-filter").value="all";
+  const richFinal=richReport.decisions.find(d=>d.legalChoices>1&&d.judges[0].mode==="exact-final");
+  richPanel.update(fixture,{round:richFinal.round,step:richFinal.step+1},true);
+  await richPanel.run();
+  const richSelected=$("analysis-selected"),ranking=descendants(richSelected).find(n=>n.className==="analysis-ranking");
+  check(ranking&&richSelected.textContent.includes("Expected value:")&&richSelected.textContent.includes("Win / next round / loss:"),"Selected neural result exposes value, mode and exact outcome frequencies");
+  check(!descendants($("analysis-rows")).some(n=>n.className==="analysis-ranking"),"Match report stays compact");
+  ranking.open=true;ranking.fire("toggle");
+  const table=descendants(ranking).find(n=>n.className==="analysis-ranking-table");
+  check(table&&table.children[1].children.length===richFinal.legalChoices,"Expanded ranking shows every candidate");
+  check(table.children[1].children[richFinal.judges[0].playedRank-1].classList.contains("analysis-current"),"Played candidate highlighted");
+  check(table.children[1].children.every(row=>row.children.length===4),"Final ranked candidates include modeled outcomes");
   console.log("PASS: archived/code/observation checks; "+certificates+" final certificates, "+checkedWorlds+" engine comparisons, "+proven+" missed wins, "+risks+" risk findings; Replay panel navigation, filtering, caching, privacy and cancellation.");
 }
 module.exports=main().catch(e=>{console.error(e);if(typeof process!=="undefined")process.exitCode=1;throw e;});

@@ -36,7 +36,7 @@ async function main(){
     function script(url){
       scripts.push(url);
       if(url.endsWith("net3-weights.js"))box.HanamikojiNeuralWeights="Kg==";
-      else if(/solver\.js(?:\?v=3)?$/.test(url))box.createHanamikojiNeural=factory;
+      else if(/solver\.js(?:\?v=4)?$/.test(url))box.createHanamikojiNeural=factory;
       else throw Error("Unexpected script "+url);
     }
     if(protocol==="file:"){
@@ -51,12 +51,27 @@ async function main(){
       assert.deepEqual(scripts,["file:///app/neural/net3-weights.js","file:///app/neural/solver.js"]);
       assert.equal(fetches.length,0);
     }else{
-      assert.deepEqual(scripts,["https://example.test/app/neural/solver.js?v=3"]);
+      assert.deepEqual(scripts,["https://example.test/app/neural/solver.js?v=4"]);
       assert.deepEqual(fetches,[["https://example.test/app/neural/net3-weights.js","no-cache"]]);
     }
     assert.throws(()=>a.readWeightsScript('globalThis.HanamikojiNeuralWeights = "Kg=="; alert(1);'),/Invalid weights script/);
   }
   await assert.rejects(A.create(async()=>({}),new Uint8Array(1)),/lacks HEAPU8/);
+  const v=E.view(E.newGame(S.rng(2),0),0);
+  const bank=labels(v.hand.slice(0,1)),discard=labels(v.hand.slice(0,2));
+  const data={mode:"greedy",rank:[{answer:"bank "+bank,score:.8},{answer:"discard "+discard,score:.7}]};
+  const oldFactory=async()=>({...await factory(),ccall:()=>data.rank[0].answer});
+  const old=await A.create(oldFactory,Uint8Array.of(42));
+  assert.equal(old.analyze,undefined);assert.equal(old.decide(v).action,1);
+  const newFactory=async()=>({...await factory(),_hana_analyze(){},ccall(name){return name==="hana_analyze"?JSON.stringify(data):data.rank[0].answer;}});
+  const ranked=await A.create(newFactory,Uint8Array.of(42));
+  const result=ranked.analyze(v);assert.deepEqual(result.move,ranked.decide(v));
+  assert.equal(result.scoreKind,"neural-value");assert.equal(result.rank.length,2);assert(!result.rank[0].outcome);
+  const exact=JSON.stringify({mode:"exact-final",rank:[{answer:"bank "+bank,score:.6,win:.5,loss:.25,worlds:4}]});
+  assert.deepEqual(A.decodeAnalysis(v,exact).rank[0].outcome,{win:.5,continuation:.25,loss:.25,worlds:4});
+  for(const invalid of ["{",JSON.stringify({...data,rank:[]}),JSON.stringify({...data,rank:data.rank.slice().reverse()}),JSON.stringify({...data,rank:[{...data.rank[0],score:1.1}]}),JSON.stringify({mode:"exact-final",rank:[{...data.rank[0],win:.8,loss:.8,worlds:4}]})]){
+    assert.throws(()=>A.decodeAnalysis(v,invalid),/Invalid neural/);
+  }
   const code=fs.readFileSync(path.join(__dirname,"../bot-worker.js"),"utf8"),view={phase:"act"};
   const messages=[];let loads=0;
   const box={console:{warn(){}},HanamikojiSave:{rng:()=>()=>0},HanamikojiBotV05:{move:()=>({action:1,cards:[1]}),choose:()=>0},

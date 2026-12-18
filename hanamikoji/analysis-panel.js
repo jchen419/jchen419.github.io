@@ -3,7 +3,7 @@
 (function(root){
   const proofLabels={"missed-guaranteed-win":"Missed guaranteed win · loss possible","missed-immediate-win":"Missed guaranteed win · continuation possible","risked-immediate-loss":"Risked immediate loss","no-proof-found":"No proven mistake"};
   const finding=d=>d.proof.status==="checked"&&d.proof.classification!=="no-proof-found";
-  function create({select,moveDisplay,judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
+  function create({select,moveDisplay,onRankingOpen=()=>{},onRankingScroll=()=>{},judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
     const A=root.HanamikojiAnalysis,$=id=>document.getElementById(id),get=id=>$("analysis-"+id);
     const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
     const primary=get("judge1"),secondary=get("judge2"),runButton=get("run"),cancelButton=get("cancel"),exportButton=get("export"),status=get("status"),
@@ -86,7 +86,41 @@
       }
       details.append(summary,certificate);frag.append(details);return frag;
     }
-    function judgesContent(d){
+    const scoreExplanation=j=>j.scoreKind==="neural-value"?"Learned afterstate value (0–1). Offers use the least favorable immediate reply; not a calibrated win probability.":j.scoreKind==="expected-value"?"Expected match value over uniformly weighted distinct unseen-card assignments, using the solver's modeled response and learned continuation value. Not an adversarial guarantee.":"Judge-specific evaluator units; scores are not comparable across judges.";
+    const percent=x=>Math.round(x*1000)/10+"%";
+    const outcomeText=o=>percent(o.win)+" / "+percent(o.continuation)+" / "+percent(o.loss);
+    function rankDetails(j){
+      const details=el("details",undefined,"analysis-ranking");
+      details.append(el("summary","Ranked moves ("+j.rank.length+")"));
+      // Build the detailed rows only on expansion, not every replay step.
+      const body=el("div",undefined,"analysis-ranking-body");details.append(body);
+      details.addEventListener("toggle",()=>{
+        if(!details.open)return;
+        if(body.children.length){onRankingOpen();return;}
+        const note=el("p",scoreExplanation(j)+(j.scoreKind==="expected-value"?" Outcome columns are modeled frequencies of winning now, another round, or losing now; the world count is not a confidence interval.":""),"muted small");
+        body.append(note);
+        const wrap=el("div",undefined,"analysis-ranking-wrap");
+        wrap.id="analysis-ranking-wrap";wrap.tabIndex=0;
+        wrap.setAttribute("role","region");wrap.setAttribute("aria-label","Ranked neural moves");
+        wrap.addEventListener("scroll",onRankingScroll);
+        const table=el("table",undefined,"analysis-ranking-table"),head=el("thead"),header=el("tr");
+        const labels=["Rank","Move","Value",...(j.scoreKind==="expected-value"?["Win / next round / loss"]:[])];
+        for(const label of labels){const th=el("th",label);th.scope="col";header.append(th);}
+        head.append(header);table.append(head);
+        const tbody=el("tbody");
+        j.rank.forEach((r,i)=>{
+          const tr=el("tr"),rank=el("td",String(i+1)),move=el("td");
+          if(i+1===j.playedRank){tr.classList.add("analysis-current");rank.append(el("span","Played","analysis-detail"));}
+          move.append(moveContent(r.display,"analysis-table-move"));
+          tr.append(rank,move,el("td",r.score.toFixed(3)));
+          if(r.outcome)tr.append(el("td",outcomeText(r.outcome)));
+          tbody.append(tr);
+        });
+        table.append(tbody);wrap.append(table);body.append(wrap);onRankingOpen();
+      });
+      return details;
+    }
+    function judgesContent(d,expanded=false){
       const box=el("div",undefined,"analysis-judges");
       if(d.legalChoices===1){
         const badge=el("span","Forced move","analysis-badge forced");
@@ -100,9 +134,20 @@
         if(!j.agrees)b.append(moveContent(j.recommendedDisplay,"analysis-recommendation"));
         if(Number.isFinite(j.rawScoreDifference)){
           const score=j.agrees?j.playedScore.toFixed(3):j.playedScore.toFixed(3)+" → "+j.recommendedScore.toFixed(3);
-          b.append(el("span","Raw score: "+score,"analysis-detail analysis-judge-score"));
+          const label=j.scoreKind==="neural-value"?"Neural value":j.scoreKind==="expected-value"?"Expected value":"Raw score";
+          const s=el("span",label+": "+score,"analysis-detail analysis-judge-score");s.title=scoreExplanation(j);b.append(s);
         }
-        b.append(el("span",j.mode,"analysis-detail analysis-judge-mode"));box.append(b);
+        if(j.rank)b.append(el("span","Rank "+j.playedRank+"/"+j.rank.length,"analysis-detail"));
+        const mode=el("span",j.mode,"analysis-detail analysis-judge-mode");
+        if(j.scoreKind)mode.title=scoreExplanation(j);
+        else if(j.mode==="recommendation only (older solver)")mode.title="Rebuild neural/solver.js with neural/build.sh to enable detailed v0.6 analysis.";
+        b.append(mode);
+        if(j.playedOutcome&&j.recommendedOutcome){
+          const o=el("span","Win / next round / loss: "+outcomeText(j.playedOutcome)+(j.agrees?"":" → "+outcomeText(j.recommendedOutcome))+" ("+j.playedOutcome.worlds+" worlds)","analysis-detail analysis-judge-outcomes");
+          o.title=scoreExplanation(j)+" Frequencies for the recorded move"+(j.agrees?".":" and the recommended move.");b.append(o);
+        }
+        if(expanded&&j.rank)b.append(rankDetails(j));
+        box.append(b);
       }
       return box;
     }
@@ -117,7 +162,7 @@
       }
       const grid=el("div",undefined,"analysis-selected-grid"),proof=proofContent(d);
       const showJudges=d.judges.length>0||d.legalChoices===1;
-      if(showJudges)grid.append(judgesContent(d));
+      if(showJudges)grid.append(judgesContent(d,true));
       if(proof){if(showJudges)grid.classList.add("has-proof");grid.append(proof);}
       if(!showJudges&&!proof)grid.append(el("span","No exact check for this move","analysis-detail"));
       box.append(grid);

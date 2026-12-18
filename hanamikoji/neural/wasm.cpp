@@ -4,7 +4,12 @@
 #include <optional>
 static Net weights{};
 static optional<Eval> evaluation;
-static string answer, error_message;
+static string answer, analysis_answer, error_message;
+static string format_choice(const Choices& c,int i){
+ if(c.pending)return "take "+show(c.op[i]);
+ const auto&m=c.mv[i];
+ return string(A[m.a])+" "+(m.a==3?show(m.pr)+" | "+show(m.c-m.pr):show(m.c));
+}
 static uint32_t le32(const uint8_t* p){
  return uint32_t(p[0]) | (uint32_t(p[1])<<8) | (uint32_t(p[2])<<16) | (uint32_t(p[3])<<24);
 }
@@ -29,9 +34,30 @@ const char* hana_decide(const char* position){
   istringstream in(position);auto pos=read_position(in);Choices c(pos.s);
   // Always greedy + exact-final; never enable timed or fixed-world rollouts in the webapp.
   auto r=search(pos.s,c,*evaluation,SearchCfg{},0);int i=r.ranks.front().idx;
-  if(c.pending)answer="take "+show(c.op[i]);
-  else{const auto&m=c.mv[i];answer=string(A[m.a])+" "+(m.a==3?show(m.pr)+" | "+show(m.c-m.pr):show(m.c));}
+  answer=format_choice(c,i);
   error_message.clear();return answer.c_str();
+ }catch(const exception& e){error_message=e.what();return nullptr;}
+}
+// The same search and stable ordering as hana_decide, with no additional
+// sampling and no change to the gameplay path. Move strings contain only
+// fixed action/suit names, spaces and "|" (no JSON escaping required).
+const char* hana_analyze(const char* position){
+ try{
+  require(evaluation.has_value(),"weights not loaded");require(position,"missing position");
+  istringstream in(position);auto pos=read_position(in);Choices c(pos.s);
+  auto r=search(pos.s,c,*evaluation,SearchCfg{},0);
+  ostringstream out;out<<setprecision(numeric_limits<double>::max_digits10);
+  out<<"{\"mode\":\""<<r.method<<"\",\"rank\":[";
+  for(size_t k=0;k<r.ranks.size();k++){
+   const auto&v=r.ranks[k];
+   if(k)out<<',';
+   out<<"{\"answer\":\""<<format_choice(c,v.idx)<<"\",\"score\":"<<v.score;
+   if(r.method=="exact-final")
+    out<<",\"win\":"<<v.win<<",\"loss\":"<<v.loss<<",\"worlds\":"<<v.n;
+   out<<'}';
+  }
+  out<<"]}";analysis_answer=out.str();
+  error_message.clear();return analysis_answer.c_str();
  }catch(const exception& e){error_message=e.what();return nullptr;}
 }
 }
@@ -39,14 +65,16 @@ const char* hana_decide(const char* position){
 // Optional native reference executable for the cross-target regression test.
 int main(int argc,char**argv){
  try{
-  require(argc==2,"usage: native-reference WEIGHTS");ifstream in(argv[1],ios::binary);
+  require(argc==2||(argc==3&&string(argv[2])=="--analyze"),"usage: native-reference WEIGHTS [--analyze]");
+  const auto solve=argc==3?hana_analyze:hana_decide;
+  ifstream in(argv[1],ios::binary);
   require(bool(in),"cannot open weights");vector<uint8_t> bytes((istreambuf_iterator<char>(in)),{});
   if(!hana_load_weights(bytes.data(),bytes.size()))throw runtime_error(hana_error());
   string line,request;while(getline(cin,line)){
    if(!line.empty()){request+=line+'\n';continue;}if(request.empty())continue;
-   auto out=hana_decide(request.c_str());require(out,hana_error());cout<<out<<'\n';request.clear();
+   auto out=solve(request.c_str());require(out,hana_error());cout<<out<<'\n';request.clear();
   }
-  if(!request.empty()){auto out=hana_decide(request.c_str());require(out,hana_error());cout<<out<<'\n';}
+  if(!request.empty()){auto out=solve(request.c_str());require(out,hana_error());cout<<out<<'\n';}
   return 0;
  }catch(const exception& e){cerr<<e.what()<<'\n';return 1;}
 }

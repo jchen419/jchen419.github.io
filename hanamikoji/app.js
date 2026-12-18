@@ -57,7 +57,7 @@
     }catch{return false;}
   }
   let replayAt=null,historyScroll=0,historyScrollLeft=0,historyStamp=null,replayStamp=null;
-  const historyScrollIds=["history-dialog","history-layout","history","replay-panel","analysis-table-wrap"];
+  const historyScrollIds=["history-dialog","history-layout","history","replay-panel","analysis-table-wrap","analysis-ranking-wrap"];
   const reviewScroll=new Map();
   let historyFocus=null;
   // Native dialogs are display:none when closed, which can discard scroll
@@ -72,13 +72,15 @@
   function rememberReviewScroll(id){
     if(!$("history-dialog").open||!scrollVisible(id))return;
     const node=$(id);
-    reviewScroll.set(id,{top:node.scrollTop||0,left:node.scrollLeft||0});
+    reviewScroll.set(id,{top:node.scrollTop||0,left:node.scrollLeft||0,node});
   }
   function restoreReviewScroll(id){
     if(!$("history-dialog").open||!scrollVisible(id))return;
     const saved=reviewScroll.get(id);
     if(!saved)return;
-    const node=$(id);node.scrollTop=saved.top;node.scrollLeft=saved.left;
+    const node=$(id);
+    if(id==="analysis-ranking-wrap"&&saved.node!==node)return;
+    node.scrollTop=saved.top;node.scrollLeft=saved.left;
   }
   function dismissHistory(){
     const dialog=$("history-dialog");
@@ -91,7 +93,7 @@
   const reviewStamp=()=>[state,state.events.length,archive,viewer,players,neuralMoves.length];
   const sameStamp=(a,b)=>!!a&&a.length===b.length&&a.every((x,i)=>x===b[i]);
   const moveDisplay=globalThis.HanamikojiMoveDisplay.create(counter);
-  const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay,moveDisplay});
+  const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay,moveDisplay,onRankingOpen:()=>restoreReviewScroll("analysis-ranking-wrap"),onRankingScroll:()=>rememberReviewScroll("analysis-ranking-wrap")});
   const narrowHistory=()=>typeof window.matchMedia==="function"&&window.matchMedia("(max-width:759px)").matches;
   let worker=null,workerJob=null,workerDisabled=false,requestId=0;
   let mainJob=null,mainNeuralFailed=false;
@@ -110,7 +112,7 @@
     return new Promise((resolve,reject)=>{
       try{
         if(!worker){
-          worker=new Worker("bot-worker.js?v=2.0.0-neural3");
+          worker=new Worker("bot-worker.js?v=3.2.0");
           worker.onmessage=e=>{
             const job=workerJob;if(!job||e.data.id!==job.id)return;
             workerJob=null;
@@ -562,7 +564,7 @@
     $("replay-position").textContent=$("replay-state").textContent="";
     $("replay-offer").hidden=true;
     $("replay-analysis").open=false;
-    for(const id of historyScrollIds){$(id).scrollTop=0;$(id).scrollLeft=0;}
+    for(const id of historyScrollIds){const node=$(id);if(node){node.scrollTop=0;node.scrollLeft=0;}}
   }
   function stepReplay(delta){
     if(!replayAt)return;
@@ -1198,10 +1200,12 @@
   $("history-close").addEventListener("click",dismissHistory);
   $("history-dialog").addEventListener("cancel",e=>{e.preventDefault();dismissHistory();});
   $("history-dialog").addEventListener("close",()=>{syncHandover();schedule();});
-  for(const id of historyScrollIds)$(id).addEventListener("scroll",()=>rememberReviewScroll(id));
+  for(const id of historyScrollIds)if(id!=="analysis-ranking-wrap")$(id)?.addEventListener("scroll",()=>rememberReviewScroll(id));
   // Restore a nested table offset even if its disclosure was closed when
   // the dialog was reopened.
-  for(const id of ["replay-analysis","analysis-results"])$(id).addEventListener("toggle",()=>restoreReviewScroll("analysis-table-wrap"));
+  for(const id of ["replay-analysis","analysis-results"])$(id).addEventListener("toggle",()=>{
+    restoreReviewScroll("analysis-table-wrap");restoreReviewScroll("analysis-ranking-wrap");
+  });
   for(const id of ["new-game-dialog","rules","import-dialog","export-dialog"])$(id).addEventListener("close",()=>{syncHandover();schedule();});
   $("history-dialog").addEventListener("keydown",e=>{
     if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||editingText(e.target)||e.target?.closest?.("#replay-analysis"))return;

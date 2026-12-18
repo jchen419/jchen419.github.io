@@ -33,6 +33,24 @@
     if(ids.length!==action)throw Error("Invalid neural card count: "+answer);
     return {action,cards:ids};
   }
+  // Decode the full ranking into the same physical-card move representation
+  // used by decide(). Greedy values are not outcome frequencies.
+  function decodeAnalysis(v,text){
+    let data;try{data=JSON.parse(text);}catch{throw Error("Invalid neural analysis JSON");}
+    if(!data||!["greedy","exact-final"].includes(data.mode)||!Array.isArray(data.rank)||!data.rank.length)throw Error("Invalid neural analysis ranking");
+    const exact=data.mode==="exact-final";
+    const rank=data.rank.map((r,i)=>{
+      if(!r||typeof r.answer!=="string"||!Number.isFinite(r.score)||r.score<0||r.score>1||i&&r.score>data.rank[i-1].score)throw Error("Invalid neural candidate score");
+      const row={m:decode(v,r.answer),score:r.score};
+      if(exact){
+        if(!Number.isInteger(r.worlds)||r.worlds<1||r.worlds>24||!Number.isFinite(r.win)||!Number.isFinite(r.loss)||r.win<0||r.loss<0||r.win+r.loss>1+1e-9)throw Error("Invalid neural final outcomes");
+        row.outcome={win:r.win,continuation:Math.max(0,1-r.win-r.loss),loss:r.loss,worlds:r.worlds};
+      }
+      return row;
+    });
+    if(exact&&rank.some(r=>r.outcome.worlds!==rank[0].outcome.worlds))throw Error("Inconsistent neural world count");
+    return {move:rank[0].m,mode:data.mode,scoreKind:exact?"expected-value":"neural-value",rank};
+  }
   async function create(factory,weights){
     if(typeof factory!=="function")throw Error("Missing single-file WASM factory");
     const mod=await factory({});
@@ -48,7 +66,14 @@
       if(!text)throw Error(mod.ccall("hana_error","string",[],[])||"Neural decision failed");
       return text;
     }
-    return Object.freeze({answer,decide:v=>decode(v,answer(v))});
+    // Older single-file builds retain their existing recommendation-only
+    // behavior. Do not invent scores or change the selected gameplay move.
+    const analyze=typeof mod._hana_analyze==="function"?v=>{
+      const text=mod.ccall("hana_analyze","string",["string"],[position(v)]);
+      if(!text)throw Error(mod.ccall("hana_error","string",[],[])||"Neural analysis failed");
+      return decodeAnalysis(v,text);
+    }:undefined;
+    return Object.freeze({answer,decide:v=>decode(v,answer(v)),...(analyze?{analyze}:{})});
   }
   function decodeWeights(base64){
     if(typeof base64!=="string"||!base64.length)throw Error("Missing neural weights");
@@ -90,12 +115,12 @@
         if(!res.ok)throw Error("net3-weights.js: HTTP "+res.status);
         weights=readWeightsScript(await res.text());
       }
-      await loadScript(new URL(local?"solver.js":"solver.js?v=3",base));
+      await loadScript(new URL(local?"solver.js":"solver.js?v=4",base));
       return create(root.createHanamikojiNeural,weights);
     })();
     return loading;
   }
-  const api=Object.freeze({position,decode,create,loadBrowser,readWeightsScript});
+  const api=Object.freeze({position,decode,decodeAnalysis,create,loadBrowser,readWeightsScript});
   root.HanamikojiNeural=api;
   if(typeof module==="object"&&module.exports)module.exports=api;
 })(globalThis);
