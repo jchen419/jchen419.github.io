@@ -424,7 +424,9 @@
   function renderHistory(v){
     const list=$("history");
     if(privacyLocked()){historyStamp=null;list.replaceChildren();show("review-analysis",false);$("replay-prev").disabled=$("replay-next").disabled=true;return;}
-    show("review-analysis",true);
+    // Analysis is a post-match tool. Keep it available when reviewing any
+    // position of a finished match, but out of the layout during play.
+    show("review-analysis",state.phase==="gameOver");
     const stamp=reviewStamp();
     if(sameStamp(historyStamp,stamp)){markReplay(false);return;}
     historyStamp=stamp;
@@ -1210,26 +1212,24 @@
     const top=shell.querySelector(".topbar"),status=shell.querySelector(".statusbar"),analysis=$("review-analysis"),summary=$("analysis-title");
     if(!top||!status)return;
     const px=(style,key)=>parseFloat(style[key])||0;
-    const viewport=window.innerHeight,cap=Math.min(144,Math.max(32,(window.innerWidth-(window.innerWidth>=761?126:48))/7));
-    // Changing portrait width can change panel width, which in turn can
-    // wrap the toolbar or offer text. Re-measure after changing the width.
-    for(let i=0;i<5;i++){
-      const style=getComputedStyle(shell),a=getComputedStyle(analysis);
-      const panels=[top,status,boardPanel,$("timeline")];
-      let total=panels.reduce((h,n)=>h+n.getBoundingClientRect().height,0);
-      const visible=!analysis.hidden;
-      if(visible)total+=summary.getBoundingClientRect().height+px(a,"paddingTop")+px(a,"paddingBottom")+px(a,"borderTopWidth")+px(a,"borderBottomWidth");
-      total+=px(style,"paddingTop")+px(style,"paddingBottom")+(panels.length-1+(visible?1:0))*px(style,"rowGap");
-      const portrait=first.getBoundingClientRect();
-      if(!portrait.height)return;
-      // A one-pixel reserve absorbs subpixel rounding. Keep a readable
-      // minimum; exceptionally cramped windows may still need scrolling.
-      const ideal=Math.max(32,Math.min(cap,Math.floor((viewport-total+portrait.height-1)*108/154)));
-      if(total<=viewport&&Math.abs(ideal-portrait.width)<1.1)break;
-      const value=ideal+"px";
-      if(shell.style.getPropertyValue("--fit-portrait-w")===value)break;
-      shell.style.setProperty("--fit-portrait-w",value);
-    }
+    const style=getComputedStyle(shell),a=getComputedStyle(analysis),b=getComputedStyle(boardPanel);
+    const boardWidth=boardPanel.clientWidth-px(b,"paddingLeft")-px(b,"paddingRight");
+    const gap=px(getComputedStyle($("board")),"columnGap");
+    const cap=Math.min(144,Math.floor((boardWidth-6*gap)/7));
+    const panels=[top,status,boardPanel,$("timeline")];
+    let total=panels.reduce((h,n)=>h+n.getBoundingClientRect().height,0);
+    const visible=!analysis.hidden;
+    if(visible)total+=summary.getBoundingClientRect().height+px(a,"paddingTop")+px(a,"paddingBottom")+px(a,"borderTopWidth")+px(a,"borderBottomWidth");
+    total+=px(style,"paddingTop")+px(style,"paddingBottom")+(panels.length-1+(visible?1:0))*px(style,"rowGap");
+    const portrait=first.getBoundingClientRect();
+    if(!portrait.height||cap<=0)return;
+    // The shell width is independent of the fitted portrait width. Removing
+    // the current portrait height leaves a constant budget for this layout,
+    // even when Competition causes the timeline scrollbar to appear.
+    const fixed=Math.round(total-portrait.height);
+    const ideal=Math.min(cap,Math.max(32,Math.floor((window.innerHeight-fixed-2)*108/154)));
+    const value=ideal+"px";
+    if(shell.style.getPropertyValue("--fit-portrait-w")!==value)shell.style.setProperty("--fit-portrait-w",value);
   }
   // Side windows use the actual panel edge, including scrollbar and narrow layouts.
   function measureLanterns(){
@@ -1241,15 +1241,15 @@
     window.addEventListener("resize",()=>{fitPortraits();measureLanterns();});
     if(typeof ResizeObserver==="function"){
       new ResizeObserver(measureLanterns).observe(boardPanel);
-      // The horizontal scrollbar may appear after an annotation is added.
-      // Coalesce refits outside the resize observer's delivery cycle.
+      // Observe only portrait-independent regions; changing the portrait
+      // size must not schedule another fit through its own dimensions.
       let fitFrame=null;
       const observer=new ResizeObserver(()=>{
         if(fitFrame!==null)return;
         fitFrame=window.requestAnimationFrame(()=>{fitFrame=null;fitPortraits();measureLanterns();});
       });
       observer.observe($("timeline"));
-      if(shell){observer.observe(shell.querySelector(".topbar"));observer.observe(shell.querySelector(".statusbar"));observer.observe($("upper-area"));observer.observe($("play-area"));}
+      if(shell){observer.observe(shell.querySelector(".topbar"));observer.observe(shell.querySelector(".statusbar"));}
     }
     measureLanterns();
   }

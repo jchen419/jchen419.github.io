@@ -531,11 +531,16 @@ html,body{overflow-x:hidden;overflow-y:auto}
    contract by one card when ten reserved slots would limit card size. */
 .shell.grouped{
  grid-template-columns:minmax(0,1fr);
- grid-template-rows:auto auto auto auto auto;
+ grid-template-rows:none;
+ grid-auto-rows:auto;
  --area-target:clamp(42px,calc(75px + (100dvh - 644px)*.125),95px);
  --area-gap:4px;
- --pile-gap:8px;
- --area-overhead:72px;
+ --pile-gap:14px;
+ --discard-gap:2px;
+ --area-overhead:80px;
+ /* A viewport-based width, never a width derived from measured portraits.
+    The two player rows therefore cannot resize in response to portrait fit. */
+ --layout-portrait-w:clamp(32px,calc((100dvh - 300px - 2 * (var(--area-target)*138/101 + 8px))*108/154),144px);
 }
 .grouped .board-panel{
  container-type:inline-size;
@@ -568,13 +573,14 @@ html,body{overflow-x:hidden;overflow-y:auto}
  border:1px dashed #53668080;border-radius:5px;
 }
 .grouped .secret-pile{width:var(--area-card-w)}
-.grouped .discard-pile{width:calc(2*var(--area-card-w) + var(--area-gap))}
+.grouped .discard-pile{width:calc(2*var(--area-card-w) + var(--discard-gap))}
 .grouped .discard-pile:not(:has(.card)){
- width:clamp(var(--area-card-w),calc(100cqw - 8*var(--area-card-w) - var(--area-overhead)),calc(2*var(--area-card-w) + var(--area-gap)))
+ width:clamp(var(--area-card-w),calc(100cqw - 8*var(--area-card-w) - var(--area-overhead)),calc(2*var(--area-card-w) + var(--discard-gap)))
 }
 .grouped .upper-area .discard-pile{margin-right:var(--pile-gap)}
 .grouped .lower-area .discard-pile{margin-left:var(--pile-gap)}
 .grouped .pile-cards{display:flex;align-items:center;justify-content:center;gap:var(--area-gap)}
+.grouped .discard-pile .pile-cards{gap:var(--discard-gap)}
 .grouped .pile-cards .empty{display:none}
 .grouped .pile-label{position:absolute;inset:0;display:grid;place-items:center;color:#a5b9cd;font-size:clamp(.48rem,1.15vw,.65rem);font-weight:600;text-align:center;pointer-events:none}
 .grouped .pile-group:has(.card){border-color:transparent}
@@ -594,13 +600,13 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .deck-unused .counter{width:20px}
 @media(min-width:761px) and (min-height:521px){
  .shell.grouped{
-  --desktop-portrait-w:var(--fit-portrait-w,clamp(32px,min(calc((100dvh - 300px - 2 * (var(--area-target)*138/101 + 8px))*108/154),calc((100vw - 126px)/7)),144px));
-  max-width:min(100%,max(780px,calc(7 * var(--desktop-portrait-w) + 86px)));
+  --desktop-portrait-w:var(--fit-portrait-w,var(--layout-portrait-w));
+  max-width:min(100%,max(780px,calc(7 * var(--layout-portrait-w) + 86px)));
  }
 }
 @media(min-width:601px) and (max-width:760px),(min-width:601px) and (max-height:520px){
- .shell.grouped{max-width:min(100%,max(744px,calc(7 * var(--fit-portrait-w,84px) + 86px)))}
- .grouped .board-panel{--portrait-w:var(--fit-portrait-w,84px)}
+ .shell.grouped{max-width:min(100%,max(744px,calc(7 * var(--layout-portrait-w) + 86px)))}
+ .grouped .board-panel{--portrait-w:var(--fit-portrait-w,var(--layout-portrait-w))}
  .grouped .board-panel .board{width:min(100%,calc(7*var(--portrait-w) + 36px));max-width:none}
 }
 @media(max-height:520px) and (min-width:601px){
@@ -608,10 +614,17 @@ html,body{overflow-x:hidden;overflow-y:auto}
  .grouped .player-rail{min-height:26px}
 }
 @media(max-width:600px){
- .shell.grouped{--area-target:56px;--area-gap:3px;--pile-gap:4px;--area-overhead:56px}
+ .shell.grouped{--area-target:56px;--area-gap:3px;--pile-gap:6px;--discard-gap:1px;--area-overhead:58px}
  .grouped .player-area{height:calc(var(--area-card-w)*138/101 + 7px)}
  .grouped .player-area .offer-group{padding:1px;gap:0}
  .grouped .player-area #choice-panel .offer-grid{gap:3px}
  .deck-unused .counter{width:16px}
 }
 
+
+/* Keep the available inline width constant when Analysis expands. The
+   document, rather than a nested body scroller, owns vertical scrolling. */
+@media(min-width:601px){
+ html{overflow-x:hidden;overflow-y:auto;scrollbar-gutter:stable both-edges}
+ body{height:auto;min-height:100%;overflow:visible}
+}

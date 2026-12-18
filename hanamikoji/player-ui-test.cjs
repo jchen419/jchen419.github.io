@@ -104,6 +104,7 @@ function oneStep(){clicks("playback-step");check(timers.size===1,"Exactly one pe
 module.exports=(async()=>{
   check(!storage.has(S.legacyKey)&&eq(current().players,["local","0.1"]),"One-time autosave migration");
   check($("status").title==="","Successful autosave has no redundant status tooltip");
+  check($("review-analysis").hidden,"Analysis takes no space during initial play");
   check(current().state.starter===0,"Migrated starter preserved");
   check(I.scoreText({scores:[{points:11,favors:4},{points:5,favors:1}]},0)==="11 pts, 4 suits"&&I.scoreText({scores:[{points:11,favors:4},{points:5,favors:1}]},1)==="5 pts, 1 suit","Points-first score format and singular suit");
   press("A");check($("animation-toggle").getAttribute("aria-pressed")==="false","A toggles animations");
@@ -125,7 +126,7 @@ module.exports=(async()=>{
   selectFrame(1,0);
   const past=r.replay.get(1,0,1).human;
   check(eq(cardIds("hand"),sorted(past.hand))&&cardIds("spectator-hand").length===0&&cardIds("bot-secret").length===0,"Active replay respects second player's perspective");
-  check($("analysis-run").disabled&&$("analysis-selected").textContent.includes("after scoring"),"Analysis unavailable for an unscored first round");
+  check($("review-analysis").hidden&&$("analysis-run").disabled&&$("analysis-selected").textContent.includes("after scoring"),"Analysis hidden during replay of an unfinished match");
   check(!$("replay-live").hidden&&$("status").textContent.startsWith("Replay"),"Replay indicated in status bar");
   check(!$("spectator-hand").hidden,"Historical upper area remains visible");
   clicks("replay-live");$("replay-analysis").open=true;play(3);
@@ -243,6 +244,7 @@ module.exports=(async()=>{
     check(guard<20&&["roundEnd","gameOver"].includes(current().state.phase)&&!$("handover-dialog").open,"Round completes without extra handoff");
     check(handoffCount-baseline===expectedHandoffs,"Actual handoff count equals the minimum for manual decisions");
     const end=current().state,block=$("history").children.at(-1),footer=block.children.at(-1);
+    check($("review-analysis").hidden===(end.phase!=="gameOver"),"Analysis appears only at match end, not intermediate scoring");
     check(!$("result-panel").hidden&&$("result-panel").children.length===1&&$("result-panel").children[0].tag==="button","Round continuation is a single status-bar button");
     if(end.phase==="roundEnd")check($("status").textContent==="Round complete"&&$("status").title.includes("Victory markers carry over"),"Status bar reports the round result and carry-over");
     check(block.children.length===10&&block.querySelectorAll("[data-step]").length===14&&footer.textContent==="Reveal","Eight turns, start and reveal retain 14 positions");
@@ -353,7 +355,8 @@ module.exports=(async()=>{
   const fixture=require("./recorded-games.json").find(f=>f.rounds.length>1),finished=I.restore(fixture.fragment);
   const firstRecord=JSON.parse(S.encode(finished.players,finished.state,finished.archive,null,[],0)).rounds[0];
   const first=S.restore(JSON.stringify({schema:2,players:["0.1","0.2"],decisionSeed:0,selectedAction:null,selected:[],rounds:[firstRecord]}));
-  paste(I.exportGame(first.players,first.state,[],[],0));check(current().state.phase==="roundEnd","Spectator round-end import");
+  paste(I.exportGame(first.players,first.state,[],[],0));check(current().state.phase==="roundEnd"&&$("review-analysis").hidden,"Analysis stays hidden at imported intermediate round end");
+  selectFrame(1,0);check($("review-analysis").hidden,"Reviewing a completed round of an ongoing match does not reveal Analysis");clicks("replay-live");
   check(!$("spectator-hand").hidden&&!$("unused").hidden,"Imported round result preserves upper area and reveals bottom card");
   const roundCode=I.exportGame(first.players,first.state,[],[],0);
   check(!$("playback-toggle").disabled&&!$("playback-step").disabled,"Both playback controls available at round end");
@@ -430,8 +433,9 @@ module.exports=(async()=>{
     }
   }
   paste(I.exportGame(["0.1","0.2"],wins[1],[],[],17));
-  await oneStep();check(!fireworks(),"No celebration during scoring");
+  await oneStep();check(!fireworks()&&$("review-analysis").hidden,"No celebration or Analysis during scoring");
   await settleToFireworks(true);
+  check(!$("review-analysis").hidden&&!$("replay-analysis").open,"Analysis appears collapsed at game end");
   check($("playback-toggle").disabled&&$("playback-step").disabled,"Completed match stops spectator controls");
   check(!$("spectator-hand").hidden&&!$("unused").hidden,"Final spectator result retains mirrored areas and reveals unused card");
   const loopingCanvas=fireworks();
@@ -488,6 +492,7 @@ module.exports=(async()=>{
       check($("choice-panel").children[2].children.every(n=>n.tag!=="button"),"Historical offers cannot be chosen");
     }
     check($("replay-live").hidden===last,"Latest position restores live");
+    check(!$("review-analysis").hidden,"Analysis stays available at every frame of a completed match");
     if(!last)check($("result-panel").hidden&&$("result-panel").children.length===0,"Historical results do not expose continuation controls");
     check(JSON.stringify(current().state)===snapshot,"Replay does not mutate live game");
   }
@@ -531,7 +536,7 @@ module.exports=(async()=>{
   check(!press("ArrowRight",{target:{closest:()=>true}}).defaultPrevented,"Editing controls keep native arrows");
   clicks("replay-live");check(!$("analysis-export").disabled,"Returning live retains report");
   start("0.1","0.2");
-  check($("replay-live").hidden&&!analysis.open&&$("analysis-results").hidden&&$("analysis-rows").children.length===0,"New game clears review and report");
+  check($("replay-live").hidden&&$("review-analysis").hidden&&!analysis.open&&$("analysis-results").hidden&&$("analysis-rows").children.length===0,"New game hides and clears review and report");
   start("local","0.1");play(1);selectFrame(1,0);const oldHand=cardIds("hand");
   await tick();await remaining();
   check(current().state.events.length===2&&positionIs(1,0)&&eq(cardIds("hand"),oldHand),"Bot advances without displacing historical board");
