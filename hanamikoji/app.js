@@ -1348,10 +1348,13 @@
   function fitPortraits(){
     alignVariationTimeline();
     if(!shell||!boardPanel||!fitQuery||typeof getComputedStyle!=="function")return;
-    // CSS rounds both portrait width and gap to device pixels, including
-    // fractional browser zoom and mobile widths.
-    const pixel=1/(window.devicePixelRatio||1)+"px";
+    // Snap card widths and gaps to device pixels, including fractional zoom.
+    // The hand's origin also needs to be aligned: otherwise tiny layout
+    // rounding errors can cross a device-pixel boundary across seven cards.
+    const dpr=window.devicePixelRatio||1,pixel=1/dpr+"px";
     if(shell.style.getPropertyValue("--device-pixel")!==pixel)shell.style.setProperty("--device-pixel",pixel);
+    const x=$("upper-area").getBoundingClientRect().left,shift=(Math.round(x*dpr)/dpr-x)+"px";
+    if(boardPanel.style.getPropertyValue("--hand-shift")!==shift)boardPanel.style.setProperty("--hand-shift",shift);
     if(!fitQuery.matches){shell.style.removeProperty("--fit-portrait-w");return;}
     const first=$("board").children[0]?.children[1];
     if(!first)return;

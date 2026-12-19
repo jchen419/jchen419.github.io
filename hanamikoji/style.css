@@ -147,6 +147,10 @@ body{color:var(--ink);line-height:1.3;background-color:var(--bg);background-imag
 .rail-right{justify-content:flex-end}
 .player-id{display:flex;align-items:baseline;gap:6px;white-space:nowrap}
 .player-meta{font-size:.73rem;color:#a5b9cd}
+.player-name-score{display:inline-flex;align-items:baseline;gap:4px;white-space:nowrap}
+.match-score{font-size:1.05rem;line-height:1;font-weight:800;color:#f2d3a4;font-variant-numeric:tabular-nums}
+@media(max-width:600px),(max-height:520px){.match-score{font-size:.91rem}}
+@media(max-width:360px){.player-name-score{gap:3px}.grouped .player-name-score .player-title{font-size:.72rem}.match-score{font-size:.85rem}}
 .rail-actions{display:flex;justify-content:center;align-items:center;gap:var(--action-gap)}
 .score-group{display:inline-flex;align-items:center;gap:9px}
 .favor-score{display:inline-flex;align-items:center;gap:5px;font-size:.93rem;font-weight:700;color:#e1dfeb}
@@ -563,11 +567,12 @@ html,body{overflow-x:hidden;overflow-y:auto}
  container-type:inline-size;
  --area-card-w:min(var(--area-target),max(0px,calc((100cqw - var(--area-overhead))/9.25)));
  --pile-card-w:calc(var(--area-card-w)*var(--pile-scale));
+ --player-gap:var(--area-gap);
  grid-template-rows:auto auto auto auto auto;
  gap:3px;
 }
 .grouped .player-area{
- display:flex;align-items:center;gap:var(--area-gap);
+ display:flex;align-items:center;gap:var(--player-gap);
  width:100%;min-width:0;min-height:0;
  height:calc(var(--area-card-w)*138/101 + var(--area-row-extra));
  position:relative;
@@ -578,9 +583,18 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .grouped .player-area .player-hand,.grouped .player-area #action-panel{
  display:flex;flex:none;align-items:center;
  min-width:0;min-height:0;height:auto;
- padding:0;margin:0;gap:var(--area-gap);container-type:normal;
+ padding:0;margin:0;gap:var(--player-gap);container-type:normal;
 }
-.grouped .player-area #hand,.grouped .upper-hand{justify-content:flex-start}
+.grouped .player-area .player-hand{justify-content:flex-start;flex-wrap:nowrap}
+.grouped .player-area .player-hand>.card{margin:0}
+/* Use one device-pixel-aligned card width and gap for both hands. */
+@supports (width:round(down, 10px, 1px)){
+ .grouped .board-panel{
+  --area-card-w:round(down,min(var(--area-target),max(0px,calc((100cqw - var(--area-overhead))/9.25))),var(--device-pixel,1px));
+  --player-gap:round(nearest,var(--area-gap),var(--device-pixel,1px));
+ }
+ .grouped .player-area .player-hand{translate:var(--hand-shift,0px) 0}
+}
 .grouped .player-area .card,.grouped .player-area .card.mini{
  width:var(--area-card-w);max-width:none;flex:none;aspect-ratio:101/138;
 }
@@ -590,7 +604,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
  border:1px dashed #53668080;border-radius:5px;
 }
 .grouped .secret-pile{width:var(--pile-card-w)}
-.grouped .discard-pile{width:calc(2*var(--pile-card-w) + var(--area-gap))}
+.grouped .discard-pile{width:calc(2*var(--pile-card-w) + var(--player-gap))}
 .grouped .player-area .pile-cards .card{width:var(--pile-card-w)}
 /* Once the final reveal is displayed, neither hand nor an offer needs a
    slot. Both rows can be equally short without moving their pile anchors. */
@@ -598,7 +612,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
  height:calc(var(--pile-card-w)*138/101 + var(--area-row-extra));
 }
 .grouped .player-area .discard-pile{margin-left:var(--pile-gap)}
-.grouped .pile-cards{display:flex;align-items:center;justify-content:center;gap:var(--area-gap)}
+.grouped .pile-cards{display:flex;align-items:center;justify-content:center;gap:var(--player-gap)}
 .grouped .pile-cards .empty{display:none}
 .grouped .pile-label{position:absolute;inset:0;display:grid;place-items:center;color:#a5b9cd;font-size:clamp(.48rem,1.15vw,.65rem);font-weight:600;text-align:center;pointer-events:none}
 .grouped .pile-group:has(.card:not(.arrival-slot)){border-color:transparent}
@@ -612,8 +626,8 @@ html,body{overflow-x:hidden;overflow-y:auto}
 /* All offers, including spectator and historical offers, need a strong
    frame. Only selectable offers use the green fill and interactive hover. */
 .grouped .player-area .offer-group{position:relative;display:flex;align-items:center;justify-content:center;padding:2px;border:2px solid #f6ce92;border-radius:7px;background:#24364e;gap:0}
-.grouped .player-area .offer-cards{display:flex;gap:var(--area-gap)}
-.grouped .player-area #choice-panel .offer-grid[data-action="3"]{gap:var(--area-gap)}
+.grouped .player-area .offer-cards{display:flex;gap:var(--player-gap)}
+.grouped .player-area #choice-panel .offer-grid[data-action="3"]{gap:var(--player-gap)}
 .grouped .player-area #choice-panel .offer-grid[data-action="3"] .offer-group{padding:1px}
 .grouped .player-area button.offer-group:not(:disabled){border-color:#ffe6b8;background:#38483f;box-shadow:0 0 0 1px #e6b97d55}
 .grouped .player-area button.offer-group:not(:disabled):hover{background:#53634e;outline:1px solid #ffe6b8}
