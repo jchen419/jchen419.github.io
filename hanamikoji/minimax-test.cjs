@@ -4,7 +4,11 @@ const fs=require("node:fs"),assert=require("node:assert/strict");
 require("./engine.js");require("./replay.js");require("./match-save.js");require("./turn-codec.js");require("./online-game.js");require("./match-io.js");
 const A=require("./game-analysis.js"),M=require("./minimax.js"),E=globalThis.Hanamikoji,I=globalThis.HanamikojiIO;
 (async()=>{
-  const W=(await WebAssembly.instantiate(fs.readFileSync(require("node:path").join(__dirname,"minimax/solver.wasm")))).instance.exports;
+  const path=require("node:path"),bytes=fs.readFileSync(path.join(__dirname,"minimax/solver.wasm"));
+  const W=(await WebAssembly.instantiate(bytes)).instance.exports;
+  require("./minimax/solver-bytes.js");
+  assert.deepEqual(Buffer.from(globalThis.HanamikojiMinimaxWasmBase64,"base64"),bytes,"Local wrapper must contain the identical binary");
+  delete globalThis.HanamikojiMinimaxWasmBase64;
   const code="3.HTkzMcRg5BiMola-A1wIEDoChYJM5VVa_w",match=I.restore(code),original=JSON.stringify(match.state);
   let n=0,plies=0;
   const report=await A.analyzeMatch(match,{minimax:async(pos,key)=>M.decode(pos,M.run(W,M.input(pos)),key)});
@@ -28,5 +32,24 @@ const A=require("./game-analysis.js"),M=require("./minimax.js"),E=globalThis.Han
   const multi=I.restore(require("./recorded-games.json")[0].fragment);
   const more=await A.analyzeMatch(multi,{minimax:async(pos,key)=>M.decode(pos,M.run(W,M.input(pos)),key)});
   assert.equal(more.summary.minimaxChecked,24);
-  console.log("Passed actual-deal minimax: "+n+" candidates, "+plies+" continuation decisions, multi-round retained owners, budget and privacy.");
+  // Simulate an actual file: page: reject Worker/fetch, allow only the
+  // lazy classic script. Cancellation during loading must suppress search.
+  const previous={location:globalThis.location,document:globalThis.document,Worker:globalThis.Worker,fetch:globalThis.fetch};
+  let script=null,loads=0,removed=0;
+  globalThis.location={protocol:"file:"};
+  globalThis.Worker=class{constructor(){throw Error("Local analysis must not create a Worker");}};
+  globalThis.fetch=()=>{throw Error("Local analysis must not fetch");};
+  globalThis.document={createElement(tag){assert.equal(tag,"script");return {remove(){removed++;}};},
+    head:{appendChild(s){assert.equal(s.src,"minimax/solver-bytes.js");script=s;loads++;}}};
+  const key=report.decisions[0].minimax.playedKey,client=M.createClient(),canceled=client.solve(pos,key);
+  assert.equal(loads,1);client.close();assert.equal((await canceled).reason,"Canceled");
+  const fresh=M.createClient(),pending=fresh.solve(pos,key);
+  assert.equal(loads,1,"Concurrent initialization is shared");
+  // The script callback installs bytes, without requiring fetch.
+  delete require.cache[require.resolve("./minimax/solver-bytes.js")];require("./minimax/solver-bytes.js");script.onload();
+  assert.deepEqual(await pending,report.decisions[0].minimax,"Local solver matches worker ABI and full opening PV");
+  assert.equal(removed,1);assert.deepEqual(await fresh.solve(pos,key),report.decisions[0].minimax);
+  fresh.close();assert.equal(loads,1,"Module is reused, not reloaded per decision");
+  Object.assign(globalThis,previous);
+  console.log("Passed actual-deal minimax: "+n+" candidates, "+plies+" continuation decisions, multi-round retained owners, budget, privacy and file: compatibility.");
 })().catch(e=>{console.error(e);process.exitCode=1;});

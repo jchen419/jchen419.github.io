@@ -106,7 +106,32 @@
     const rows=Array.from({length:n},(_,i)=>{const p=op+i*75,len=mem[p+1];check(len>=1&&len<=12,"Invalid minimax line");return Array.from(mem.subarray(p,p+3+len*6));});
     return {status:"checked",rows,nodes:mem[sp]};
   }
+  // file: origins generally cannot fetch a sibling WASM file or start a
+  // sibling Worker. Classic scripts can load the same embedded bytes.
+  let localModule=null;
+  function loadLocalModule(){
+    if(!localModule){
+      localModule=(async()=>{
+        if(typeof root.WebAssembly==="undefined")throw Error("WebAssembly unavailable");
+        if(!root.HanamikojiMinimaxWasmBase64){
+          await new Promise((resolve,reject)=>{
+            const script=root.document.createElement("script");
+            script.src="minimax/solver-bytes.js";
+            script.onload=()=>{script.remove();resolve();};
+            script.onerror=()=>{script.remove();reject(Error("Cannot load local minimax WASM bytes"));};
+            root.document.head.appendChild(script);
+          });
+        }
+        const encoded=root.HanamikojiMinimaxWasmBase64;
+        check(typeof encoded==="string"&&encoded.length>0,"Missing local minimax WASM bytes");
+        const bytes=Uint8Array.from(root.atob(encoded),c=>c.charCodeAt(0));
+        return (await root.WebAssembly.instantiate(bytes)).instance.exports;
+      })().catch(e=>{localModule=null;throw e;});
+    }
+    return localModule;
+  }
   function createClient(){
+    const local=root.location?.protocol==="file:";
     let worker=null,job=null,serial=0,failed=null;
     function close(){
       if(worker)worker.terminate();worker=null;
@@ -119,10 +144,26 @@
     }
     function solve(position,playedKey){
       if(failed)return Promise.resolve({status:"unavailable",reason:failed});
+      if(job)return Promise.resolve({status:"unavailable",reason:"Concurrent minimax request"});
+      if(local){
+        return new Promise(resolve=>{
+          const j={id:++serial,resolve,position,playedKey};job=j;
+          loadLocalModule().then(exports=>{
+            // A canceled job must not run after lazy initialization finishes.
+            if(job!==j)return;
+            try{j.resolve(decode(position,run(exports,input(position)),playedKey));}
+            catch(e){j.resolve({status:"unavailable",reason:e.message||String(e)});}
+            finally{if(job===j)job=null;}
+          },e=>{
+            if(job!==j)return;
+            job=null;failed=e.message||String(e);j.resolve({status:"unavailable",reason:failed});
+          });
+        });
+      }
       return new Promise(resolve=>{
         try{
           if(!worker){
-            worker=new Worker("minimax-worker.js?v=1");
+            worker=new Worker("minimax-worker.js?v=2");
             worker.onerror=fail;worker.onmessageerror=fail;
             worker.onmessage=e=>{
               if(!job||e.data.id!==job.id)return;

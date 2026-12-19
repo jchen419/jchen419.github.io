@@ -1,5 +1,5 @@
 "use strict";
-importScripts("minimax.js?v=1");
+importScripts("minimax.js?v=2");
 let loaded=null;
 async function moduleInstance(){
   if(!loaded)loaded=(async()=>{
