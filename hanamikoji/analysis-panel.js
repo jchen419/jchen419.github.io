@@ -105,11 +105,12 @@
           body.append(el("p","Select a move to review a complete optimal continuation on the board.","muted small"));
           const wrap=el("div",undefined,"analysis-ranking-wrap"),table=el("table",undefined,"analysis-ranking-table"),head=el("thead"),hr=el("tr"),tb=el("tbody");
           const names=p=>match.seatName?.(p)??(report.players.every(x=>x==="local")||report.players.every(x=>!["local","remote"].includes(x))?"Player "+(p===report.firstStarter?1:2):p===0?"You":"Opponent");
+          const finalPoints=c=>c.scores[d.seat].points+"–"+c.scores[1-d.seat].points;
           function showLine(c,index){
             const header=el("div",undefined,"analysis-variation-header"),hide=el("button","Hide","analysis-jump");
             hide.type="button";hide.setAttribute("aria-label","Hide potential continuation");
             hide.addEventListener("click",()=>{clearVariationLine();onVariationHide();});
-            header.append(el("strong","Potential continuation · "+c.outcome+" · "+names(d.seat)+" "+c.scores[d.seat].points+" – "+c.scores[1-d.seat].points+" "+names(1-d.seat)),hide);
+            header.append(el("strong","Potential continuation · "+c.outcome+" · "+finalPoints(c)),hide);
             variationLine.hidden=false;variationLine.replaceChildren(header);
             const steps=el("ol",undefined,"analysis-variation-steps");
             c.line.forEach((l,i)=>{
@@ -130,7 +131,7 @@
             go.addEventListener("click",()=>showLine(c,1));
             td.append(moveContent(c.display,"analysis-table-move"));
             if(c.key===m.playedKey){tr.classList.add("analysis-current");td.append(el("span","Played","analysis-detail"));}
-            const button=el("td");button.append(go);tr.append(td,el("td",c.outcome),el("td",c.scores[d.seat].points+"–"+c.scores[1-d.seat].points),button);tb.append(tr);
+            const button=el("td");button.append(go);tr.append(td,el("td",c.outcome),el("td",finalPoints(c)),button);tb.append(tr);
           }
           table.append(tb);wrap.append(table);body.append(wrap);
         });

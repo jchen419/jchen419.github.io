@@ -622,11 +622,11 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .grouped .player-area .offer-caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .status-result{display:inline-flex;align-items:center;flex:none}
 .status-result .primary{padding:4px 7px;font-size:.72rem}
-.statusbar>div.deck-status{align-items:center;flex:none;--deck-value-size:20px}
+.statusbar>div.deck-status{align-items:center;flex:none;--deck-value-size:26px}
 .deck-value{display:grid;place-items:center;width:var(--deck-value-size);height:var(--deck-value-size);flex:none;line-height:1}
 .deck-value>strong,.deck-unused{grid-area:1/1}
 .deck-status .deck-unused{display:flex;align-items:center;justify-content:center;padding:0 1px}
-/* Match the timeline move box without changing the reserved deck slot. */
+/* Use the existing 28px status-control height as the size ceiling. */
 .deck-unused .counter{width:calc(var(--deck-value-size) - 4px)}
 @media(min-width:761px) and (min-height:521px){
  .shell.grouped{
@@ -647,7 +647,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
  .shell.grouped{--area-target:52px;--area-gap:1px;--pile-gap:12px;--offer-gap:4px;--area-row-extra:10px;--area-overhead:72px}
  .grouped .player-area .offer-group{padding:1px;gap:0}
  .grouped .offer-slot:has(#choice-panel:not([hidden])){padding-inline:3px}
- .statusbar>div.deck-status{--deck-value-size:18px}
+ .statusbar>div.deck-status{--deck-value-size:24px}
 }
 
 

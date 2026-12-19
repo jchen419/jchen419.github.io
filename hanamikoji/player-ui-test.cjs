@@ -647,7 +647,8 @@ module.exports=(async()=>{
   const reviewButton=rank.querySelector(".analysis-line-button");check(reviewButton,"Candidate has Review control");reviewButton.fire("click");
   check($("status").textContent.includes("Variation · 1 / 5")&&$("board-panel").dataset.phase==="choose","Branch shows candidate offer");
   const line=$("analysis-variation"),branch=()=>$("history").querySelectorAll(".timeline-variation-step");
-  check(!line.hidden&&line.textContent.includes("Potential continuation · Win")&&line.textContent.includes("Hide"),"Written continuation with result and dismiss control displayed");
+  const candidatePoints=rank.querySelector(".analysis-ranking-table").children[1].children[0].children[2].textContent;
+  check(!line.hidden&&line.children[0].children[0].textContent==="Potential continuation · Win · "+candidatePoints&&line.textContent.includes("Hide"),"Continuation header uses the same compact final score as its candidate");
   check(branch().length===6&&branch()[1].getAttribute("aria-current")==="step"&&!historyButton(1,8).getAttribute("aria-current"),"Parallel line selects candidate independently of recorded history");
   check(!line.textContent.includes("Final points:")&&!line.textContent.includes("Use the board arrows"),"Continuation score is in the header and redundant footer removed");
   clicks("replay-prev");check($("status").textContent.includes("Variation · 0 / 5")&&$("board-panel").dataset.phase==="act","Previous shows branch root");
