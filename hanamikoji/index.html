@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
-<link rel="stylesheet" href="style.css?v=3.3.6">
+<link rel="stylesheet" href="style.css?v=3.3.7">
 <script defer src="engine.js?v=2.0.0"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -121,10 +121,10 @@
 </section>
 <section id="board-panel" class="panel board-panel" data-phase="act" aria-label="Game board">
   <div id="upper-area" class="player-area upper-area" aria-label="Top player area">
-    <div class="pile-group discard-pile"><span id="bot-discards-label" class="pile-label">Discards</span><div id="bot-discards" class="pile-cards" aria-labelledby="bot-discards-label"></div></div>
-    <div class="pile-group secret-pile"><span id="bot-secret-label" class="pile-label">Secret</span><div id="bot-secret" class="pile-cards" aria-labelledby="bot-secret-label"></div></div>
-    <div id="upper-offer" class="offer-slot"></div>
     <div id="spectator-hand" class="player-hand upper-hand" aria-label="Top player hand"></div>
+    <div id="upper-offer" class="offer-slot"></div>
+    <div class="pile-group secret-pile"><span id="bot-secret-label" class="pile-label">Secret</span><div id="bot-secret" class="pile-cards" aria-labelledby="bot-secret-label"></div></div>
+    <div class="pile-group discard-pile"><span id="bot-discards-label" class="pile-label">Discards</span><div id="bot-discards" class="pile-cards" aria-labelledby="bot-discards-label"></div></div>
   </div>
   <div class="player-rail bot-rail"><div class="rail-left"><div class="player-id"><span id="top-name" class="player-title">Opponent</span><span class="player-meta"><span id="bot-hand"></span> <span id="bot-version">· v0.5</span></span></div></div><div id="bot-actions" class="markers rail-actions" aria-label="Opponent's actions"></div><div id="bot-score" class="score rail-right"></div></div>
   <div id="board" class="board"></div>

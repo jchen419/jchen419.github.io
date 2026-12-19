@@ -390,7 +390,7 @@ module.exports=(async()=>{
   {
     const originalRect=FakeElement.prototype.getBoundingClientRect;
     const bounds=(left,center,width)=>{const height=width*138/101,top=center-height/2;return Object.create({left,top,width,height,right:left+width,bottom:top+height});};
-    const specs=[["hand",100,480,70],["spectator-hand",450,100,70],["secret",640,480,52.5],["discards",720,480,52.5],["bot-secret",230,100,52.5],["bot-discards",100,100,52.5]];
+    const specs=[["hand",100,480,70],["spectator-hand",100,100,70],["secret",640,480,52.5],["discards",720,480,52.5],["bot-secret",640,100,52.5],["bot-discards",720,100,52.5]];
     FakeElement.prototype.getBoundingClientRect=function(){
       for(const [id,left,center,width] of specs){
         const box=$(id),i=box.children.indexOf(this);
@@ -417,7 +417,7 @@ module.exports=(async()=>{
           const target=slots[i].getBoundingClientRect(),m=n.animationFrames.at(-1).transform.match(/^translate\(([-+\deE.]+)px,([-+\deE.]+)px\) scale\(([-+\deE.]+)\)$/);
           check(m,"Flight has a translation and scale");
           const [,dx,dy,scale]=m.map(Number);
-          check((p===0?dx>0:dx<0)&&Math.abs(dy)<1e-6,"Secret and Trade-off travel horizontally in the mirrored direction");
+          check(dx>0&&Math.abs(dy)<1e-6,"Secret and Trade-off travel horizontally to the right on both sides");
           check(Math.abs(parseFloat(n.style.left)+parseFloat(n.style.width)/2+dx-target.left-target.width/2)<1e-6,"Each flight lands at its own pile-card center");
           check(Math.abs(scale-.75)<1e-6,"Flight shrinks to exactly the smaller pile-card size");
           check(!hidden||n.className==="card back"&&n.dataset.cardId===undefined,"Hidden opposing flights stay face down");
@@ -492,7 +492,7 @@ module.exports=(async()=>{
   await settleToFireworks(true);
   check(!$("review-analysis").hidden&&!$("replay-analysis").open,"Analysis appears collapsed at game end");
   check($("playback-toggle").disabled&&$("playback-step").disabled,"Completed match stops spectator controls");
-  check(!$("spectator-hand").hidden&&!$("unused").hidden,"Final spectator result retains mirrored areas and reveals unused card");
+  check(!$("spectator-hand").hidden&&!$("unused").hidden,"Final spectator result retains both player areas and reveals unused card");
   const loopingCanvas=fireworks();
   const burstColors=()=>loopingCanvas.context.strokes.filter((_,i)=>i%2===1).map(s=>s.color);
   const priorColors=burstColors();

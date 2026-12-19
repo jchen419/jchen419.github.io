@@ -580,8 +580,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
  min-width:0;min-height:0;height:auto;
  padding:0;margin:0;gap:var(--area-gap);container-type:normal;
 }
-.grouped .player-area #hand{justify-content:flex-start}
-.grouped .upper-hand{justify-content:flex-end}
+.grouped .player-area #hand,.grouped .upper-hand{justify-content:flex-start}
 .grouped .player-area .card,.grouped .player-area .card.mini{
  width:var(--area-card-w);max-width:none;flex:none;aspect-ratio:101/138;
 }
@@ -598,8 +597,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .grouped .board-panel:is([data-phase="roundEnd"],[data-phase="gameOver"]) .player-area{
  height:calc(var(--pile-card-w)*138/101 + var(--area-row-extra));
 }
-.grouped .upper-area .discard-pile{margin-right:var(--pile-gap)}
-.grouped .lower-area .discard-pile{margin-left:var(--pile-gap)}
+.grouped .player-area .discard-pile{margin-left:var(--pile-gap)}
 .grouped .pile-cards{display:flex;align-items:center;justify-content:center;gap:var(--area-gap)}
 .grouped .pile-cards .empty{display:none}
 .grouped .pile-label{position:absolute;inset:0;display:grid;place-items:center;color:#a5b9cd;font-size:clamp(.48rem,1.15vw,.65rem);font-weight:600;text-align:center;pointer-events:none}
