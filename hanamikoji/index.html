@@ -26,13 +26,13 @@
 <script defer src="game-analysis.js?v=3.2.3"></script>
 <script defer src="move-display.js?v=2.2.10"></script>
 <script defer src="analysis-panel.js?v=3.3.0"></script>
-<script defer src="app.js?v=3.3.1"></script>
+<script defer src="app.js?v=3.3.2"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v3.3.1">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v3.3.2">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -90,13 +90,13 @@
   <div class="dialog-title"><h2 id="rules-title">How to play</h2><button class="secondary close" data-close="rules" aria-label="Close rules"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <section class="rules-section" aria-labelledby="rules-round">
     <h3 id="rules-round">Setup and turns</h3>
-    <p>Each of the 7 suits has a specified number of cards (between 2 and 5) in the deck, for a total of 21. At the start of each round, each player receives 6 cards. Player 1 starts the first round. In this webapp, the unused card is left at the bottom of the deck rather than set aside at the start.</p>
+    <p>There are 7 suits (geishas), each with a specified number of cards (between 2 and 5) in the deck, for a total of 21. At the start of each round, each player draws 6 cards. Player 1 starts the first round.</p>
     <p>Each round consists of 4 turns per player, alternating between players. On each turn, draw 1 card, then perform one of 4 actions:</p>
   <ul>
     <li><strong>Secret:</strong> choose 1 card (unknown to your opponent) to be played on your side at the end of the round.</li>
     <li><strong>Trade-off:</strong> choose 2 cards to discard (unknown to your opponent).</li>
-    <li><strong>Gift:</strong> choose 3 cards. Your opponent plays 1 on their side, then you play the other 2 on your side.</li>
-    <li><strong>Competition:</strong> choose 2 pairs of 2 cards. Your opponent plays 1 pair on their side, then you play the other pair on your side.</li>
+    <li><strong>Gift:</strong> choose 3 cards to reveal. Your opponent plays 1 on their side, then you play the other 2 on your side.</li>
+    <li><strong>Competition:</strong> choose 2 pairs of 2 cards to reveal. Your opponent plays 1 pair on their side, then you play the other pair on your side.</li>
   </ul>
     <p>Actions cannot be repeated by a player within a round.</p>
   </section>
@@ -108,7 +108,7 @@
   <section class="rules-section" aria-labelledby="rules-controls">
     <h3 id="rules-controls">Controls</h3>
     <p class="muted">Select or deselect cards by tapping them, then tap the matching action icon to play. For Competition, the first 2 selected cards form one pair and the last 2 form the other. If your last remaining action in a round is not Competition, it is played automatically using your remaining cards.</p>
-    <p class="muted">Select a position in the timeline to review it, or use the Left and Right arrow keys. Home and End jump to the beginning and latest position while reviewing. H focuses the timeline.</p>
+    <p class="muted">Use Left/Right arrow keys to navigate the timeline, or select a position to review it. Home and End jump to the beginning and latest position.</p>
   </section>
 </dialog>
 <section class="statusbar" aria-label="Game status">

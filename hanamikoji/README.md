@@ -278,3 +278,7 @@ Run `node player-ui-test.cjs`, `node import-ui-test.cjs`, `node replay-test.cjs`
 ## App v3.3.1
 
 Portrait columns and gaps snap to device pixels instead of distributing fractional track widths. The artwork and value overlay are painted directly into clipped overscan boxes, with extra right-edge trim on 2A, 3B and 4 to remove residual sprite rims. The value overlay uses the same nonuniform scaling as the underlying raster sprite, preserving the alignment of the SVG numerals under asymmetric cropping. No gameplay changes.
+
+## App v3.3.2
+
+Simplify the Rules dialog's setup, reveal-action and replay instructions. Remove the H shortcut; timeline navigation remains available via the arrow keys, Home/End and direct selection. No changes to game rules or saved games.

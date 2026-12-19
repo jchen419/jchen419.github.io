@@ -275,13 +275,17 @@ module.exports=(async()=>{
   // private should be displayed before it executes or the next manual prompt.
   paste(I.exportGame(["local","local"],forcedImport,[],[],1));
   check(!$("handover-dialog").open&&cardIds("hand").length===0&&cardIds("secret").length===0&&$("history").children.length===0,"Unconfirmed forced import stays private without modal");
-  press("h");clicks("replay-prev");check($("replay-live").hidden&&$("review-analysis").hidden,"Unconfirmed viewer cannot open private history");
+  check(!press("h").defaultPrevented,"H no longer has a shortcut");clicks("replay-prev");check($("replay-live").hidden&&$("review-analysis").hidden,"Unconfirmed viewer cannot open private history");
   await tick();
   if($("handover-dialog").open)clicks("handover-continue");
   while(timers.size)await tick();
   if($("handover-dialog").open)clicks("handover-continue");
   start("0.1","0.2");r=current();
   check(eq(r.players,["0.1","0.2"])&&r.state.starter===0&&timers.size===0,"Spectator starts paused");
+  press(" ");check(timers.size===1,"Spectator playback begins");
+  document.body.focus();
+  check(!press("H").defaultPrevented&&!press("h").defaultPrevented&&document.activeElement===document.body&&timers.size===1&&$("replay-live").hidden,"H does not focus history or pause playback");
+  press(" ");check(timers.size===0,"Spectator playback pauses");
   check(eq(cardIds("hand"),sorted(r.state.hands[0]))&&eq(cardIds("spectator-hand"),sorted(r.state.hands[1]))&&$("unused").hidden&&!$("deck").hidden&&Number($("deck").textContent)===8,"Both spectator hands visible but deck bottom hidden");
   check(!$("spectator-hand").hidden,"Upper player area is always present");
   // A paused, unfinished game can preview the same cosmetic renderer.

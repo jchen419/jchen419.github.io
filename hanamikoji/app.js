@@ -1141,13 +1141,6 @@
     stepPending=true;renderPlayback();schedule();
   });
   $("rules-toggle").addEventListener("click",()=>{pauseSpectator();$("rules").showModal();});
-  function openHistory(){
-    if(privacyLocked())return;
-    clearFireworks();
-    if(spectator())pauseSpectator();
-    markReplay(true)?.focus({preventScroll:true});
-    $("history").scrollIntoView?.({block:"nearest"});
-  }
   function editingText(target){
     return !!target?.closest?.("textarea,input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]),select,[contenteditable]:not([contenteditable=false])");
   }
@@ -1162,8 +1155,7 @@
       e.preventDefault();$(key==="a"?"animation-toggle":"music-toggle").click();return;
     }
     if(document.querySelector("dialog[open]"))return;
-    if(key==="h"){e.preventDefault();openHistory();}
-    else if(!replayAt&&spectator()&&(key===" "||key==="n")){
+    if(!replayAt&&spectator()&&(key===" "||key==="n")){
       e.preventDefault();const control=$(key===" "?"playback-toggle":"playback-step");if(!control.disabled)control.click();
     }
   });
