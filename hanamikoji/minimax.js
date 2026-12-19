@@ -96,6 +96,14 @@
     check(s.phase==="roundEnd"||s.phase==="gameOver","Variation must reach scoring");
     return states;
   }
+  // Export a standalone match ending at the selected continuation's scoring.
+  // Preserve earlier rounds and the exact prefix/deal; hypothetical moves
+  // must not inherit bot provenance or an active online room.
+  function exportContinuation(match,d,c){
+    const end=frames(match,d,c).at(-1);
+    const prior=match.archive.filter(r=>r.round<end.round);
+    return root.HanamikojiIO.exportGame(["local","local"],end,prior,[],match.decisionSeed);
+  }
   // Both the worker and Node regression test use the same ABI reader.
   function run(exports,values,limit=100000000){
     const mem=new Int32Array(exports.memory.buffer),ip=exports.solver_input()/4,op=exports.solver_output()/4,sp=exports.solver_stats()/4;
@@ -179,7 +187,7 @@
     }
     return {solve,close};
   }
-  const api=Object.freeze({capture,input,decode,frames,run,createClient,outcome});
+  const api=Object.freeze({capture,input,decode,frames,exportContinuation,run,createClient,outcome});
   root.HanamikojiMinimax=api;
   if(typeof module==="object"&&module.exports)module.exports=api;
 })(globalThis);

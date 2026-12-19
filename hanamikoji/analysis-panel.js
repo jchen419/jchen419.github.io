@@ -5,7 +5,7 @@
   const finding=d=>d.proof.status==="checked"&&d.proof.classification!=="no-proof-found";
   const minimaxLabels={"unique-win":"Unique winning move","unique-survival":"Unique surviving move","missed-win":"Missed forced win","avoidable-loss":"Avoidable loss","all-lose":"All moves lose",optimal:"Optimal move"};
   const minimaxFinding=d=>d.minimax?.status==="checked"&&d.legalChoices>1&&d.minimax.classification!=="optimal";
-  function create({select,moveDisplay,onVariation=()=>{},onVariationHide=()=>{},minimaxFactory=()=>root.HanamikojiMinimax?.createClient(),onRankingOpen=()=>{},onRankingScroll=()=>{},onReportChange=()=>{},judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
+  function create({select,moveDisplay,onVariation=()=>{},onVariationHide=()=>{},onVariationExport=()=>{},minimaxFactory=()=>root.HanamikojiMinimax?.createClient(),onRankingOpen=()=>{},onRankingScroll=()=>{},onReportChange=()=>{},judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
     const A=root.HanamikojiAnalysis,$=id=>document.getElementById(id),get=id=>$("analysis-"+id);
     const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
     const primary=get("judge1"),secondary=get("judge2"),runButton=get("run"),cancelButton=get("cancel"),exportButton=get("export"),status=get("status"),
@@ -107,10 +107,13 @@
           const names=p=>match.seatName?.(p)??(report.players.every(x=>x==="local")||report.players.every(x=>!["local","remote"].includes(x))?"Player "+(p===report.firstStarter?1:2):p===0?"You":"Opponent");
           const finalPoints=c=>c.scores[d.seat].points+"–"+c.scores[1-d.seat].points;
           function showLine(c,index){
-            const header=el("div",undefined,"analysis-variation-header"),hide=el("button","Hide","analysis-jump");
-            hide.type="button";hide.setAttribute("aria-label","Hide potential continuation");
+            const header=el("div",undefined,"analysis-variation-header"),actions=el("span",undefined,"analysis-variation-actions"),
+              save=el("button","Export","analysis-jump analysis-variation-export"),hide=el("button","Hide","analysis-jump analysis-variation-hide");
+            save.type=hide.type="button";save.setAttribute("aria-label","Export potential continuation");save.setAttribute("aria-haspopup","dialog");save.setAttribute("aria-controls","export-dialog");
+            hide.setAttribute("aria-label","Hide potential continuation");
+            save.addEventListener("click",()=>onVariationExport(d,c));
             hide.addEventListener("click",()=>{clearVariationLine();onVariationHide();});
-            header.append(el("strong","Potential continuation · "+c.outcome+" · "+finalPoints(c)),hide);
+            actions.append(save,hide);header.append(el("strong","Potential continuation · "+c.outcome+" · "+finalPoints(c)),actions);
             variationLine.hidden=false;variationLine.replaceChildren(header);
             const steps=el("ol",undefined,"analysis-variation-steps");
             c.line.forEach((l,i)=>{

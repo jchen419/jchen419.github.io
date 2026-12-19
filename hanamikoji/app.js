@@ -67,7 +67,7 @@
   const reviewStamp=()=>[state,state.events.length,archive,viewer,players,neuralMoves.length];
   const sameStamp=(a,b)=>!!a&&a.length===b.length&&a.every((x,i)=>x===b[i]);
   const moveDisplay=globalThis.HanamikojiMoveDisplay.create(counter);
-  const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay,moveDisplay,onVariation:startVariation,onVariationHide:hideVariation,onRankingOpen:()=>restoreReviewScroll("analysis-ranking-wrap"),onRankingScroll:()=>rememberReviewScroll("analysis-ranking-wrap"),onReportChange:paintFindings});
+  const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay,moveDisplay,onVariation:startVariation,onVariationHide:hideVariation,onVariationExport:openVariationExport,onRankingOpen:()=>restoreReviewScroll("analysis-ranking-wrap"),onRankingScroll:()=>rememberReviewScroll("analysis-ranking-wrap"),onReportChange:paintFindings});
   let worker=null,workerJob=null,workerDisabled=false,requestId=0;
   let mainJob=null,mainNeuralFailed=false;
   function stopSearch(){
@@ -391,16 +391,26 @@
     if(!copied)try{copied=document.execCommand("copy");}catch{}
     if($("export-dialog").open&&field.value===text)status.textContent=copied?"Copied!":"Copy the selected game code manually.";
   }
-  function openExport(){
-    if(privacyLocked())return;pauseSpectator();
+  function showExport(title,description,note,encode){
     const status=$("export-status"),field=$("export-text"),dialog=$("export-dialog");
     field.value="";status.textContent="";
-    const note=IO.neuralNote(neuralSummary(),seatName);
+    $("export-title").textContent=title;$("export-note").textContent=description;
     $("export-provenance").textContent=note;$("export-provenance").hidden=!note;
-    try{field.value=IO.exportGame(players,state,archive,selected,decisionSeed,online,neuralMoves);}
+    try{field.value=encode();}
     catch(e){status.textContent=e.message||"Unable to export this match.";}
     $("export-copy").disabled=!field.value;
     dialog.showModal();if(field.value)copyExport();
+  }
+  function openExport(){
+    if(privacyLocked())return;pauseSpectator();
+    showExport("Export game","Unfinished game data contains hidden cards.",IO.neuralNote(neuralSummary(),seatName),
+      ()=>IO.exportGame(players,state,archive,selected,decisionSeed,online,neuralMoves));
+  }
+  function openVariationExport(d,c){
+    if(privacyLocked()||state.phase!=="gameOver"||variation?.d!==d||variation?.c!==c)return;
+    const match={players,state,archive,replay,decisionSeed,neuralMoves};
+    showExport("Export continuation","Includes the recorded history before the branch and the complete continuation to scoring. Both players are local; later recorded rounds are omitted.","",
+      ()=>rootMinimax().exportContinuation(match,d,c));
   }
   const latestPosition=()=>replay.locations().at(-1);
   const atSame=(a,b)=>!!a&&!!b&&a.round===b.round&&a.step===b.step;

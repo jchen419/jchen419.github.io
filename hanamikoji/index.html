@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
-<link rel="stylesheet" href="style.css?v=3.3.5">
+<link rel="stylesheet" href="style.css?v=3.3.6">
 <script defer src="engine.js?v=2.0.0"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -24,10 +24,10 @@
 <script defer src="selection.js?v=2.0.0"></script>
 <script defer src="neural/adapter.js?v=3.2.0"></script>
 <script defer src="game-analysis.js?v=3.2.4"></script>
-<script defer src="minimax.js?v=2"></script>
+<script defer src="minimax.js?v=3"></script>
 <script defer src="move-display.js?v=2.2.10"></script>
-<script defer src="analysis-panel.js?v=3.3.6"></script>
-<script defer src="app.js?v=3.3.4"></script>
+<script defer src="analysis-panel.js?v=3.3.7"></script>
+<script defer src="app.js?v=3.3.5"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
@@ -151,7 +151,7 @@
   <div class="dialog-title"><h2 id="export-title">Export game</h2><button class="secondary close" data-close="export-dialog" aria-label="Close export"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <label for="export-text" class="label">GAME CODE</label>
   <textarea id="export-text" rows="3" readonly spellcheck="false"></textarea>
-  <p class="muted small">Unfinished game data contains hidden cards.</p>
+  <p id="export-note" class="muted small">Unfinished game data contains hidden cards.</p>
   <p id="export-provenance" class="muted small" hidden></p>
   <div class="controls"><p id="export-status" role="status"></p><button id="export-copy" class="primary" type="button">Copy</button></div>
 </dialog>

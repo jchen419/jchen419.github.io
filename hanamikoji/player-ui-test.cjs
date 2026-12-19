@@ -34,6 +34,7 @@ class FakeElement{
   showModal(){this.tag="dialog";if(this===nodes.get("handover-dialog"))handoffCount++;this.open=true;}
   close(){if(this.open){this.open=false;this.fire("close");}}
   focus(){document.activeElement=this;}
+  select(){}
   contains(n){return n===this||this.children.some(c=>c===n||c.contains?.(n));}
   closest(sel){return sel==="button[data-step]"&&this.dataset.step!==undefined?this:null;}
   querySelector(sel){return this.querySelectorAll(sel)[0]??null;}
@@ -651,6 +652,14 @@ module.exports=(async()=>{
   check(!line.hidden&&line.children[0].children[0].textContent==="Potential continuation · Win · "+candidatePoints&&line.textContent.includes("Hide"),"Continuation header uses the same compact final score as its candidate");
   check(branch().length===6&&branch()[1].getAttribute("aria-current")==="step"&&!historyButton(1,8).getAttribute("aria-current"),"Parallel line selects candidate independently of recorded history");
   check(!line.textContent.includes("Final points:")&&!line.textContent.includes("Use the board arrows"),"Continuation score is in the header and redundant footer removed");
+  const savedBeforeExport=storage.get(S.key),source=current(),record=A=>globalThis.HanamikojiAnalysis.completed(A).records[0];
+  const sourceReport=record(source),expectedPrefix=source.state.events.slice(0,7);
+  const exportLine=()=>{line.querySelector(".analysis-variation-export").fire("click");check($("export-dialog").open&&$("export-title").textContent==="Export continuation"&&!$("export-copy").disabled,"Variation export opens standard copy dialog");const code=$("export-text").value;$("export-dialog").close();return code;};
+  const branchCode=exportLine(),exported=I.restore(branchCode);
+  check(eq(exported.players,["local","local"])&&!exported.online&&exported.neuralMoves.length===0,"Exported branch is an independent local match without bot provenance");
+  check(eq(record(exported).initialHands,sourceReport.initialHands)&&eq(record(exported).draws,sourceReport.draws)&&exported.state.removed===source.state.removed,"Export preserves exact deal");
+  check(eq(exported.state.events.slice(0,7),expectedPrefix)&&exported.state.phase==="gameOver"&&exported.state.winner===0,"Export from first branch step includes recorded prefix and complete winning line");
+  check(storage.get(S.key)===savedBeforeExport,"Export does not modify original autosave");
   clicks("replay-prev");check($("status").textContent.includes("Variation · 0 / 5")&&$("board-panel").dataset.phase==="act","Previous shows branch root");
   const steps=line.querySelectorAll(".analysis-variation-step");check(steps.length===5,"All continuation decisions selectable");
   steps.at(-1).fire("click");
@@ -659,10 +668,19 @@ module.exports=(async()=>{
   clicks("replay-live");check(positionIs(1,8)&&!$("status").textContent.includes("Variation"),"Recorded restores historical decision");
   check(JSON.stringify(current().state)===recorded,"Exiting variation leaves match unchanged");
   selectFrame(1,9);check(positionIs(1,9)&&branch().length===6&&!line.hidden,"Selecting another recorded move retains parallel variation");
+  check(exportLine()===branchCode,"Branch export is independent of the currently displayed board position");
+  clicks("export-toggle");check($("export-title").textContent==="Export game"&&eq(I.restore($("export-text").value).players,source.players)&&eq(I.restore($("export-text").value).state.events,source.state.events),"Main Export still exports the actual match");$("export-dialog").close();
   branch().at(-1).fire("click");check($("status").textContent.includes("Variation · 5 / 5")&&branch().at(-1).getAttribute("aria-current")==="step","Timeline branch resumes independently");
   branch()[2].fire("click");check($("status").textContent.includes("Variation · 2 / 5"),"Timeline can jump directly to a branch response");
   clicks("replay-next");check(branch()[3].getAttribute("aria-current")==="step","Arrow navigation marks branch step");
-  line.querySelector(".analysis-jump").fire("click");check(line.hidden&&branch().length===0&&positionIs(1,8),"Hide clears both continuation views and restores recorded decision");
+  line.querySelector(".analysis-variation-hide").fire("click");check(line.hidden&&branch().length===0&&positionIs(1,8),"Hide clears both continuation views and restores recorded decision");
   check(JSON.stringify(current().state)===recorded,"Hiding continuation never changes the match");
-  console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural, migration and minimax variation tests.");
+  // A different candidate leads to another round; export must end there.
+  const rankAgain=$("analysis-selected").querySelector(".analysis-ranking");rankAgain.open=true;rankAgain.fire("toggle");
+  rankAgain.querySelectorAll(".analysis-line-button")[1].fire("click");
+  const continuing=I.restore(exportLine());
+  check(continuing.state.phase==="roundEnd"&&continuing.state.winner===null&&continuing.state.events.length===13,"Continuing branch exports the scored nonterminal round");
+  check(storage.get(S.key)===savedBeforeExport,"Exporting multiple alternatives never changes saved game");
+  paste(branchCode);check(eq(current().state.events,exported.state.events)&&current().state.winner===exported.state.winner,"Exported continuation can be imported through the normal UI");
+  console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural, migration and minimax variation/export tests.");
 })();

@@ -21,6 +21,9 @@ const A=require("./game-analysis.js"),M=require("./minimax.js"),E=globalThis.Han
     for(const c of d.minimax.candidates){
       const states=M.frames(match,d,c),last=states.at(-1);
       assert.deepEqual(E.score(last.owners),c.scores);assert.equal(last.winner,c.winner);n++;plies+=states.length-1;
+      const exported=I.restore(M.exportContinuation(match,d,c));
+      assert.deepEqual(exported.players,["local","local"]);assert.deepEqual(exported.neuralMoves,[]);
+      assert.deepEqual(exported.state,last);assert.equal(exported.archive.length,0);
     }
   }
   assert.equal(JSON.stringify(match.state),original);
@@ -32,6 +35,14 @@ const A=require("./game-analysis.js"),M=require("./minimax.js"),E=globalThis.Han
   const multi=I.restore(require("./recorded-games.json")[0].fragment);
   const more=await A.analyzeMatch(multi,{minimax:async(pos,key)=>M.decode(pos,M.run(W,M.input(pos)),key)});
   assert.equal(more.summary.minimaxChecked,24);
+  const originalMulti=JSON.stringify(multi.state),originalArchive=JSON.stringify(multi.archive);
+  for(const d of more.decisions)for(const c of d.minimax.candidates){
+    const exported=I.restore(M.exportContinuation(multi,d,c));
+    assert.deepEqual(exported.state,M.frames(multi,d,c).at(-1));
+    assert.deepEqual(exported.archive,multi.archive.filter(r=>r.round<d.round));
+    assert.equal(exported.state.round,d.round);
+  }
+  assert.equal(JSON.stringify(multi.state),originalMulti);assert.equal(JSON.stringify(multi.archive),originalArchive);
   // Simulate an actual file: page: reject Worker/fetch, allow only the
   // lazy classic script. Cancellation during loading must suppress search.
   const previous={location:globalThis.location,document:globalThis.document,Worker:globalThis.Worker,fetch:globalThis.fetch};
