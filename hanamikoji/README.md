@@ -282,3 +282,12 @@ Portrait columns and gaps snap to device pixels instead of distributing fraction
 ## App v3.3.2
 
 Simplify the Rules dialog's setup, reveal-action and replay instructions. Remove the H shortcut; timeline navigation remains available via the arrow keys, Home/End and direct selection. No changes to game rules or saved games.
+
+
+## Actual-deal minimax analysis
+
+After completing a match, Analyze match evaluates every recorded decision (including the opening and offer responses) using exact round-local perfect-information minimax. The optional bot judges continue to receive only their original observations. The existing final-action observation-based certificates remain separate. A candidate is a win, continuation or loss from the acting seat's perspective, assuming optimal play by both sides with the actual deal and future draws fixed. Continuation is neutral; future rounds are not evaluated. A unique win or survival is identified without selecting among equally optimal moves arbitrarily. The report's Minimax findings filter includes outcome-changing mistakes, unique winning/surviving choices and lost positions; Guarantee findings refers to the existing final-action certificates.
+
+Expand Actual-deal candidates and choose Review to see the complete written principal variation (including draws), and navigate it on the board using the existing Previous/Next and arrow keys or by selecting a step. Recorded returns to the historical decision; clicking a historical timeline position also exits the variation. The actual match, replay, autosave and export are unchanged. A line is one optimal continuation, not a prediction of either player's behavior.
+
+The freestanding C++17 solver runs in a dedicated Web Worker, loaded only when analysis is requested. Each position has a 100-million-transition budget; exhausted or unavailable positions are explicitly marked and never presented as exact. Cancel terminates the worker. See minimax/README.md for the ABI/build. The worker requires HTTP(S); local file previews or browsers without workers/WASM may show minimax unavailable while retaining judges and final guarantees.

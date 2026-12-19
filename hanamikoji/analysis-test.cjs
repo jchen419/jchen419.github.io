@@ -202,7 +202,7 @@ async function main(){
   check(!$("analysis-results").hidden&&$("analysis-judge2-label").hidden,"Removing judge restores previous cached report");
   $("analysis-judge1").value="none";$("analysis-judge1").fire("change");
   check($("analysis-add-judge").disabled&&$("analysis-judge2-label").hidden,"Proofs only doesn't show another judge");
-  const proofsOnly=await panel.run();check(proofsOnly.summary.judges.length===0&&loaded.length===4&&$("analysis-settings-title").textContent==="Proofs only","Proofs-only report runs no judges");
+  const proofsOnly=await panel.run();check(proofsOnly.summary.judges.length===0&&loaded.length===4&&$("analysis-settings-title").textContent==="Judge: None","Proofs-only report runs no judges");
   check($("analysis-judge-heading").hidden&&$("analysis-disagree-option").hidden&&$("analysis-disagree-option").disabled&&$("analysis-rows").children.every(r=>r.children.length===3),"Proofs-only report omits judge column and disagreement filter");
   const finalLabels=proofsOnly.decisions.map((d,i)=>({d,i})).filter(x=>x.d.proof.status==="checked"&&x.d.proof.classification==="no-proof-found").map(({d,i})=>({d,label:$("analysis-rows").children[i].children[2].children[0].children[0]}));
   check(finalLabels.length>0,"Fixture covers no proven mistake");

@@ -629,5 +629,30 @@ module.exports=(async()=>{
   start("0.6","0.6");check(current().neuralMoves.length===0&&!$("bot-version").textContent.includes("fallback"),"A new match clears old provenance");
   await oneStep();await remaining();
   check(eq(current().neuralMoves,[[1,1,"0.5"]]),"Subsequent fallback is recorded for the new match only");
-  console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural and migration tests.");
+
+  // Exact worker output for the recorded unique winning Competition. The
+  // actual WASM is exercised separately in minimax-test.cjs.
+  const M=require("./minimax.js"),variationCode="3.HTkzMcRg5BiMola-A1wIEDoChYJM5VVa_w",variationRows=[[0,5,90461270,0,1,1,0,0,0,1,4,266760,520,266240,0,0,0,520,0,0,0,0,4,270344,4104,266240,0,1,0,4104,0,0,0],[0,5,90461300,0,1,8,0,0,0,1,4,266760,520,266240,0,0,0,520,0,0,0,0,4,270337,4097,266240,0,1,0,4097,0,0,0],[0,5,90592340,0,1,4096,0,0,0,1,4,266760,520,266240,0,0,0,520,0,0,0,0,4,266249,9,266240,0,1,0,9,0,0,0],[1,5,124269620,0,4,8201,9,8192,0,1,0,9,0,0,0,1,4,266760,520,266240,0,0,0,266240,0,0,0,0,1,262144,0,0,0],[0,5,90584180,0,4,8201,4097,4104,0,1,0,4097,0,0,0,1,4,266760,4104,262656,0,0,0,4104,0,0,0,0,1,262144,0,0,0]];
+  let closed=0;
+  globalThis.HanamikojiMinimax={...M,createClient:()=>({solve:async(pos,key)=>pos.state.events.length===7?M.decode(pos,{status:"checked",rows:variationRows,nodes:0},key):{status:"unresolved",reason:"UI fixture"},close(){closed++;}})};
+  paste(variationCode);const recorded=JSON.stringify(current().state);
+  selectFrame(1,8);$("analysis-judge1").value="none";$("analysis-judge1").fire("change");
+  $("replay-analysis").open=true;clicks("analysis-run");
+  for(let i=0;i<300&&$("analysis-export").disabled;i++){if(timers.size)await tick();else await Promise.resolve();}
+  check(!$("analysis-export").disabled&&closed===1,"Minimax report completes without a judge and closes worker");
+  check($("analysis-selected").textContent.includes("Unique winning move"),"Unique winning Competition displayed");
+  $("analysis-filter").value="minimax";$("analysis-filter").fire("change");
+  check($("analysis-rows").children.length===1,"Minimax findings filter selects unique win");
+  const rank=$("analysis-selected").querySelector(".analysis-ranking");rank.open=true;rank.fire("toggle");
+  const reviewButton=rank.querySelector(".analysis-line-button");check(reviewButton,"Candidate has Review control");reviewButton.fire("click");
+  check($("status").textContent.includes("Variation · 1 / 5")&&$("board-panel").dataset.phase==="choose","Branch shows candidate offer");
+  check(rank.querySelector(".analysis-variation-line").textContent.includes("Hypothetical continuation"),"Written continuation displayed");
+  clicks("replay-prev");check($("status").textContent.includes("Variation · 0 / 5")&&$("board-panel").dataset.phase==="act","Previous shows branch root");
+  const steps=rank.querySelectorAll(".analysis-variation-step");check(steps.length===5,"All continuation decisions selectable");
+  steps.at(-1).fire("click");
+  check($("status").textContent.includes("Variation · 5 / 5")&&$("board-panel").dataset.phase==="gameOver"&&$("replay-next").disabled,"Branch reaches terminal result");
+  check(JSON.stringify(current().state)===recorded,"Variation cannot change autosaved game");
+  clicks("replay-live");check(positionIs(1,8)&&!$("status").textContent.includes("Variation"),"Recorded restores historical decision");
+  check(JSON.stringify(current().state)===recorded,"Exiting variation leaves match unchanged");
+  console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural, migration and minimax variation tests.");
 })();

@@ -1,0 +1,144 @@
+"use strict";
+// Completed-round perfect-information analysis. No gameplay callers.
+(function(root){
+  const E=()=>root.Hanamikoji,A=()=>root.HanamikojiAnalysis;
+  const check=(x,m)=>{if(!x)throw Error(m);};
+  const clone=x=>JSON.parse(JSON.stringify(x));
+  const pack=ids=>ids.reduce((a,id)=>a+(1<<(3*E().suitOf(id))),0);
+  const margin=s=>0x5555555+s.table[0].concat(s.secret[0]).reduce((a,id)=>a+(1<<(4*E().suitOf(id))),0)-s.table[1].concat(s.secret[1]).reduce((a,id)=>a+(1<<(4*E().suitOf(id))),0);
+  const mask=used=>used.reduce((m,a)=>m^(1<<(a-1)),15);
+  const actor=s=>s.phase==="choose"?1-s.pending.actor:s.turn;
+  const types=x=>Array.from({length:7},(_,i)=>Array((x>>>(3*i))&7).fill(i)).flat();
+  const outcome=v=>v===1?"Win":v===0?"Continue":"Loss";
+  function capture(match,r,step){
+    const f=match.replay.get(r.round,step,0,false),v=f?.human,o=f?.bot;
+    check(f?.canReveal&&o&&(v.phase==="act"||v.phase==="choose"),"Minimax requires a completed round and a decision");
+    const chronological=Array.from({length:8},(_,i)=>r.draws[(r.starter+i)%2][Math.floor(i/2)]);
+    const seen=8-v.deckSize;
+    const s={round:r.round,starter:r.starter,turn:v.turn,owners:v.owners,hands:[v.hand,o.hand],
+      deck:chronological.slice(seen).reverse(),removed:r.removed,used:v.used,table:v.table,
+      secret:[v.secret,o.secret],discard:[v.discard,o.discard],pending:v.pending,phase:v.phase,winner:null,
+      events:r.events.slice(0,step),initialHands:r.initialHands,
+      draws:[0,1].map(p=>r.draws[p].slice(0,chronological.slice(0,seen).filter((_,i)=>(r.starter+i)%2===p).length))};
+    return {state:clone(s),draws:r.draws.map(d=>d.map(E().suitOf))};
+  }
+  function input({state:s,draws}){
+    const gs=s.pending?.groups??[];
+    return [pack(s.hands[0]),pack(s.hands[1]),margin(s),mask(s.used[0]),mask(s.used[1]),s.turn,gs.length,
+      ...Array.from({length:3},(_,i)=>gs[i]?pack(gs[i]):0),...s.owners.map(o=>o??-1),...draws.flat()];
+  }
+  // Materialize a suit-level decision against the exact physical hand.
+  function materialize(s,action,groups){
+    const p=actor(s);
+    if(action===0){
+      check(s.phase==="choose","Expected pending offer");
+      const wanted=groups[0].join(",");
+      const i=s.pending.groups.findIndex(g=>g.map(E().suitOf).sort((a,b)=>a-b).join(",")===wanted);
+      check(i>=0,"Variation response unavailable");return i;
+    }
+    check(s.phase==="act","Expected action");
+    const h=s.hands[p].slice(),cards=groups.flat().map(suit=>{
+      const i=h.findIndex(id=>E().suitOf(id)===suit);check(i>=0,"Variation card unavailable");return h.splice(i,1)[0];
+    });
+    return {action,cards};
+  }
+  function apply(s,m){
+    const p=actor(s);
+    if(typeof m==="number")E().choose(s,p,m);else E().play(s,p,m.action,m.cards);
+  }
+  function decode(position,raw,playedKey){
+    if(raw.status!=="checked")return raw;
+    const rootState=position.state,seat=actor(rootState),v=E().view(rootState,seat),legal=new Set(A().legal(v).map(m=>A().key(v,m)));
+    const candidates=[];
+    for(const row of raw.rows){
+      const [value,len,finalMargin]=row;
+      check([-1,0,1].includes(value)&&Number.isInteger(len)&&len>=1&&len<=12&&row.length===3+6*len,"Invalid minimax row");
+      const s=clone(rootState),line=[];let k;
+      for(let i=0;i<len;i++){
+        const [p,action,spent,g0,g1]=row.slice(3+i*6,9+i*6);
+        check(p===actor(s)&&action>=0&&action<=4,"Invalid variation actor/action");
+        const groups=action===4?[types(g0),types(g1)]:[types(spent)];
+        if(action===4)check(g0+g1===spent&&groups.every(g=>g.length===2),"Invalid variation pairing");
+        const m=materialize(s,action,groups),view=E().view(s,p),display=A().moveDisplay(view,m);
+        if(i===0){k=A().key(view,m);check(legal.delete(k),"Duplicate or illegal minimax candidate");}
+        const deckSize=s.deck.length,draw=s.deck.at(-1);
+        apply(s,m);
+        line.push({seat:p,action,display,draw:s.deck.length<deckSize?{seat:s.turn,suit:E().suitOf(draw)}:null});
+      }
+      check((s.phase==="gameOver"||s.phase==="roundEnd")&&margin(s)===finalMargin,"Incomplete or inconsistent variation");
+      check((s.winner===null?0:s.winner===0?1:-1)===value,"Variation result mismatch");
+      const z=seat===0?value:-value;
+      candidates.push({key:k,display:line[0].display,value:z,outcome:outcome(z),line,scores:E().score(s.owners),owners:s.owners.slice(),winner:s.winner});
+    }
+    check(!legal.size&&candidates.length>0,"Incomplete minimax candidates");
+    const played=candidates.find(c=>c.key===playedKey);check(played,"Recorded candidate missing");
+    const best=Math.max(...candidates.map(c=>c.value)),counts={win:0,continue:0,loss:0};
+    for(const c of candidates)counts[c.outcome.toLowerCase()]++;
+    candidates.sort((a,b)=>b.value-a.value||compareDisplay(a.display,b.display));
+    return {status:"checked",playedKey,played:played.value,best,counts,candidates,nodes:raw.nodes,
+      classification:played.value<best?(best===1?"missed-win":"avoidable-loss"):best===1&&counts.win===1?"unique-win":best===0&&counts.continue===1?"unique-survival":best===-1?"all-lose":"optimal"};
+  }
+  function compareDisplay(a,b){
+    const order=x=>x.label==="Take"?0:E().actions.findIndex(z=>z?.name===x.label);
+    const d=order(a)-order(b);if(d)return d;
+    const x=a.groups.flatMap(g=>g.concat(-1)),y=b.groups.flatMap(g=>g.concat(-1));
+    for(let i=0;i<Math.min(x.length,y.length);i++)if(x[i]!==y[i])return x[i]-y[i];
+    return x.length-y.length;
+  }
+  function frames(match,d,c){
+    const r=A().completed(match).records.find(r=>r.round===d.round);
+    check(r,"Variation round unavailable");
+    const s=capture(match,r,d.step).state,states=[clone(s)];
+    for(const l of c.line){
+      check(actor(s)===l.seat,"Variation actor changed");
+      apply(s,materialize(s,l.action,l.display.groups));states.push(clone(s));
+    }
+    check(s.phase==="roundEnd"||s.phase==="gameOver","Variation must reach scoring");
+    return states;
+  }
+  // Both the worker and Node regression test use the same ABI reader.
+  function run(exports,values,limit=100000000){
+    const mem=new Int32Array(exports.memory.buffer),ip=exports.solver_input()/4,op=exports.solver_output()/4,sp=exports.solver_stats()/4;
+    check(values.length===25,"Invalid minimax input");
+    mem.set(values,ip);const n=exports.solver_run(limit);
+    if(n===-1)return {status:"unresolved",reason:"Search budget reached",nodes:mem[sp]};
+    check(n>0&&n<=168,"Minimax solver error "+n);
+    const rows=Array.from({length:n},(_,i)=>{const p=op+i*75,len=mem[p+1];check(len>=1&&len<=12,"Invalid minimax line");return Array.from(mem.subarray(p,p+3+len*6));});
+    return {status:"checked",rows,nodes:mem[sp]};
+  }
+  function createClient(){
+    let worker=null,job=null,serial=0,failed=null;
+    function close(){
+      if(worker)worker.terminate();worker=null;
+      if(job){const j=job;job=null;j.resolve({status:"unresolved",reason:"Canceled"});}
+    }
+    function fail(e){
+      failed=e?.message||"Minimax worker unavailable";
+      if(worker)worker.terminate();worker=null;
+      if(job){const j=job;job=null;j.resolve({status:"unavailable",reason:failed});}
+    }
+    function solve(position,playedKey){
+      if(failed)return Promise.resolve({status:"unavailable",reason:failed});
+      return new Promise(resolve=>{
+        try{
+          if(!worker){
+            worker=new Worker("minimax-worker.js?v=1");
+            worker.onerror=fail;worker.onmessageerror=fail;
+            worker.onmessage=e=>{
+              if(!job||e.data.id!==job.id)return;
+              const j=job;job=null;
+              if(e.data.error){failed=e.data.error;j.resolve({status:"unavailable",reason:failed});}
+              else{try{j.resolve(decode(j.position,e.data.result,j.playedKey));}catch(err){j.resolve({status:"unavailable",reason:err.message});}}
+            };
+          }
+          check(!job,"Concurrent minimax request");
+          job={id:++serial,resolve,position,playedKey};worker.postMessage({id:job.id,input:input(position)});
+        }catch(e){fail(e);resolve({status:"unavailable",reason:failed});}
+      });
+    }
+    return {solve,close};
+  }
+  const api=Object.freeze({capture,input,decode,frames,run,createClient,outcome});
+  root.HanamikojiMinimax=api;
+  if(typeof module==="object"&&module.exports)module.exports=api;
+})(globalThis);

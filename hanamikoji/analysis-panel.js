@@ -3,14 +3,16 @@
 (function(root){
   const proofLabels={"missed-guaranteed-win":"Missed guaranteed win · loss possible","missed-immediate-win":"Missed guaranteed win · continuation possible","risked-immediate-loss":"Risked immediate loss","no-proof-found":"No proven mistake"};
   const finding=d=>d.proof.status==="checked"&&d.proof.classification!=="no-proof-found";
-  function create({select,moveDisplay,onRankingOpen=()=>{},onRankingScroll=()=>{},onReportChange=()=>{},judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
+  const minimaxLabels={"unique-win":"Unique winning move","unique-survival":"Unique surviving move","missed-win":"Missed forced win","avoidable-loss":"Avoidable loss","all-lose":"All moves lose",optimal:"Optimal move"};
+  const minimaxFinding=d=>d.minimax?.status==="checked"&&d.legalChoices>1&&d.minimax.classification!=="optimal";
+  function create({select,moveDisplay,onVariation=()=>{},minimaxFactory=()=>root.HanamikojiMinimax?.createClient(),onRankingOpen=()=>{},onRankingScroll=()=>{},onReportChange=()=>{},judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
     const A=root.HanamikojiAnalysis,$=id=>document.getElementById(id),get=id=>$("analysis-"+id);
     const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
     const primary=get("judge1"),secondary=get("judge2"),runButton=get("run"),cancelButton=get("cancel"),exportButton=get("export"),status=get("status"),
       settings=get("settings"),settingsTitle=get("settings-title"),secondLabel=get("judge2-label"),addJudge=get("add-judge");
     if(!["none","0.1","0.2","0.3","0.4","0.5","0.6"].includes(primary.value))primary.value="0.5";
     if(!["none","0.1","0.2","0.3","0.4","0.5","0.6"].includes(secondary.value))secondary.value="none";
-    if(!["all","disagree","proof"].includes(get("filter").value))get("filter").value="all";
+    if(!["all","disagree","proof","minimax"].includes(get("filter").value))get("filter").value="all";
     let match=null,location=null,canReveal=false,signature=null,report=null,busy=null,completedCount=0,rowRefs=[];
     // Keep reports across replay navigation and ordinary dialog dismissal.
     // In-progress moves do not change the completed snapshot.
@@ -24,7 +26,7 @@
     }
     const say=(text,error=false)=>{status.textContent=text;status.classList.toggle("analysis-error",error);};
     function controls(){
-      const vs=versions(),label=vs.length?(vs.length===1?"Judge: ":"Judges: ")+vs.map(v=>"v"+v).join(", "):"Proofs only";
+      const vs=versions(),label=vs.length?(vs.length===1?"Judge: ":"Judges: ")+vs.map(v=>"v"+v).join(", "):"Judge: None";
       const hasSecond=secondary.value!=="none";
       settingsTitle.textContent=label+(busy?" · Analyzing…":"");
       secondLabel.hidden=!hasSecond;
@@ -82,6 +84,55 @@
         certificate.append(candidate);
       }
       details.append(summary,certificate);frag.append(details);return frag;
+    }
+    function minimaxContent(d,expanded=false){
+      const m=d.minimax;if(!m)return null;
+      const box=el("div",undefined,"analysis-minimax");
+      if(m.status!=="checked"){box.append(el("span","Actual-deal minimax: "+(m.status==="unresolved"?"unresolved":"unavailable"),"analysis-detail"));box.title=m.reason??"";return box;}
+      const bad=m.played<m.best,label=d.legalChoices===1?"Forced move · "+root.HanamikojiMinimax.outcome(m.played):minimaxLabels[m.classification];
+      const badge=el("span",label,"analysis-badge "+(bad?"proven":m.best===1?"agree":""));
+      badge.title="Perfect-information minimax: actual hidden cards and draw order, optimal play until the end of this round. Not a guarantee based on information available during play.";
+      box.append(el("div","Actual-deal minimax","analysis-detail analysis-minimax-heading"),badge);
+      if(bad)box.append(el("div","Played: "+root.HanamikojiMinimax.outcome(m.played)+" · Best: "+root.HanamikojiMinimax.outcome(m.best),"analysis-detail"));
+      box.append(el("div",m.counts.win+" win · "+m.counts.continue+" continue · "+m.counts.loss+" loss","analysis-detail"));
+      if(bad)box.append(moveContent(m.candidates[0].display,"analysis-detail analysis-proof-alternative","Alternative: "));
+      if(expanded){
+        const detail=el("details",undefined,"analysis-ranking"),body=el("div",undefined,"analysis-ranking-body");
+        detail.append(el("summary","Actual-deal candidates ("+m.candidates.length+")"),body);
+        detail.addEventListener("toggle",()=>{
+          if(!detail.open||body.children.length)return;
+          body.append(el("p","Select a move to review a complete optimal continuation on the board. Both players know the actual deal; a new round is treated as continuation.","muted small"));
+          const wrap=el("div",undefined,"analysis-ranking-wrap"),table=el("table",undefined,"analysis-ranking-table"),head=el("thead"),hr=el("tr"),tb=el("tbody");
+          const line=el("div",undefined,"analysis-variation-line");line.hidden=true;
+          const names=p=>match.seatName?.(p)??(report.players.every(x=>x==="local")||report.players.every(x=>!["local","remote"].includes(x))?"Player "+(p===report.firstStarter?1:2):p===0?"You":"Opponent");
+          function showLine(c,index){
+            line.hidden=false;line.replaceChildren(el("strong","Hypothetical continuation · "+c.outcome));
+            const steps=el("ol",undefined,"analysis-variation-steps");
+            c.line.forEach((l,i)=>{
+              const row=el("li"),button=el("button",undefined,"analysis-variation-step");
+              button.type="button";button.append(el("span",names(l.seat)+": ","analysis-detail"),moveContent(l.display,"analysis-table-move"));
+              button.addEventListener("click",()=>onVariation(d,c,i+1));
+              row.append(button);
+              if(l.draw){const draw=el("div",undefined,"analysis-variation-draw analysis-detail");draw.append(el("span",names(l.draw.seat)+" draws "),suitGroup([l.draw.suit]));row.append(draw);}
+              steps.append(row);
+            });
+            line.append(steps,el("div","Final points: "+names(d.seat)+" "+c.scores[d.seat].points+" – "+c.scores[1-d.seat].points+" "+names(1-d.seat)+".","analysis-detail"),el("p","Use the board arrows to step through the line, or select a decision above. Recorded returns to the actual game.","muted small"));
+            onVariation(d,c,index);
+          }
+          for(const label of ["Move","Outcome","Final points","Line"]){const th=el("th",label);th.scope="col";hr.append(th);}head.append(hr);table.append(head);
+          for(const c of m.candidates){
+            const tr=el("tr"),td=el("td"),go=el("button","Review","secondary analysis-line-button");
+            go.type="button";go.setAttribute("aria-label","Review continuation: "+c.display.label+" "+c.display.groups.map(g=>g.map(i=>root.Hanamikoji.suits[i].label).join(" ")).join(" / "));
+            go.addEventListener("click",()=>showLine(c,1));
+            td.append(moveContent(c.display,"analysis-table-move"));
+            if(c.key===m.playedKey){tr.classList.add("analysis-current");td.append(el("span","Played","analysis-detail"));}
+            const button=el("td");button.append(go);tr.append(td,el("td",c.outcome),el("td",c.scores[d.seat].points+"–"+c.scores[1-d.seat].points),button);tb.append(tr);
+          }
+          table.append(tb);wrap.append(table);body.append(wrap,line);
+        });
+        box.append(detail);
+      }
+      return box;
     }
     const scoreExplanation=j=>j.scoreKind==="neural-value"?"Learned afterstate value (0–1). Offers use the least favorable immediate reply; not a calibrated win probability.":j.scoreKind==="expected-value"?"Expected match value over uniformly weighted distinct unseen-card assignments, using the solver's modeled response and learned continuation value. Not an adversarial guarantee.":"Judge-specific evaluator units; scores are not comparable across judges.";
     const percent=x=>Math.round(x*1000)/10+"%";
@@ -157,11 +208,12 @@
       if(!d){
         box.append(el("p",report?"Select a recorded decision to see its analysis.":"Analyze the match to compare this move with the selected judges.","muted small"));return;
       }
-      const grid=el("div",undefined,"analysis-selected-grid"),proof=proofContent(d);
+      const grid=el("div",undefined,"analysis-selected-grid"),proof=proofContent(d),minimax=minimaxContent(d,true);
       const showJudges=d.judges.length>0||d.legalChoices===1;
       if(showJudges)grid.append(judgesContent(d,true));
       if(proof){if(showJudges)grid.classList.add("has-proof");grid.append(proof);}
-      if(!showJudges&&!proof)grid.append(el("span","No exact check for this move","analysis-detail"));
+      if(minimax){grid.classList.add("has-minimax");grid.append(minimax);}
+      if(!showJudges&&!proof&&!minimax)grid.append(el("span","No exact check for this move","analysis-detail"));
       box.append(grid);
     }
     function renderRows(){
@@ -169,7 +221,7 @@
       if(!report)return;
       const filter=get("filter").value,showJudges=report.summary.judges.length>0;
       for(const d of report.decisions){
-        if(filter==="disagree"&&!d.judges.some(j=>!j.agrees)||filter==="proof"&&!finding(d))continue;
+        if(filter==="disagree"&&!d.judges.some(j=>!j.agrees)||filter==="proof"&&!finding(d)||filter==="minimax"&&!minimaxFinding(d))continue;
         const frame=match.replay.get(d.round,d.step+1,d.seat,false),info=root.HanamikojiReplay?.turnInfo(frame?.human.events??[],d.step+1);
         const tr=el("tr"),when=el("td"),go=el("button","R"+d.round+" · "+(info?info.turn+(info.kind==="choice"?" ↳":""):d.step+1),"analysis-jump");
         go.type="button";go.title=info?"Replay round "+d.round+" · "+info.label:"Replay this decision";
@@ -181,6 +233,7 @@
         const move=el("td");move.append(el("span",name+(version?" · "+version:""),"analysis-detail"),moveContent(d.playedDisplay,"analysis-table-move"));
         if(!showJudges&&d.legalChoices===1)move.append(el("span","Forced move","analysis-badge forced"));
         const proof=el("td"),judges=el("td"),exact=proofContent(d);
+        const mm=minimaxContent(d);if(mm)proof.append(mm);
         if(exact)proof.append(exact);
         if(showJudges)judges.append(judgesContent(d));
         tr.append(when,move);
@@ -205,7 +258,8 @@
       const s=report.summary;
       function stat(n,label){const e=el("div",undefined,"analysis-stat");e.append(el("strong",String(n)),el("span",label,"analysis-detail"));stats.append(e);}
       stat(s.nonForced+" / "+s.decisions,"Non-forced / total");
-      stat(report.decisions.filter(d=>d.legalChoices>1&&d.proof.status==="checked").length,"Non-forced exact checks");
+      if(Number.isInteger(s.minimaxChecked)){stat(s.minimaxChecked+" / "+s.decisions,"Actual-deal minimax");stat(s.minimaxMistakes,"Minimax mistakes");}
+      stat(report.decisions.filter(d=>d.legalChoices>1&&d.proof.status==="checked").length,"Non-forced guarantee checks");
       stat(s.missedGuaranteedWins,"Missed wins · loss possible");stat(s.missedImmediateWins,"Missed wins · continuation possible");stat(s.riskedImmediateLoss,"Immediate-loss risks");
       for(const j of s.judges)stat(j.disagreements+" / "+(j.agreements+j.disagreements),j.name+" disagreements");
       const name=p=>match.seatName?.(p)??(report.players.every(x=>x==="local")||report.players.every(x=>!["local","remote"].includes(x))?"Player "+(p===report.firstStarter?1:2):p===0?"You":"Opponent");
@@ -214,7 +268,7 @@
       controls();renderSelected();renderRows();
     }
     function cancel(message="Analysis canceled."){
-      if(busy){busy.canceled=true;busy=null;say(message);}
+      if(busy){busy.canceled=true;busy.client?.close();busy=null;say(message);}
       controls();
     }
     function clear(){
@@ -223,7 +277,7 @@
     function chooseReport({compact=false}={}){
       report=cache.get(cacheKey())??null;
       if(!report||compact)setSettingsOpen(!report);
-      say(report?"Analysis ready. Select any recorded move.":completedCount?"Choose judges, then analyze the completed rounds.":"Complete a round to enable analysis.");
+      say(report?"Analysis ready. Select any recorded move.":completedCount?"Choose optional judges, then analyze the completed rounds.":"Complete a round to enable analysis.");
       renderReport();
     }
     function update(m,at,revealed){
@@ -251,7 +305,7 @@
       // Move focus before controls() disables the clicked Analyze button.
       // Otherwise Chromium can drop focus to body before settings collapses.
       if(settings.contains?.(document.activeElement))settingsTitle.focus?.({preventScroll:true});
-      const job={canceled:false};busy=job;const source=match,selectedVersions=versions();
+      const job={canceled:false,client:null};busy=job;const source=match,selectedVersions=versions();
       report=null;setSettingsOpen(true);renderReport();say("Loading selected judges…");controls();
       const active=()=>busy===job&&!job.canceled;
       try{
@@ -261,13 +315,14 @@
         for(const version of selectedVersions){
           judges.push(await judgeLoader(version));if(!active())return;
         }
-        const result=await A.analyzeMatch(source,{judges,cancelled:()=>!active(),onDecision:async(d,n,total)=>{
+        job.client=minimaxFactory();
+        const result=await A.analyzeMatch(source,{judges,minimax:job.client?.solve??null,cancelled:()=>!active(),onDecision:async(d,n,total)=>{
           if(active()){say("Analyzing "+n+" / "+total+" decisions…");await yieldControl();}
         }});
         if(!active()||!result)return;
         cache.set(k,result);report=result;say("Analysis ready. Select any recorded move.");setSettingsOpen(false);renderReport();return result;
       }catch(e){if(active()){report=null;setSettingsOpen(true);say("Analysis unavailable: "+(e.message||String(e)),true);renderReport();}}
-      finally{if(active()){busy=null;controls();}}
+      finally{job.client?.close();if(active()){busy=null;controls();}}
     }
     runButton.addEventListener("click",()=>run());
     cancelButton.addEventListener("click",()=>cancel());
