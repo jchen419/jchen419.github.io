@@ -12,7 +12,7 @@
       settings=get("settings"),settingsTitle=get("settings-title"),secondLabel=get("judge2-label"),addJudge=get("add-judge");
     if(!["none","0.1","0.2","0.3","0.4","0.5","0.6"].includes(primary.value))primary.value="0.5";
     if(!["none","0.1","0.2","0.3","0.4","0.5","0.6"].includes(secondary.value))secondary.value="none";
-    if(!["all","disagree","proof","minimax"].includes(get("filter").value))get("filter").value="all";
+    if(!["all","disagree","minimax"].includes(get("filter").value))get("filter").value="all";
     let match=null,location=null,canReveal=false,signature=null,report=null,busy=null,completedCount=0,rowRefs=[];
     // Keep reports across replay navigation and ordinary dialog dismissal.
     // In-progress moves do not change the completed snapshot.
@@ -93,7 +93,7 @@
       const badge=el("span",label,"analysis-badge "+(bad?"proven":m.best===1?"agree":""));
       badge.title="Perfect-information minimax: actual hidden cards and draw order, optimal play until the end of this round. Not a guarantee based on information available during play.";
       box.append(el("div","Actual-deal minimax","analysis-detail analysis-minimax-heading"),badge);
-      if(bad)box.append(el("div","Played: "+root.HanamikojiMinimax.outcome(m.played)+" · Best: "+root.HanamikojiMinimax.outcome(m.best),"analysis-detail"));
+      if(bad)box.append(el("div","Played: "+root.HanamikojiMinimax.outcome(m.played),"analysis-detail"));
       box.append(el("div",m.counts.win+" win · "+m.counts.continue+" continue · "+m.counts.loss+" loss","analysis-detail"));
       if(bad)box.append(moveContent(m.candidates[0].display,"analysis-detail analysis-proof-alternative","Alternative: "));
       if(expanded){
@@ -221,7 +221,7 @@
       if(!report)return;
       const filter=get("filter").value,showJudges=report.summary.judges.length>0;
       for(const d of report.decisions){
-        if(filter==="disagree"&&!d.judges.some(j=>!j.agrees)||filter==="proof"&&!finding(d)||filter==="minimax"&&!minimaxFinding(d))continue;
+        if(filter==="disagree"&&!d.judges.some(j=>!j.agrees)||filter==="minimax"&&!minimaxFinding(d))continue;
         const frame=match.replay.get(d.round,d.step+1,d.seat,false),info=root.HanamikojiReplay?.turnInfo(frame?.human.events??[],d.step+1);
         const tr=el("tr"),when=el("td"),go=el("button","R"+d.round+" · "+(info?info.turn+(info.kind==="choice"?" ↳":""):d.step+1),"analysis-jump");
         go.type="button";go.title=info?"Replay round "+d.round+" · "+info.label:"Replay this decision";

@@ -26,7 +26,7 @@
 <script defer src="game-analysis.js?v=3.2.4"></script>
 <script defer src="minimax.js?v=2"></script>
 <script defer src="move-display.js?v=2.2.10"></script>
-<script defer src="analysis-panel.js?v=3.3.3"></script>
+<script defer src="analysis-panel.js?v=3.3.4"></script>
 <script defer src="app.js?v=3.3.3"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
@@ -179,7 +179,7 @@
       <summary>Match report</summary>
       <div id="analysis-stats" class="analysis-stats"></div>
       <p id="analysis-summary-note" class="muted small"></p>
-      <div class="analysis-controls"><label for="analysis-filter">Show<select id="analysis-filter"><option value="all">All decisions</option><option id="analysis-disagree-option" value="disagree">Judge disagreements</option><option value="minimax">Minimax findings</option><option value="proof">Guarantee findings</option></select></label><button id="analysis-export" class="secondary" type="button" disabled>Export JSON</button></div>
+      <div class="analysis-controls"><label for="analysis-filter">Show<select id="analysis-filter"><option value="all">All decisions</option><option id="analysis-disagree-option" value="disagree">Judge disagreements</option><option value="minimax">Minimax findings</option></select></label><button id="analysis-export" class="secondary" type="button" disabled>Export JSON</button></div>
       <div id="analysis-table-wrap" class="analysis-table-wrap" tabindex="0" role="region" aria-label="Analysis of recorded moves"><table class="analysis-table"><thead><tr><th scope="col">Round / move</th><th scope="col">Actual move</th><th id="analysis-judge-heading" scope="col">Judge recommendation</th><th scope="col">Exact analysis</th></tr></thead><tbody id="analysis-rows"></tbody></table></div>
       <p class="muted small analysis-note">Outcome certificate: 1 = win, 0 = another round, −1 = loss, from the perspective of the player making the move. For Gift and Competition, the outcomes follow the displayed order of cards or pairs: each value is the result if the opponent takes that card or pair. Moves requiring no further response have a single outcome. Guarantees are checked against all possible opponent Secrets and responses, not just the actual Secret. Observation-based guarantees are only checked for the final action and its response, if any. Actual-deal minimax is separate and covers every decision, assuming both players know the deal. No proven mistake means no missed guarantee was established, not that the move was optimal.</p>
     </details>

@@ -180,8 +180,8 @@ async function main(){
   panel.update(fixture,{round:1,step:3},true);
   check($("analysis-settings").open,"Stepping respects manually expanded settings");
   $("analysis-settings").open=false;
-  $("analysis-filter").value="proof";$("analysis-filter").fire("change");
-  check($("analysis-rows").textContent.includes("No matching decisions"),"Proof filter");
+  $("analysis-filter").value="minimax";$("analysis-filter").fire("change");
+  check($("analysis-rows").textContent.includes("No matching decisions"),"Minimax filter without minimax results");
   $("analysis-filter").value="all";$("analysis-filter").fire("change");
   panel.hide();
   check($("analysis-results").hidden&&$("analysis-rows").children.length===0&&$("analysis-selected").children.length===0,"Close scrubs panel");
@@ -281,6 +281,27 @@ async function main(){
   check(table&&table.children[1].children.length===richFinal.legalChoices,"Expanded ranking shows every candidate");
   check(table.children[1].children[richFinal.judges[0].playedRank-1].classList.contains("analysis-current"),"Played candidate highlighted");
   check(table.children[1].children.every(row=>row.children.length===4),"Final ranked candidates include modeled outcomes");
+  // A missed-win presentation retains the played outcome and candidate
+  // counts, without redundantly restating the best outcome.
+  require("./minimax.js");
+  const mmPanel=P.create({moveDisplay,yieldControl:()=>Promise.resolve(),minimaxFactory:()=>({
+    close(){},
+    async solve(pos,playedKey){
+      if(pos.state.round!==1||pos.state.events.length!==0)return {status:"unresolved",reason:"UI fixture"};
+      const p=pos.state.turn,v=E.view(pos.state,p),ms=A.legal(v);
+      const other=ms.find(m=>A.key(v,m)!==playedKey);
+      check(other,"Minimax presentation fixture has an alternative");
+      return {status:"checked",classification:"missed-win",played:0,best:1,counts:{win:1,continue:1,loss:ms.length-2},
+        candidates:[{key:A.key(v,other),display:A.moveDisplay(v,other),value:1}]};
+    }
+  })});
+  $("analysis-judge1").value="none";$("analysis-judge2").value="none";
+  mmPanel.update(fixture,{round:1,step:1},true);
+  await mmPanel.run();
+  const mmText=$("analysis-selected").textContent;
+  check(mmText.includes("Played: Continue")&&mmText.includes("1 win · 1 continue")&&!mmText.includes("Best:"),"Minimax keeps played result and counts without redundant best label");
+  $("analysis-filter").value="minimax";$("analysis-filter").fire("change");
+  check($("analysis-rows").children.length===1,"Minimax findings still filter outcome-changing mistakes");
   console.log("PASS: archived/code/observation checks; "+certificates+" final certificates, "+checkedWorlds+" engine comparisons, "+proven+" missed wins, "+risks+" risk findings; Replay panel navigation, filtering, caching, privacy and cancellation.");
 }
 module.exports=main().catch(e=>{console.error(e);if(typeof process!=="undefined")process.exitCode=1;throw e;});
