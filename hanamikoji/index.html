@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
-<link rel="stylesheet" href="style.css?v=3.3.0-preview-r7">
+<link rel="stylesheet" href="style.css?v=3.3.0-preview-r8">
 <script defer src="engine.js?v=2.0.0"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -26,7 +26,7 @@
 <script defer src="game-analysis.js?v=3.2.3"></script>
 <script defer src="move-display.js?v=2.2.10"></script>
 <script defer src="analysis-panel.js?v=3.3.0-preview"></script>
-<script defer src="app.js?v=3.3.0-preview-r7"></script>
+<script defer src="app.js?v=3.3.0-preview-r8"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
@@ -118,7 +118,7 @@
   <div class="status-text" id="status" role="status" aria-live="polite"></div><span id="result-panel" class="status-result" hidden></span><button id="replay-live" class="secondary" type="button" title="Return to latest position (End)" hidden>Live →</button>
   <button id="online-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="online-dialog" hidden>Online</button>
 </section>
-<section id="board-panel" class="panel board-panel" aria-label="Game board">
+<section id="board-panel" class="panel board-panel" data-phase="act" aria-label="Game board">
   <div id="upper-area" class="player-area upper-area" aria-label="Top player area">
     <div class="pile-group discard-pile"><span id="bot-discards-label" class="pile-label">Discards</span><div id="bot-discards" class="pile-cards" aria-labelledby="bot-discards-label"></div></div>
     <div class="pile-group secret-pile"><span id="bot-secret-label" class="pile-label">Secret</span><div id="bot-secret" class="pile-cards" aria-labelledby="bot-secret-label"></div></div>

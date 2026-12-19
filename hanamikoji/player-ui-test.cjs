@@ -345,18 +345,22 @@ module.exports=(async()=>{
       check(eq(displayedOwners(),partial),"Later markers keep previous owners until their turn");
       for(const p of [0,1])check($(p===0?"human-score":"bot-score").getAttribute("aria-label")===I.scoreText({scores:E.score(partial)},p),"Scores follow each completed award");
       check($("result-panel").hidden,"Result waits for final award");
-      check(!$("spectator-hand").hidden&&$("unused").hidden,"Upper area remains stable and bottom card hidden during award animation");checkedAwards++;
+      check(!$("spectator-hand").hidden&&$("unused").hidden&&$("board-panel").dataset.phase==="act","Full player rows and hidden bottom card persist during award animation");checkedAwards++;
     }
   }
   check(checkedAwards===7&&eq(displayedOwners(),current().state.owners),"All seven suits settle in board order");
   check(scoring&&["roundEnd","gameOver"].includes(current().state.phase)&&timers.size===0&&!$("result-panel").hidden,"Continuous playback settles then stops at scoring");
+  check($("board-panel").dataset.phase===current().state.phase,"Scored display enables compact pile-only rows");
   check(!$("spectator-hand").hidden&&$("spectator-hand").children.length===0&&!$("unused").hidden&&$("deck").hidden&&Number($("deck").textContent)===1&&$("unused").children[0].title.includes(I.itemNames[E.suitOf(current().state.removed)]),"Completed scoring preserves player area and reveals bottom card");
   press("a");
   const fixture=require("./recorded-games.json").find(f=>f.rounds.length>1),finished=I.restore(fixture.fragment);
   const firstRecord=JSON.parse(S.encode(finished.players,finished.state,finished.archive,null,[],0)).rounds[0];
   const first=S.restore(JSON.stringify({schema:2,players:["0.1","0.2"],decisionSeed:0,selectedAction:null,selected:[],rounds:[firstRecord]}));
   paste(I.exportGame(first.players,first.state,[],[],0));check(current().state.phase==="roundEnd"&&$("review-analysis").hidden,"Analysis stays hidden at imported intermediate round end");
-  selectFrame(1,0);check($("review-analysis").hidden,"Reviewing a completed round of an ongoing match does not reveal Analysis");clicks("replay-live");
+  $("result-panel").children[0].focus();
+  check(press("Home").defaultPrevented&&positionIs(1,0)&&!$("replay-live").hidden,"Home starts review from the live round-end screen without timeline focus");
+  check($("board-panel").dataset.phase==="act"&&$("review-analysis").hidden,"Historical start restores full rows without revealing Analysis");
+  check(press("End").defaultPrevented&&$("replay-live").hidden&&$("board-panel").dataset.phase==="roundEnd","End returns to the compact live round-end screen");
   check(!$("spectator-hand").hidden&&!$("unused").hidden,"Imported round result preserves upper area and reveals bottom card");
   const roundCode=I.exportGame(first.players,first.state,[],[],0);
   check(!$("playback-toggle").disabled&&!$("playback-step").disabled,"Both playback controls available at round end");
@@ -451,6 +455,9 @@ module.exports=(async()=>{
   const click={preventDefault(){throw Error("Celebration intercepted click");},stopPropagation(){throw Error("Celebration stopped click");}};
   for(const f of [...(docCaptureEvents.click??[]),...(docEvents.click??[])])f(click);
   check(!fireworks()&&timers.size===0&&frames.size===0,"Next click dismisses fireworks without consuming interaction");
+  document.body.focus();
+  check(press("Home").defaultPrevented&&positionIs(1,0)&&!$("review-analysis").hidden,"Home starts review from the live game-end screen");
+  check(press("End").defaultPrevented&&$("replay-live").hidden&&$("board-panel").dataset.phase==="gameOver","End restores the compact final result");
   clicks("replay-prev");clicks("replay-live");check(!fireworks(),"Repainting a final result does not celebrate again");
   paste(I.exportGame(["local","0.1"],wins[0],[],[],17));chooseLast();await settleToFireworks(true);
   press("a");check(!fireworks()&&timers.size===0&&frames.size===0,"Disabling animations removes celebration and cancels frame");
@@ -479,6 +486,7 @@ module.exports=(async()=>{
     selectFrame(at.round,at.step);
     const f=review.replay.get(at.round,at.step,0),v=f.human,last=at===locations.at(-1);
     check(positionIs(at.round,at.step),"Displayed timeline position selected");
+    check($("board-panel").dataset.phase===v.phase,"Player area height follows displayed replay phase");
     check($("history").querySelectorAll("[data-step]").filter(n=>n.getAttribute("aria-current")==="step").length===1,"Exactly one selected item");
     check(Number($("round").textContent)===at.round&&Number($("deck").textContent)===v.deckSize+1,"Historical round and deck");
     check(eq(tableCounts(),[E.counts(v.table[0]),E.counts(v.table[1])]),"Historical played cards");

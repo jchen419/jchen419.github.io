@@ -527,8 +527,8 @@ html,body{overflow-x:hidden;overflow-y:auto}
 
 
 /* One continuous board: rotationally mirrored player areas.
-   At most nine actual cards occupy each row. An empty Discard slot can
-   contract by one card when ten reserved slots would limit card size. */
+   Reserve up to seven full-size hand/offer cards and three smaller pile
+   slots. The fixed pile widths also prevent jumps when a pile is filled. */
 .shell.grouped{
  grid-template-columns:minmax(0,1fr);
  grid-template-rows:none;
@@ -538,6 +538,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
     Offer frames and the space between distinct piles are intentional
     group separators, not additional gaps between cards of one group. */
  --area-gap:2px;
+ --pile-scale:.75;
  --portrait-gap:var(--area-gap);
  --pile-gap:30px;
  --offer-gap:6px;
@@ -551,7 +552,8 @@ html,body{overflow-x:hidden;overflow-y:auto}
 }
 .grouped .board-panel{
  container-type:inline-size;
- --area-card-w:min(var(--area-target),max(0px,calc((100cqw - var(--area-overhead))/9)));
+ --area-card-w:min(var(--area-target),max(0px,calc((100cqw - var(--area-overhead))/9.25)));
+ --pile-card-w:calc(var(--area-card-w)*var(--pile-scale));
  grid-template-rows:auto auto auto auto auto;
  gap:3px;
 }
@@ -576,13 +578,16 @@ html,body{overflow-x:hidden;overflow-y:auto}
 }
 .grouped .pile-group{
  flex:none;position:relative;display:flex;align-items:center;justify-content:center;
- height:calc(var(--area-card-w)*138/101);min-width:0;
+ height:calc(var(--pile-card-w)*138/101);min-width:0;
  border:1px dashed #53668080;border-radius:5px;
 }
-.grouped .secret-pile{width:var(--area-card-w)}
-.grouped .discard-pile{width:calc(2*var(--area-card-w) + var(--area-gap))}
-.grouped .discard-pile:not(:has(.card)){
- width:clamp(var(--area-card-w),calc(100cqw - 8*var(--area-card-w) - var(--area-overhead)),calc(2*var(--area-card-w) + var(--area-gap)))
+.grouped .secret-pile{width:var(--pile-card-w)}
+.grouped .discard-pile{width:calc(2*var(--pile-card-w) + var(--area-gap))}
+.grouped .player-area .pile-cards .card{width:var(--pile-card-w)}
+/* Once the final reveal is displayed, neither hand nor an offer needs a
+   slot. Both rows can be equally short without moving their pile anchors. */
+.grouped .board-panel:is([data-phase="roundEnd"],[data-phase="gameOver"]) .player-area{
+ height:calc(var(--pile-card-w)*138/101 + var(--area-row-extra));
 }
 .grouped .upper-area .discard-pile{margin-right:var(--pile-gap)}
 .grouped .lower-area .discard-pile{margin-left:var(--pile-gap)}

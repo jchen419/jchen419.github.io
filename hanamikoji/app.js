@@ -225,6 +225,9 @@
     }
   }
   function renderBoard(v,position=state,draw=null,frame=null){
+    // Use the displayed phase, not the authoritative state: the full rows
+    // remain available until the scoring animation reaches its reveal.
+    $("board-panel").dataset.phase=v.phase;
     document.title="Hanamikoji · "+(online?(online.mode==="live"?"Online (live)":"Online (turn links)"):localTwo()?"Local 2-player":spectator()?"v"+players[0]+" vs. v"+players[1]:"Bot v"+players[1]);
     $("bottom-name").textContent=name(0);$("top-name").textContent=name(1);
     const provenance=neuralSummary();
@@ -1186,9 +1189,11 @@
   for(const id of ["new-game-dialog","rules","import-dialog","export-dialog"])$(id).addEventListener("close",()=>{syncHandover();schedule();});
   document.addEventListener("keydown",e=>{
     if(e.defaultPrevented||e.isComposing||e.metaKey||e.altKey||e.shiftKey||editingText(e.target)||privacyLocked()||document.querySelector("dialog[open]"))return;
-    // Ordinary live-page arrow scrolling remains available outside the timeline.
+    // On a result screen Home starts review even without timeline focus.
+    // During play, retain native Home scrolling outside the timeline.
     const onTimeline=e.target===$("history")||$("history").contains(e.target)||e.target===$("replay-prev")||e.target===$("replay-next");
-    if(!replayAt&&!onTimeline&&e.key!=="ArrowLeft")return;
+    const atResult=!animating&&(state.phase==="roundEnd"||state.phase==="gameOver");
+    if(!replayAt&&!onTimeline&&e.key!=="ArrowLeft"&&!(atResult&&e.key==="Home"))return;
     if(e.key==="ArrowLeft"||e.key==="ArrowRight"){
       e.preventDefault();
       if(e.ctrlKey){
@@ -1201,9 +1206,9 @@
     }
   },true);
   document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>$(b.dataset.close).close()));
-  // Fit the portrait row to the *collapsed* app, not to the expanded
-  // analysis report. Measure actual toolbar wrapping, hand/offer rows and
-  // the timeline scrollbar rather than estimating all their fixed heights.
+  // Fit the board and timeline to the viewport. Analysis is supplemental
+  // content below them: the heading and report must never shrink portraits.
+  // At scoring, the shorter player rows usually make room for the heading.
   const shell=document.querySelector(".shell.grouped");
   const boardPanel=document.querySelector(".shell .board-panel");
   const fitQuery=typeof window.matchMedia==="function"?window.matchMedia("(min-width:601px)"):null;
@@ -1212,18 +1217,16 @@
     if(!fitQuery.matches){shell.style.removeProperty("--fit-portrait-w");return;}
     const first=$("board").children[0]?.children[1];
     if(!first)return;
-    const top=shell.querySelector(".topbar"),status=shell.querySelector(".statusbar"),analysis=$("review-analysis"),summary=$("analysis-title");
+    const top=shell.querySelector(".topbar"),status=shell.querySelector(".statusbar");
     if(!top||!status)return;
     const px=(style,key)=>parseFloat(style[key])||0;
-    const style=getComputedStyle(shell),a=getComputedStyle(analysis),b=getComputedStyle(boardPanel);
+    const style=getComputedStyle(shell),b=getComputedStyle(boardPanel);
     const boardWidth=boardPanel.clientWidth-px(b,"paddingLeft")-px(b,"paddingRight");
     const gap=px(getComputedStyle($("board")),"columnGap");
     const cap=Math.min(144,Math.floor((boardWidth-6*gap)/7));
     const panels=[top,status,boardPanel,$("timeline")];
     let total=panels.reduce((h,n)=>h+n.getBoundingClientRect().height,0);
-    const visible=!analysis.hidden;
-    if(visible)total+=summary.getBoundingClientRect().height+px(a,"paddingTop")+px(a,"paddingBottom")+px(a,"borderTopWidth")+px(a,"borderBottomWidth");
-    total+=px(style,"paddingTop")+px(style,"paddingBottom")+(panels.length-1+(visible?1:0))*px(style,"rowGap");
+    total+=px(style,"paddingTop")+px(style,"paddingBottom")+(panels.length-1)*px(style,"rowGap");
     const portrait=first.getBoundingClientRect();
     if(!portrait.height||cap<=0)return;
     // The shell width is independent of the fitted portrait width. Removing
