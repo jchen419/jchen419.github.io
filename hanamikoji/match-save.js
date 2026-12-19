@@ -52,10 +52,22 @@ globalThis.HanamikojiSave=(function(E){
     });
     return out;
   }
-  function encode(players,state,archive,selectedAction,selected,decisionSeed,neuralMoves=[]){
+  // Prior completed games only; derive the current game's win from state.
+  // This makes repeated renders, replays and restored results idempotent.
+  function seriesScore(value=[0,0]){
+    check(Array.isArray(value)&&value.length===2&&value.every(x=>Number.isInteger(x)&&x>=0&&x<=0xffffffff),"series score");
+    return value.slice();
+  }
+  function matchScore(prior,state){
+    const score=seriesScore(prior);
+    if(state?.phase==="gameOver"&&(state.winner===0||state.winner===1))score[state.winner]++;
+    return seriesScore(score);
+  }
+  function encode(players,state,archive,selectedAction,selected,decisionSeed,neuralMoves=[],series=[0,0]){
     players=controllers(players);check(validPlayers(players),"player controllers");
     const rounds=[...archive.map(completeRecord),currentRecord(state)],moves=validateNeuralMoves(players,rounds,neuralMoves);
-    return JSON.stringify({schema:2,players,decisionSeed,selectedAction,selected,rounds,...(moves.length?{neuralMoves:moves}:{})});
+    const prior=seriesScore(series);
+    return JSON.stringify({schema:2,players,decisionSeed,selectedAction,selected,rounds,...(moves.length?{neuralMoves:moves}:{}),...(prior.some(Boolean)?{series:prior}:{})});
   }
   // One-time migration of browser autosaves, not a second live save format.
   function migrate(text){
@@ -126,7 +138,8 @@ globalThis.HanamikojiSave=(function(E){
       if(c.length<=max&&new Set(c).size===c.length&&c.every(x=>state.hands[p].includes(x)))selected=c.slice();
     }
     const neuralMoves=validateNeuralMoves(data.players,data.rounds,data.neuralMoves===undefined?[]:data.neuralMoves);
-    return {neuralMoves,players:data.players.slice(),level:data.players[1]==="remote"?"human":data.players[1],decisionSeed:data.decisionSeed,state,archive,replay,selectedAction,selected};
+    const series=seriesScore(data.series);
+    return {...(series.some(Boolean)?{series}:{}),neuralMoves,players:data.players.slice(),level:data.players[1]==="remote"?"human":data.players[1],decisionSeed:data.decisionSeed,state,archive,replay,selectedAction,selected};
   }
-  return Object.freeze({key,legacyKey,rng,randomSeed,encode,restore,migrate,controllers,validPlayers,controllerTypes,validateNeuralMoves,actualController,neuralSummary});
+  return Object.freeze({key,legacyKey,rng,randomSeed,encode,restore,migrate,controllers,validPlayers,controllerTypes,validateNeuralMoves,actualController,neuralSummary,seriesScore,matchScore});
 })(globalThis.Hanamikoji);

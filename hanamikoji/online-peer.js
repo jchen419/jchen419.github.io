@@ -22,7 +22,7 @@ globalThis.HanamikojiPeer=(function(){
   }
   function create(meta,callbacks,options={}){
     const getPeer=options.load||loadPeer,delay=options.setTimeout||globalThis.setTimeout,clear=options.clearTimeout||globalThis.clearTimeout;
-    const protocol=2,own="hanamikoji-"+meta.room+"-"+meta.seat,other="hanamikoji-"+meta.room+"-"+(1-meta.seat);
+    const protocol=3,own="hanamikoji-"+meta.room+"-"+meta.seat,other="hanamikoji-"+meta.room+"-"+(1-meta.seat);
     let peer=null,channel=null,retry=null,deadline=null,closed=false,ready=false,epoch=0;
     function cancelTimers(){if(retry!==null)clear(retry);if(deadline!==null)clear(deadline);retry=deadline=null;}
     function dispose(){
@@ -42,7 +42,7 @@ globalThis.HanamikojiPeer=(function(){
     }
     function publish(rematch=false){
       if(!channel?.open)return;
-      try{channel.send({protocol,room:meta.room,seat:meta.seat,generation:callbacks.generation?.()??0,rounds:callbacks.snapshot(),...(rematch===true?{rematch:true}:{})});}
+      try{channel.send({protocol,room:meta.room,seat:meta.seat,generation:callbacks.generation?.()??0,series:callbacks.series?.()??[0,0],rounds:callbacks.snapshot(),...(rematch===true?{rematch:true}:{})});}
       catch(e){retryLater("Connection interrupted.",epoch);}
     }
     function requestRematch(){if(meta.seat===1&&ready)publish(true);}
@@ -57,11 +57,13 @@ globalThis.HanamikojiPeer=(function(){
         try{
           if(!message||message.protocol!==protocol||message.room!==meta.room||message.seat!==1-meta.seat)throw Error("Incompatible game connection.");
           const g=message.generation; if(!Number.isInteger(g)||g<0||g>0xffffffff||message.rematch!==undefined&&(message.rematch!==true||meta.seat!==0||message.rounds===null))throw Error("Invalid match generation or rematch request.");
+          const series=message.series;
+          if(!Array.isArray(series)||series.length!==2||!series.every(x=>Number.isInteger(x)&&x>=0&&x<=0xffffffff)||series[0]+series[1]>g)throw Error("Invalid room series score.");
           if(message.rounds===null){
             if(ready||meta.seat!==0||callbacks.snapshot()===null)throw Error("Opponent has no match to synchronize.");
           }else{
             if(!Array.isArray(message.rounds))throw Error("Invalid multiplayer state.");
-            callbacks.receive(message.rounds,g);
+            callbacks.receive(message.rounds,g,series);
             if(message.rematch)callbacks.rematch?.(g);
           }
           if(deadline!==null)clear(deadline);deadline=null;

@@ -71,3 +71,15 @@ console.log("Passed compact export tests",{bot,human,pending,multi,min,max,avera
   reject(()=>I.restore(corrupt),"Format 3 checksum detects provenance corruption");
   reject(()=>I.restore("2."+code3.slice(2)),"Format 3 cannot be silently decoded as format 2");
   console.log("Passed format 2 compatibility, format 3 provenance and malformed metadata checks.");
+
+  // Score metadata is optional; old game codes and neural provenance remain intact.
+  const series=[3,7],code5=I.exportGame(players,state,archive,selected,decisionSeed,null,neuralMoves,series),seriesRoundtrip=I.restore(code5);
+  check(code5.startsWith("5.")&&eq(seriesRoundtrip.series,series)&&eq(seriesRoundtrip.neuralMoves,neuralMoves)&&eq(seriesRoundtrip.state,state),"Format 5 preserves local series and neural provenance");
+  check(I.exportGame(seriesRoundtrip.players,seriesRoundtrip.state,seriesRoundtrip.archive,seriesRoundtrip.selected,seriesRoundtrip.decisionSeed,null,seriesRoundtrip.neuralMoves,seriesRoundtrip.series)===code5,"Format 5 deterministic notation");
+  const unverified=I.restore(I.exportGame(players,state,archive,selected,decisionSeed,null,[],series));
+  check(eq(unverified.series,series)&&unverified.neuralMoves.length===0,"Format 5 preserves unverified neural moves");
+  check(eq(S.restore(S.encode(players,state,archive,null,selected,decisionSeed,neuralMoves,series)).series,series),"Local series autosave roundtrip");
+  check(eq(S.matchScore(series,{phase:"gameOver",winner:0}),[4,7])&&eq(series,[3,7])&&eq(S.matchScore(series,{phase:"roundEnd",winner:null}),series),"Current win derived without mutating prior score");
+  reject(()=>S.seriesScore([2,-1]),"Negative score rejected");
+  reject(()=>S.seriesScore([1,2,3]),"Extra score rejected");
+  console.log("Passed series score and format 5 compatibility tests.");

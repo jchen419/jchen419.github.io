@@ -26,9 +26,17 @@
   let online=restored?.online??null,joining=null,transport=null,networkStatus="",networkReady=false,onlineSetup=false,onlineFieldAuto="",hostStarter=0,rematchPending=null;
   let state=restored?restored.state:E.newGame(Math.random,defaultConfig.starter),
     selected=restored?.selected??[],timer=null,archive=restored?.archive??[],decisionSeed=restored?.decisionSeed??Save.randomSeed();
-  let replay=restored?.replay??globalThis.HanamikojiReplay.create(),neuralMoves=restored?.neuralMoves??[];
+  let replay=restored?.replay??globalThis.HanamikojiReplay.create(),neuralMoves=restored?.neuralMoves??[],priorWins=Save.seriesScore(restored?.series);
   const isBot=p=>Object.hasOwn(bots,players[p]),localTwo=()=>players.every(x=>x==="local"),spectator=()=>isBot(0)&&isBot(1);
   const firstStarter=()=>state.starter^((state.round-1)%2),orderedPlayers=()=>firstStarter()===0?players.slice():players.slice().reverse();
+  // Online scores are stored in host-seat order; local scores in engine-seat order.
+  function seriesBefore(){const score=online?Save.seriesScore(online.series):priorWins.slice();return online?.seat===1?score.reverse():score;}
+  function seriesFor(next,starter){
+    if(online)return [0,0];
+    const score=Save.matchScore(priorWins,state);
+    if(players[0]===next[0]&&players[1]===next[1])return players[0]===players[1]&&firstStarter()!==starter?score.reverse():score;
+    return players[0]===next[1]&&players[1]===next[0]?score.reverse():[0,0];
+  }
   const actor=()=>state.phase==="act"?state.turn:state.phase==="choose"?1-state.pending.actor:null;
   const playerNumber=p=>p===firstStarter()?1:2;
   let viewer=0,viewerConfirmed=!localTwo(),handover=false,paused=true,stepPending=false,animating=false,animationTimer=null,flights=[],markerMotions=[],lastSaved=true,epoch=0;
@@ -51,7 +59,7 @@
   const privacyLocked=()=>localTwo()&&actor()!==null&&(!viewerConfirmed||handover);
   function persist(){
     try{
-      localStorage.setItem(Save.key,online?Online.encode(online,state,archive,selected,decisionSeed):Save.encode(players,state,archive,null,selected,decisionSeed,neuralMoves));
+      localStorage.setItem(Save.key,online?Online.encode(online,state,archive,selected,decisionSeed):Save.encode(players,state,archive,null,selected,decisionSeed,neuralMoves,priorWins));
       if(legacyLoaded){localStorage.removeItem?.(Save.legacyKey);legacyLoaded=false;}
       return true;
     }catch{return false;}
@@ -236,7 +244,10 @@
     $("human-version").textContent=isBot(viewer)?"· v"+shownBotVersion(viewer,provenance):"";
     $("human-version").title=isBot(viewer)?botVersionTitle(viewer,provenance):"";
     $("round").textContent=v.round;renderDeck(v);
-    $("bot-hand").textContent="("+v.handSizes[1]+")";
+    const score=Save.matchScore(seriesBefore(),frame||v.phase==="gameOver"?state:null);
+    for(const [id,p] of [["bot-match-score",1],["human-match-score",0]]){
+      const node=$(id),wins=score[p^viewer];node.textContent="("+wins+")";node.title=name(p)+" · "+wins+" game"+(wins===1?"":"s")+" won in this series";node.setAttribute("aria-label",node.title);
+    }
     const upper=$("spectator-hand"),visible=frame?frame.bot?.hand:spectator()?E.view(position,1).hand:null;
     // Both player areas stay mounted in every mode and at round end.
     show("spectator-hand",true);
@@ -294,7 +305,6 @@
         commitMove(viewer,k,selected.slice());
       });return b;
     }));
-    $("hand-size").textContent="("+v.hand.length+")";
     $("hand").setAttribute("aria-label",name(0)+" hand ("+v.hand.length+")");
     $("hand").replaceChildren(...handWithArrival(v.hand,draw,viewer,id=>{
       if(review)return card(id);
@@ -358,7 +368,7 @@
       if(online){requestOnlineRematch();return;}
       if(!canPlay())return;
       pauseActions();paused=true;stepPending=false;
-      const starter=firstStarter();resetHistory();archive=[];neuralMoves=[];replay.clear();state=E.newGame(Math.random,starter);if(localTwo())viewerConfirmed=false;
+      const starter=firstStarter();priorWins=Save.matchScore(priorWins,state);resetHistory();archive=[];neuralMoves=[];replay.clear();state=E.newGame(Math.random,starter);if(localTwo())viewerConfirmed=false;
       afterMove();
     });s.append(b);
   }
@@ -406,7 +416,7 @@
   function openExport(){
     if(privacyLocked())return;pauseSpectator();
     showExport("Export game","Unfinished game data contains hidden cards.",IO.neuralNote(neuralSummary(),seatName),
-      ()=>IO.exportGame(players,state,archive,selected,decisionSeed,online,neuralMoves));
+      ()=>IO.exportGame(players,state,archive,selected,decisionSeed,online,neuralMoves,priorWins));
   }
   function openVariationExport(d,c){
     if(privacyLocked()||state.phase!=="gameOver"||variation?.d!==d||variation?.c!==c)return;
@@ -1016,7 +1026,7 @@
     const previous=transport;transport=null;networkReady=false;previous?.stop();
   }
   function pauseActions(){epoch++;if(timer!==null){clearTimeout(timer);timer=null;}stopSearch();finishAnimation();clearFireworks();}
-  function clearLink(){try{if(/^#(?:(?:room|turn|game)=|[234]\.)/.test(location.hash))window.history.replaceState(null,"",location.href.split("#")[0]);}catch{}}
+  function clearLink(){try{if(/^#(?:(?:room|turn|game)=|[2345]\.)/.test(location.hash))window.history.replaceState(null,"",location.href.split("#")[0]);}catch{}}
   function shareBase(){
     if(location.protocol==="file:")return "https://jchen419.github.io/hanamikoji/";
     return location.href.split("#")[0];
@@ -1066,7 +1076,7 @@
   }
   function installMatch(r){
     rematchPending=null;resetHistory();state=r.state;archive=r.archive;replay=r.replay;players=r.players.slice();neuralMoves=r.neuralMoves??[];
-    online=r.online??null;selected=r.selected;decisionSeed=r.decisionSeed;restoreIssue=false;
+    online=r.online??null;priorWins=Save.seriesScore(r.series);selected=r.selected;decisionSeed=r.decisionSeed;restoreIssue=false;
     viewer=0;viewerConfirmed=!localTwo();paused=true;stepPending=false;handover=false;
   }
   function ensureCompatible(r){
@@ -1094,9 +1104,9 @@
     if(!online||online.seat!==0||state.phase!=="gameOver")return;
     const generation=Online.generation(online);
     if(generation===0xffffffff){rematchPending=null;networkStatus="Match generation limit reached.";render();return;}
-    const starter=firstStarter();
+    const starter=firstStarter(),series=Save.matchScore(online.series,state);
     pauseActions();resetHistory();archive=[];neuralMoves=[];replay=Review.create();
-    state=E.newGame(Math.random,starter);online={...online,generation:generation+1};rematchPending=null;
+    state=E.newGame(Math.random,starter);online={...online,generation:generation+1,series};rematchPending=null;
     paused=true;stepPending=false;clearSelection();setOnlineField();clearLink();afterMove();
   }
   function sendRematchRequest(){
@@ -1118,8 +1128,9 @@
     channel=globalThis.HanamikojiPeer.create(meta,{
       snapshot:()=>online&&online.room===meta.room&&online.seat===meta.seat?Online.canonical(online,state,archive):null,
       generation:()=>online&&online.room===meta.room?Online.generation(online):0,
-      receive:(rounds,generation=0)=>{
-        const r=Online.fromCanonical({...meta,generation},rounds),canonical=Online.canonical(r.online,r.state,r.archive);
+      series:()=>online&&online.room===meta.room?Save.seriesScore(online.series):[0,0],
+      receive:(rounds,generation=0,series=[0,0])=>{
+        const r=Online.fromCanonical({...meta,generation,series},rounds),canonical=Online.canonical(r.online,r.state,r.archive);
         if(joining){
           if(joining.room!==meta.room)throw Error("Wrong room.");
           installMatch(r);joining=null;onlineSetup=false;clearLink();
@@ -1160,7 +1171,7 @@
   }
   function hostOnline(){
     if(joining)return;
-    pauseActions();stopTransport();rematchPending=null;resetHistory();online={room:Online.newRoom(),seat:0,mode:"live"};
+    pauseActions();stopTransport();rematchPending=null;resetHistory();priorWins=[0,0];online={room:Online.newRoom(),seat:0,mode:"live"};
     players=["local","remote"];viewer=0;viewerConfirmed=true;handover=false;paused=true;stepPending=false;state=E.newGame(Math.random,hostStarter);archive=[];neuralMoves=[];replay=globalThis.HanamikojiReplay.create();clearSelection();
     onlineSetup=false;setOnlineField();clearLink();$("online-message").textContent="Share the invitation with one opponent.";
     startTransport(online);
@@ -1202,9 +1213,9 @@
   });
   function handleGameLink(){
     const hash=location.hash;
-    if(!/^#(?:(?:room|turn|game)=|[234]\.)/.test(hash))return;
+    if(!/^#(?:(?:room|turn|game)=|[2345]\.)/.test(hash))return;
     if(document.querySelector("dialog[open]"))return;
-    if(/^#(?:game=|[234]\.)/.test(hash))openImport(location.href);else openOnline(true,location.href);
+    if(/^#(?:game=|[2345]\.)/.test(hash))openImport(location.href);else openOnline(true,location.href);
   }
   window.addEventListener("hashchange",handleGameLink);
 
@@ -1229,6 +1240,7 @@
     if(!Save.validPlayers(c.players))return;
     try{localStorage.setItem(preferenceKey,JSON.stringify(order));}catch{}
     if(order.includes("remote")){hostStarter=c.starter;$("new-game-dialog").close();openOnline(true);return;}
+    priorWins=seriesFor(c.players,c.starter);
     pauseActions();stopTransport();rematchPending=null;joining=online=null;networkStatus="";
     players=c.players;viewer=0;viewerConfirmed=!localTwo();paused=true;stepPending=false;handover=false;
     resetHistory();archive=[];neuralMoves=[];replay=globalThis.HanamikojiReplay.create();state=E.newGame(Math.random,c.starter);clearSelection();

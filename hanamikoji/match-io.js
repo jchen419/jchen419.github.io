@@ -43,8 +43,9 @@ globalThis.HanamikojiIO=(function(E,S){
     if(input.startsWith("{")){const r=S.restore(input);check(r.level!=="human","multiplayer session metadata is missing");return r;}
     throw Error("Invalid match: paste a game code or turn link. Old text histories are no longer supported.");
   }
-  function exportGame(level,state,archive,selected,seed,online=null,neuralMoves=[]){
-    return (online?.generation?"4.":neuralMoves.length?"3.":"2.")+globalThis.HanamikojiTurnCodec.encodeGame(level,state,archive,selected,seed,online,neuralMoves);
+  function exportGame(level,state,archive,selected,seed,online=null,neuralMoves=[],series=[0,0]){
+    const prior=S.seriesScore(online?online.series:series);
+    return (prior.some(Boolean)?"5.":online?.generation?"4.":neuralMoves.length?"3.":"2.")+globalThis.HanamikojiTurnCodec.encodeGame(level,state,archive,selected,seed,online,neuralMoves,series);
   }
   const controllerLabel=(configured,actual)=>configured==="0.6"?(actual===null?"v0.6 (unverified)":actual==="0.5"?"v0.5 (fallback)":"v0.6"):configured==="local"||configured==="remote"?"":"v"+configured;
   function neuralNote(summary,seatName){
