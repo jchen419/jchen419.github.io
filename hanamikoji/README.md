@@ -274,3 +274,7 @@ A horizontal timeline replaces the History dialog and shares the live board for 
 Analysis is hidden until match end and then remains available across the timeline. Its heading and expanded report do not reduce the fitted portrait size. Timeline findings distinguish proof findings, immediate-loss risks, and judge disagreements. The unused card is presented as the bottom card of the deck: eight cards remain after the first draw and one before scoring. At the reveal, the number is replaced by the unused suit in a fixed-size, boxed counter slot, including in spectator mode and replay. The engine representation, saved games, game-code formats, exact draw order, bot policies, and analysis algorithms are unchanged.
 
 Run `node player-ui-test.cjs`, `node import-ui-test.cjs`, `node replay-test.cjs`, and `node analysis-test.cjs` for the UI, replay, and analysis regression suites.
+
+## App v3.3.1
+
+Portrait columns and gaps snap to device pixels instead of distributing fractional track widths. The artwork and value overlay are painted directly into clipped overscan boxes, with extra right-edge trim on 2A, 3B and 4 to remove residual sprite rims. The value overlay uses the same nonuniform scaling as the underlying raster sprite, preserving the alignment of the SVG numerals under asymmetric cropping. No gameplay changes.

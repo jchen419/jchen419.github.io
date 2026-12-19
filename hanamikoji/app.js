@@ -1228,6 +1228,10 @@
   const fitQuery=typeof window.matchMedia==="function"?window.matchMedia("(min-width:601px)"):null;
   function fitPortraits(){
     if(!shell||!boardPanel||!fitQuery||typeof getComputedStyle!=="function")return;
+    // CSS rounds both portrait width and gap to device pixels, including
+    // fractional browser zoom and mobile widths.
+    const pixel=1/(window.devicePixelRatio||1)+"px";
+    if(shell.style.getPropertyValue("--device-pixel")!==pixel)shell.style.setProperty("--device-pixel",pixel);
     if(!fitQuery.matches){shell.style.removeProperty("--fit-portrait-w");return;}
     const first=$("board").children[0]?.children[1];
     if(!first)return;
@@ -1235,7 +1239,7 @@
     if(!top||!status)return;
     const px=(style,key)=>parseFloat(style[key])||0;
     const style=getComputedStyle(shell),b=getComputedStyle(boardPanel);
-    const boardWidth=boardPanel.clientWidth-px(b,"paddingLeft")-px(b,"paddingRight");
+    const boardWidth=boardPanel.getBoundingClientRect().width-px(b,"borderLeftWidth")-px(b,"borderRightWidth")-px(b,"paddingLeft")-px(b,"paddingRight");
     const gap=px(getComputedStyle($("board")),"columnGap");
     const cap=Math.min(144,Math.floor((boardWidth-6*gap)/7));
     const panels=[top,status,boardPanel,$("timeline")];
