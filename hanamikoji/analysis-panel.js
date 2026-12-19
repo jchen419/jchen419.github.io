@@ -5,7 +5,7 @@
   const finding=d=>d.proof.status==="checked"&&d.proof.classification!=="no-proof-found";
   const minimaxLabels={"unique-win":"Unique winning move","unique-survival":"Unique surviving move","missed-win":"Missed forced win","avoidable-loss":"Avoidable loss","all-lose":"All moves lose",optimal:"Optimal move"};
   const minimaxFinding=d=>d.minimax?.status==="checked"&&d.legalChoices>1&&d.minimax.classification!=="optimal";
-  function create({select,moveDisplay,onVariation=()=>{},minimaxFactory=()=>root.HanamikojiMinimax?.createClient(),onRankingOpen=()=>{},onRankingScroll=()=>{},onReportChange=()=>{},judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
+  function create({select,moveDisplay,onVariation=()=>{},onVariationHide=()=>{},minimaxFactory=()=>root.HanamikojiMinimax?.createClient(),onRankingOpen=()=>{},onRankingScroll=()=>{},onReportChange=()=>{},judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
     const A=root.HanamikojiAnalysis,$=id=>document.getElementById(id),get=id=>$("analysis-"+id);
     const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
     const primary=get("judge1"),secondary=get("judge2"),runButton=get("run"),cancelButton=get("cancel"),exportButton=get("export"),status=get("status"),
@@ -44,7 +44,8 @@
       cancelButton.hidden=!busy;
       exportButton.disabled=!report||!!busy;
     }
-    const {suitGroup,move:moveContent}=moveDisplay;
+    const {suitGroup,move:moveContent}=moveDisplay,variationLine=get("variation");
+    function clearVariationLine(){variationLine.hidden=true;variationLine.replaceChildren();}
     function secretContent(label){
       if(label===null)return el("span","none");
       return suitGroup([root.Hanamikoji.suits.findIndex(s=>s.label===label)]);
@@ -101,12 +102,15 @@
         detail.append(el("summary","Actual-deal candidates ("+m.candidates.length+")"),body);
         detail.addEventListener("toggle",()=>{
           if(!detail.open||body.children.length)return;
-          body.append(el("p","Select a move to review a complete optimal continuation on the board. Both players know the actual deal; a new round is treated as continuation.","muted small"));
+          body.append(el("p","Select a move to review a complete optimal continuation on the board.","muted small"));
           const wrap=el("div",undefined,"analysis-ranking-wrap"),table=el("table",undefined,"analysis-ranking-table"),head=el("thead"),hr=el("tr"),tb=el("tbody");
-          const line=el("div",undefined,"analysis-variation-line");line.hidden=true;
           const names=p=>match.seatName?.(p)??(report.players.every(x=>x==="local")||report.players.every(x=>!["local","remote"].includes(x))?"Player "+(p===report.firstStarter?1:2):p===0?"You":"Opponent");
           function showLine(c,index){
-            line.hidden=false;line.replaceChildren(el("strong","Hypothetical continuation · "+c.outcome));
+            const header=el("div",undefined,"analysis-variation-header"),hide=el("button","Hide","analysis-jump");
+            hide.type="button";hide.setAttribute("aria-label","Hide potential continuation");
+            hide.addEventListener("click",()=>{clearVariationLine();onVariationHide();});
+            header.append(el("strong","Potential continuation · "+c.outcome+" · "+names(d.seat)+" "+c.scores[d.seat].points+" – "+c.scores[1-d.seat].points+" "+names(1-d.seat)),hide);
+            variationLine.hidden=false;variationLine.replaceChildren(header);
             const steps=el("ol",undefined,"analysis-variation-steps");
             c.line.forEach((l,i)=>{
               const row=el("li"),button=el("button",undefined,"analysis-variation-step");
@@ -116,7 +120,7 @@
               if(l.draw){const draw=el("div",undefined,"analysis-variation-draw analysis-detail");draw.append(el("span",names(l.draw.seat)+" draws "),suitGroup([l.draw.suit]));row.append(draw);}
               steps.append(row);
             });
-            line.append(steps,el("div","Final points: "+names(d.seat)+" "+c.scores[d.seat].points+" – "+c.scores[1-d.seat].points+" "+names(1-d.seat)+".","analysis-detail"),el("p","Use the board arrows to step through the line, or select a decision above. Recorded returns to the actual game.","muted small"));
+            variationLine.append(steps);
             onVariation(d,c,index);
           }
           for(const label of ["Move","Outcome","Final points","Line"]){const th=el("th",label);th.scope="col";hr.append(th);}head.append(hr);table.append(head);
@@ -128,7 +132,7 @@
             if(c.key===m.playedKey){tr.classList.add("analysis-current");td.append(el("span","Played","analysis-detail"));}
             const button=el("td");button.append(go);tr.append(td,el("td",c.outcome),el("td",c.scores[d.seat].points+"–"+c.scores[1-d.seat].points),button);tb.append(tr);
           }
-          table.append(tb);wrap.append(table);body.append(wrap,line);
+          table.append(tb);wrap.append(table);body.append(wrap);
         });
         box.append(detail);
       }
@@ -256,7 +260,7 @@
       const results=get("results"),stats=get("stats");results.hidden=!report;stats.replaceChildren();
       if(!report){rowRefs=[];get("rows").replaceChildren();get("summary-note").textContent="";renderSelected();controls();return;}
       const s=report.summary;
-      function stat(n,label){const e=el("div",undefined,"analysis-stat");e.append(el("strong",String(n)),el("span",label,"analysis-detail"));stats.append(e);}
+      function stat(n,label){if(n===0)return;const e=el("div",undefined,"analysis-stat");e.append(el("strong",String(n)),el("span",label,"analysis-detail"));stats.append(e);}
       stat(s.nonForced+" / "+s.decisions,"Non-forced / total");
       if(Number.isInteger(s.minimaxChecked)){stat(s.minimaxChecked+" / "+s.decisions,"Actual-deal minimax");stat(s.minimaxMistakes,"Minimax mistakes");}
       stat(report.decisions.filter(d=>d.legalChoices>1&&d.proof.status==="checked").length,"Non-forced guarantee checks");
@@ -282,13 +286,13 @@
     }
     function update(m,at,revealed){
       const next=A.snapshotKey(m),changed=signature!==next,wasHidden=!match,positionChanged=!location||location.round!==at.round||location.step!==at.step||canReveal!==!!revealed;
-      if(changed){cancel();cache.clear();signature=next;completedCount=A.completed(m).records.length;report=null;}
+      if(changed){clearVariationLine();cancel();cache.clear();signature=next;completedCount=A.completed(m).records.length;report=null;}
       match=m;location={...at};canReveal=!!revealed;
       if(changed||wasHidden){chooseReport({compact:true});}
       else{if(positionChanged)renderSelected();if(report)markSelected();controls();}
     }
     function hide(){
-      cancel();match=null;location=null;canReveal=false;report=null;
+      clearVariationLine();cancel();match=null;location=null;canReveal=false;report=null;
       // Explicit Hide replay scrubs the panel but retains cached reports.
       // Closing the outer History dialog leaves the panel mounted.
       clear();say("");controls();

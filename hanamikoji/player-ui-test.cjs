@@ -148,7 +148,7 @@ module.exports=(async()=>{
   const plainNames=ids=>ids.slice().sort((a,b)=>a-b).map(id=>{const i=E.suitOf(id);return E.suits[i].label+" ("+I.itemNames[i]+")";}).join(", ");
   function auditHistory(s,p){
     const label=seat=>"Player "+(seat===(s.starter^((s.round-1)%2))?1:2);
-    const block=$("history").children.at(-1),rows=block.querySelectorAll("[data-step]");
+    const block=$("history").querySelector(".timeline-recorded").children.at(-1),rows=block.querySelectorAll("[data-step]");
     check(rows.length===s.events.length+1&&rows[0].textContent==="R"+s.round+" start","Timeline retains all positions");
     check(block.children.filter(n=>n.dataset.turn!==undefined).length===s.events.filter(e=>e.kind==="hidden"||e.kind==="offer").length,"Only actual actions create numbered turns");
     const snapshots=current().replay;
@@ -244,7 +244,7 @@ module.exports=(async()=>{
     }
     check(guard<20&&["roundEnd","gameOver"].includes(current().state.phase)&&!$("handover-dialog").open,"Round completes without extra handoff");
     check(handoffCount-baseline===expectedHandoffs,"Actual handoff count equals the minimum for manual decisions");
-    const end=current().state,block=$("history").children.at(-1),footer=block.children.at(-1);
+    const end=current().state,block=$("history").querySelector(".timeline-recorded").children.at(-1),footer=block.children.at(-1);
     check($("review-analysis").hidden===(end.phase!=="gameOver"),"Analysis appears only at match end, not intermediate scoring");
     check(!$("result-panel").hidden&&$("result-panel").children.length===1&&$("result-panel").children[0].tag==="button","Round continuation is a single status-bar button");
     if(end.phase==="roundEnd")check($("status").textContent==="Round complete"&&$("status").title.includes("Victory markers carry over"),"Status bar reports the round result and carry-over");
@@ -646,13 +646,22 @@ module.exports=(async()=>{
   const rank=$("analysis-selected").querySelector(".analysis-ranking");rank.open=true;rank.fire("toggle");
   const reviewButton=rank.querySelector(".analysis-line-button");check(reviewButton,"Candidate has Review control");reviewButton.fire("click");
   check($("status").textContent.includes("Variation · 1 / 5")&&$("board-panel").dataset.phase==="choose","Branch shows candidate offer");
-  check(rank.querySelector(".analysis-variation-line").textContent.includes("Hypothetical continuation"),"Written continuation displayed");
+  const line=$("analysis-variation"),branch=()=>$("history").querySelectorAll(".timeline-variation-step");
+  check(!line.hidden&&line.textContent.includes("Potential continuation · Win")&&line.textContent.includes("Hide"),"Written continuation with result and dismiss control displayed");
+  check(branch().length===6&&branch()[1].getAttribute("aria-current")==="step"&&!historyButton(1,8).getAttribute("aria-current"),"Parallel line selects candidate independently of recorded history");
+  check(!line.textContent.includes("Final points:")&&!line.textContent.includes("Use the board arrows"),"Continuation score is in the header and redundant footer removed");
   clicks("replay-prev");check($("status").textContent.includes("Variation · 0 / 5")&&$("board-panel").dataset.phase==="act","Previous shows branch root");
-  const steps=rank.querySelectorAll(".analysis-variation-step");check(steps.length===5,"All continuation decisions selectable");
+  const steps=line.querySelectorAll(".analysis-variation-step");check(steps.length===5,"All continuation decisions selectable");
   steps.at(-1).fire("click");
   check($("status").textContent.includes("Variation · 5 / 5")&&$("board-panel").dataset.phase==="gameOver"&&$("replay-next").disabled,"Branch reaches terminal result");
   check(JSON.stringify(current().state)===recorded,"Variation cannot change autosaved game");
   clicks("replay-live");check(positionIs(1,8)&&!$("status").textContent.includes("Variation"),"Recorded restores historical decision");
   check(JSON.stringify(current().state)===recorded,"Exiting variation leaves match unchanged");
+  selectFrame(1,9);check(positionIs(1,9)&&branch().length===6&&!line.hidden,"Selecting another recorded move retains parallel variation");
+  branch().at(-1).fire("click");check($("status").textContent.includes("Variation · 5 / 5")&&branch().at(-1).getAttribute("aria-current")==="step","Timeline branch resumes independently");
+  branch()[2].fire("click");check($("status").textContent.includes("Variation · 2 / 5"),"Timeline can jump directly to a branch response");
+  clicks("replay-next");check(branch()[3].getAttribute("aria-current")==="step","Arrow navigation marks branch step");
+  line.querySelector(".analysis-jump").fire("click");check(line.hidden&&branch().length===0&&positionIs(1,8),"Hide clears both continuation views and restores recorded decision");
+  check(JSON.stringify(current().state)===recorded,"Hiding continuation never changes the match");
   console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural, migration and minimax variation tests.");
 })();

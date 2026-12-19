@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
-<link rel="stylesheet" href="style.css?v=3.3.3">
+<link rel="stylesheet" href="style.css?v=3.3.4">
 <script defer src="engine.js?v=2.0.0"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -26,8 +26,8 @@
 <script defer src="game-analysis.js?v=3.2.4"></script>
 <script defer src="minimax.js?v=2"></script>
 <script defer src="move-display.js?v=2.2.10"></script>
-<script defer src="analysis-panel.js?v=3.3.4"></script>
-<script defer src="app.js?v=3.3.3"></script>
+<script defer src="analysis-panel.js?v=3.3.5"></script>
+<script defer src="app.js?v=3.3.4"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
@@ -175,6 +175,7 @@
     <p id="analysis-status" class="muted small" role="status" aria-live="polite"></p>
     </details>
     <div id="analysis-selected" aria-label="Selected move analysis"></div>
+    <div id="analysis-variation" class="analysis-variation-line" aria-label="Potential continuation" hidden></div>
     <details id="analysis-results" class="analysis-results" hidden>
       <summary>Match report</summary>
       <div id="analysis-stats" class="analysis-stats"></div>

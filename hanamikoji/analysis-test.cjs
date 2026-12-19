@@ -139,6 +139,7 @@ async function main(){
   check(!$("analysis-run").disabled&&$("analysis-settings").open,"Complete match enabled with expanded settings");
   check($("analysis-judge2-label").hidden&&$("analysis-add-judge").textContent==="Add judge","Only one judge shown initially");
   const report=await panel.run();check(report.summary.decisions===24&&loaded.length===1,"Embedded report");
+  check($("analysis-stats").children.every(c=>c.children[0].textContent!=="0"),"Zero-valued match report cards omitted");
   check(!$("analysis-settings").open&&$("analysis-settings-title").textContent==="Judge: v0.5"&&$("analysis-run").hidden&&$("analysis-run").disabled,"Successful analysis collapses settings and hides redundant run");
   check(!$("analysis-results").hidden&&!$("analysis-export").disabled&&!$("analysis-selected").textContent.includes("Played:")&&$("analysis-selected").children.length===1,"Selected analysis omits repeated played caption");
   const earlyGrid=$("analysis-selected").children[0];
