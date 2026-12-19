@@ -6,9 +6,10 @@ globalThis.HanamikojiOnline=(function(E,S,IO,Codec){
   const check=(ok,msg)=>{if(!ok)throw Error(msg);};
   const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b),swap=a=>[a[1],a[0]];
   const prefix=(a,b)=>a.length<=b.length&&a.every((x,i)=>equal(x,b[i]));
+  function generation(m){const g=m?.generation??0;check(Number.isInteger(g)&&g>=0&&g<=0xffffffff,"Invalid match generation.");return g;}
   function metadata(m){
     check(m&&roomPattern.test(m.room)&&typeof m.room==="string"&&(m.seat===0||m.seat===1)&&["live","links"].includes(m.mode),"Invalid multiplayer session.");
-    return {room:m.room,seat:m.seat,mode:m.mode};
+    const g=generation(m);return {room:m.room,seat:m.seat,mode:m.mode,...(g?{generation:g}:{})};
   }
   function newRoom(){return Array.from({length:4},()=>S.randomSeed().toString(16).padStart(8,"0")).join("");}
   function flip(r){
@@ -48,7 +49,9 @@ globalThis.HanamikojiOnline=(function(E,S,IO,Codec){
     return true;
   }
   // Returns the order of incoming relative to local; never silently forks.
-  function compare(local,incoming){
+  function compare(local,incoming,localMeta=null,incomingMeta=null){
+    const aGen=generation(localMeta),bGen=generation(incomingMeta);
+    if(aGen!==bGen)return bGen>aGen?1:-1;
     if(equal(local,incoming))return 0;
     const a=extendsHistory(local,incoming),b=extendsHistory(incoming,local);
     if(a&&!b)return 1;
@@ -64,19 +67,19 @@ globalThis.HanamikojiOnline=(function(E,S,IO,Codec){
     check(n===0,"Invalid turn link padding.");return out;
   }
   function turn(m,state,archive){
-    return "#turn=2."+Codec.encode(m.room,1-m.seat,canonical(m,state,archive));
+    const g=generation(m);return "#turn="+(g?3:2)+"."+Codec.encode(m.room,1-m.seat,canonical(m,state,archive),g);
   }
   function invitation(text){
     const s=String(text||"").trim(),m=s.match(/(?:^|#)room=([0-9a-f]{32})$/);
     return m?m[1]:roomPattern.test(s)?s:null;
   }
   function read(text){
-    const input=text.trim(),compact=input.match(/(?:^|#)turn=2\.([A-Za-z0-9_-]+)$/);
-    if(compact){const data=Codec.decode(compact[1]);return fromCanonical(data,data.rounds);}
+    const input=text.trim(),compact=input.match(/(?:^|#)turn=([23])\.([A-Za-z0-9_-]+)$/);
+    if(compact){const data=Codec.decode(compact[2],Number(compact[1]));return fromCanonical(data,data.rounds);}
     const link=input.match(/(?:^|#)turn=([A-Za-z0-9_-]+)$/);
     if(link){const r=restore(JSON.parse(unpack(link[1])));check(r.online.mode==="links","Invalid turn link mode.");return r;}
     if(input.startsWith("{")){const data=JSON.parse(input);if(data&&Object.hasOwn(data,"online"))return restore(data);}
     return null;
   }
-  return Object.freeze({protocol,metadata,newRoom,canonical,fromCanonical,encode,restore,compare,nextActor,turn,invitation,read});
+  return Object.freeze({protocol,generation,metadata,newRoom,canonical,fromCanonical,encode,restore,compare,nextActor,turn,invitation,read});
 })(globalThis.Hanamikoji,globalThis.HanamikojiSave,globalThis.HanamikojiIO,globalThis.HanamikojiTurnCodec);

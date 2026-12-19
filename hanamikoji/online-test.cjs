@@ -59,6 +59,15 @@ reject(()=>O.fromCanonical({...host,seat:2},base),"Invalid seat");
 reject(()=>I.restore("#turn=bad!"),"Malformed link rejected");
 check(O.invitation("https://example.test/#room="+room)===room,"Invitation parsing");
 check(states>0&&offers>0&&links>0&&roundTrips>0&&rounds>0,"Coverage");
+// Rematch generations survive both portable formats and the autosave.
+const rematchMeta={...host,generation:1},fresh=E.newGame(rng,0),freshRounds=O.canonical(rematchMeta,fresh,[]);
+check(O.compare(base,freshRounds,host,rematchMeta)===1&&O.compare(freshRounds,base,rematchMeta,host)===-1,"Generation precedes history comparison");
+reject(()=>O.compare(base,freshRounds,rematchMeta,rematchMeta),"Different shuffles still conflict in one generation");
+const rematchCode=I.exportGame("human",fresh,[],[],0,rematchMeta),rematchLink=O.turn(rematchMeta,fresh,[]);
+check(rematchCode.startsWith("4.")&&eq(I.restore(rematchCode).online,rematchMeta),"Rematch game code preserves generation");
+check(rematchLink.startsWith("#turn=3.")&&eq(I.restore(rematchLink).online,{...guest,mode:"links",generation:1}),"Rematch turn link preserves recipient and generation");
+check(eq(I.restore(O.encode(rematchMeta,fresh,[],[],0)).online,rematchMeta),"Rematch autosave preserves generation");
+reject(()=>O.metadata({...host,generation:-1}),"Invalid generation rejected");
 console.log("Passed online state tests",{states,rounds,offers,links,roundTrips,oldAverage:Math.round(oldChars/links),newAverage:Math.round(newChars/links),minChars,maxChars});
 
 
@@ -97,9 +106,11 @@ async function connectionTests(){
   async function flush(){for(let i=0;i<20;i++){await Promise.resolve();while(messages.length)messages.shift()();}}
   function retry(){const due=[...timers].filter(([,t])=>t.ms===4000);for(const [id,t] of due){if(timers.delete(id))t.fn();}return due.length;}
   const opts={load:async()=>FakePeer,setTimeout:setTimer,clearTimeout:clearTimer};
-  let hostState=base,guestState=null,hs="",gs="",hostReceived=0,guestReceived=0;
-  const A=P.create(host,{snapshot:()=>hostState,receive:r=>{hostReceived++;if(O.compare(hostState,r)>0)hostState=r;},status:s=>hs=s},opts);
-  const B=P.create(guest,{snapshot:()=>guestState,receive:r=>{guestReceived++;if(!guestState||O.compare(guestState,r)>0)guestState=r;},status:s=>gs=s},opts);
+  let hostState=base,guestState=null,hs="",gs="",hostReceived=0,guestReceived=0,hostGeneration=0,guestGeneration=0,rematches=0;
+  const acceptHost=(r,g)=>{hostReceived++;if(O.compare(hostState,r,{generation:hostGeneration},{generation:g})>0){hostState=r;hostGeneration=g;}};
+  const acceptGuest=(r,g)=>{guestReceived++;if(!guestState||O.compare(guestState,r,{generation:guestGeneration},{generation:g})>0){guestState=r;guestGeneration=g;}};
+  const A=P.create(host,{snapshot:()=>hostState,generation:()=>hostGeneration,receive:acceptHost,rematch:g=>{if(g===hostGeneration){hostGeneration++;hostState=O.canonical(host,E.newGame(rng,0),[]);rematches++;A.publish();}},status:s=>hs=s},opts);
+  const B=P.create(guest,{snapshot:()=>guestState,generation:()=>guestGeneration,receive:acceptGuest,status:s=>gs=s},opts);
   await A.start();await flush();check(!A.ready()&&hs.includes("Waiting"),"Host waits");
   await B.start();await flush();check(A.ready()&&B.ready()&&eq(hostState,guestState)&&hs==="Connected"&&gs==="Connected","Join handshake");
   hostState=O.canonical(host,b,[]);A.publish();await flush();check(eq(hostState,guestState),"Host move delivered");
@@ -112,12 +123,16 @@ async function connectionTests(){
   // A reconnecting peer may have an older saved position; the newer valid
   // history wins, with no rollback of the current peer.
   B.stop();await flush();check(!A.ready(),"Host detects guest closure");
-  guestState=base;const C=P.create(guest,{snapshot:()=>guestState,receive:r=>{if(O.compare(guestState,r)>0)guestState=r;},status:s=>gs=s},opts);
+  guestState=base;const C=P.create(guest,{snapshot:()=>guestState,generation:()=>guestGeneration,receive:acceptGuest,status:s=>gs=s},opts);
   check(retry()===1,"Host schedules reconnect");await flush();await C.start();await flush();
   check(A.ready()&&C.ready()&&eq(hostState,guestState),"Stale saved guest catches up");
-  // A conflicting but legal branch must not silently replace our match.
-  guestState=O.canonical(host,c,[]);C.publish();await flush();check(!A.ready()&&hs.includes("Conflicting"),"Conflicting incoming state rejected");
+  const beforeRematch=connects;C.requestRematch();C.requestRematch();await flush();
+  check(rematches===1&&hostGeneration===1&&guestGeneration===1&&eq(hostState,guestState)&&connects===beforeRematch&&A.ready()&&C.ready(),"Duplicate guest requests create one same-channel rematch");
+  const newest=hostState;guestState=base;guestGeneration=0;C.publish();await flush();
+  check(eq(hostState,newest)&&hostGeneration===1&&A.ready(),"Stale generation cannot roll back a rematch");
+  // Restore the guest to the synchronized match, then test a true fork.
+  guestState=hostState;guestGeneration=1;guestState=O.canonical(host,c,[]);C.publish();await flush();check(!A.ready()&&hs.includes("Conflicting"),"Conflicting incoming state rejected");
   A.stop();C.stop();await flush();check(!peers.size&&!timers.size,"Connections and timers cleaned up");
   console.log("Passed simulated live connection tests",{connects,hostReceived,guestReceived});
 }
-connectionTests().catch(e=>{throw e;});
+module.exports=connectionTests().catch(e=>{throw e;});

@@ -139,11 +139,13 @@ globalThis.HanamikojiTurnCodec=(function(E,S){
     return rounds;
   }
   // The existing turn-v2 binary layout is unchanged.
-  function encode(room,seat,rounds){
-    const w=writer();writeRoom(w,room,seat);writeRounds(w,rounds);return seal(w);
+  function writeGeneration(w,g){check(Number.isInteger(g)&&g>0&&g<=0xffffffff,"invalid match generation");w.put(g,32);}
+  function readGeneration(r){const generation=r.num(32);check(generation>0,"invalid match generation");return {generation};}
+  function encode(room,seat,rounds,generation=0){
+    const w=writer();writeRoom(w,room,seat);if(generation!==0)writeGeneration(w,generation);writeRounds(w,rounds);return seal(w);
   }
-  function decode(token){
-    const r=open(token),m=readRoom(r),rounds=readRounds(r);r.end();return {...m,mode:"links",rounds};
+  function decode(token,version=2){
+    const r=open(token),m=readRoom(r),generation=version===3?readGeneration(r):{},rounds=readRounds(r);r.end();return {...m,mode:"links",...generation,rounds};
   }
   const types=S.controllerTypes;
   function encodeGame(players,state,archive,selected,seed,online=null,neuralMoves=[]){
@@ -151,7 +153,7 @@ globalThis.HanamikojiTurnCodec=(function(E,S){
     check(S.validPlayers(players)&&Number.isInteger(seed)&&seed>=0&&seed<=0xffffffff,"save metadata");
     check(players.includes("remote")===!!online,"missing or unexpected room");
     for(const p of players)w.put(types.indexOf(p),3);
-    if(online){check(["live","links"].includes(online.mode),"transport mode");writeRoom(w,online.room,online.seat);w.put(online.mode==="links"?1:0,1);}
+    if(online){check(["live","links"].includes(online.mode),"transport mode");writeRoom(w,online.room,online.seat);w.put(online.mode==="links"?1:0,1);if((online.generation??0)!==0)writeGeneration(w,online.generation);}
     w.put(seed,32);
     check(Array.isArray(selected)&&selected.length<=4&&new Set(selected).size===selected.length&&selected.every(id=>Number.isInteger(id)&&id>=0&&id<21),"invalid selection");
     w.put(selected.length,3);for(const id of selected)w.put(id,5);
@@ -170,6 +172,7 @@ globalThis.HanamikojiTurnCodec=(function(E,S){
   function decodeGame(token,version=2){
     const r=open(token),players=[types[r.num(3)],types[r.num(3)]];check(S.validPlayers(players),"invalid players");
     const online=players.includes("remote")?{...readRoom(r),mode:r.num(1)?"links":"live"}:null;
+    if(version===4){check(online,"rematch requires an online room");Object.assign(online,readGeneration(r));}
     const decisionSeed=r.num(32),n=r.num(3);check(n<=4,"invalid selection count");
     const selected=Array.from({length:n},()=>r.num(5)),rounds=readRounds(r),neuralMoves=[];
     if(version===3){
@@ -186,7 +189,7 @@ globalThis.HanamikojiTurnCodec=(function(E,S){
     return online?{...saved,online}:saved;
   }
   function readGame(text){
-    const m=text.trim().match(/(?:^|#)(?:game=)?([23])\.([A-Za-z0-9_-]+)$/);
+    const m=text.trim().match(/(?:^|#)(?:game=)?([234])\.([A-Za-z0-9_-]+)$/);
     return m?decodeGame(m[2],Number(m[1])):null;
   }
   return Object.freeze({encode,decode,encodeGame,decodeGame,readGame,base64});

@@ -22,7 +22,7 @@ globalThis.HanamikojiPeer=(function(){
   }
   function create(meta,callbacks,options={}){
     const getPeer=options.load||loadPeer,delay=options.setTimeout||globalThis.setTimeout,clear=options.clearTimeout||globalThis.clearTimeout;
-    const protocol=1,own="hanamikoji-"+meta.room+"-"+meta.seat,other="hanamikoji-"+meta.room+"-"+(1-meta.seat);
+    const protocol=2,own="hanamikoji-"+meta.room+"-"+meta.seat,other="hanamikoji-"+meta.room+"-"+(1-meta.seat);
     let peer=null,channel=null,retry=null,deadline=null,closed=false,ready=false,epoch=0;
     function cancelTimers(){if(retry!==null)clear(retry);if(deadline!==null)clear(deadline);retry=deadline=null;}
     function dispose(){
@@ -40,11 +40,12 @@ globalThis.HanamikojiPeer=(function(){
       if(closed||tag!==epoch)return;
       dispose();report(err.message||"Invalid multiplayer message. Reconnect or use turn links.");
     }
-    function publish(){
+    function publish(rematch=false){
       if(!channel?.open)return;
-      try{channel.send({protocol,room:meta.room,seat:meta.seat,rounds:callbacks.snapshot()});}
+      try{channel.send({protocol,room:meta.room,seat:meta.seat,generation:callbacks.generation?.()??0,rounds:callbacks.snapshot(),...(rematch===true?{rematch:true}:{})});}
       catch(e){retryLater("Connection interrupted.",epoch);}
     }
+    function requestRematch(){if(meta.seat===1&&ready)publish(true);}
     function attach(c,tag){
       if(closed||tag!==epoch||channel){c?.close();return;}
       channel=c;
@@ -55,11 +56,13 @@ globalThis.HanamikojiPeer=(function(){
         if(closed||tag!==epoch||channel!==c)return;
         try{
           if(!message||message.protocol!==protocol||message.room!==meta.room||message.seat!==1-meta.seat)throw Error("Incompatible game connection.");
+          const g=message.generation; if(!Number.isInteger(g)||g<0||g>0xffffffff||message.rematch!==undefined&&(message.rematch!==true||meta.seat!==0||message.rounds===null))throw Error("Invalid match generation or rematch request.");
           if(message.rounds===null){
             if(ready||meta.seat!==0||callbacks.snapshot()===null)throw Error("Opponent has no match to synchronize.");
           }else{
             if(!Array.isArray(message.rounds))throw Error("Invalid multiplayer state.");
-            callbacks.receive(message.rounds);
+            callbacks.receive(message.rounds,g);
+            if(message.rematch)callbacks.rematch?.(g);
           }
           if(deadline!==null)clear(deadline);deadline=null;
           if(!ready){ready=true;report("Connected");}
@@ -97,7 +100,7 @@ globalThis.HanamikojiPeer=(function(){
         peer.on("close",()=>retryLater("Connection closed.",tag));
       }catch(err){retryLater(err.message||"Unable to start WebRTC.",tag);}
     }
-    return Object.freeze({start,stop,publish,ready:()=>ready});
+    return Object.freeze({start,stop,publish,requestRematch,ready:()=>ready});
   }
   return Object.freeze({create});
 })();

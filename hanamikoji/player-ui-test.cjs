@@ -682,5 +682,48 @@ module.exports=(async()=>{
   check(continuing.state.phase==="roundEnd"&&continuing.state.winner===null&&continuing.state.events.length===13,"Continuing branch exports the scored nonterminal round");
   check(storage.get(S.key)===savedBeforeExport,"Exporting multiple alternatives never changes saved game");
   paste(branchCode);check(eq(current().state.events,exported.state.events)&&current().state.winner===exported.state.winner,"Exported continuation can be imported through the normal UI");
-  console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural, migration and minimax variation/export tests.");
+  // The host owns the fresh shuffle; the guest sends a request on the same
+  // channel. Exercise real app handlers with a controllable transport double.
+  const O=globalThis.HanamikojiOnline,room="c".repeat(32),host={room,seat:0,mode:"live"},guest={room,seat:1,mode:"live"};
+  const original=current(),originalRounds=O.canonical(host,original.state,original.archive),starter=original.state.starter^((original.state.round-1)%2),connections=[];
+  globalThis.HanamikojiPeer={create(meta,callbacks){
+    const channel={meta,callbacks,requests:0,published:[],stopped:false,start(){callbacks.status("Connected",true);},stop(){this.stopped=true;},publish(){this.published.push({rounds:callbacks.snapshot(),generation:callbacks.generation()});},requestRematch(){this.requests++;}};
+    connections.push(channel);return channel;
+  }};
+  const playAgain=()=>$("result-panel").children[0],onlineCode=(meta,r=original)=>I.exportGame("human",r.state,r.archive,[],0,meta);
+  paste(onlineCode(host));clicks("replay-live");
+  check(playAgain().textContent==="Play again"&&!playAgain().disabled,"Finished imported host can reconnect to rematch");
+  playAgain().fire("click");
+  let onlineMatch=current(),channel=connections.at(-1);
+  check(connections.length===1&&!channel.stopped&&eq(onlineMatch.online,{...host,generation:1}),"Host rematch retains room and seat");
+  check(onlineMatch.state.round===1&&onlineMatch.state.starter===starter&&onlineMatch.state.events.length===0&&onlineMatch.archive.length===0&&onlineMatch.state.owners.every(x=>x===null),"Host resets match with same original starter");
+  check($("review-analysis").hidden&&$("history").querySelectorAll("[data-step]").length===1&&channel.published.length===1&&channel.published[0].generation===1,"Rematch clears analysis/history and publishes fresh generation");
+  const freshRounds=O.canonical(onlineMatch.online,onlineMatch.state,onlineMatch.archive),freshSaved=storage.get(S.key);
+  channel.callbacks.rematch(0);channel.callbacks.receive(originalRounds,0);
+  check(storage.get(S.key)===freshSaved&&channel.published.length===2&&channel.published.at(-1).generation===1,"Stale request and snapshot cannot replace rematch");
+  paste(branchCode); // Separate browser/session fixture.
+  paste(onlineCode({...host,generation:1}));clicks("replay-live");clicks("online-reconnect");
+  channel=connections.at(-1);const count=connections.length;
+  channel.callbacks.rematch(1);channel.callbacks.rematch(1);
+  check(connections.length===count&&!channel.stopped&&current().online.generation===2&&channel.published.length===1,"Guest request creates exactly one new host deal without reconnecting");
+  const guestOriginal=O.fromCanonical(guest,originalRounds);
+  paste(branchCode); // Separate browser/session fixture.
+  paste(onlineCode(guest,guestOriginal));clicks("replay-live");clicks("online-reconnect");
+  channel=connections.at(-1);
+  playAgain().fire("click");
+  check(channel.requests===1&&current().state.phase==="gameOver"&&playAgain().disabled,"Guest requests rematch and awaits host shuffle");
+  channel.callbacks.receive(freshRounds,1);
+  onlineMatch=current();
+  check(!channel.stopped&&eq(onlineMatch.online,{...guest,generation:1})&&eq(O.canonical(onlineMatch.online,onlineMatch.state,onlineMatch.archive),freshRounds),"Guest installs host's rematch in its own perspective without reconnecting");
+  check($("review-analysis").hidden&&$("history").querySelectorAll("[data-step]").length===1,"Guest clears old history");
+  const staleCode=onlineCode(guest,guestOriginal);
+  clicks("import-toggle");$("import-text").value=staleCode;clicks("import-submit");
+  check($("import-dialog").open&&$("import-status").textContent.includes("older")&&current().online.generation===1,"Old same-room game code rejected");$("import-dialog").close();
+  paste(branchCode); // Separate browser/session fixture.
+  paste(onlineCode({...host,mode:"links",generation:2}));clicks("replay-live");playAgain().fire("click");
+  onlineMatch=current();
+  check(eq(onlineMatch.online,{...host,mode:"links",generation:3})&&onlineMatch.state.round===1,"Manual host rematch retains room and advances generation");
+  const link=O.turn(onlineMatch.online,onlineMatch.state,onlineMatch.archive);
+  check(link.startsWith("#turn=3.")&&I.restore(link).online.generation===3,"Manual rematch can be sent with normal turn link");
+  console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural, migration, minimax variation/export and online rematch tests.");
 })();
