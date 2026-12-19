@@ -47,6 +47,7 @@ class FakeElement{
   }
   getBoundingClientRect(){return {left:10,top:20,width:50,height:70,right:60,bottom:90};}
   animate(frames,opts){check(!JSON.stringify(frames).includes("NaN"),"Animation has valid coordinates");
+    this.animationFrames=frames;
     if(this.className.split(" ").includes("favor")){
       const i=$("board").children.findIndex(c=>c.children[1].children[0]===this);
       check(i>=0&&opts.duration===500,"Victory marker animates for half a second");markerOrder.push(i);
@@ -378,9 +379,54 @@ module.exports=(async()=>{
   start("local","0.1",true);clicks("animation-toggle");await tick();
   check(document.body.children.some(n=>n.className==="card back"&&n.dataset.cardId===undefined),"Hidden opponent move animates face down");
   clicks("animation-toggle");check(document.body.children.length===0,"Animation toggle cancels existing flights");
+  // Exercise actual nonzero hand/pile geometry. Empty pile contents have
+  // zero dimensions, unlike a populated pile or a reserved arrival slot.
+  clicks("animation-toggle");
+  {
+    const originalRect=FakeElement.prototype.getBoundingClientRect;
+    const bounds=(left,center,width)=>{const height=width*138/101,top=center-height/2;return Object.create({left,top,width,height,right:left+width,bottom:top+height});};
+    const specs=[["hand",100,480,70],["spectator-hand",450,100,70],["secret",640,480,52.5],["discards",720,480,52.5],["bot-secret",230,100,52.5],["bot-discards",100,100,52.5]];
+    FakeElement.prototype.getBoundingClientRect=function(){
+      for(const [id,left,center,width] of specs){
+        const box=$(id),i=box.children.indexOf(this);
+        if(i>=0&&this.className.split(" ").includes("card"))return bounds(left+i*(width+2),center,width);
+        if(this===box&&id!=="hand"&&id!=="spectator-hand"&&!box.children.some(n=>n.className.split(" ").includes("card")))return {left,top:center,width:0,height:0,right:left,bottom:center};
+      }
+      return originalRect.call(this);
+    };
+    try{
+      for(const [p,hidden] of [[0,false],[1,false],[1,true]])for(const action of [1,2]){
+        const s=E.newGame(S.rng(71+p*10+action),p);
+        if(action===2){
+          E.play(s,p,1,s.hands[p].slice(0,1));
+          E.play(s,1-p,1,s.hands[1-p].slice(0,1));
+        }
+        paste(I.exportGame(hidden?["local","0.1"]:["0.1","0.2"],s,[],[],17));
+        if(hidden)await tick();else await oneStep();
+        const after=current().state,pile=p===0?(action===1?"secret":"discards"):(action===1?"bot-secret":"bot-discards");
+        const slots=$(pile).querySelectorAll(".arrival-slot"),moving=document.body.children.filter(n=>n.classList.contains("flight-card"));
+        check(slots.length===action&&moving.length===action,"Every hidden-action card has a flight and individual destination");
+        check(slots.every(n=>n.dataset.cardId===undefined&&n.getAttribute("aria-hidden")==="true"),"Pile destinations expose no card identities");
+        check(new Set(moving.map(n=>n.style.left)).size===action,"Trade-off flights start from distinct hand cards, including backs");
+        for(const [i,n] of moving.entries()){
+          const target=slots[i].getBoundingClientRect(),m=n.animationFrames.at(-1).transform.match(/^translate\(([-+\deE.]+)px,([-+\deE.]+)px\) scale\(([-+\deE.]+)\)$/);
+          check(m,"Flight has a translation and scale");
+          const [,dx,dy,scale]=m.map(Number);
+          check((p===0?dx>0:dx<0)&&Math.abs(dy)<1e-6,"Secret and Trade-off travel horizontally in the mirrored direction");
+          check(Math.abs(parseFloat(n.style.left)+parseFloat(n.style.width)/2+dx-target.left-target.width/2)<1e-6,"Each flight lands at its own pile-card center");
+          check(Math.abs(scale-.75)<1e-6,"Flight shrinks to exactly the smaller pile-card size");
+          check(!hidden||n.className==="card back"&&n.dataset.cardId===undefined,"Hidden opposing flights stay face down");
+        }
+        await tick();
+        check($(pile).querySelectorAll(".arrival-slot").length===0,"Anonymous slots disappear on landing");
+        const ids=(action===1?after.secret:after.discard)[p];
+        check(hidden?cardIds(pile).length===0&&$(pile).children.filter(n=>n.className==="card mini back").length===action:eq(cardIds(pile),sorted(ids)),"Landed pile preserves its visibility and exact contents");
+        await remaining();
+      }
+    }finally{FakeElement.prototype.getBoundingClientRect=originalRect;}
+  }
   // Exercise left, middle and right insertion positions in both visible hands
   // with reproducible legal deals, rather than relying on a random shuffle.
-  clicks("animation-toggle");
   for(const starter of [0,1]){
     const receiver=1-starter,box=receiver===0?"hand":"spectator-hand";
     for(const desired of [0,3,6]){

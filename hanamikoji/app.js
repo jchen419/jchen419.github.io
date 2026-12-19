@@ -644,6 +644,12 @@
       $("secret").replaceChildren(...v.secret.map(()=>arrivalSlot()));
       $("bot-secret").replaceChildren(...Array.from({length:v.secretSizes[1]},arrivalSlot));
     }
+    // Empty piles have no measurable contents. Reserve one anonymous,
+    // card-sized destination per incoming card before measuring the flight.
+    if(stage?.pileArrival){
+      const {id,count}=stage.pileArrival;
+      $(id).replaceChildren(...Array.from({length:count},()=>arrivalSlot()));
+    }
     if(!stage){
       renderHistory(v);
       if(!locked){const at=latestPosition();if(at)updateAnalysis(at,replay.get(at.round,at.step,viewer,spectator()));}
@@ -791,9 +797,9 @@
   function shouldAnimate(){return animations&&!document.hidden&&!document.querySelector("dialog[open]")&&typeof document.body?.append==="function"&&!(typeof window.matchMedia==="function"&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)&&typeof Element!=="undefined"&&typeof Element.prototype.animate==="function";}
   function rect(n){if(!n?.getBoundingClientRect)return null;const r=n.getBoundingClientRect();return r.width&&r.height?r:null;}
   function handBox(p){return $(p===viewer?"hand":"spectator-hand");}
-  function handOrigin(p,id){
-    const box=handBox(p);
-    return rect(box.querySelector?.('[data-card-id="'+id+'"]'))||rect(box.querySelector?.(".back"))||rect(box)||rect($("deck"));
+  function handOrigin(p,id,index=0){
+    const box=handBox(p),backs=box.querySelectorAll?.(".back")??[];
+    return rect(box.querySelector?.('[data-card-id="'+id+'"]'))||rect(backs[index])||rect(backs[0])||rect(box)||rect($("deck"));
   }
   function fly(id,from,to,back=false,duration=680,delay=0,fillSlot=false){
     if(!from||!to)return;
@@ -816,7 +822,7 @@
   const snapshot=s=>JSON.parse(JSON.stringify(s));
   function animationOrigins(kind,p,ids){
     if(!shouldAnimate()||localTwo()&&!viewerConfirmed)return null;
-    return {kind,p,ids,before:snapshot(state),from:ids.map(id=>kind==="choice"?rect($("choice-panel").querySelector?.('[data-card-id="'+id+'"]'))||rect($("choice-panel")):handOrigin(p,id))};
+    return {kind,p,ids,before:snapshot(state),from:ids.map((id,i)=>kind==="choice"?rect($("choice-panel").querySelector?.('[data-card-id="'+id+'"]'))||rect($("choice-panel")):handOrigin(p,id,i))};
   }
   function animateTransition(info){
     if(!info||handover)return false;
@@ -884,9 +890,17 @@
     }else if(kind===1||kind===2){
       if(kind===1)moving.secret=before.secret;else moving.discard=before.discard;
       caption=name(p^viewer)+" · "+E.actions[kind].name;
-      renderPosition(moving,{caption});
-      const target=rect($(p===viewer?(kind===1?"secret":"discards"):(kind===1?"bot-secret":"bot-discards")));
-      ids.forEach((id,i)=>fly(id,from[i],target,p!==viewer&&!spectator(),680,i*25));
+      const pile=p===viewer?(kind===1?"secret":"discards"):(kind===1?"bot-secret":"bot-discards");
+      renderPosition(moving,{caption,pileArrival:{id:pile,count:ids.length}});
+      const slots=$(pile).querySelectorAll(".arrival-slot");
+      ids.forEach((id,i)=>{
+        const to=rect(slots[i]),source=from[i];
+        // Hand and pile are on the same row. Align centers to the freshly
+        // rendered row (also compensating for raised selected cards or a
+        // wrapped status bar) and shrink to each exact pile-card rectangle.
+        const origin=source&&to?{left:source.left,width:source.width,height:source.height,top:to.top+(to.height-source.height)/2}:source;
+        fly(id,origin,to,p!==viewer&&!spectator(),680,i*25,true);
+      });
     }else{
       caption=name(p^viewer)+" · "+E.actions[kind].name;
       renderPosition(moving,{caption,offerStage:"arriving"});

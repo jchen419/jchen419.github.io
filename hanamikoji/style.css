@@ -594,8 +594,10 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .grouped .pile-cards{display:flex;align-items:center;justify-content:center;gap:var(--area-gap)}
 .grouped .pile-cards .empty{display:none}
 .grouped .pile-label{position:absolute;inset:0;display:grid;place-items:center;color:#a5b9cd;font-size:clamp(.48rem,1.15vw,.65rem);font-weight:600;text-align:center;pointer-events:none}
-.grouped .pile-group:has(.card){border-color:transparent}
-.grouped .pile-group:has(.card) .pile-label{opacity:0}
+.grouped .pile-group:has(.card:not(.arrival-slot)){border-color:transparent}
+.grouped .pile-group:has(.card:not(.arrival-slot)) .pile-label{opacity:0}
+/* Keep the empty pile's label and outline until the cards land. */
+.grouped .pile-cards .arrival-slot{visibility:hidden}
 .grouped .offer-slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:center}
 .grouped .offer-slot:has(#choice-panel:not([hidden])){flex:1 0 auto;padding-inline:6px}
 .grouped .player-area #choice-panel{display:flex;align-items:center;justify-content:center;min-width:0;gap:0}
