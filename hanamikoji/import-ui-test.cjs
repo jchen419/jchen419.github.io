@@ -10,10 +10,13 @@ function node(tag="div"){
   return {tag,open:false,hidden:false,value:"",textContent:"",className:"",dataset:{},childNodes:[],scrollTop:0,scrollHeight:0,clientHeight:0,
     style:{setProperty(){}},classList:{add(x){classes.add(x);},remove(x){classes.delete(x);},contains(x){return classes.has(x);},toggle(x,on){on?classes.add(x):classes.delete(x);}},
     append(...xs){this.childNodes.push(...xs);},replaceChildren(...xs){this.childNodes=xs;},
-    setAttribute(k,v){attrs[k]=v;},removeAttribute(k){delete attrs[k];},
+    setAttribute(k,v){attrs[k]=v;},removeAttribute(k){delete attrs[k];},getAttribute(k){return attrs[k]??null;},
     addEventListener(k,f){(listeners[k]??=[]).push(f);},fire(k){for(const f of listeners[k]??[])f({target:this,currentTarget:this});},
     showModal(){this.tag="dialog";this.open=true;},close(){if(this.open){this.open=false;this.fire("close");}},focus(){document.activeElement=this;},
-    contains(){return false;},querySelector(){return null;},querySelectorAll(){return [];},
+    contains(n){return n===this||this.children.some(c=>c===n||c.contains?.(n));},
+    querySelector(sel){return this.querySelectorAll(sel)[0]??null;},
+    querySelectorAll(sel){const all=n=>n.childNodes?.flatMap(c=>[c,...all(c)])??[];return all(this).filter(n=>sel==="[data-step]"&&n.dataset?.step!==undefined);},
+    getBoundingClientRect(){return {left:0,top:0,right:100,bottom:50,width:100,height:50};},
     get children(){return this.childNodes;}};
 }
 function $(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);}
@@ -30,35 +33,40 @@ check(E.actions[2].name==="Trade-off","Trade-off action name");
 check(I.scoreText({scores:[{favors:1,points:3}]},0)==="3 pts, 1 suit"&&I.scoreText({scores:[{favors:2,points:4}]},0)==="4 pts, 2 suits","Suit terminology");
 check($("board").childNodes.every(c=>c.childNodes[1].childNodes[0].title==="Victory marker: neutral"),"Victory marker tooltip");
 const fixture=require("./recorded-games.json").find(f=>f.rounds.length>1),finished=I.restore(fixture.fragment);
-const panel=$("replay-panel"),history=$("history-dialog"),importDialog=$("import-dialog"),unused=$("replay-unused");
-const visible=()=>history.open&&!panel.hidden&&history.classList.contains("history-expanded");
+const history=$("history"),importDialog=$("import-dialog"),unused=$("unused"),deck=$("deck");
+const visible=()=>!$("replay-live").hidden;
+const selected=(round,step)=>history.querySelectorAll("[data-step]").some(b=>Number(b.dataset.round)===round&&Number(b.dataset.step)===step&&b.getAttribute("aria-current")==="step");
 function paste(code){$("import-toggle").fire("click");$("import-text").value=code;$("import-submit").fire("click");check(!importDialog.open,"Successful import closes dialog");}
-function closeHistory(){
-  const expanded=!panel.hidden;
-  $("history-close").fire("click");
-  check(!history.open&&panel.hidden===!expanded,"Close History retains replay expansion");
+function live(){$("replay-live").fire("click");check(!visible(),"Return to live exits historical position");}
+function checkUnused(id){
+  const c=unused.childNodes[0];
+  check(!unused.hidden&&deck.hidden&&unused.childNodes.length===1&&c.className==="counter"&&c.title==="Unused card: "+E.suits[E.suitOf(id)].value+" · "+I.itemNames[E.suitOf(id)],"Scoring replaces deck number with the correct suit counter");
 }
-function checkUnused(id){const c=unused.childNodes[0];check(unused.childNodes.length===1&&c.className==="card"&&c.title===E.suits[E.suitOf(id)].value+" · "+I.itemNames[E.suitOf(id)],"Correct unused card in real replay renderer");}
-function checkStart(m){check(visible()&&$("replay-position").textContent.startsWith("Round 1 · Start")&&document.activeElement===panel,"Completed import opens focused replay at first position");checkUnused(m.archive[0]?.revealedUnused??m.state.removed);}
+function checkUnrevealed(n){check(unused.hidden&&unused.childNodes.length===0&&!deck.hidden&&Number(deck.textContent)===n,"Deck bottom is undisclosed before scoring");}
+function checkStart(m){
+  check(visible()&&selected(1,0)&&$("status").textContent.startsWith("Replay · Start")&&!$("review-analysis").hidden,"Completed import opens inline replay at the first position with Analysis available");
+  const frame=m.replay.get(1,0);
+  checkUnrevealed(frame.human.deckSize+1);
+}
 paste(fixture.fragment);checkStart(finished);check(document.title==="Hanamikoji · Bot v"+finished.level,"Imported bot version in title");
-$("replay-next").fire("click");check(visible()&&$("replay-position").textContent.startsWith("Round 1 · Move 1"),"Replay advances after import");checkUnused(finished.archive[0].revealedUnused);closeHistory();
+$("replay-next").fire("click");check(visible()&&selected(1,1)&&$("status").textContent.startsWith("Replay · Move 1"),"Replay advances after import");
+checkUnrevealed(finished.replay.get(1,1).human.deckSize+1);live();checkUnused(finished.state.removed);
 const initial=E.newGame(S.rng(81234),0),activeCode=I.exportGame("0.5",initial,[],[],314);
-paste(activeCode);check(!history.open&&panel.hidden,"Unfinished import returns to play");
+paste(activeCode);check(!visible()&&$("review-analysis").hidden&&selected(1,0),"Unfinished import returns to play");checkUnrevealed(8);
 check(document.title==="Hanamikoji · Bot v0.5","Resumed bot title");
-$("new-game").fire("click");$("player-1").value="local";$("player-2").value="0.1";$("start-game").fire("click");check(document.title==="Hanamikoji · Bot v0.1","New opponent updates title");
-$("history-toggle").fire("click");$("history-replay").fire("click");check(visible()&&unused.childNodes[0].className==="card back","Active replay keeps unused face down");closeHistory();
+$("new-game").fire("click");$("player-1").value="local";$("player-2").value="0.1";$("start-game").fire("click");check(document.title==="Hanamikoji · Bot v0.1","New opponent updates title");checkUnrevealed(8);
 const archived=finished.archive[0],roundEnd=S.restore(JSON.stringify({schema:2,players:["local","0.5"],decisionSeed:0,selectedAction:null,selected:[],rounds:[JSON.parse(S.encode(finished.level,finished.state,finished.archive,null,[],0)).rounds[0]]}));
 check(roundEnd.state.phase==="roundEnd","Nonterminal round fixture");
-paste(I.exportGame("0.5",roundEnd.state,[],[],0));check(!history.open&&panel.hidden,"Round-end import remains resumable");
-$("history-toggle").fire("click");$("history-replay").fire("click");checkUnused(archived.revealedUnused);closeHistory();
+paste(I.exportGame("0.5",roundEnd.state,[],[],0));check(!visible()&&$("review-analysis").hidden,"Round-end import remains resumable");checkUnused(archived.revealedUnused);
+$("replay-prev").fire("click");check(visible()&&selected(1,12),"Pre-score frame remains reviewable");checkUnrevealed(1);live();checkUnused(archived.revealedUnused);
 location.hash="#"+fixture.fragment;location.href="file:///hanamikoji/index.html"+location.hash;windowEvents.hashchange();
-check(importDialog.open&&!history.open,"Game URL asks for confirmation");$("import-submit").fire("click");checkStart(finished);closeHistory();
+check(importDialog.open&&!visible(),"Game URL asks for confirmation");$("import-submit").fire("click");checkStart(finished);live();
 const meta={room:"a".repeat(32),seat:0,mode:"live"},humanCode=I.exportGame("human",finished.state,finished.archive,[],0,meta);
-paste(humanCode);checkStart(finished);check(document.title==="Hanamikoji · Online (live)","Live match title");closeHistory();
+paste(humanCode);checkStart(finished);check(document.title==="Hanamikoji · Online (live)","Live match title");live();
 $("online-mode").fire("click");check(document.title==="Hanamikoji · Online (turn links)","Mode switch updates title");
 const link=O.turn({room:"b".repeat(32),seat:0,mode:"links"},finished.state,finished.archive);
 location.hash=link;location.href="file:///hanamikoji/index.html"+link;windowEvents.hashchange();
 check($("online-dialog").open,"Turn URL opens join dialog");
-$("online-join").fire("click");check(!$("online-dialog").open&&visible()&&$("replay-position").textContent.startsWith("Round 1 · Start"),"Completed turn link opens replay");check(document.title==="Hanamikoji · Online (turn links)","Turn-link match title");closeHistory();
-$("import-toggle").fire("click");$("import-text").value="invalid";$("import-submit").fire("click");check(importDialog.open&&!history.open&&$("import-status").textContent,"Invalid import stays open");
+$("online-join").fire("click");check(!$("online-dialog").open&&visible()&&selected(1,0),"Completed turn link opens inline replay");check(document.title==="Hanamikoji · Online (turn links)","Turn-link match title");live();
+$("import-toggle").fire("click");$("import-text").value="invalid";$("import-submit").fire("click");check(importDialog.open&&!visible()&&$("import-status").textContent,"Invalid import stays open");
 console.log("Passed import UI handler tests.");

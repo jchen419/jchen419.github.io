@@ -616,8 +616,9 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .statusbar>div.deck-status{align-items:center;flex:none;--deck-value-size:20px}
 .deck-value{display:grid;place-items:center;width:var(--deck-value-size);height:var(--deck-value-size);flex:none;line-height:1}
 .deck-value>strong,.deck-unused{grid-area:1/1}
-.deck-status .deck-unused{display:flex;align-items:center;justify-content:center}
-.deck-unused .counter{width:var(--deck-value-size)}
+.deck-status .deck-unused{display:flex;align-items:center;justify-content:center;padding:0 1px}
+/* Match the timeline move box without changing the reserved deck slot. */
+.deck-unused .counter{width:calc(var(--deck-value-size) - 4px)}
 @media(min-width:761px) and (min-height:521px){
  .shell.grouped{
   --desktop-portrait-w:var(--fit-portrait-w,var(--layout-portrait-w));
