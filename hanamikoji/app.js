@@ -312,9 +312,6 @@
     const limit=selection.limit(v),ready=allowed?selection.action(v,selected):null;
     show("action-panel",v.phase==="act"||v.phase==="choose"||review&&v.phase==="scoring");
     const tutorial=canAct&&!tutorialSeen;
-    const cue=$("action-tutorial"),cueText=tutorial?(ready?"Click to confirm →":"Select cards ↓"):"";
-    show("action-tutorial",tutorial);
-    if(cue.textContent!==cueText)cue.textContent=cueText;
     $("status").classList.toggle("tutorial-status",tutorial);
     $("actions").replaceChildren(...actionMarkers(v,0,canAct?ready:null,tutorial));
     $("hand").setAttribute("aria-label",name(0)+" hand ("+v.hand.length+")");
