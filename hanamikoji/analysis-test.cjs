@@ -285,10 +285,17 @@ async function main(){
   // A missed-win presentation retains the played outcome and candidate
   // counts, without redundantly restating the best outcome.
   require("./minimax.js");
+  let coverage="partial";
   const mmPanel=P.create({moveDisplay,yieldControl:()=>Promise.resolve(),minimaxFactory:()=>({
     close(){},
     async solve(pos,playedKey){
-      if(pos.state.round!==1||pos.state.events.length!==0)return {status:"unresolved",reason:"UI fixture"};
+      if(coverage==="none")return {status:"unavailable",reason:"UI fixture"};
+      if(pos.state.round!==1||pos.state.events.length!==0){
+        if(coverage!=="full")return {status:"unresolved",reason:"UI fixture"};
+        const p=pos.state.phase==="choose"?1-pos.state.pending.actor:pos.state.turn;
+        const ms=A.legal(E.view(pos.state,p));
+        return {status:"checked",classification:"optimal",played:0,best:0,counts:{win:0,continue:ms.length,loss:0},candidates:[]};
+      }
       const p=pos.state.turn,v=E.view(pos.state,p),ms=A.legal(v);
       const other=ms.find(m=>A.key(v,m)!==playedKey);
       check(other,"Minimax presentation fixture has an alternative");
@@ -298,11 +305,21 @@ async function main(){
   })});
   $("analysis-judge1").value="none";$("analysis-judge2").value="none";
   mmPanel.update(fixture,{round:1,step:1},true);
-  await mmPanel.run();
+  const mmReport=await mmPanel.run();
+  const statValue=label=>$("analysis-stats").children.find(c=>c.children[1].textContent===label)?.children[0].textContent;
+  check(statValue("Actual-deal minimax")==="1 / "+mmReport.summary.decisions,"Incomplete minimax coverage remains visible");
+  check(statValue("Minimax mistakes")==="1","Minimax mistakes displayed independently");
   const mmText=$("analysis-selected").textContent;
   check(mmText.includes("Played: Continue")&&mmText.includes("1 win · 1 continue")&&!mmText.includes("Best:"),"Minimax keeps played result and counts without redundant best label");
   $("analysis-filter").value="minimax";$("analysis-filter").fire("change");
   check($("analysis-rows").children.length===1,"Minimax findings still filter outcome-changing mistakes");
+  coverage="full";mmPanel.reset();mmPanel.update(fixture,{round:1,step:1},true);
+  const fullReport=await mmPanel.run();
+  check(fullReport.summary.minimaxChecked===fullReport.summary.decisions&&statValue("Actual-deal minimax")===undefined,"Complete minimax coverage card omitted without changing report data");
+  check(statValue("Minimax mistakes")==="1","Minimax mistakes stay visible with complete coverage");
+  coverage="none";mmPanel.reset();mmPanel.update(fixture,{round:1,step:1},true);
+  const unavailableReport=await mmPanel.run();
+  check(statValue("Actual-deal minimax")==="0 / "+unavailableReport.summary.decisions,"Zero minimax coverage remains visible");
   console.log("PASS: archived/code/observation checks; "+certificates+" final certificates, "+checkedWorlds+" engine comparisons, "+proven+" missed wins, "+risks+" risk findings; Replay panel navigation, filtering, caching, privacy and cancellation.");
 }
 module.exports=main().catch(e=>{console.error(e);if(typeof process!=="undefined")process.exitCode=1;throw e;});

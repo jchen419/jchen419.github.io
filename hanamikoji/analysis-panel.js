@@ -266,7 +266,10 @@
       const s=report.summary;
       function stat(n,label){if(n===0)return;const e=el("div",undefined,"analysis-stat");e.append(el("strong",String(n)),el("span",label,"analysis-detail"));stats.append(e);}
       stat(s.nonForced+" / "+s.decisions,"Non-forced / total");
-      if(Number.isInteger(s.minimaxChecked)){stat(s.minimaxChecked+" / "+s.decisions,"Actual-deal minimax");stat(s.minimaxMistakes,"Minimax mistakes");}
+      if(Number.isInteger(s.minimaxChecked)){
+        if(s.minimaxChecked<s.decisions)stat(s.minimaxChecked+" / "+s.decisions,"Actual-deal minimax");
+        stat(s.minimaxMistakes,"Minimax mistakes");
+      }
       stat(report.decisions.filter(d=>d.legalChoices>1&&d.proof.status==="checked").length,"Non-forced guarantee checks");
       stat(s.missedGuaranteedWins,"Missed wins · loss possible");stat(s.missedImmediateWins,"Missed wins · continuation possible");stat(s.riskedImmediateLoss,"Immediate-loss risks");
       for(const j of s.judges)stat(j.disagreements+" / "+(j.agreements+j.disagreements),j.name+" disagreements");

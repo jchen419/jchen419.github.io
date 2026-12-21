@@ -492,6 +492,7 @@ module.exports=(async()=>{
   await settleToFireworks(true);
   check(!$("review-analysis").hidden&&!$("replay-analysis").open,"Analysis appears collapsed at game end");
   check(!$("playback-toggle").disabled&&$("playback-step").disabled&&$("playback-toggle").getAttribute("aria-label")==="Play again","Completed match offers continuous rematch but not a single step");
+  check($("result-panel").children[0].title==="Play again (Space)","Spectator rematch has compact Space tooltip");
   check(!$("spectator-hand").hidden&&!$("unused").hidden,"Final spectator result retains both player areas and reveals unused card");
   const loopingCanvas=fireworks();
   const burstColors=()=>loopingCanvas.context.strokes.filter((_,i)=>i%2===1).map(s=>s.color);

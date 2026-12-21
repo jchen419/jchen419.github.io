@@ -372,7 +372,7 @@
     if(manualGuest)b.title="The host starts the rematch and sends its next turn link.";
     if(over&&!b.disabled){
       b.setAttribute("aria-keyshortcuts","Space");
-      b.title=spectator()?"Play again (Space to resume autoplay)":"Play again (Space)";
+      b.title="Play again (Space)";
     }
     b.addEventListener("click",()=>{if(over)playAgain();else advanceRound();});s.append(b);
   }
