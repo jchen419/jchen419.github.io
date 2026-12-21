@@ -267,12 +267,24 @@
       $(id).setAttribute("aria-label",name(p)+" "+label.toLowerCase());
     }
   }
-  function actionMarkers(v,p){
+  function actionMarkers(v,p,ready=null){
     return E.actions.slice(1).map((a,i)=>{
-      const used=v.used[p].includes(i+1),latest=v.used[p][v.used[p].length-1]===i+1;
-      const m=el("span","marker"+(used?" used":"")+(latest?" latest":""));
-      actionIcon(m,i+1);m.title=a.name+(latest?" — last action":used?" — used":" — available");
-      m.setAttribute("role","img");m.setAttribute("aria-label",m.title);return m;
+      const k=i+1,used=v.used[p].includes(k),latest=v.used[p].at(-1)===k,enabled=p===0&&ready===k&&!used;
+      // Use the same artwork, state and tooltip on both rails. Only the
+      // currently playable action needs to be a button; passive icons are
+      // spans, so their tooltips also work where disabled buttons do not.
+      const m=el(enabled?"button":"span","marker"+(used?" used":"")+(latest?" latest":"")+(enabled?" action-btn selected":""));
+      actionIcon(m,k);
+      m.title=a.name+" — "+(latest?"last action":used?"used":"available")+" · "+a.description;
+      if(enabled){
+        m.type="button";m.setAttribute("aria-label","Play "+a.name+" · "+a.description);
+        m.addEventListener("click",()=>{
+          const current=ownView();
+          if(replayAt||!canPlay()||privacyLocked()||players[viewer]!=="local"||selection.action(current,selected)!==k)return;
+          commitMove(viewer,k,selected.slice());
+        });
+      }else{m.setAttribute("role","img");m.setAttribute("aria-label",m.title);}
+      return m;
     });
   }
   function boardColumns(v){
@@ -292,19 +304,7 @@
     const allowed=!review&&canPlay()&&!privacyLocked()&&players[viewer]==="local",forced=allowed&&forcedFinal(v),canAct=allowed&&v.phase==="act"&&v.turn===0&&!forced;
     const limit=selection.limit(v),ready=allowed?selection.action(v,selected):null;
     show("action-panel",v.phase==="act"||v.phase==="choose"||review&&v.phase==="scoring");
-    if(review)$("actions").replaceChildren(...actionMarkers(v,0));
-    else $("actions").replaceChildren(...E.actions.slice(1).map((a,i)=>{
-      const k=i+1,used=v.used[0].includes(k),enabled=ready===k,b=el("button","action-btn"+(enabled?" selected":"")+(used?" used":""));
-      b.type="button";b.disabled=!enabled;
-      actionIcon(b,k);
-      b.title=a.name+" — "+(used?"Used this round":enabled?"Play now: "+a.description:a.description);
-      b.setAttribute("aria-label",enabled?"Play "+a.name:b.title);
-      b.addEventListener("click",()=>{
-        const current=ownView();
-        if(replayAt||!canPlay()||privacyLocked()||players[viewer]!=="local"||selection.action(current,selected)!==k)return;
-        commitMove(viewer,k,selected.slice());
-      });return b;
-    }));
+    $("actions").replaceChildren(...actionMarkers(v,0,canAct?ready:null));
     $("hand").setAttribute("aria-label",name(0)+" hand ("+v.hand.length+")");
     $("hand").replaceChildren(...handWithArrival(v.hand,draw,viewer,id=>{
       if(review)return card(id);

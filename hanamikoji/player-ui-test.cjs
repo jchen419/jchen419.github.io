@@ -101,7 +101,19 @@ const tableCounts=()=>[2,0].map(row=>$("board").children.map(col=>col.children[r
 const remaining=async()=>{let n=0;while(timers.size&&n++<15)await tick();check(timers.size===0,"Animation settles");};
 function start(a,b,swap=false){clicks("new-game");$("player-1").value=a;$("player-2").value=b;$("player-1").fire("change");if(swap)clicks("swap-players");clicks("start-game");}
 function paste(code){clicks("import-toggle");$("import-text").value=code;clicks("import-submit");check(!$("import-dialog").open,"Import closes");}
-function play(action){const ids=current().state.hands[current().state.turn].slice(0,action);for(const id of ids){const n=$("hand").children.find(n=>Number(n.dataset?.cardId)===id);check(n&&!n.disabled,"Local card selectable");n.fire("click");}const button=$("actions").children[action-1];check(!button.disabled,"Selected action enabled");button.fire("click");}
+function play(action){const ids=current().state.hands[current().state.turn].slice(0,action);for(const id of ids){const n=$("hand").children.find(n=>Number(n.dataset?.cardId)===id);check(n&&!n.disabled,"Local card selectable");n.fire("click");}const button=$("actions").children[action-1];check(button.tag==="button"&&!button.disabled&&button.className.split(" ").includes("selected"),"Selected action enabled");check($("actions").children.filter(n=>n.tag==="button").length===1,"Only the playable action is interactive");button.fire("click");}
+function auditActions(s,p){
+  for(const [id,seat] of [["actions",p],["bot-actions",1-p]]){
+    const items=$(id).children,used=s.used[seat];
+    check(items.length===4,"Four action items per rail");
+    for(let i=0;i<4;i++){
+      const k=i+1,item=items[i],classes=item.className.split(" "),played=used.includes(k),latest=used.at(-1)===k;
+      check(classes.includes("marker")&&classes.includes("used")===played&&classes.includes("latest")===latest,"Both rails share used and last-action states");
+      check(item.title===E.actions[k].name+" — "+(latest?"last action":played?"used":"available")+" · "+E.actions[k].description,"Both rails share descriptive action tooltips");
+      if(item.tag==="span")check(item.getAttribute("aria-label")===item.title&&item.getAttribute("role")==="img","Passive action icon exposes its tooltip accessibly");
+    }
+  }
+}
 function oneStep(){clicks("playback-step");check(timers.size===1,"Exactly one pending decision");return tick();}
 module.exports=(async()=>{
   check(!storage.has(S.legacyKey)&&eq(current().players,["local","0.1"]),"One-time autosave migration");
@@ -115,6 +127,9 @@ module.exports=(async()=>{
   start("local","0.1",true);
   check(eq(current().players,["local","0.1"])&&current().state.starter===1,"Swap makes bot Player 1 while human remains below");
   await tick();check(observed.at(-1).player===1&&current().state.turn===0,"Upper bot acts first");
+  auditActions(current().state,0);
+  play(1);auditActions(current().state,0);
+  check($("actions").children[0].title===$("bot-actions").children[0].title,"Both seats show identical latest Secret tooltip");
   start("local","local");
   check(eq(current().players,["local","local"])&&$("handover-dialog").open&&cardIds("hand").length===0,"First local hand hidden");
   check($("handover-title").textContent==="Player 1 — play an action"&&$("handover-instructions").textContent==="Player 2: pass the device to Player 1."&&$("handover-continue").textContent.includes("Player 1"),"Handoff identifies recipient, task and privacy instructions");
@@ -125,6 +140,7 @@ module.exports=(async()=>{
   check($("handover-dialog").open&&cardIds("hand").length===0&&cardIds("secret").length===0&&$("history").children.length===0,"Handover scrubs old private DOM");
   clicks("handover-continue");r=current();
   check($("bottom-name").textContent==="Player 2"&&eq(cardIds("hand"),sorted(r.state.hands[1]))&&cardIds("bot-secret").length===0,"Second player sees only own hand");
+  auditActions(r.state,1);
   selectFrame(1,0);
   const past=r.replay.get(1,0,1).human;
   check(eq(cardIds("hand"),sorted(past.hand))&&cardIds("spectator-hand").length===0&&cardIds("bot-secret").length===0,"Active replay respects second player's perspective");
@@ -162,6 +178,7 @@ module.exports=(async()=>{
         check(cardIds(id).length===0&&$(id).children.filter(n=>n.className==="card mini back").length===count,"Unfinished replay hides opposing private piles and unused card");
       }
       check(!$("deck").hidden&&$("unused").hidden&&$("unused").children.length===0&&Number($("deck").textContent)===expected.deckSize+1,"Unused card remains in displayed deck");
+      auditActions(expected,p);
       check(positionIs(s.round,step),"Timeline highlights displayed position");
     }
     selectFrame(s.round,0);assertFrame(0);
@@ -791,6 +808,27 @@ module.exports=(async()=>{
     paste(resultLink);
     check(current().state.winner===winner&&!!fireworks()===(winner===0)&&!$("result-panel").hidden&&$("replay-live").hidden,"Fresh final turn link shows live result and celebrates only the winner");
     press("Escape");paste(resultLink);check(!fireworks()&&!$("replay-live").hidden,"Reimported finished turn link opens review quietly");
+  }
+  // The loser can start a rematch without any input from the winner.
+  // Test both a running celebration and a scoring animation interrupted
+  // before its celebration would have started.
+  for(const meta of [host,guest])for(const settled of [true,false]){
+    paste(branchCode);paste(onlineCode(meta,{state:wins[0],archive:[]}));
+    const winningChannel=connections.at(-1);
+    chooseLast();
+    if(settled){await settleToFireworks(true);check(!!fireworks()&&frames.size===1,"Winner has active fireworks before remote rematch");}
+    else check(!fireworks()&&timers.size>0,"Winner still animating scoring before remote rematch");
+    const previousRounds=O.canonical(meta,current().state,[]);
+    if(meta.seat===0)winningChannel.callbacks.rematch(0);
+    else{
+      const next=E.newGame(S.rng(42),current().state.starter^meta.seat);
+      winningChannel.callbacks.receive(O.canonical(host,next,[]),1,[0,1]);
+    }
+    check(current().state.phase==="act"&&current().online.generation===1,"Losing opponent advances the winner to the next game");
+    check(!fireworks()&&frames.size===0&&timers.size===0,"Opponent rematch cancels winner's fireworks and pending scoring without local input");
+    runFrame(5000);winningChannel.callbacks.receive(previousRounds,0);
+    check(!fireworks()&&frames.size===0&&timers.size===0,"Stale result or frame cannot revive celebration after rematch");
+    auditActions(current().state,0);
   }
   console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural, migration, minimax variation/export and online rematch/series tests.");
 })();
