@@ -117,10 +117,15 @@ async function connectionTests(){
   function retry(){const due=[...timers].filter(([,t])=>t.ms===4000);for(const [id,t] of due){if(timers.delete(id))t.fn();}return due.length;}
   const opts={load:async()=>FakePeer,setTimeout:setTimer,clearTimeout:clearTimer};
   let hostState=base,guestState=null,hs="",gs="",hostReceived=0,guestReceived=0,hostGeneration=0,guestGeneration=0,hostSeries=[0,0],guestSeries=[0,0],rematches=0;
+  let hostConsent=false,guestConsent=false,hostSawConsent=false,guestSawConsent=false;
   const acceptHost=(r,g,series)=>{hostReceived++;if(O.compare(hostState,r,{generation:hostGeneration,series:hostSeries},{generation:g,series})>0){hostState=r;hostGeneration=g;hostSeries=series;}};
-  const acceptGuest=(r,g,series)=>{guestReceived++;if(!guestState||O.compare(guestState,r,{generation:guestGeneration,series:guestSeries},{generation:g,series})>0){guestState=r;guestGeneration=g;guestSeries=series;}};
-  const A=P.create(host,{snapshot:()=>hostState,generation:()=>hostGeneration,series:()=>hostSeries,receive:acceptHost,rematch:g=>{if(g===hostGeneration){hostGeneration++;hostSeries=[0,hostSeries[1]+1];hostState=O.canonical(host,E.newGame(rng,0),[]);rematches++;A.publish();}},status:s=>hs=s},opts);
-  const B=P.create(guest,{snapshot:()=>guestState,generation:()=>guestGeneration,series:()=>guestSeries,receive:acceptGuest,status:s=>gs=s},opts);
+  const acceptGuest=(r,g,series)=>{guestReceived++;if(!guestState||O.compare(guestState,r,{generation:guestGeneration,series:guestSeries},{generation:g,series})>0){guestState=r;if(g!==guestGeneration){guestConsent=false;guestSawConsent=false;}guestGeneration=g;guestSeries=series;}};
+  const A=P.create(host,{snapshot:()=>hostState,generation:()=>hostGeneration,series:()=>hostSeries,rematchRequested:()=>hostConsent,receive:acceptHost,rematch:(g,yes)=>{
+    if(g!==hostGeneration)return;hostSawConsent=yes;
+    if(hostConsent&&yes){hostGeneration++;hostSeries=[0,hostSeries[1]+1];hostState=O.canonical(host,E.newGame(rng,0),[]);hostConsent=hostSawConsent=false;rematches++;A.publish();}
+  },status:(s,ready)=>{hs=s;if(!ready)hostSawConsent=false;}},opts);
+  const guestCallbacks={snapshot:()=>guestState,generation:()=>guestGeneration,series:()=>guestSeries,rematchRequested:()=>guestConsent,receive:acceptGuest,rematch:(g,yes)=>{if(g===guestGeneration)guestSawConsent=yes;},status:(s,ready)=>{gs=s;if(!ready)guestSawConsent=false;}};
+  const B=P.create(guest,guestCallbacks,opts);
   await A.start();await flush();check(!A.ready()&&hs.includes("Waiting"),"Host waits");
   await B.start();await flush();check(A.ready()&&B.ready()&&eq(hostState,guestState)&&hs==="Connected"&&gs==="Connected","Join handshake");
   hostState=O.canonical(host,b,[]);A.publish();await flush();check(eq(hostState,guestState),"Host move delivered");
@@ -133,11 +138,15 @@ async function connectionTests(){
   // A reconnecting peer may have an older saved position; the newer valid
   // history wins, with no rollback of the current peer.
   B.stop();await flush();check(!A.ready(),"Host detects guest closure");
-  guestState=base;const C=P.create(guest,{snapshot:()=>guestState,generation:()=>guestGeneration,series:()=>guestSeries,receive:acceptGuest,status:s=>gs=s},opts);
+  guestState=base;const C=P.create(guest,guestCallbacks,opts);
   check(retry()===1,"Host schedules reconnect");await flush();await C.start();await flush();
   check(A.ready()&&C.ready()&&eq(hostState,guestState),"Stale saved guest catches up");
-  const beforeRematch=connects;C.requestRematch();C.requestRematch();await flush();
-  check(rematches===1&&hostGeneration===1&&guestGeneration===1&&eq(hostSeries,[0,1])&&eq(guestSeries,hostSeries)&&eq(hostState,guestState)&&connects===beforeRematch&&A.ready()&&C.ready(),"Duplicate guest requests create one same-channel rematch");
+  hostConsent=true;A.requestRematch();await flush();
+  check(guestSawConsent&&rematches===0&&!hostSawConsent,"Host invitation reaches guest without starting a game");
+  const beforeRematch=connects;
+  guestConsent=true;C.requestRematch();C.requestRematch();await flush();
+  check(rematches===1&&hostGeneration===1&&guestGeneration===1&&eq(hostSeries,[0,1])&&eq(guestSeries,hostSeries)&&eq(hostState,guestState)&&connects===beforeRematch&&A.ready()&&C.ready(),"Mutual consent creates one same-channel rematch");
+  check(!hostConsent&&!guestConsent&&!hostSawConsent&&!guestSawConsent,"Next generation clears both consents");
   const newest=hostState;guestState=base;guestGeneration=0;guestSeries=[0,0];C.publish();await flush();
   check(eq(hostState,newest)&&hostGeneration===1&&eq(hostSeries,[0,1])&&A.ready(),"Stale generation cannot roll back a rematch");
   // Restore the guest to the synchronized match, then test a true fork.

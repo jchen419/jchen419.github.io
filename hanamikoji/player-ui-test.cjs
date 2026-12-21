@@ -128,7 +128,21 @@ module.exports=(async()=>{
   check(eq(current().players,["local","0.1"])&&current().state.starter===1,"Swap makes bot Player 1 while human remains below");
   await tick();check(observed.at(-1).player===1&&current().state.turn===0,"Upper bot acts first");
   auditActions(current().state,0);
+  const tutorial=$("action-tutorial"),tutorialKey="hanamikoji.actionTutorialSeen";
+  check(!tutorial.hidden&&tutorial.textContent==="Select cards ↓"&&!storage.has(tutorialKey),"Tutorial starts only on the human's actionable turn");
+  const firstCard=$("hand").children[0],firstId=Number(firstCard.dataset.cardId);
+  firstCard.fire("click");
+  check(tutorial.textContent==="Click to confirm →"&&$("actions").children[0].tag==="button","Selecting a legal action changes the tutorial cue");
+  check($("actions").dataset.tutorialMotion==="off","Tutorial pulse respects disabled animation");
+  $("hand").children.find(n=>Number(n.dataset.cardId)===firstId).fire("click");
+  check(tutorial.textContent==="Select cards ↓"&&!storage.has(tutorialKey),"Deselecting restores the first cue");
+  press("a");$("hand").children.find(n=>Number(n.dataset.cardId)===firstId).fire("click");
+  check($("actions").children[0].className.includes("tutorial-confirm")&&$("actions").dataset.tutorialMotion==="on","Legal selection pulses with animations enabled");
+  press("a");
+  check($("actions").dataset.tutorialMotion==="off"&&$("actions").children[0].tag==="button","Disabling animation stops pulse without losing selection");
+  $("hand").children.find(n=>Number(n.dataset.cardId)===firstId).fire("click");
   play(1);auditActions(current().state,0);
+  check(tutorial.hidden&&storage.get(tutorialKey)==="yes","First manual action completes tutorial in localStorage");
   check($("actions").children[0].title===$("bot-actions").children[0].title,"Both seats show identical latest Secret tooltip");
   start("local","local");
   check(eq(current().players,["local","local"])&&$("handover-dialog").open&&cardIds("hand").length===0,"First local hand hidden");
@@ -136,6 +150,7 @@ module.exports=(async()=>{
   check($("handover-position").textContent==="Round 1 · Move 1"&&$("handover-detail").hidden,"Initial handoff shows next move without redundant turn text");
   clicks("handover-continue");let r=current();
   check($("bottom-name").textContent==="Player 1"&&eq(cardIds("hand"),sorted(r.state.hands[0])),"First player sees only own hand");
+  check($("action-tutorial").hidden,"Completed tutorial does not return in new game");
   play(1);r=current();
   check($("handover-dialog").open&&cardIds("hand").length===0&&cardIds("secret").length===0&&$("history").children.length===0,"Handover scrubs old private DOM");
   clicks("handover-continue");r=current();
@@ -743,7 +758,12 @@ module.exports=(async()=>{
   check(playAgain().textContent==="Play again"&&!playAgain().disabled,"Finished imported host can reconnect to rematch");
   playAgain().fire("click");
   let onlineMatch=current(),channel=connections.at(-1);
-  check(connections.length===1&&!channel.stopped&&eq(onlineMatch.online,{...host,generation:1,series:[1,0]}),"Host rematch retains room and seat");
+  check(connections.length===1&&!channel.stopped&&onlineMatch.state.phase==="gameOver"&&channel.requests===1&&channel.callbacks.rematchRequested()&&playAgain().disabled&&playAgain().textContent==="Waiting for opponent…","Host request waits for guest consent");
+  clicks("replay-prev");check(!($("replay-live").hidden)&&current().state.phase==="gameOver","Initiator can review while waiting");
+  clicks("replay-live");
+  channel.callbacks.rematch(0,true);
+  onlineMatch=current();
+  check(eq(onlineMatch.online,{...host,generation:1,series:[1,0]})&&!channel.callbacks.rematchRequested(),"Host rematch retains room and seat and clears consent");
   check(onlineMatch.state.round===1&&onlineMatch.state.starter===starter&&onlineMatch.state.events.length===0&&onlineMatch.archive.length===0&&onlineMatch.state.owners.every(x=>x===null),"Host resets match with same original starter");
   check($("review-analysis").hidden&&$("history").querySelectorAll("[data-step]").length===1&&channel.published.length===1&&channel.published[0].generation===1&&eq(channel.published[0].series,[1,0])&&eq(winsShown(),[1,0]),"Rematch clears analysis/history and publishes fresh generation");
   const freshRounds=O.canonical(onlineMatch.online,onlineMatch.state,onlineMatch.archive),freshSaved=storage.get(S.key);
@@ -752,15 +772,25 @@ module.exports=(async()=>{
   paste(branchCode); // Separate browser/session fixture.
   paste(onlineCode({...host,generation:1,series:[1,0]}));clicks("replay-live");clicks("online-reconnect");
   channel=connections.at(-1);const count=connections.length;
-  channel.callbacks.rematch(1);channel.callbacks.rematch(1);
-  check(connections.length===count&&!channel.stopped&&current().online.generation===2&&eq(current().online.series,[2,0])&&channel.published.length===1,"Guest request creates exactly one new host deal without reconnecting");
+  channel.callbacks.rematch(1,true);channel.callbacks.rematch(1,true);
+  check(current().state.phase==="gameOver"&&playAgain().textContent==="Accept rematch"&&!playAgain().disabled&&channel.published.length===0,"Guest invitation waits for host consent");
+  channel.callbacks.status("Disconnected",false);
+  check(playAgain().textContent==="Play again","Disconnected invitation does not retain stale consent");
+  channel.callbacks.status("Connected",true);channel.callbacks.rematch(1,true);
+  check(press(" ").defaultPrevented,"Space accepts guest invitation");
+  channel.callbacks.rematch(1,true);
+  check(connections.length===count&&!channel.stopped&&current().online.generation===2&&eq(current().online.series,[2,0])&&channel.published.length===1,"Both consents create exactly one new host deal without reconnecting");
   const guestOriginal=O.fromCanonical(guest,originalRounds);
   paste(branchCode); // Separate browser/session fixture.
   paste(onlineCode(guest,guestOriginal));clicks("replay-live");clicks("online-reconnect");
   channel=connections.at(-1);
   check(press(" ").defaultPrevented,"Space requests online rematch");
   press(" ");
-  check(channel.requests===1&&current().state.phase==="gameOver"&&playAgain().disabled,"Guest requests rematch once and awaits host shuffle");
+  check(channel.requests===1&&current().state.phase==="gameOver"&&playAgain().disabled&&playAgain().textContent==="Waiting for opponent…","Guest requests rematch once and awaits host consent");
+  channel.callbacks.status("Disconnected",false);channel.callbacks.status("Connected",true);
+  check(channel.requests===2&&channel.callbacks.rematchRequested(),"Local consent is resent on reconnect");
+  channel.callbacks.rematch(0,true);
+  check(playAgain().textContent==="Starting rematch…","Guest knows host also agreed");
   channel.callbacks.receive(freshRounds,1,[1,0]);
   onlineMatch=current();
   check(!channel.stopped&&eq(onlineMatch.online,{...guest,generation:1,series:[1,0]})&&eq(winsShown(),[0,1])&&eq(O.canonical(onlineMatch.online,onlineMatch.state,onlineMatch.archive),freshRounds),"Guest installs host's rematch in its own perspective without reconnecting");
@@ -809,9 +839,8 @@ module.exports=(async()=>{
     check(current().state.winner===winner&&!!fireworks()===(winner===0)&&!$("result-panel").hidden&&$("replay-live").hidden,"Fresh final turn link shows live result and celebrates only the winner");
     press("Escape");paste(resultLink);check(!fireworks()&&!$("replay-live").hidden,"Reimported finished turn link opens review quietly");
   }
-  // The loser can start a rematch without any input from the winner.
-  // Test both a running celebration and a scoring animation interrupted
-  // before its celebration would have started.
+  // A rematch invitation never starts another game without local consent,
+  // including when the winner is still scoring or celebrating.
   for(const meta of [host,guest])for(const settled of [true,false]){
     paste(branchCode);paste(onlineCode(meta,{state:wins[0],archive:[]}));
     const winningChannel=connections.at(-1);
@@ -819,13 +848,18 @@ module.exports=(async()=>{
     if(settled){await settleToFireworks(true);check(!!fireworks()&&frames.size===1,"Winner has active fireworks before remote rematch");}
     else check(!fireworks()&&timers.size>0,"Winner still animating scoring before remote rematch");
     const previousRounds=O.canonical(meta,current().state,[]);
-    if(meta.seat===0)winningChannel.callbacks.rematch(0);
-    else{
+    winningChannel.callbacks.rematch(0,true);
+    check(current().state.phase==="gameOver"&&O.generation(current().online)===0,"Losing opponent's invitation preserves the completed game");
+    if(!settled)await settleToFireworks(true);
+    check(!!fireworks()&&playAgain().textContent==="Accept rematch"&&!playAgain().disabled,"Invitation does not interrupt winner's celebration");
+    check(press(" ").defaultPrevented,"Winner accepts the invitation using Space");
+    if(meta.seat===1){
+      check(current().state.phase==="gameOver"&&winningChannel.callbacks.rematchRequested(),"Guest consent awaits host's new deal");
       const next=E.newGame(S.rng(42),current().state.starter^meta.seat);
       winningChannel.callbacks.receive(O.canonical(host,next,[]),1,[0,1]);
     }
-    check(current().state.phase==="act"&&current().online.generation===1,"Losing opponent advances the winner to the next game");
-    check(!fireworks()&&frames.size===0&&timers.size===0,"Opponent rematch cancels winner's fireworks and pending scoring without local input");
+    check(current().state.phase==="act"&&current().online.generation===1,"Both consents advance to the next game");
+    check(!fireworks()&&frames.size===0&&timers.size===0,"Accepted rematch cancels fireworks and animation");
     runFrame(5000);winningChannel.callbacks.receive(previousRounds,0);
     check(!fireworks()&&frames.size===0&&timers.size===0,"Stale result or frame cannot revive celebration after rematch");
     auditActions(current().state,0);

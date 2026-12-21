@@ -22,7 +22,7 @@ globalThis.HanamikojiPeer=(function(){
   }
   function create(meta,callbacks,options={}){
     const getPeer=options.load||loadPeer,delay=options.setTimeout||globalThis.setTimeout,clear=options.clearTimeout||globalThis.clearTimeout;
-    const protocol=3,own="hanamikoji-"+meta.room+"-"+meta.seat,other="hanamikoji-"+meta.room+"-"+(1-meta.seat);
+    const protocol=4,own="hanamikoji-"+meta.room+"-"+meta.seat,other="hanamikoji-"+meta.room+"-"+(1-meta.seat);
     let peer=null,channel=null,retry=null,deadline=null,closed=false,ready=false,epoch=0;
     function cancelTimers(){if(retry!==null)clear(retry);if(deadline!==null)clear(deadline);retry=deadline=null;}
     function dispose(){
@@ -40,12 +40,16 @@ globalThis.HanamikojiPeer=(function(){
       if(closed||tag!==epoch)return;
       dispose();report(err.message||"Invalid multiplayer message. Reconnect or use turn links.");
     }
-    function publish(rematch=false){
+    function publish(){
       if(!channel?.open)return;
-      try{channel.send({protocol,room:meta.room,seat:meta.seat,generation:callbacks.generation?.()??0,series:callbacks.series?.()??[0,0],rounds:callbacks.snapshot(),...(rematch===true?{rematch:true}:{})});}
-      catch(e){retryLater("Connection interrupted.",epoch);}
+      try{
+        const rounds=callbacks.snapshot();
+        // Send current generation consent with every snapshot, including
+        // reconnects. Both seats can invite; a false value clears old consent.
+        channel.send({protocol,room:meta.room,seat:meta.seat,generation:callbacks.generation?.()??0,series:callbacks.series?.()??[0,0],rounds,rematch:rounds!==null&&callbacks.rematchRequested?.()===true});
+      }catch(e){retryLater("Connection interrupted.",epoch);}
     }
-    function requestRematch(){if(meta.seat===1&&ready)publish(true);}
+    function requestRematch(){if(ready)publish();}
     function attach(c,tag){
       if(closed||tag!==epoch||channel){c?.close();return;}
       channel=c;
@@ -56,7 +60,7 @@ globalThis.HanamikojiPeer=(function(){
         if(closed||tag!==epoch||channel!==c)return;
         try{
           if(!message||message.protocol!==protocol||message.room!==meta.room||message.seat!==1-meta.seat)throw Error("Incompatible game connection.");
-          const g=message.generation; if(!Number.isInteger(g)||g<0||g>0xffffffff||message.rematch!==undefined&&(message.rematch!==true||meta.seat!==0||message.rounds===null))throw Error("Invalid match generation or rematch request.");
+          const g=message.generation; if(!Number.isInteger(g)||g<0||g>0xffffffff||typeof message.rematch!=="boolean"||message.rematch&&message.rounds===null)throw Error("Invalid match generation or rematch request.");
           const series=message.series;
           if(!Array.isArray(series)||series.length!==2||!series.every(x=>Number.isInteger(x)&&x>=0&&x<=0xffffffff)||series[0]+series[1]>g)throw Error("Invalid room series score.");
           if(message.rounds===null){
@@ -64,7 +68,7 @@ globalThis.HanamikojiPeer=(function(){
           }else{
             if(!Array.isArray(message.rounds))throw Error("Invalid multiplayer state.");
             callbacks.receive(message.rounds,g,series);
-            if(message.rematch)callbacks.rematch?.(g);
+            callbacks.rematch?.(g,message.rematch);
           }
           if(deadline!==null)clear(deadline);deadline=null;
           if(!ready){ready=true;report("Connected");}

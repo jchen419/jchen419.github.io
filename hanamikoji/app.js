@@ -23,7 +23,14 @@
   }
   const defaultConfig=config(preferred.includes("remote")?["local","0.5"]:preferred);
   let players=restored?.players??defaultConfig.players;
-  let online=restored?.online??null,joining=null,transport=null,networkStatus="",networkReady=false,onlineSetup=false,onlineFieldAuto="",hostStarter=0,rematchPending=null;
+  let online=restored?.online??null,joining=null,transport=null,networkStatus="",networkReady=false,onlineSetup=false,onlineFieldAuto="",hostStarter=0,rematchPending=null,remoteRematchPending=null;
+  const tutorialKey="hanamikoji.actionTutorialSeen";
+  let tutorialSeen=false;
+  try{tutorialSeen=localStorage.getItem(tutorialKey)==="yes";}catch{}
+  function completeTutorial(){
+    if(tutorialSeen)return;
+    tutorialSeen=true;try{localStorage.setItem(tutorialKey,"yes");}catch{}
+  }
   let state=restored?restored.state:E.newGame(Math.random,defaultConfig.starter),
     selected=restored?.selected??[],timer=null,archive=restored?.archive??[],decisionSeed=restored?.decisionSeed??Save.randomSeed();
   let replay=restored?.replay??globalThis.HanamikojiReplay.create(),neuralMoves=restored?.neuralMoves??[],priorWins=Save.seriesScore(restored?.series);
@@ -267,13 +274,13 @@
       $(id).setAttribute("aria-label",name(p)+" "+label.toLowerCase());
     }
   }
-  function actionMarkers(v,p,ready=null){
+  function actionMarkers(v,p,ready=null,pulse=false){
     return E.actions.slice(1).map((a,i)=>{
       const k=i+1,used=v.used[p].includes(k),latest=v.used[p].at(-1)===k,enabled=p===0&&ready===k&&!used;
       // Use the same artwork, state and tooltip on both rails. Only the
       // currently playable action needs to be a button; passive icons are
       // spans, so their tooltips also work where disabled buttons do not.
-      const m=el(enabled?"button":"span","marker"+(used?" used":"")+(latest?" latest":"")+(enabled?" action-btn selected":""));
+      const m=el(enabled?"button":"span","marker"+(used?" used":"")+(latest?" latest":"")+(enabled?" action-btn selected"+(pulse?" tutorial-confirm":""):""));
       actionIcon(m,k);
       m.title=a.name+" — "+(latest?"last action":used?"used":"available")+" · "+a.description;
       if(enabled){
@@ -281,7 +288,7 @@
         m.addEventListener("click",()=>{
           const current=ownView();
           if(replayAt||!canPlay()||privacyLocked()||players[viewer]!=="local"||selection.action(current,selected)!==k)return;
-          commitMove(viewer,k,selected.slice());
+          commitMove(viewer,k,selected.slice(),null,true);
         });
       }else{m.setAttribute("role","img");m.setAttribute("aria-label",m.title);}
       return m;
@@ -304,7 +311,12 @@
     const allowed=!review&&canPlay()&&!privacyLocked()&&players[viewer]==="local",forced=allowed&&forcedFinal(v),canAct=allowed&&v.phase==="act"&&v.turn===0&&!forced;
     const limit=selection.limit(v),ready=allowed?selection.action(v,selected):null;
     show("action-panel",v.phase==="act"||v.phase==="choose"||review&&v.phase==="scoring");
-    $("actions").replaceChildren(...actionMarkers(v,0,canAct?ready:null));
+    const tutorial=canAct&&!tutorialSeen;
+    const cue=$("action-tutorial"),cueText=tutorial?(ready?"Click to confirm →":"Select cards ↓"):"";
+    show("action-tutorial",tutorial);
+    if(cue.textContent!==cueText)cue.textContent=cueText;
+    $("status").classList.toggle("tutorial-status",tutorial);
+    $("actions").replaceChildren(...actionMarkers(v,0,canAct?ready:null,tutorial));
     $("hand").setAttribute("aria-label",name(0)+" hand ("+v.hand.length+")");
     $("hand").replaceChildren(...handWithArrival(v.hand,draw,viewer,id=>{
       if(review)return card(id);
@@ -367,12 +379,14 @@
     const over=v.phase==="gameOver";
     s.replaceChildren();
     const waiting=online&&!over&&Online.nextActor(state)!==0,manualGuest=over&&online?.mode==="links"&&online.seat===1;
-    const b=el("button","primary",over?(manualGuest?"Waiting for host":rematchPending!==null?"Starting rematch…":"Play again"):waiting?"Waiting for opponent":localTwo()&&viewerConfirmed&&viewer===1-state.starter?seatName(viewer)+" — start next round":"Next round");b.type="button";
+    const liveRematch=over&&online?.mode==="live",requested=liveRematch&&rematchPending!==null,invited=liveRematch&&remoteRematchPending!==null;
+    const rematchLabel=manualGuest?"Waiting for host":requested?(invited?"Starting rematch…":"Waiting for opponent…"):invited?"Accept rematch":"Play again";
+    const b=el("button","primary",over?rematchLabel:waiting?"Waiting for opponent":localTwo()&&viewerConfirmed&&viewer===1-state.starter?seatName(viewer)+" — start next round":"Next round");b.type="button";
     b.disabled=over&&online?!!joining||animating||manualGuest||rematchPending!==null:!canPlay()||!!waiting;
     if(manualGuest)b.title="The host starts the rematch and sends its next turn link.";
     if(over&&!b.disabled){
       b.setAttribute("aria-keyshortcuts","Space");
-      b.title="Play again (Space)";
+      b.title=rematchLabel+" (Space)";
     }
     b.addEventListener("click",()=>{if(over)playAgain();else advanceRound();});s.append(b);
   }
@@ -673,6 +687,7 @@
   function renderPlayback(){
     show("spectator-controls",spectator()&&!replayAt);
     $("animation-toggle").setAttribute("aria-pressed",String(animations));
+    $("actions").dataset.tutorialMotion=animations?"on":"off";
     $("animation-toggle").title=(animations?"Disable animations":"Enable animations")+" (A)";
     showSvg("animation-slash",!animations);
     const nextRound=state.phase==="roundEnd"&&!animating,nextGame=state.phase==="gameOver"&&!animating;
@@ -1009,9 +1024,9 @@
   function recordController(p,step,actual){
     if(players[p]==="0.6"&&["0.5","0.6"].includes(actual))neuralMoves.push([state.round,step,actual]);
   }
-  function commitMove(p,action,cards,actual=null){
+  function commitMove(p,action,cards,actual=null,manual=false){
     const info=animationOrigins(action,p,cards),step=state.events.length+1;
-    E.play(state,p,action,cards);recordController(p,step,actual);afterMove(info);
+    E.play(state,p,action,cards);if(manual)completeTutorial();recordController(p,step,actual);afterMove(info);
   }
   function commitChoice(p,index,actual=null){
     const info=animationOrigins("choice",p,state.pending.groups.flat()),step=state.events.length+1;
@@ -1029,7 +1044,7 @@
     if(!animating){if(online)celebrateWin();schedule();}
   }
   function stopTransport(){
-    const previous=transport;transport=null;networkReady=false;previous?.stop();
+    const previous=transport;transport=null;networkReady=false;remoteRematchPending=null;previous?.stop();
   }
   function pauseActions(){epoch++;if(timer!==null){clearTimeout(timer);timer=null;}stopSearch();finishAnimation();clearFireworks();}
   function clearLink(){try{if(/^#(?:(?:room|turn|game)=|[2345]\.)/.test(location.hash))window.history.replaceState(null,"",location.href.split("#")[0]);}catch{}}
@@ -1081,7 +1096,7 @@
     $("online-message").textContent=copied?"Link copied.":"Select and copy this link.";
   }
   function installMatch(r){
-    rematchPending=null;resetHistory();state=r.state;archive=r.archive;replay=r.replay;players=r.players.slice();neuralMoves=r.neuralMoves??[];
+    rematchPending=remoteRematchPending=null;resetHistory();state=r.state;archive=r.archive;replay=r.replay;players=r.players.slice();neuralMoves=r.neuralMoves??[];
     online=r.online??null;priorWins=Save.seriesScore(r.series);selected=r.selected;decisionSeed=r.decisionSeed;restoreIssue=false;
     viewer=0;viewerConfirmed=!localTwo();paused=true;stepPending=false;handover=false;
   }
@@ -1113,25 +1128,26 @@
     }
     syncHandover();schedule();
   }
-  // Only the host creates the new shuffle, even when both players click.
-  // Match generations distinguish a fresh deal from a conflicting fork.
+  // Live rematches require both seats' consent for this exact generation.
+  // Turn links are asynchronous: the guest chooses when to import the deal.
   function beginRematch(){
     if(!online||online.seat!==0||state.phase!=="gameOver")return;
     const generation=Online.generation(online);
-    if(generation===0xffffffff){rematchPending=null;networkStatus="Match generation limit reached.";render();return;}
+    if(online.mode==="live"&&(!networkReady||rematchPending!==generation||remoteRematchPending!==generation))return;
+    if(generation===0xffffffff){rematchPending=remoteRematchPending=null;networkStatus="Match generation limit reached.";render();return;}
     const starter=firstStarter(),series=Save.matchScore(online.series,state);
     pauseActions();resetHistory();archive=[];neuralMoves=[];replay=Review.create();
-    state=E.newGame(Math.random,starter);online={...online,generation:generation+1,series};rematchPending=null;
+    state=E.newGame(Math.random,starter);online={...online,generation:generation+1,series};rematchPending=remoteRematchPending=null;
     paused=true;stepPending=false;clearSelection();setOnlineField();clearLink();afterMove();
   }
   function sendRematchRequest(){
     if(!online||state.phase!=="gameOver"||rematchPending!==Online.generation(online))return;
-    if(online.seat===0)beginRematch();
-    else if(online.mode==="live"&&networkReady)transport?.requestRematch();
+    if(online.mode==="links"||online.seat===0&&networkReady&&remoteRematchPending===rematchPending)beginRematch();
+    else if(networkReady)transport?.requestRematch();
   }
   function requestOnlineRematch(){
     if(!online||joining||animating||state.phase!=="gameOver"||rematchPending!==null||online.mode==="links"&&online.seat!==0)return;
-    rematchPending=Online.generation(online);
+    clearFireworks();rematchPending=Online.generation(online);
     if(online.mode==="links"||networkReady)sendRematchRequest();
     else startTransport(online);
     render();
@@ -1144,6 +1160,7 @@
       snapshot:()=>online&&online.room===meta.room&&online.seat===meta.seat?Online.canonical(online,state,archive):null,
       generation:()=>online&&online.room===meta.room?Online.generation(online):0,
       series:()=>online&&online.room===meta.room?Save.seriesScore(online.series):[0,0],
+      rematchRequested:()=>!!(online&&online.room===meta.room&&online.seat===meta.seat&&state.phase==="gameOver"&&rematchPending===Online.generation(online)),
       receive:(rounds,generation=0,series=[0,0])=>{
         const r=Online.fromCanonical({...meta,generation,series},rounds),canonical=Online.canonical(r.online,r.state,r.archive);
         if(joining){
@@ -1172,12 +1189,18 @@
           state=r.state;archive=r.archive;replay=r.replay;afterMove(info,false);
         }
       },
-      rematch:generation=>{
-        if(online?.seat===0&&state.phase==="gameOver"&&Online.generation(online)===generation)beginRematch();
+      rematch:(generation,requested)=>{
+        if(transport!==channel||!online||online.mode!=="live"||state.phase!=="gameOver"||Online.generation(online)!==generation)return;
+        const next=requested?generation:null;
+        if(remoteRematchPending===next)return;
+        remoteRematchPending=next;
+        if(online.seat===0&&networkReady&&rematchPending===generation&&requested)beginRematch();
+        else render();
       },
       status:(message,ready)=>{
         if(transport!==channel)return;
         networkStatus=message;networkReady=ready;
+        if(!ready)remoteRematchPending=null;
         if(ready&&rematchPending!==null)sendRematchRequest();
         render();schedule();
       }

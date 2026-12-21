@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
-<link rel="stylesheet" href="style.css?v=3.3.12">
+<link rel="stylesheet" href="style.css?v=3.3.13">
 <script defer src="engine.js?v=2.0.0"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -19,7 +19,7 @@
 <script defer src="match-io.js?v=3.1.0"></script>
 <script defer src="turn-codec.js?v=5.0.0"></script>
 <script defer src="online-game.js?v=2.2.0"></script>
-<script defer src="online-peer.js?v=4.0.0"></script>
+<script defer src="online-peer.js?v=5.0.0"></script>
 <script defer src="forced-action.js?v=2.0.0"></script>
 <script defer src="selection.js?v=2.0.0"></script>
 <script defer src="neural/adapter.js?v=3.2.0"></script>
@@ -27,7 +27,7 @@
 <script defer src="minimax.js?v=3"></script>
 <script defer src="move-display.js?v=2.2.10"></script>
 <script defer src="analysis-panel.js?v=3.3.10"></script>
-<script defer src="app.js?v=3.3.12"></script>
+<script defer src="app.js?v=3.3.13"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
@@ -128,7 +128,7 @@
   </div>
   <div class="player-rail bot-rail"><div class="rail-left"><div class="player-id"><span class="player-name-score"><span id="top-name" class="player-title">Opponent</span><span id="bot-match-score" class="match-score"></span></span><span id="bot-version" class="player-meta">· v0.5</span></div></div><div id="bot-actions" class="markers rail-actions" aria-label="Opponent's actions"></div><div id="bot-score" class="score rail-right"></div></div>
   <div id="board" class="board"></div>
-  <div class="player-rail human-rail"><div class="rail-left"><div class="player-id"><span class="player-name-score"><span id="bottom-name" class="player-title">You</span><span id="human-match-score" class="match-score"></span></span><span id="human-version" class="player-meta"></span></div></div><div id="action-selection"><div id="actions" class="action-grid rail-actions" aria-label="Choose an action"></div></div><div id="human-score" class="score rail-right"></div></div>
+  <div class="player-rail human-rail"><div class="rail-left"><div class="player-id"><span class="player-name-score"><span id="bottom-name" class="player-title">You</span><span id="human-match-score" class="match-score"></span></span><span id="human-version" class="player-meta"></span></div><span id="action-tutorial" role="status" aria-live="polite" hidden></span></div><div id="action-selection"><div id="actions" class="action-grid rail-actions" aria-label="Choose an action"></div></div><div id="human-score" class="score rail-right"></div></div>
   <div id="play-area" class="player-area lower-area" data-phase="act" aria-label="Bottom player area">
   <div id="action-panel">
     <div class="hand-heading" hidden><span id="hand-name">Your hand</span><span id="hint"></span></div>
