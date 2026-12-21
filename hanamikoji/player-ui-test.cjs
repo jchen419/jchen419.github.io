@@ -491,7 +491,7 @@ module.exports=(async()=>{
   await oneStep();check(!fireworks()&&$("review-analysis").hidden,"No celebration or Analysis during scoring");
   await settleToFireworks(true);
   check(!$("review-analysis").hidden&&!$("replay-analysis").open,"Analysis appears collapsed at game end");
-  check($("playback-toggle").disabled&&$("playback-step").disabled,"Completed match stops spectator controls");
+  check(!$("playback-toggle").disabled&&$("playback-step").disabled&&$("playback-toggle").getAttribute("aria-label")==="Play again","Completed match offers continuous rematch but not a single step");
   check(!$("spectator-hand").hidden&&!$("unused").hidden,"Final spectator result retains both player areas and reveals unused card");
   const loopingCanvas=fireworks();
   const burstColors=()=>loopingCanvas.context.strokes.filter((_,i)=>i%2===1).map(s=>s.color);
@@ -509,7 +509,13 @@ module.exports=(async()=>{
   document.body.focus();
   check(press("Home").defaultPrevented&&positionIs(1,0)&&!$("review-analysis").hidden,"Home starts review from the live game-end screen");
   check(press("End").defaultPrevented&&$("replay-live").hidden&&$("board-panel").dataset.phase==="gameOver","End restores the compact final result");
-  clicks("replay-prev");clicks("replay-live");check(!fireworks(),"Repainting a final result does not celebrate again");
+  clicks("replay-prev");
+  const finishedBeforeSpace=JSON.stringify(current().state);
+  press(" ");check(JSON.stringify(current().state)===finishedBeforeSpace&&timers.size===0,"Space does not rematch during historical review");
+  clicks("replay-live");check(!fireworks(),"Repainting a final result does not celebrate again");
+  clicks("rules-toggle");press(" ");check(JSON.stringify(current().state)===finishedBeforeSpace&&timers.size===0,"Space does not rematch with a dialog open");$("rules").close();
+  check(press(" ").defaultPrevented&&current().state.round===1&&current().state.events.length===0&&timers.size===1,"Space starts a fresh spectator match and resumes autoplay");
+  press(" ");check(timers.size===0,"Space pauses autoplay in the new match");
   paste(I.exportGame(["local","0.1"],wins[0],[],[],17));chooseLast();await settleToFireworks(true);
   press("a");check(!fireworks()&&timers.size===0&&frames.size===0,"Disabling animations removes celebration and cancels frame");
   press("a");paste(I.exportGame(["local","0.1"],wins[0],[],[],17));chooseLast();await settleToFireworks(true);
@@ -689,7 +695,10 @@ module.exports=(async()=>{
   clicks("replay-next");check(eq(winsShown(),[3,4]),"Replay leaves series score unchanged");
   clicks("replay-live");check(eq(winsShown(),[3,4]),"Returning to the result does not count another win");
   $("result-panel").children[0].fire("click");
-  check(eq(current().series,[3,4])&&eq(winsShown(),[3,4])&&current().state.events.length===0,"Play again preserves the completed game in the series");
+  check(eq(current().series,[3,4])&&eq(winsShown(),[3,4])&&current().state.events.length===0&&timers.size===0,"Play again preserves the completed game in the series and remains paused");
+  paste(seriesCode);clicks("replay-live");check(press(" ").defaultPrevented&&eq(current().series,[3,4])&&eq(winsShown(),[3,4])&&current().state.events.length===0&&timers.size===1,"Space rematches and preserves spectator series while resuming autoplay");
+  press(" ");check(timers.size===0,"Rematch playback can be paused");
+  paste(seriesCode);clicks("replay-live");clicks("playback-toggle");check(eq(current().series,[3,4])&&current().state.events.length===0&&timers.size===1,"Play control also resumes autoplay in the rematch");press(" ");
   clicks("export-toggle");const savedSeries=I.restore($("export-text").value);$("export-dialog").close();
   check(eq(savedSeries.series,[3,4]),"Main Export preserves series score");
   start("0.1","0.2",true);
@@ -697,7 +706,7 @@ module.exports=(async()=>{
   start("0.2","0.1");check(eq(current().series,[4,3])&&eq(winsShown(),[4,3]),"Restarting an unfinished game adds no win");
   start("0.2","0.3");check(eq(winsShown(),[0,0])&&!current().series,"Different opponent starts a fresh series");
   paste(I.exportGame(["local","local"],completedFixture.state,completedFixture.archive,[],0,null,[],[2,4]));
-  clicks("replay-live");$("result-panel").children[0].fire("click");
+  clicks("replay-live");check(press(" ").defaultPrevented,"Space starts local two-player rematch");
   check(eq(current().series,[3,4]),"Local two-player rematch preserves series");
   if($("handover-dialog").open)clicks("handover-continue");
   const p=current().state.turn;check(eq(winsShown(),p===0?[3,4]:[4,3]),"Local handoff maps scores to the viewer");
@@ -731,8 +740,9 @@ module.exports=(async()=>{
   paste(branchCode); // Separate browser/session fixture.
   paste(onlineCode(guest,guestOriginal));clicks("replay-live");clicks("online-reconnect");
   channel=connections.at(-1);
-  playAgain().fire("click");
-  check(channel.requests===1&&current().state.phase==="gameOver"&&playAgain().disabled,"Guest requests rematch and awaits host shuffle");
+  check(press(" ").defaultPrevented,"Space requests online rematch");
+  press(" ");
+  check(channel.requests===1&&current().state.phase==="gameOver"&&playAgain().disabled,"Guest requests rematch once and awaits host shuffle");
   channel.callbacks.receive(freshRounds,1,[1,0]);
   onlineMatch=current();
   check(!channel.stopped&&eq(onlineMatch.online,{...guest,generation:1,series:[1,0]})&&eq(winsShown(),[0,1])&&eq(O.canonical(onlineMatch.online,onlineMatch.state,onlineMatch.archive),freshRounds),"Guest installs host's rematch in its own perspective without reconnecting");

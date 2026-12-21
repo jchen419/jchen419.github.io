@@ -352,6 +352,14 @@
     archive.push(E.view(state,0));state=E.nextRound(state);
     afterMove();
   }
+  function playAgain(continuous=false){
+    if(replayAt||state.phase!=="gameOver")return;
+    if(online){requestOnlineRematch();return;}
+    if(!canPlay())return;
+    pauseActions();paused=!(continuous&&spectator());stepPending=false;
+    const starter=firstStarter();priorWins=Save.matchScore(priorWins,state);resetHistory();archive=[];neuralMoves=[];replay.clear();state=E.newGame(Math.random,starter);if(localTwo())viewerConfirmed=false;
+    afterMove();
+  }
   function renderResult(v,review=false){
     const ended=v.phase==="gameOver"||v.phase==="roundEnd",s=$("result-panel");
     show("result-panel",ended&&!review);
@@ -362,15 +370,11 @@
     const b=el("button","primary",over?(manualGuest?"Waiting for host":rematchPending!==null?"Starting rematch…":"Play again"):waiting?"Waiting for opponent":localTwo()&&viewerConfirmed&&viewer===1-state.starter?seatName(viewer)+" — start next round":"Next round");b.type="button";
     b.disabled=over&&online?!!joining||animating||manualGuest||rematchPending!==null:!canPlay()||!!waiting;
     if(manualGuest)b.title="The host starts the rematch and sends its next turn link.";
-    b.addEventListener("click",()=>{
-      if(!over){advanceRound();return;}
-      if(replayAt)return;
-      if(online){requestOnlineRematch();return;}
-      if(!canPlay())return;
-      pauseActions();paused=true;stepPending=false;
-      const starter=firstStarter();priorWins=Save.matchScore(priorWins,state);resetHistory();archive=[];neuralMoves=[];replay.clear();state=E.newGame(Math.random,starter);if(localTwo())viewerConfirmed=false;
-      afterMove();
-    });s.append(b);
+    if(over&&!b.disabled){
+      b.setAttribute("aria-keyshortcuts","Space");
+      b.title=spectator()?"Play again (Space to resume autoplay)":"Play again (Space)";
+    }
+    b.addEventListener("click",()=>{if(over)playAgain();else advanceRound();});s.append(b);
   }
   function historyEntry(e,v,plain=false,other=null){
     const line=el("li","");
@@ -671,11 +675,12 @@
     $("animation-toggle").setAttribute("aria-pressed",String(animations));
     $("animation-toggle").title=(animations?"Disable animations":"Enable animations")+" (A)";
     showSvg("animation-slash",!animations);
-    const nextRound=state.phase==="roundEnd"&&!animating;
-    $("playback-toggle").disabled=actor()===null&&(animating?paused:!nextRound);
-    $("playback-toggle").title=(nextRound?"Play next round":paused?"Play":"Pause")+" (Space)";
+    const nextRound=state.phase==="roundEnd"&&!animating,nextGame=state.phase==="gameOver"&&!animating;
+    $("playback-toggle").disabled=actor()===null&&(animating?paused:!(nextRound||nextGame));
+    const playbackLabel=nextGame?"Play again":nextRound?"Play next round":paused?"Play":"Pause";
+    $("playback-toggle").title=playbackLabel+" (Space)";
     $("playback-label").textContent=paused?"Play":"Pause";
-    $("playback-toggle").setAttribute("aria-label",nextRound?"Play next round":paused?"Play":"Pause");
+    $("playback-toggle").setAttribute("aria-label",playbackLabel);
     showSvg("playback-play",paused);showSvg("playback-pause",!paused);
     $("playback-step").disabled=!paused||stepPending||animating||actor()===null&&!nextRound;
     $("playback-step").title=(nextRound?"Deal next round":"Step one decision")+" (N)";
@@ -1259,6 +1264,7 @@
   $("playback-toggle").addEventListener("click",()=>{
     if(replayAt||!spectator()||$("playback-toggle").disabled)return;
     if(state.phase==="roundEnd"&&!animating){advanceRound(true);return;}
+    if(state.phase==="gameOver"&&!animating){playAgain(true);return;}
     if(paused){paused=false;stepPending=false;render();schedule();}
     else pauseSpectator();
   });
@@ -1282,6 +1288,11 @@
       e.preventDefault();$(key==="a"?"animation-toggle":"music-toggle").click();return;
     }
     if(document.querySelector("dialog[open]"))return;
+    if(!replayAt&&!spectator()&&key===" "&&state.phase==="gameOver"&&!animating){
+      const result=$("result-panel"),button=result.children[0];
+      if(!result.hidden&&button&&!button.disabled){e.preventDefault();playAgain();}
+      return;
+    }
     if(!replayAt&&spectator()&&(key===" "||key==="n")){
       e.preventDefault();const control=$(key===" "?"playback-toggle":"playback-step");if(!control.disabled)control.click();
     }
