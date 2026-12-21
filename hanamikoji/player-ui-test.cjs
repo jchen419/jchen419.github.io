@@ -757,5 +757,40 @@ module.exports=(async()=>{
   check(eq(onlineMatch.online,{...host,mode:"links",generation:3,series:[2,1]})&&eq(winsShown(),[2,1])&&onlineMatch.state.round===1,"Manual host rematch retains room and advances generation");
   const link=O.turn(onlineMatch.online,onlineMatch.state,onlineMatch.archive);
   check(link.startsWith("#turn=4.")&&I.restore(link).online.generation===3&&eq(I.restore(link).online.series,[2,1]),"Manual rematch can be sent with normal turn link");
+  // Host and guest use local-player-zero perspective; test each possible
+  // winner and both local and remote final decisions on the actual handlers.
+  if($("animation-toggle").getAttribute("aria-pressed")==="false")press("a");
+  for(const meta of [host,guest])for(const winner of [0,1]){
+    paste(branchCode);paste(onlineCode(meta,{state:wins[winner],archive:[]}));
+    const localChannel=connections.at(-1);
+    chooseLast();check(!fireworks(),"Online celebration waits for scoring");
+    await settleToFireworks(winner===0);
+    check(current().state.winner===winner,"Local online final-choice winner");
+    const finalRounds=O.canonical(meta,current().state,[]);
+    localChannel.callbacks.receive(finalRounds);check(!!fireworks()===(winner===0),"Echoed result does not interrupt celebration");
+    press("Escape");localChannel.callbacks.receive(finalRounds);check(!fireworks(),"Duplicate result does not restart celebration");
+
+    // The other browser makes the final choice; its local winner is flipped.
+    const sender={...meta,seat:1-meta.seat},before=wins[1-winner];
+    const remoteBefore=O.fromCanonical(meta,O.canonical(sender,before,[]));
+    const end=JSON.parse(JSON.stringify(before));E.choose(end,0,0);
+    const remoteResult=O.canonical(sender,end,[]);
+    paste(branchCode);paste(onlineCode(meta,remoteBefore));
+    const remoteChannel=connections.at(-1);
+    remoteChannel.callbacks.receive(remoteResult);
+    check(!fireworks(),"Received result waits for scoring");
+    await settleToFireworks(winner===0);
+    check(current().state.winner===winner,"Remote online final-choice winner");
+    press("Escape");remoteChannel.callbacks.receive(remoteResult);check(!fireworks(),"Repeated remote result stays dismissed");
+
+    // A fresh final turn link is also a live result; reopening it as an
+    // already-completed import must not celebrate a second time.
+    const linkMeta={...meta,mode:"links"},linkSender={...sender,mode:"links"};
+    paste(branchCode);paste(onlineCode(linkMeta,remoteBefore));
+    const resultLink=O.turn(linkSender,end,[]);
+    paste(resultLink);
+    check(current().state.winner===winner&&!!fireworks()===(winner===0)&&!$("result-panel").hidden&&$("replay-live").hidden,"Fresh final turn link shows live result and celebrates only the winner");
+    press("Escape");paste(resultLink);check(!fireworks()&&!$("replay-live").hidden,"Reimported finished turn link opens review quietly");
+  }
   console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural, migration, minimax variation/export and online rematch/series tests.");
 })();

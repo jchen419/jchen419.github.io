@@ -798,9 +798,9 @@
     fireworks?.remove();fireworks=null;
   }
   function celebrateWin(){
-    // Only celebrate a newly animated match result, never an import/repaint.
-    // Spectator wins and local human wins against a bot qualify.
-    if(state.phase!=="gameOver"||!(spectator()||!online&&players[0]==="local"&&isBot(1)&&state.winner===0))return;
+    // Celebrate fresh results only. Both online peers use their own seat 0,
+    // so the same check works for the host and guest regardless of who moved.
+    if(replayAt||state.phase!=="gameOver"||!(spectator()||players[0]==="local"&&(online||isBot(1))&&state.winner===0))return;
     startFireworks();
   }
   function startFireworks(particleWidth=6){
@@ -1025,7 +1025,8 @@
       try{if(!animateTransition(info)){finishAnimation();render();}}catch{finishAnimation();render();}
     }else{finishAnimation();render();}
     if(publish&&online?.mode==="live")transport?.publish();
-    if(!animating)schedule();
+    // A catch-up snapshot can score without a single-move animation.
+    if(!animating){if(online)celebrateWin();schedule();}
   }
   function stopTransport(){
     const previous=transport;transport=null;networkReady=false;previous?.stop();
@@ -1090,16 +1091,25 @@
     const order=Online.compare(Online.canonical(online,state,archive),Online.canonical(r.online,r.state,r.archive),online,r.online);
     if(order<0)throw Error("This link or save is older than your current game.");
   }
-  function acceptImport(r){
+  function acceptImport(r,turnLink=false){
     ensureCompatible(r);
+    // A final turn link extending our current game is a new result, not an
+    // archived match import. Do not celebrate old or unrelated finished games.
+    const freshResult=!!(turnLink&&online&&r.online&&online.room===r.online.room&&
+      online.seat===r.online.seat&&Online.generation(online)===Online.generation(r.online)&&
+      state.phase!=="gameOver"&&r.state.phase==="gameOver");
     pauseActions();stopTransport();joining=null;installMatch(r);networkStatus="";
     clearLink();render();if(online?.mode==="live"&&state.phase!=="gameOver")startTransport(online);else schedule();
+    return freshResult;
   }
-  function finishImport(dialogId){
+  function finishImport(dialogId,freshResult=false){
     $(dialogId).close();
     if(state.phase==="gameOver"){
-      const first=replay.locations()[0];
-      if(first)openReplay(first.round,first.step);
+      if(freshResult)celebrateWin();
+      else{
+        const first=replay.locations()[0];
+        if(first)openReplay(first.round,first.step);
+      }
     }
     syncHandover();schedule();
   }
@@ -1187,7 +1197,7 @@
     if(!room){
       try{
         const r=IO.restore(text);if(!r.online)throw Error("This is a bot game. Use Import from the main toolbar.");
-        acceptImport(r);onlineSetup=false;finishImport("online-dialog");
+        const freshResult=acceptImport(r,/(?:^|#)turn=/.test(text));onlineSetup=false;finishImport("online-dialog",freshResult);
       }catch(err){$("online-message").textContent=err.message;}
       return;
     }
@@ -1307,10 +1317,11 @@
   $("import-submit").addEventListener("click",()=>{
     const text=$("import-text").value.trim();
     if(Online.invitation(text)){$("import-dialog").close();openOnline(true,text);return;}
-    try{acceptImport(IO.restore(text));}
+    let freshResult;
+    try{freshResult=acceptImport(IO.restore(text),/(?:^|#)turn=/.test(text));}
     catch(e){$("import-status").textContent=e.message||"Unable to import this match.";return;}
     $("import-text").value="";$("import-status").textContent="";
-    finishImport("import-dialog");
+    finishImport("import-dialog",freshResult);
   });
   $("replay-prev").addEventListener("click",()=>stepReplay(-1));
   $("replay-next").addEventListener("click",()=>stepReplay(1));
