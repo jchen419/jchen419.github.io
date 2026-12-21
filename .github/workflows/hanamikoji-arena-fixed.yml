@@ -1,0 +1,22 @@
+name: Hanamikoji fixed-seat arena
+on:
+  push:
+    branches: [arena-fixed-20261221]
+permissions:
+  contents: read
+jobs:
+  arena:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run 200 distinct fixed-seat games
+        working-directory: hanamikoji
+        run: node neural/arena-fixed.cjs 200 20261221 0.5 4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fixed-seat-arena-results
+          path: hanamikoji/neural/arena-fixed-results.json
