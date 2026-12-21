@@ -124,12 +124,37 @@ module.exports=(async()=>{
   press("A");check($("animation-toggle").getAttribute("aria-pressed")==="false","A toggles animations");
   press("a",{target:{closest:()=>true}});check($("animation-toggle").getAttribute("aria-pressed")==="false","Shortcut leaves text editing alone");
   let musicClicks=0;$("music-toggle").addEventListener("click",()=>musicClicks++);press("m");check(musicClicks===1,"M toggles music");
+  const tutorial=$("status"),tutorialKey="hanamikoji.actionTutorialSeen";
+  const highlighted=()=>tutorial.classList.contains("tutorial-status");
+  function openingOffer(action,starter=1){
+    const opening=E.newGame(S.rng(100+action),starter);
+    E.play(opening,starter,action,opening.hands[starter].slice(0,action));
+    return opening;
+  }
+  for(const action of [3,4]){
+    const opening=openingOffer(action),label=action===3?"Choose one card":"Choose one pair";
+    paste(I.exportGame(["local","0.1"],opening,[],[],17));
+    check(highlighted()&&tutorial.textContent===label&&!storage.has(tutorialKey),"Tutorial starts at incoming opening Gift or Competition");
+    clicks("replay-prev");check(!highlighted(),"Reviewing an opening offer does not highlight the tutorial");
+    clicks("replay-live");check(highlighted()&&tutorial.textContent===label,"Returning to the offer restores the response highlight");
+    const button=$("choice-panel").children[2].children[0];
+    check(!button.disabled,"Opening response is available");button.fire("click");
+    check(current().state.phase==="act"&&current().state.turn===0&&highlighted()&&tutorial.textContent==="Select cards, then an action."&&!storage.has(tutorialKey),"Choosing does not finish the tutorial before the first confirmed action");
+    paste(I.exportGame(["0.1","0.2"],opening,[],[],17));
+    check(!highlighted(),"Spectator offers never show the tutorial highlight");
+    paste(I.exportGame(["local","0.1"],openingOffer(action,0),[],[],17));
+    check(!highlighted(),"Opponent's response never shows the tutorial highlight");
+  }
+  paste(I.exportGame(["local","local"],openingOffer(3),[],[],17));
+  check($("handover-dialog").open&&!highlighted(),"Local handoff hides the response tutorial");
+  clicks("handover-continue");
+  check(highlighted()&&tutorial.textContent.endsWith("Choose one card"),"Local two-player response gets the actionable hint");
+  $("choice-panel").children[2].children[0].fire("click");
+  check(highlighted()&&tutorial.textContent.endsWith("Select cards, then an action.")&&!storage.has(tutorialKey),"Local response keeps tutorial active through first action");
   start("local","0.1",true);
   check(eq(current().players,["local","0.1"])&&current().state.starter===1,"Swap makes bot Player 1 while human remains below");
   await tick();check(observed.at(-1).player===1&&current().state.turn===0,"Upper bot acts first");
   auditActions(current().state,0);
-  const tutorial=$("status"),tutorialKey="hanamikoji.actionTutorialSeen";
-  const highlighted=()=>tutorial.classList.contains("tutorial-status");
   check(highlighted()&&tutorial.textContent==="Select cards, then an action."&&!storage.has(tutorialKey),"Tutorial highlights the existing status hint on the human's actionable turn");
   const firstCard=$("hand").children[0],firstId=Number(firstCard.dataset.cardId);
   firstCard.fire("click");
@@ -147,6 +172,8 @@ module.exports=(async()=>{
   play(1);auditActions(current().state,0);
   check(!highlighted()&&storage.get(tutorialKey)==="yes","First manual action completes tutorial in localStorage");
   check($("actions").children[0].title===$("bot-actions").children[0].title,"Both seats show identical latest Secret tooltip");
+  paste(I.exportGame(["local","0.1"],openingOffer(4),[],[],17));
+  check(!highlighted()&&tutorial.textContent==="Choose one pair","Completed tutorial does not highlight subsequent offers");
   start("local","local");
   check(eq(current().players,["local","local"])&&$("handover-dialog").open&&cardIds("hand").length===0,"First local hand hidden");
   check($("handover-title").textContent==="Player 1 — play an action"&&$("handover-instructions").textContent==="Player 2: pass the device to Player 1."&&$("handover-continue").textContent.includes("Player 1"),"Handoff identifies recipient, task and privacy instructions");

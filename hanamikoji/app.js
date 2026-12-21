@@ -311,7 +311,8 @@
     const allowed=!review&&canPlay()&&!privacyLocked()&&players[viewer]==="local",forced=allowed&&forcedFinal(v),canAct=allowed&&v.phase==="act"&&v.turn===0&&!forced;
     const limit=selection.limit(v),ready=allowed?selection.action(v,selected):null;
     show("action-panel",v.phase==="act"||v.phase==="choose"||review&&v.phase==="scoring");
-    const tutorial=canAct&&!tutorialSeen;
+    const canChoose=allowed&&v.phase==="choose"&&v.pending.actor===1;
+    const tutorial=!tutorialSeen&&(canAct||canChoose);
     $("status").classList.toggle("tutorial-status",tutorial);
     $("actions").replaceChildren(...actionMarkers(v,0,canAct?ready:null,tutorial));
     $("hand").setAttribute("aria-label",name(0)+" hand ("+v.hand.length+")");
@@ -327,7 +328,7 @@
         if(focused)$("hand").querySelector?.('[data-card-id="'+id+'"]')?.focus({preventScroll:true});
       }});
     }));
-    $("hint").textContent=forced?"Playing final "+E.actions[forced.action].name+"…":!canAct?"":!selected.length?"Select cards, then an action.":ready===4?"Pairs A and B · tap Competition":ready?"Tap "+E.actions[ready].name:"Select or deselect cards.";
+    $("hint").textContent=forced?"Playing final "+E.actions[forced.action].name+"…":tutorial&&canChoose?(v.pending.action===3?"Choose one card":"Choose one pair"):!canAct?"":!selected.length?"Select cards, then an action.":ready===4?"Pairs A and B · tap Competition":ready?"Tap "+E.actions[ready].name:"Select or deselect cards.";
   }
   let choiceSide=0;
   function renderChoice(v,offerStage=null,caption="",review=false){
