@@ -2,9 +2,8 @@
 // One game per seed, fixed initial player order, real v0.5 and deployed v0.6.
 // node neural/arena-fixed.cjs [games=200] [seed=20261221] [first=0.5] [workers=4]
 const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict"),{Worker,isMainThread,workerData,parentPort}=require("node:worker_threads");
-require("../engine.js");require("../bot-v0.5.js");
+const {rng,mix}=require("../benchmark.cjs"); // Loads engine and bot dependencies in order.
 const E=globalThis.Hanamikoji,V05=globalThis.HanamikojiBotV05,A=require("./adapter.js");
-const {rng,mix}=require("../benchmark.cjs");
 const {performance}=require("node:perf_hooks");
 function signature(s){
  const suits=ids=>ids.map(E.suitOf);
