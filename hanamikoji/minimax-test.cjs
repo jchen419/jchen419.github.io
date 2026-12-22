@@ -32,6 +32,24 @@ const A=require("./game-analysis.js"),M=require("./minimax.js"),E=globalThis.Han
   const ongoing=E.newGame(()=>0.4,0),replay=globalThis.HanamikojiReplay.create();replay.record(ongoing);
   let called=false;const skipped=await A.analyzeMatch({players:["local","0.5"],state:ongoing,archive:[],replay,decisionSeed:1},{minimax:async()=>{called=true;}});
   assert(!called);assert.equal(skipped.decisions.length,0);
+  // v0.6 vs v0.5: move 4 is a unique survival, not a missed win.
+  // P1 already controls 3A and 5; splitting the 4s is safe but splitting
+  // the 3Bs allows P1 to bank the unseen third 3B and reach 11 points.
+  const tactical=I.restore("5.9AAAADgAAAAVa7gEPA4S1BOQvGHyfAdIPQyEQIqqHps");
+  assert.deepEqual(tactical.players,["0.6","0.5"]);
+  assert.equal(tactical.state.winner,0);
+  const tr=A.completed(tactical).records[0],step=6,event=tr.events[step];
+  assert.equal(globalThis.HanamikojiReplay.turnInfo(tr.events,step+1).label,"Move 4");
+  assert.equal(event.kind,"offer");assert.equal(event.player,1);assert.equal(event.action,4);
+  const position=M.capture(tactical,tr,step),view=E.view(position.state,1);
+  const playedKey=A.key(view,{action:event.action,cards:event.groups.flat()});
+  assert.equal(playedKey,"4:4,5|4,5");
+  const survival=M.decode(position,M.run(W,M.input(position)),playedKey);
+  assert.equal(survival.classification,"avoidable-loss");
+  assert.equal(survival.played,-1);assert.equal(survival.best,0);
+  assert.deepEqual(survival.counts,{win:0,continue:1,loss:13});
+  assert.deepEqual(survival.candidates.filter(c=>c.value>=0).map(c=>c.display),
+    [{label:"Secret",groups:[[4]]}]);
   const multi=I.restore(require("./recorded-games.json")[0].fragment);
   const more=await A.analyzeMatch(multi,{minimax:async(pos,key)=>M.decode(pos,M.run(W,M.input(pos)),key)});
   assert.equal(more.summary.minimaxChecked,24);
