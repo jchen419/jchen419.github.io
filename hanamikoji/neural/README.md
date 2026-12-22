@@ -53,3 +53,14 @@ If the board shows a fallback, look for the "Neural v0.6 unavailable" warning in
 ## Detailed analysis (app v3.2.0)
 
 Rebuild `solver.js` with `sh neural/build.sh` to export `hana_analyze` alongside `hana_decide`. The new function returns a JSON object containing `mode` and every ranked candidate's native move string and full-precision score. In `exact-final` mode it also returns `win`, `loss`, and `worlds` for each candidate; continuation is the remaining frequency. In `greedy` mode there are no outcome frequencies. Both functions call the same zero-search policy and preserve stable tie-breaking. The JS adapter exposes `analyze(view)` only if the binary provides this export. The previous bundle continues to play and gives recommendation-only analysis (explicitly labeled). Existing inference weights are unchanged. The smoke/parity tests check legal rank coverage, score ordering, exact outcome frequencies, native/WASM agreement and unchanged chosen moves. For a native detailed JSON reference use `native-reference WEIGHTS --analyze` with the same blank-line-delimited input positions.
+
+## Export a game position for native analysis
+
+From the hanamikoji directory:
+
+~~~sh
+node neural/position.cjs '5.9AAAADgAAAAVa7gEPA4S1BOQvGHyfAdIPQyEQIqqHps' 4 > move4.txt
+./neural/hana3 move4.txt net3-1.3m.bin
+~~~
+
+The move number follows the webapp (1–8 per round); the default is round 1. Use `--round 2` for a later round or `--response` for the choice following a Gift or Competition. The utility exports the position **before** the selected decision, automatically from the acting player's perspective. It also supports the current decision in an unfinished game. Only the observation is exported, with no opponent-private cards, future draws, or recorded move; `seconds=0` uses the normal greedy/exact-final policy. The native format retains its existing `my_bank` and `bank` spellings for Secret. Output is written to stdout; errors go to stderr. Run `node neural/position-test.cjs` for the exporter regression tests.
