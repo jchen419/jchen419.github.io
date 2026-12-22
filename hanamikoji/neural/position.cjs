@@ -5,7 +5,7 @@ require("../replay.js");
 require("../match-save.js");
 require("../turn-codec.js");
 const A=require("./adapter.js"),E=globalThis.Hanamikoji,R=globalThis.HanamikojiReplay,C=globalThis.HanamikojiTurnCodec;
-const usage="Usage: node neural/position.cjs GAME_CODE MOVE [--round N] [--response]";
+const usage="Usage: node neural/position.cjs GAME_CODE MOVE [--round N] [--response] [--preferred MOVE [--name NAME]]";
 function positionFromGame(code,move,{round=1,response=false}={}){
   if(!Number.isSafeInteger(move)||move<1||move>8)throw Error("Move must be an integer from 1 to 8");
   if(!Number.isSafeInteger(round)||round<1)throw Error("Round must be a positive integer");
@@ -32,15 +32,22 @@ function main(args){
   if(args.length===1&&["--help","-h"].includes(args[0]))return usage+"\n";
   if(args.length<2)throw Error("Game code and move number are required");
   const [code,move,...opts]=args;
-  let round=1,response=false,hasRound=false;
+  let round=1,response=false,hasRound=false,preferred=null,name=null;
   for(let i=0;i<opts.length;i++){
     if(opts[i]==="--round"&&!hasRound&&i+1<opts.length&&/^\d+$/.test(opts[i+1])){
       round=Number(opts[++i]);hasRound=true;
     }else if(opts[i]==="--response"&&!response){response=true;}
-    else throw Error("Invalid option: "+opts[i]);
+    else if((opts[i]==="--preferred"&&preferred===null||opts[i]==="--name"&&name===null)&&i+1<opts.length){
+      const key=opts[i],value=opts[++i].trim();
+      if(!value||/[\r\n]/.test(value)||value.startsWith("--"))throw Error("Invalid value for "+key);
+      if(key==="--preferred")preferred=value;else name=value;
+    }else throw Error("Invalid option: "+opts[i]);
   }
   if(!/^\d+$/.test(move))throw Error("Move must be an integer from 1 to 8");
-  return positionFromGame(code,Number(move),{round,response});
+  const position=positionFromGame(code,Number(move),{round,response});
+  if(name!==null&&preferred===null)throw Error("--name requires --preferred");
+  // The C++ dataset loader validates the named moves against the observation.
+  return preferred===null?position:"\n"+(name!==null?"name="+name+"\n":"")+"preferred="+preferred+"\n"+position+"\n";
 }
 if(require.main===module){
   try{process.stdout.write(main(process.argv.slice(2)));}

@@ -8,6 +8,7 @@
 #include <assert.h>
 #include <cerrno>
 #include <chrono>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -172,20 +173,23 @@ static void observe(const S&s,int p,Obs&ob){
  x[k++]=attain[0]*.1f;x[k++]=attain[1]*.1f;x[k++]=attainfav[0]*.25f;x[k++]=attainfav[1]*.25f;
  x[k++]=locked[0]*.1f;x[k++]=locked[1]*.1f;assert(k==IN);
 }
-struct Act{float a1[H1],a2[H2],y;};
+struct Act{float a1[H1],a2[H2],y,z;};
 static inline float forward(const Net&n,const float*x,Act* c=nullptr){
  alignas(32) float a1[H1],a2[H2];memcpy(a1,n.b1,sizeof a1);memcpy(a2,n.b2,sizeof a2);
  for(int j=0;j<IN;j++)if(x[j]!=0){float v=x[j];for(int i=0;i<H1;i++)a1[i]+=v*n.w1[j][i];}
  for(int i=0;i<H1;i++)a1[i]=a1[i]>0?a1[i]:.01f*a1[i];
  for(int i=0;i<H1;i++){float v=a1[i];for(int j=0;j<H2;j++)a2[j]+=v*n.w2[i][j];}
  float z=n.b3;for(int j=0;j<H2;j++){a2[j]=a2[j]>0?a2[j]:.01f*a2[j];z+=a2[j]*n.w3[j];}
- float y=1/(1+expf(-z));if(c){memcpy(c->a1,a1,sizeof a1);memcpy(c->a2,a2,sizeof a2);c->y=y;}return y;
+ float y=1/(1+expf(-z));if(c){memcpy(c->a1,a1,sizeof a1);memcpy(c->a2,a2,sizeof a2);c->y=y;c->z=z;}return y;
 }
-static void backward(const Net&n,const float*x,const Act&c,float target,Net&g){
- float e=c.y-target,d2[H2],d1[H1];g.b3+=e;
+static void backward_logit(const Net&n,const float*x,const Act&c,float e,Net&g){
+ float d2[H2],d1[H1];g.b3+=e;
  for(int j=0;j<H2;j++){g.w3[j]+=e*c.a2[j];d2[j]=e*n.w3[j]*(c.a2[j]>0?1:.01f);g.b2[j]+=d2[j];}
  for(int i=0;i<H1;i++){float s=0;for(int j=0;j<H2;j++){g.w2[i][j]+=c.a1[i]*d2[j];s+=n.w2[i][j]*d2[j];}d1[i]=s*(c.a1[i]>0?1:.01f);g.b1[i]+=d1[i];}
  for(int k=0;k<IN;k++)if(x[k]!=0){float v=x[k];for(int i=0;i<H1;i++)g.w1[k][i]+=v*d1[i];}
+}
+static void backward(const Net&n,const float*x,const Act&c,float target,Net&g){
+ backward_logit(n,x,c,c.y-target,g);
 }
 static Net init_net(uint64_t seed){
  Rng r(seed);Net n{};
@@ -339,6 +343,61 @@ static bool resolved_afterstate(const S&s,const Choices&c,int i,Obs&out){
  if(!over(y))y.turn^=1;observe(y,p,out);return true;
 }
 
+// ---------- curated, observation-only tactical preferences ----------
+// For a non-final move the greedy policy scores its resolved afterstate,
+// taking the minimum across all legal responses to an offer. Precompute
+// precisely these observations; no sampled/actual private cards or draws.
+struct Tactic{
+ string name;
+ vector<string> names;
+ vector<vector<Obs>> branches;
+ vector<bool> preferred;
+};
+static vector<Obs> tactic_branches(const S&s,const Choices&c,int i){
+ require(!last_decision(s),"tactical training currently requires a non-final decision");
+ Obs ob;
+ if(resolved_afterstate(s,c,i,ob))return {ob};
+ int p=actor(s);const auto&m=c.mv[i];S y=s;y.h[p]-=m.c;y.u[p]|=1<<m.a;
+ M op[4];int n=options(m,op);vector<Obs> out;
+ for(int j=0;j<n;j++){
+  S z=y;z.t[1-p]+=op[j];z.t[p]+=m.c-op[j];z.turn^=1;
+  observe(z,p,ob);out.push_back(ob);
+ }return out;
+}
+struct TacticalValue{int idx;float score;const Obs*ob;};
+static vector<TacticalValue> tactical_rank(const Net&n,const Tactic&t){
+ vector<TacticalValue> rank;rank.reserve(t.branches.size());
+ for(size_t i=0;i<t.branches.size();i++){
+  TacticalValue v{int(i),2.f,nullptr};
+  for(const auto&ob:t.branches[i]){
+   float score=forward(n,ob.x);
+   if(score<v.score){v.score=score;v.ob=&ob;}
+  }
+  require(v.ob!=nullptr,"invalid tactical afterstate value");rank.push_back(v);
+ }
+ stable_sort(rank.begin(),rank.end(),[](const auto&a,const auto&b){return a.score>b.score;});
+ return rank;
+}
+static pair<TacticalValue,TacticalValue> tactical_pair(const Tactic&t,const vector<TacticalValue>&rank){
+ auto good=find_if(rank.begin(),rank.end(),[&](const auto&v){return t.preferred[v.idx];});
+ auto bad=find_if(rank.begin(),rank.end(),[&](const auto&v){return !t.preferred[v.idx];});
+ require(good!=rank.end()&&bad!=rank.end(),"tactic needs both preferred and alternative moves");
+ return {*good,*bad};
+}
+// Rank the best acceptable move above the strongest alternative. Backpropagate
+// the pairwise logistic loss on their logits (using the worst offer response
+// for each move), only while the requested probability-score margin is unmet.
+// No absolute win/loss label is imposed; ordinary TD examples retain calibration.
+static bool tactical_gradient(const Net&n,const Tactic&t,Net&g,double margin){
+ auto [good,bad]=tactical_pair(t,tactical_rank(n,t));
+ if(double(good.score)-bad.score>=margin)return false;
+ Act a,b;forward(n,good.ob->x,&a);forward(n,bad.ob->x,&b);
+ float d=float(1/(1+exp(clamp(double(a.z)-b.z,-60.,60.))));
+ backward_logit(n,good.ob->x,a,-d,g);
+ backward_logit(n,bad.ob->x,b,d,g);return true;
+}
+static vector<Tactic> load_tactics(const string&file);
+
 // ---------- versioned checkpoints and synchronized training ----------
 struct Checkpoint{Net net{};array<float,NP> am{},av{};uint64_t step=0;};
 static constexpr char MAGIC[8]={'H','A','N','A','3','N','E','T'};
@@ -373,20 +432,32 @@ static void adam(Checkpoint&c,const Net&g,int batch,double lr){
 struct TrainCfg{
  double secs=0;int threads=1;uint64_t seed=12345,games=0;int teacher_worlds=0,teacher_candidates=12;
  double teacher_rate=.1,teacher_weight=.5;float epsilon=.08f;
+ string positions;double position_rate=0,position_margin=.02,learning_rate=0;
 };
 static void train(const string&file,const TrainCfg&cfg){
+ const auto tactics=cfg.positions.empty()?vector<Tactic>{}:load_tactics(cfg.positions);
  Checkpoint ck;bool resume=filesystem::exists(file);if(resume)ck=load_checkpoint(file);else ck.net=init_net(cfg.seed);
- mutex mu;atomic<uint64_t> issued{0},games{0},teachers{0},distilled{0};atomic<bool> stop{false};exception_ptr err;
+ mutex mu;atomic<uint64_t> issued{0},games{0},teachers{0},distilled{0},samples{0},tactical_samples{0},tactical_active{0};atomic<bool> stop{false};exception_ptr err;
  auto t0=Clock::now();uint64_t initial_step=ck.step;
  fprintf(stderr,"%s v3: threads=%d seed=%llu starting_step=%llu teacher_worlds=%d teacher_rate=%.3f\n",
   resume?"Resuming":"Training",cfg.threads,(unsigned long long)cfg.seed,(unsigned long long)ck.step,cfg.teacher_worlds,cfg.teacher_rate);
+ if(!tactics.empty())fprintf(stderr,"tactical positions=%zu position_rate=%.6g margin=%.6g\n",tactics.size(),cfg.position_rate,cfg.position_margin);
+ if(cfg.learning_rate>0)fprintf(stderr,"fixed learning_rate=%.8g\n",cfg.learning_rate);
  auto worker=[&](int id){
   try{
    Net local{},g{};{lock_guard<mutex> l(mu);local=ck.net;}int batch=0;
    Rng r(cfg.seed+7919ULL*(id+1)+1000003ULL*initial_step);
+   Rng tactical_rng(cfg.seed+0x73a9c53bULL+104729ULL*(id+1)+1000033ULL*initial_step);
+   uint64_t nsamples=0,ntactics=0,nactive=0;
+   auto use_tactic=[&](){
+    ++nsamples;
+    if(tactics.empty()||cfg.position_rate<=0||tactical_rng.unit()>=cfg.position_rate)return false;
+    ++ntactics;if(tactical_gradient(local,tactics[tactical_rng.below(int(tactics.size()))],g,cfg.position_margin))++nactive;
+    return true;
+   };
    double last=0,loss=0;uint64_t nloss=0;
    auto fraction=[&](){double f=0;if(cfg.secs>0)f=max(f,elapsed(t0)/cfg.secs);if(cfg.games)f=max(f,double(games.load())/cfg.games);return f;};
-   auto flush=[&](){if(!batch)return;double f=fraction(),lr=f<.5?1.5e-3:f<.8?6e-4:2e-4;
+   auto flush=[&](){if(!batch)return;double f=fraction(),lr=cfg.learning_rate>0?cfg.learning_rate:(f<.5?1.5e-3:f<.8?6e-4:2e-4);
     // All shared weights, Adam state and step counter are protected. Workers
     // never read shared weights during a game or backpropagate through a moving network.
     {lock_guard<mutex> l(mu);adam(ck,g,batch,lr);local=ck.net;}g=Net{};batch=0;};
@@ -422,25 +493,26 @@ static void train(const string&file,const TrainCfg&cfg){
     }
     for(int p=0;p<2;p++){
      float z=result<0?.5f:float((result==1)==(p==0)),G=z;
-     for(int t=int(tr[p].size())-1;t>=0;t--){Act c;forward(local,tr[p][t].x,&c);backward(local,tr[p][t].x,c,G,g);
+     for(int t=int(tr[p].size())-1;t>=0;t--){Act c;forward(local,tr[p][t].x,&c);if(!use_tactic())backward(local,tr[p][t].x,c,G,g);
       loss+=(c.y-z)*(c.y-z);nloss++;batch++;G=.2f*c.y+.8f*G;}
     }
     for(const auto&target:targets){Act c;forward(local,target.first.x,&c);
      // More rollouts give a more reliable soft target; cap the auxiliary weight.
      double w=cfg.teacher_weight*target.second.n/(target.second.n+16.0);
-     float z=c.y+w*(target.second.score-c.y);backward(local,target.first.x,c,z,g);batch++;distilled++;
+     float z=c.y+w*(target.second.score-c.y);if(!use_tactic()){backward(local,target.first.x,c,z,g);distilled++;}batch++;
     }
     games++;if(batch>=256)flush();
     if(id==0&&elapsed(t0)-last>=60){last=elapsed(t0);Checkpoint snapshot;{lock_guard<mutex> l(mu);snapshot=ck;}
      save_checkpoint(file,snapshot);fprintf(stderr,"t=%.1f games=%llu updates=%llu brier=%.4f teacher=%llu\n",last,
       (unsigned long long)games.load(),(unsigned long long)snapshot.step,loss/max(uint64_t(1),nloss),(unsigned long long)teachers.load());loss=0;nloss=0;}
-   }flush();
+   }flush();samples+=nsamples;tactical_samples+=ntactics;tactical_active+=nactive;
   }catch(...){stop=true;lock_guard<mutex> l(mu);if(!err)err=current_exception();}
  };
  vector<thread> th;try{for(int i=0;i<cfg.threads;i++)th.emplace_back(worker,i);}catch(...){stop=true;for(auto&t:th)t.join();throw;}
  for(auto&t:th)t.join();if(err)rethrow_exception(err);save_checkpoint(file,ck);
  fprintf(stderr,"trained %llu games in %.3fs; updates=%llu (+%llu); teacher decisions=%llu; distillation targets=%llu\n",
   (unsigned long long)games.load(),elapsed(t0),(unsigned long long)ck.step,(unsigned long long)(ck.step-initial_step),(unsigned long long)teachers.load(),(unsigned long long)distilled.load());
+ if(!tactics.empty())fprintf(stderr,"samples=%llu tactical_samples=%llu tactical_active=%llu\n",(unsigned long long)samples.load(),(unsigned long long)tactical_samples.load(),(unsigned long long)tactical_active.load());
 }
 
 // ---------- paired benchmark (greedy/search vs same net, other net, or random) ----------
@@ -542,8 +614,104 @@ static Position read_position(istream&in){
  return pos;
 }
 #ifndef HANA3_INFERENCE_ONLY
+// The curated format is a blank-line-delimited collection of native position
+// files, with a name (optional) and semicolon-separated preferred legal moves.
+// Prefer official Secret/Trade-off/Competition names; accept legacy aliases.
+static string tactical_name(const Choices&c,int i){
+ if(c.pending)return "take "+show(c.op[i]);
+ const auto&m=c.mv[i];const char*names[]={"secret","trade-off","gift","competition"};
+ return string(names[m.a])+" "+(m.a==3?show(m.pr)+" | "+show(m.c-m.pr):show(m.c));
+}
+static int preferred_index(const Choices&c,const string&label){
+ stringstream ss(label);string verb,rest;ss>>verb;getline(ss,rest);
+ transform(verb.begin(),verb.end(),verb.begin(),[](unsigned char x){return char(tolower(x));});
+ if(c.pending){
+  require(verb=="take","preferred response must start with take");M cards=parse(rest);
+  for(int i=0;i<c.n;i++)if(c.op[i]==cards)return i;
+ }else{
+  int a=verb=="secret"||verb=="bank"?0:verb=="trade-off"||verb=="discard"?1:verb=="gift"?2:verb=="competition"||verb=="comp"?3:-1;
+  require(a>=0,"unknown preferred action "+verb);
+  M cards=0,pairA=0;
+  if(a==3){
+   auto bar=rest.find('|');require(bar!=string::npos,"competition requires two pairs");
+   M x=parse(rest.substr(0,bar)),y=parse(rest.substr(bar+1));
+   require(cnt(x)==2&&cnt(y)==2,"each preferred pair must have two cards");
+   cards=x+y;pairA=min(x,y);
+  }else{cards=parse(rest);require(cnt(cards)==SIZE[a],"incorrect preferred card count");}
+  for(int i=0;i<c.n;i++){const auto&m=c.mv[i];if(m.a==a&&m.c==cards&&(a!=3||m.pr==pairA))return i;}
+ }
+ throw runtime_error("preferred move is not legal: "+label);
+}
+static Tactic make_tactic(const S&s,string name,const string&labels){
+ require(!last_decision(s),"final decisions use exact enumeration; not supported for tactical training");
+ Choices c(s);require(c.n>1,"tactical position has only one legal choice");
+ Tactic t;t.name=std::move(name);t.preferred.resize(c.n,false);
+ stringstream list(labels);string label;
+ while(getline(list,label,';')){
+  label=trim(label);require(!label.empty(),"empty preferred move");
+  int i=preferred_index(c,label);require(!t.preferred[i],"duplicate preferred move "+label);t.preferred[i]=true;
+ }
+ int count=int(std::count(t.preferred.begin(),t.preferred.end(),true));
+ require(count>0&&count<c.n,"specify at least one but not all legal moves as preferred");
+ for(int i=0;i<c.n;i++){t.names.push_back(tactical_name(c,i));t.branches.push_back(tactic_branches(s,c,i));}
+ return t;
+}
+static vector<Tactic> load_tactics(const string&file){
+ ifstream in(file);require(bool(in),"cannot open tactical positions "+file);
+ vector<Tactic> out;string line,body,name,preferred;bool hasName=false,hasPreferred=false;
+ auto finish=[&](){
+  if(body.empty()&&!hasName&&!hasPreferred)return;
+  string id=hasName?name:"position "+to_string(out.size()+1);
+  try{
+   require(!id.empty(),"empty position name");require(hasPreferred&&!preferred.empty(),"missing preferred=...");
+   istringstream position(body);auto pos=read_position(position);
+   require(pos.search.secs==0&&pos.search.worlds==0,"tactical positions must use zero search");
+   out.push_back(make_tactic(pos.s,id,preferred));
+  }catch(const exception&e){throw runtime_error(file+" ("+id+"): "+e.what());}
+  body.clear();name.clear();preferred.clear();hasName=hasPreferred=false;
+ };
+ while(getline(in,line)){
+  line=trim(line);if(line.empty()){finish();continue;}if(line[0]=='#')continue;
+  auto e=line.find('=');require(e!=string::npos,"expected key=value in "+file+": "+line);
+  string key=trim(line.substr(0,e)),value=trim(line.substr(e+1));
+  if(key=="name"){require(!hasName,"duplicate name in "+file);name=value;hasName=true;}
+  else if(key=="preferred"){require(!hasPreferred,"duplicate preferred in "+file);preferred=value;hasPreferred=true;}
+  else body+=line+"\n";
+ }
+ finish();require(!out.empty(),"no tactical positions in "+file);
+ require(out.size()<=size_t(numeric_limits<int>::max()),"too many tactical positions");return out;
+}
+static bool report_tactics(const Net&n,const vector<Tactic>&positions,double margin){
+ size_t correct=0,passed=0;
+ for(const auto&t:positions){
+  auto rank=tactical_rank(n,t);auto [good,bad]=tactical_pair(t,rank);
+  bool top=t.preferred[rank[0].idx];double gap=double(good.score)-bad.score;
+  bool pass=top&&gap>=margin;correct+=top;passed+=pass;
+  auto i=find_if(rank.begin(),rank.end(),[&](const auto&v){return t.preferred[v.idx];});
+  printf("%s: top=%s; preferred=%s; rank=%zu/%zu; margin=%+.6f; %s\n",
+   t.name.c_str(),t.names[rank[0].idx].c_str(),t.names[good.idx].c_str(),size_t(i-rank.begin()+1),rank.size(),gap,pass?"PASS":"FAIL");
+  for(size_t j=0;j<rank.size();j++){const auto&v=rank[j];
+   printf("  %3zu %.7f %s%s\n",j+1,v.score,t.names[v.idx].c_str(),t.preferred[v.idx]?" *":"");}
+ }
+ printf("positions=%zu correct=%zu margin_pass=%zu required_margin=%.6f\n",positions.size(),correct,passed,margin);
+ return passed==positions.size();
+}
+static void tune(const string&file,const vector<Tactic>&positions,uint64_t steps,double lr,double margin){
+ auto ck=load_checkpoint(file);uint64_t done=0;
+ for(;done<steps;done++){
+  Net g{};bool active=false;
+  for(const auto&t:positions)active=tactical_gradient(ck.net,t,g,margin)||active;
+  if(!active)break;
+  adam(ck,g,int(positions.size()),lr);
+ }
+ if(done)save_checkpoint(file,ck);
+ fprintf(stderr,"tactical-only updates=%llu checkpoint_step=%llu learning_rate=%.8g\n",(unsigned long long)done,(unsigned long long)ck.step,lr);
+ report_tactics(ck.net,positions,margin);
+}
+
 static void solve_file(const char*path,const Net&n){
- ifstream in(path);require(bool(in),"cannot open position file");auto pos=read_position(in);S&s=pos.s;Eval e(n);Choices c(s);auto t=Clock::now();
+ ifstream in;istream* input=&cin;if(string(path)!="-"){in.open(path);require(bool(in),"cannot open position file");input=&in;}
+ auto pos=read_position(*input);S&s=pos.s;Eval e(n);Choices c(s);auto t=Clock::now();
  auto a=search(s,c,e,pos.search,pos.seed);fprintf(stderr,"method=%s latency_ms=%.3f\n",a.method.c_str(),1000*elapsed(t));
  printf("%-7s %-6s %-6s %-7s choice\n","score","win","loss","samples");
  for(size_t k=0;k<a.ranks.size()&&k<6;k++){auto&v=a.ranks[k];int i=v.idx;
@@ -589,6 +757,12 @@ static void selftest(){
    }while(next_permutation(perm.begin(),perm.begin()+3));
    // Round-trip from v2-style input, including pending offers and alternating starts.
    istringstream in(position_text(s));auto pos=read_position(in);observe(pos.s,0,b);check(!memcmp(a.x,b.x,sizeof a.x),"position round trip");
+   if(!last_decision(s)&&g<8){
+    for(int i=0;i<c.n;i++){
+     float value=2.f;for(const auto&ob:tactic_branches(s,c,i))value=min(value,forward(n,ob.x));
+     check(value==prior(s,c,i,e),"tactical branches match greedy scores");
+    }
+   }
    if(last_decision(s)){
     auto exact=exact_last(s,c,e),again=exact_last(w,c,e);check(exact.ranks.size()==again.ranks.size(),"exact size");
     for(size_t i=0;i<exact.ranks.size();i++){
@@ -615,11 +789,15 @@ static void help(){
  puts("Hanamikoji v3 (v2 weights are incompatible)\n"
   "  hana3 train FILE SECONDS [--threads N] [--seed N] [--games N]\n"
   "       [--teacher-worlds N] [--teacher-rate P] [--teacher-candidates N] [--teacher-weight P] [--epsilon P]\n"
+  "       [--positions PATH] [--position-rate P] [--position-margin P] [--learning-rate LR]\n"
   "       SECONDS=0 requires --games; defaults to up to 4 workers. FILE is a full checkpoint.\n"
+  "  hana3 tune FILE POSITIONS [--steps N] [--learning-rate LR] [--position-margin P]\n"
+  "       Tactical-only experiment; stops when all margins pass or the update limit is reached.\n"
+  "  hana3 tactics FILE POSITIONS [--position-margin P] [--require-all]\n"
   "  hana3 arena FILE GAMES MSEC [seed] [--opponent FILE | --random]\n"
   "       [--worlds N] [--candidates N] [--adaptive-gap P] [--csv FILE]\n"
   "       MSEC=0: greedy + exact final; --worlds enables fixed-world search (or caps timed search).\n"
-  "  hana3 position.txt [FILE]  (default checkpoint: net3.bin beside program)\n"
+  "  hana3 position.txt|- [FILE]  (default checkpoint: net3.bin beside program)\n"
   "       position keys: original v2 keys plus worlds, candidates, adaptive_gap, seed.\n"
   "       seconds=0 or omitted: greedy + exact final. Positive seconds: optional paired search.\n"
   "  hana3 selftest\n"
@@ -631,13 +809,30 @@ int main(int argc,char**argv){
   if(cmd=="selftest"){require(argc==2,"selftest takes no arguments");selftest();return 0;}
   auto next=[&](int&i){require(i+1<argc,string("missing value for ")+argv[i]);return string(argv[++i]);};
   if(cmd=="train"){
-   require(argc>=4,"train FILE SECONDS");TrainCfg c;c.secs=number(argv[3],"seconds",0,1e9);c.threads=min(4u,max(1u,thread::hardware_concurrency()));
+   require(argc>=4,"train FILE SECONDS");TrainCfg c;c.secs=number(argv[3],"seconds",0,1e9);c.threads=min(4u,max(1u,thread::hardware_concurrency()));c.position_rate=-1;
    for(int i=4;i<argc;i++){string k=argv[i];
     if(k=="--threads")c.threads=integer(next(i),k,1,256);else if(k=="--seed")c.seed=integer(next(i),k,0,UINT64_MAX);
     else if(k=="--games")c.games=integer(next(i),k,1,UINT64_MAX);else if(k=="--teacher-worlds")c.teacher_worlds=integer(next(i),k,0,200000);
     else if(k=="--teacher-candidates")c.teacher_candidates=integer(next(i),k,2,168);else if(k=="--teacher-rate")c.teacher_rate=number(next(i),k,0,1);
-    else if(k=="--teacher-weight")c.teacher_weight=number(next(i),k,0,1);else if(k=="--epsilon")c.epsilon=number(next(i),k,0,1);else throw runtime_error("unknown argument "+k);}
+    else if(k=="--teacher-weight")c.teacher_weight=number(next(i),k,0,1);else if(k=="--epsilon")c.epsilon=number(next(i),k,0,1);
+    else if(k=="--positions")c.positions=next(i);else if(k=="--position-rate")c.position_rate=number(next(i),k,0,1);
+    else if(k=="--position-margin")c.position_margin=number(next(i),k,1e-6,.5);else if(k=="--learning-rate")c.learning_rate=number(next(i),k,1e-12,1);
+    else throw runtime_error("unknown argument "+k);}
+   if(c.position_rate<0)c.position_rate=c.positions.empty()?0:.01;
+   require(c.position_rate==0||!c.positions.empty(),"--position-rate requires --positions");
    require(c.secs>0||c.games,"supply positive seconds or --games");train(argv[2],c);return 0;
+  }
+  if(cmd=="tune"||cmd=="tactics"){
+   require(argc>=4,cmd+" FILE POSITIONS");double margin=.02,lr=.0001;uint64_t steps=100;bool strict=false;
+   for(int i=4;i<argc;i++){string k=argv[i];
+    if(k=="--position-margin")margin=number(next(i),k,1e-6,.5);
+    else if(cmd=="tune"&&k=="--steps")steps=integer(next(i),k,1,1000000000);
+    else if(cmd=="tune"&&k=="--learning-rate")lr=number(next(i),k,1e-12,1);
+    else if(cmd=="tactics"&&k=="--require-all")strict=true;
+    else throw runtime_error("unknown argument "+k);}
+   auto positions=load_tactics(argv[3]);
+   if(cmd=="tune"){tune(argv[2],positions,steps,lr,margin);return 0;}
+   auto ck=load_checkpoint(argv[2]);bool passed=report_tactics(ck.net,positions,margin);return strict&&!passed?2:0;
   }
   if(cmd=="arena"){
    require(argc>=5,"arena FILE GAMES MSEC [seed]");ArenaCfg c;c.games=integer(argv[3],"games",1,10000000);c.search.secs=number(argv[4],"msec",0,3600000)/1000;

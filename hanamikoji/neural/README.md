@@ -64,3 +64,57 @@ node neural/position.cjs '5.9AAAADgAAAAVa7gEPA4S1BOQvGHyfAdIPQyEQIqqHps' 4 > mov
 ~~~
 
 The move number follows the webapp (1–8 per round); the default is round 1. Use `--round 2` for a later round or `--response` for the choice following a Gift or Competition. The utility exports the position **before** the selected decision, automatically from the acting player's perspective. It also supports the current decision in an unfinished game. Only the observation is exported, with no opponent-private cards, future draws, or recorded move; `seconds=0` uses the normal greedy/exact-final policy. The native format retains its existing `my_bank` and `bank` spellings for Secret. Output is written to stdout; errors go to stderr. Run `node neural/position-test.cjs` for the exporter regression tests.
+
+
+## Targeted learning (native trainer only)
+
+Rebuild the native executable from the hanamikoji directory (no WASM rebuild needed):
+
+~~~sh
+g++ -std=c++17 -O3 -ffp-contract=off -pthread neural/hana3.cpp -o neural/hana3
+./neural/hana3 selftest
+node neural/position-test.cjs
+node neural/tactics-test.cjs
+~~~
+
+Evaluate a position without an intermediate file:
+
+~~~sh
+node neural/position.cjs '5.9AAAADgAAAAVa7gEPA4S1BOQvGHyfAdIPQyEQIqqHps' 4 | ./neural/hana3 - net3-1.3m.bin
+~~~
+
+The curated dataset, neural/tactics.txt, contains blank-line-separated native position records with optional name= and required preferred= fields. The first entry is the actual round 1 move 4 regression (Secret 3B). Multiple acceptable moves can be separated by semicolons. Preferred moves are checked for legality; use secret, trade-off, gift, competition (pairs separated by |), or take for a response. Legacy bank, discard and comp spellings are accepted. Use an observation, not the actual opponent's hand or the actual future draws. Currently only non-final decisions with at least two legal choices and at least one nonpreferred choice are supported: final decisions use a different, exact-enumeration policy.
+
+Add a position from a game code using the exporter (this example would duplicate the existing first entry, so substitute a new game/move):
+
+~~~sh
+node neural/position.cjs GAME_CODE 4 --round 1 --preferred 'secret 3B' --name 'Defense example' >> neural/tactics.txt
+~~~
+
+Inspect the full greedy ranking and score margin for every position; asterisks mark acceptable moves. The margin is the best acceptable score minus the best alternative score. The default required margin is 0.02; --require-all exits with status 2 if any position misses it.
+
+~~~sh
+./neural/hana3 tactics net3-1.3m.bin neural/tactics.txt
+~~~
+
+**Experiment A: tactical-only fine-tuning.** Copy your full original checkpoint (including optimizer state). This command applies up to 100 Adam updates using the curated positions alone, stopping early when all margins pass. It modifies only the copied checkpoint and does not export/deploy weights.
+
+~~~sh
+cp net3-1.3m.bin net3-tactics.bin
+./neural/hana3 tune net3-tactics.bin neural/tactics.txt \
+  --steps 100 --learning-rate 0.0001 --position-margin 0.02
+./neural/hana3 tactics net3-tactics.bin neural/tactics.txt
+~~~
+
+**Experiment B: mixed self-play.** Start from another copy of the baseline. Each ordinary TD or auxiliary teacher gradient slot is independently replaced by a uniformly sampled curated position with probability --position-rate (0–1, default 0.01 when --positions is supplied, otherwise 0). The trainer reports actual sample counts and how many tactical slots needed a correction. A rate of 1 uses only tactical gradients but still generates the self-play games for scheduling; tune is more efficient for pure tactical training. A fixed --learning-rate overrides the existing schedule; omitting it keeps the schedule. The preference loss is on the logits of the best acceptable move and strongest competing move, including the worst-response afterstate for offers; it contributes no gradient once the probability-score margin is satisfied. It does not label a preferred move as a guaranteed win.
+
+~~~sh
+cp net3-1.3m.bin net3-mixed.bin
+./neural/hana3 train net3-mixed.bin 0 --games 10000 --threads 4 \
+  --positions neural/tactics.txt --position-rate 0.01 \
+  --learning-rate 0.0001 --position-margin 0.02
+./neural/hana3 tactics net3-mixed.bin neural/tactics.txt
+./neural/hana3 arena net3-mixed.bin 2000 0 20261223 --opponent net3-1.3m.bin
+~~~
+
+Passing the training positions measures fit, not generalization; use a separate held-out tactical file and paired independent arena seeds before deciding whether to export new weights. These commands do not change the existing browser model or gameplay. A full checkpoint is needed for training; inference-only net3-weights.js cannot directly resume Adam.

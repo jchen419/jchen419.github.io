@@ -10,6 +10,10 @@ const expected=[
 ].join("\n");
 assert.equal(positionFromGame(game,4),expected);
 assert.equal(main([game,"4"]),expected);
+assert.equal(main([game,"4","--preferred","secret 3B","--name","Move 4"]),
+  "\nname=Move 4\npreferred=secret 3B\n"+expected+"\n");
+assert.throws(()=>main([game,"4","--name","x"]),/requires --preferred/);
+assert.throws(()=>main([game,"4","--preferred","secret 3B\nhand=5"]),/Invalid value/);
 const reply=[
   "hand=3B","my_table=3A 3A 5 5 5","opp_table=3A 5 5 2C 4",
   "my_bank=","my_discard=","my_used=gift comp","opp_used=gift","my_markers=",

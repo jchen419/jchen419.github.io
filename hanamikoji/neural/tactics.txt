@@ -1,0 +1,16 @@
+# v0.6 vs v0.5, round 1 move 4; unique non-losing move in actual-deal minimax.
+# 5.9AAAADgAAAAVa7gEPA4S1BOQvGHyfAdIPQyEQIqqHps
+name=R1 M4: defend 3B against eight locked points
+preferred=secret 3B
+hand=3B 2B 4 4 3B
+my_table=3A 5 5 2C 4
+opp_table=3A 3A 5 5 5
+my_bank=
+my_discard=
+my_used=gift
+opp_used=gift comp
+my_markers=
+opp_markers=
+offer=
+seconds=0
+
