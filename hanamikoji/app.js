@@ -175,30 +175,51 @@
     if(opts.click){n.type="button";n.setAttribute("aria-label",description+" card");n.setAttribute("aria-pressed",String(!!opts.selected));n.disabled=!!opts.disabled;n.addEventListener("click",opts.click);}
     return n;
   }
-  const show=(id,yes)=>{$(id).hidden=!yes;};
+  const setText=(n,value)=>{value=String(value);if(n.textContent!==value)n.textContent=value;};
+  const setTitle=(n,value)=>{if(n.title!==value)n.title=value;};
+  const setAttr=(n,k,value)=>{value=String(value);if(n.getAttribute(k)!==value)n.setAttribute(k,value);};
+  const setPhase=(n,phase)=>{if(n.dataset.phase!==phase)n.dataset.phase=phase;};
+  const show=(id,yes)=>{const n=$(id);if(n.hidden!==!yes)n.hidden=!yes;};
+  // Stamps describe displayed content, including its visibility, not the
+  // underlying hidden deal. Build a region only when its presentation changes.
+  const contentStamps=new WeakMap();
+  function renderChildren(box,stamp,build){
+    if(sameStamp(contentStamps.get(box),stamp))return;
+    box.replaceChildren(...build());contentStamps.set(box,stamp);
+  }
+  function renderSlots(id,count){
+    renderChildren($(id),["arrival",count],()=>Array.from({length:count},()=>arrivalSlot()));
+  }
   function clearSelection(){selected=[];}
-  function replaceWithCards(id,cards){const box=$(id);box.replaceChildren();if(!cards.length)box.append(el("span","empty","—"));else cards.forEach(c=>box.append(card(c,{mini:true})));}
+  function replaceWithCards(id,cards){
+    renderChildren($(id),["faces",...cards],()=>cards.length?cards.map(c=>card(c,{mini:true})):[el("span","empty","—")]);
+  }
+  function hiddenCard(description,mini=false){
+    const back=el("span","card"+(mini?" mini":"")+" back");
+    back.title=description;back.setAttribute("role","img");back.setAttribute("aria-label",description);
+    return back;
+  }
   function replaceWithBacks(id,count,description){
-    const box=$(id);box.replaceChildren();
-    if(!count)box.append(el("span","empty","—"));
-    for(let i=0;i<count;i++){
-      const back=el("span","card mini back");
-      back.title=description;back.setAttribute("role","img");back.setAttribute("aria-label",description);
-      box.append(back);
-    }
+    renderChildren($(id),["backs",count,description],()=>count?Array.from({length:count},()=>hiddenCard(description,true)):[el("span","empty","—")]);
   }
   function renderScore(id,v,p){
     const box=$(id),s=v.scores[p],label=scoreText(v,p);
-    box.title=label;box.setAttribute("aria-label",label);
-    const group=el("span","score-group"),favor=el("span","favor-score"),icon=el("span","score-blossom");
-    icon.setAttribute("aria-hidden","true");favor.append(icon,el("b","",String(s.favors)));
-    const rule=el("span","score-rule");rule.setAttribute("aria-hidden","true");
-    group.append(favor,rule,el("span","points-score",String(s.points)));box.replaceChildren(group);
+    setTitle(box,label);setAttr(box,"aria-label",label);
+    renderChildren(box,[s.favors,s.points],()=>{
+      const group=el("span","score-group"),favor=el("span","favor-score"),icon=el("span","score-blossom");
+      icon.setAttribute("aria-hidden","true");favor.append(icon,el("b","",String(s.favors)));
+      const rule=el("span","score-rule");rule.setAttribute("aria-hidden","true");
+      group.append(favor,rule,el("span","points-score",String(s.points)));return [group];
+    });
+  }
+  function updateMarker(m,o){
+    const cls="favor"+(o===0?" you":o===1?" bot":"");
+    if(m.className!==cls)m.className=cls;
+    setTitle(m,"Victory marker: "+(o===null?"neutral":name(o).toLowerCase()));
+    setAttr(m,"aria-label",m.title);
   }
   function marker(o){
-    const m=el("span","favor"+(o===0?" you":o===1?" bot":""));
-    m.title="Victory marker: "+(o===null?"neutral":name(o).toLowerCase());
-    m.setAttribute("role","img");m.setAttribute("aria-label",m.title);return m;
+    const m=el("span");m.setAttribute("role","img");updateMarker(m,o);return m;
   }
   function counter(index){
     const n=el("span","counter");
@@ -207,71 +228,69 @@
     n.setAttribute("role","img");n.setAttribute("aria-label",n.title);
     return n;
   }
-  function countRow(count,index){
-    const n=el("div","row-count");
+  function updateCountRow(n,count,index){
+    if(n.children.length===count)return;
     n.style.setProperty("--share",(100/Math.max(1,count))+"%");
     n.style.setProperty("--overlap-offset",(3*Math.max(0,count-1)/Math.max(1,count))+"px");
-    // One matching numbered token for each face-up item; no zero indicator.
-    for(let i=0;i<count;i++){
-      const c=counter(index);c.setAttribute("aria-hidden","true");n.append(c);
-    }
-    return n;
+    // Keep the unaffected rows and retain the existing tokens where possible.
+    const items=Array.from(n.children).slice(0,count);
+    while(items.length<count){const c=counter(index);c.setAttribute("aria-hidden","true");items.push(c);}
+    n.replaceChildren(...items);
+  }
+  function countRow(count,index){
+    const n=el("div","row-count");updateCountRow(n,count,index);return n;
   }
   function arrivalSlot(departing=false){const n=el("span",departing===true?"card departure-slot":"card arrival-slot");n.setAttribute("aria-hidden","true");return n;}
-  function handWithArrival(ids,draw,p,make){
+  function handWithArrival(box,ids,draw,p,kind,make){
     const slot=draw?.player===p?draw.id:null;
     // Reserve the exact sorted position, but do not paint or expose the drawn ID.
-    const order=slot===null?ids.slice():ids.concat(slot);
-    return order.sort((a,b)=>a-b).map(id=>id===slot?arrivalSlot():make(id));
+    const order=(slot===null?ids.slice():ids.concat(slot)).sort((a,b)=>a-b);
+    renderChildren(box,[kind,...order.map(id=>id===slot?null:id)],()=>order.map(id=>id===slot?arrivalSlot():make(id)));
   }
   function renderDeck(v){
-    // Preserve the stored shuffle and draw order. Present the separately
-    // stored removed card as the bottom of the deck, including in spectator
-    // mode and historical positions before the actual reveal.
-    $("deck").textContent=v.deckSize+1;
-    const box=$("unused");box.replaceChildren();
+    setText($("deck"),v.deckSize+1);
     const revealed=v.revealedUnused!==null&&v.revealedUnused!==undefined;
-    // The number and the revealed suit occupy the same fixed status slot.
-    show("deck",!revealed);
-    show("unused",revealed);
-    if(revealed){
+    show("deck",!revealed);show("unused",revealed);
+    renderChildren($("unused"),[revealed?E.suitOf(v.revealedUnused):null],()=>{
+      if(!revealed)return [];
       const n=counter(E.suitOf(v.revealedUnused));
-      n.title="Unused card: "+n.title;n.setAttribute("aria-label",n.title);box.append(n);
-    }
+      n.title="Unused card: "+n.title;n.setAttribute("aria-label",n.title);return [n];
+    });
   }
   function renderBoard(v,position=state,draw=null,frame=null){
     // Use the displayed phase, not the authoritative state: the full rows
     // remain available until the scoring animation reaches its reveal.
-    $("board-panel").dataset.phase=v.phase;
-    document.title="Hanamikoji · "+(online?(online.mode==="live"?"Online (live)":"Online (turn links)"):localTwo()?"Local 2-player":spectator()?"v"+players[0]+" vs. v"+players[1]:"Bot v"+players[1]);
-    $("bottom-name").textContent=name(0);$("top-name").textContent=name(1);
+    setPhase($("board-panel"),v.phase);
+    setTitle(document,"Hanamikoji · "+(online?(online.mode==="live"?"Online (live)":"Online (turn links)"):localTwo()?"Local 2-player":spectator()?"v"+players[0]+" vs. v"+players[1]:"Bot v"+players[1]));
+    setText($("bottom-name"),name(0));setText($("top-name"),name(1));
     const provenance=neuralSummary();
-    $("bot-version").textContent=isBot(1^viewer)?"· v"+shownBotVersion(1^viewer,provenance):online?"· Human":"";
-    $("bot-version").title=botVersionTitle(1^viewer,provenance);
-    $("human-version").textContent=isBot(viewer)?"· v"+shownBotVersion(viewer,provenance):"";
-    $("human-version").title=isBot(viewer)?botVersionTitle(viewer,provenance):"";
-    $("round").textContent=v.round;renderDeck(v);
+    setText($("bot-version"),isBot(1^viewer)?"· v"+shownBotVersion(1^viewer,provenance):online?"· Human":"");
+    setTitle($("bot-version"),botVersionTitle(1^viewer,provenance));
+    setText($("human-version"),isBot(viewer)?"· v"+shownBotVersion(viewer,provenance):"");
+    setTitle($("human-version"),isBot(viewer)?botVersionTitle(viewer,provenance):"");
+    setText($("round"),v.round);renderDeck(v);
     const score=Save.matchScore(seriesBefore(),frame||v.phase==="gameOver"?state:null);
     for(const [id,p] of [["bot-match-score",1],["human-match-score",0]]){
-      const node=$(id),wins=score[p^viewer];node.textContent="("+wins+")";node.title=name(p)+" · "+wins+" game"+(wins===1?"":"s")+" won in this series";node.setAttribute("aria-label",node.title);
+      const node=$(id),wins=score[p^viewer];setText(node,"("+wins+")");setTitle(node,name(p)+" · "+wins+" game"+(wins===1?"":"s")+" won in this series");setAttr(node,"aria-label",node.title);
     }
     const upper=$("spectator-hand"),visible=frame?frame.bot?.hand:spectator()?E.view(position,1).hand:null;
-    // Both player areas stay mounted in every mode and at round end.
     show("spectator-hand",true);
-    upper.setAttribute("aria-label",name(1)+" hand ("+v.handSizes[1]+")");
-    if(visible)upper.replaceChildren(...handWithArrival(visible,draw,1^viewer,id=>card(id)));
+    setAttr(upper,"aria-label",name(1)+" hand ("+v.handSizes[1]+")");
+    if(visible)handWithArrival(upper,visible,draw,1^viewer,"visible",id=>card(id));
     else{
-      replayCards("spectator-hand",null,v.handSizes[1],"Hidden opponent card");
-      if(draw?.player===(1^viewer))upper.append(arrivalSlot());
+      const arrival=draw?.player===(1^viewer);
+      renderChildren(upper,["hidden",v.handSizes[1],arrival],()=>{
+        const backs=Array.from({length:v.handSizes[1]},()=>hiddenCard("Hidden opponent card"));
+        if(arrival)backs.push(arrivalSlot());return backs;
+      });
     }
     renderScore("bot-score",v,1);renderScore("human-score",v,0);
-    $("bot-actions").replaceChildren(...actionMarkers(v,1));
-    $("board").replaceChildren(...boardColumns(v));
-    $("hand-name").textContent=name(0)==="You"?"Your hand":name(0)+" hand";
+    renderActions(v,1);
+    updateBoardColumns(v);
+    setText($("hand-name"),name(0)==="You"?"Your hand":name(0)+" hand");
     for(const [id,p,label] of [["secret",0,"Secret"],["discards",0,"Discards"],["bot-secret",1,"Secret"],["bot-discards",1,"Discards"]]){
-      $(id+"-label").textContent=label;
-      $(id+"-label").title=name(p)+" · "+label;
-      $(id).setAttribute("aria-label",name(p)+" "+label.toLowerCase());
+      setText($(id+"-label"),label);setTitle($(id+"-label"),name(p)+" · "+label);
+      setAttr($(id),"aria-label",name(p)+" "+label.toLowerCase());
     }
   }
   function actionMarkers(v,p,ready=null,pulse=false){
@@ -294,18 +313,26 @@
       return m;
     });
   }
-  function boardColumns(v){
-    const own=E.counts(v.table[0]),opp=E.counts(v.table[1]);
-    return E.suits.map((s,i)=>{
+  function renderActions(v,p,ready=null,pulse=false){
+    renderChildren($(p===0?"actions":"bot-actions"),[ready,ready!==null&&pulse,...v.used[p]],()=>actionMarkers(v,p,ready,pulse));
+  }
+  function updateBoardColumns(v){
+    const board=$("board"),own=E.counts(v.table[0]),opp=E.counts(v.table[1]);
+    // Keep the immutable portrait artwork and markers mounted, even while
+    // moving between replay frames or revealing one suit at a time.
+    if(!board.children.length)board.replaceChildren(...E.suits.map((s,i)=>{
       const col=el("div","suit-column"),tile=el("div","suit-tile");
-      paint(tile,i);
-      tile.title=s.value+" · "+itemNames[i];
+      paint(tile,i);tile.title=s.value+" · "+itemNames[i];
       tile.append(marker(v.owners[i]));
       col.append(countRow(opp[i],i),tile,countRow(own[i],i));
-      col.setAttribute("role","group");
-      col.setAttribute("aria-label",itemNames[i]+" ("+s.value+"): "+name(1)+" "+opp[i]+", "+name(0)+" "+own[i]+", Victory marker: "+(v.owners[i]===null?"neutral":name(v.owners[i])));
-      return col;
-    });
+      col.setAttribute("role","group");return col;
+    }));
+    for(let i=0;i<E.suits.length;i++){
+      const col=board.children[i];
+      updateCountRow(col.children[0],opp[i],i);updateCountRow(col.children[2],own[i],i);
+      updateMarker(col.children[1].children[0],v.owners[i]);
+      setAttr(col,"aria-label",itemNames[i]+" ("+E.suits[i].value+"): "+name(1)+" "+opp[i]+", "+name(0)+" "+own[i]+", Victory marker: "+(v.owners[i]===null?"neutral":name(v.owners[i])));
+    }
   }
   function renderAction(v,draw=null,review=false){
     const allowed=!review&&canPlay()&&!privacyLocked()&&players[viewer]==="local",forced=allowed&&forcedFinal(v),canAct=allowed&&v.phase==="act"&&v.turn===0&&!forced;
@@ -314,28 +341,37 @@
     const canChoose=allowed&&v.phase==="choose"&&v.pending.actor===1;
     const tutorial=!tutorialSeen&&(canAct||canChoose);
     $("status").classList.toggle("tutorial-status",tutorial);
-    $("actions").replaceChildren(...actionMarkers(v,0,canAct?ready:null,tutorial));
-    $("hand").setAttribute("aria-label",name(0)+" hand ("+v.hand.length+")");
-    $("hand").replaceChildren(...handWithArrival(v.hand,draw,viewer,id=>{
+    renderActions(v,0,canAct?ready:null,tutorial);
+    const hand=$("hand");
+    setAttr(hand,"aria-label",name(0)+" hand ("+v.hand.length+")");
+    handWithArrival(hand,v.hand,draw,viewer,review?"review":"live",id=>{
       if(review)return card(id);
-      const index=selected.indexOf(id),marked=canAct&&index>=0;
-      return card(id,{selected:marked,disabled:!canAct||(!marked&&selected.length>=limit),badge:marked&&selected.length===4?(index<2?"A":"B"):null,click:event=>{
+      return card(id,{click:()=>{
         if(replayAt||!canPlay()||privacyLocked()||players[viewer]!=="local")return;
         const next=selection.toggle(ownView(),selected,id);
         if(next===selected)return;
-        const focused=document.activeElement===event.currentTarget;
         selected=next;render();
-        if(focused)$("hand").querySelector?.('[data-card-id="'+id+'"]')?.focus({preventScroll:true});
       }});
-    }));
-    $("hint").textContent=forced?"Playing final "+E.actions[forced.action].name+"…":tutorial&&canChoose?(v.pending.action===3?"Choose one card":"Choose one pair"):!canAct?"":!selected.length?"Select cards, then an action.":ready===4?"Pairs A and B · tap Competition":ready?"Tap "+E.actions[ready].name:"Select or deselect cards.";
+    });
+    if(!review)for(const n of hand.children){
+      if(n.dataset.cardId===undefined)continue;
+      const index=selected.indexOf(Number(n.dataset.cardId)),marked=canAct&&index>=0,
+        badge=marked&&selected.length===4?(index<2?"A":"B"):null;
+      const cls="card"+(marked?" selected":"")+(badge?" pair-"+badge.toLowerCase():"");
+      if(n.className!==cls)n.className=cls;
+      setAttr(n,"aria-pressed",marked);
+      const disabled=!canAct||(!marked&&selected.length>=limit);
+      if(n.disabled!==disabled)n.disabled=disabled;
+      renderChildren(n,[badge],()=>badge?[el("span","badge",badge)]:[]);
+    }
+    setText($("hint"),forced?"Playing final "+E.actions[forced.action].name+"…":tutorial&&canChoose?(v.pending.action===3?"Choose one card":"Choose one pair"):!canAct?"":!selected.length?"Select cards, then an action.":ready===4?"Pairs A and B · tap Competition":ready?"Tap "+E.actions[ready].name:"Select or deselect cards.");
   }
   let choiceSide=0;
   function renderChoice(v,offerStage=null,caption="",review=false){
     const maskOffer=offerStage==="arriving"||offerStage==="departing";
     const box=$("choice-panel");
     show("choice-panel",v.phase==="choose");
-    if(v.phase!=="choose"){box.replaceChildren();return;}
+    if(v.phase!=="choose"){renderChildren(box,["none"],()=>[]);return;}
     const side=v.pending.actor;
     if(choiceSide!==side){
       $(choiceSide===1?"upper-offer":"lower-offer").replaceChildren();
@@ -343,18 +379,21 @@
       choiceSide=side;
     }
     const human=!review&&side===1&&players[viewer]==="local"&&!privacyLocked(),gift=v.pending.action===3;
-    box.setAttribute("role","group");box.setAttribute("aria-label",name(side)+" offered "+E.actions[v.pending.action].name);
-    // The status bar already says who chooses. Keep only the choices visible
-    // here; accessible labels preserve the action and response instructions.
-    box.replaceChildren(el("h2","offer-caption",maskOffer?caption:human?(gift?"Choose one card":"Choose one pair"):name(side)+" offered"),el("p","offer-caption",maskOffer?"":human?"Keep your choice; opponent gets the rest.":name(1-side)+" to choose."));
+    setAttr(box,"role","group");setAttr(box,"aria-label",name(side)+" offered "+E.actions[v.pending.action].name);
+    const enabled=human&&canPlay();
+    // Public choices only; masked animation stages retain their placeholders.
+    renderChildren(box,[side,review,human,enabled,offerStage,maskOffer?caption:"",name(side),name(1-side),v.pending.action,...v.pending.groups.flat()],()=>{
+    const heading=el("h2","offer-caption",maskOffer?caption:human?(gift?"Choose one card":"Choose one pair"):name(side)+" offered");
+    const detail=el("p","offer-caption",maskOffer?"":human?"Keep your choice; opponent gets the rest.":name(1-side)+" to choose.");
     const grid=el("div","offer-grid");
     grid.dataset.action=String(v.pending.action);
     v.pending.groups.forEach((g,i)=>{
-      const b=el(review?"div":"button","offer-group");if(!review){b.type="button";b.disabled=!human||!canPlay();}b.append(el("span","offer-caption",gift?"Card "+(i+1):"Pair "+String.fromCharCode(65+i)));b.setAttribute("aria-label",(human?"Take ":"")+(gift?"card ":"pair ")+(gift?i+1:String.fromCharCode(65+i))+(maskOffer?"":" · "+g.map(id=>E.suits[E.suitOf(id)].label).join(", ")));
+      const b=el(review?"div":"button","offer-group");if(!review){b.type="button";b.disabled=!enabled;}b.append(el("span","offer-caption",gift?"Card "+(i+1):"Pair "+String.fromCharCode(65+i)));b.setAttribute("aria-label",(human?"Take ":"")+(gift?"card ":"pair ")+(gift?i+1:String.fromCharCode(65+i))+(maskOffer?"":" · "+g.map(id=>E.suits[E.suitOf(id)].label).join(", ")));
       const cards=el("span","offer-cards");g.forEach(id=>cards.append(maskOffer?arrivalSlot(offerStage==="departing"):card(id)));b.append(cards);
       if(!review)b.addEventListener("click",()=>{if(replayAt||!canPlay()||players[viewer]!=="local"||state.phase!=="choose"||state.pending.actor===viewer)return;commitChoice(viewer,i);});grid.append(b);
     });
-    box.append(grid);
+    return [heading,detail,grid];
+    });
   }
   function advanceRound(continuous=false){
     if(replayAt||state.phase!=="roundEnd"||!canPlay()||online&&Online.nextActor(state)!==0)return;
@@ -373,20 +412,22 @@
   function renderResult(v,review=false){
     const ended=v.phase==="gameOver"||v.phase==="roundEnd",s=$("result-panel");
     show("result-panel",ended&&!review);
-    if(!ended||review){s.replaceChildren();return;}
+    if(!ended||review){renderChildren(s,["none"],()=>[]);return;}
     const over=v.phase==="gameOver";
-    s.replaceChildren();
     const waiting=online&&!over&&Online.nextActor(state)!==0,manualGuest=over&&online?.mode==="links"&&online.seat===1;
     const liveRematch=over&&online?.mode==="live",requested=liveRematch&&rematchPending!==null,invited=liveRematch&&remoteRematchPending!==null;
     const rematchLabel=manualGuest?"Waiting for host":requested?(invited?"Starting rematch…":"Waiting for opponent…"):invited?"Accept rematch":"Play again";
-    const b=el("button","primary",over?rematchLabel:waiting?"Waiting for opponent":localTwo()&&viewerConfirmed&&viewer===1-state.starter?seatName(viewer)+" — start next round":"Next round");b.type="button";
-    b.disabled=over&&online?!!joining||animating||manualGuest||rematchPending!==null:!canPlay()||!!waiting;
+    const label=over?rematchLabel:waiting?"Waiting for opponent":localTwo()&&viewerConfirmed&&viewer===1-state.starter?seatName(viewer)+" — start next round":"Next round";
+    const disabled=over&&online?!!joining||animating||manualGuest||rematchPending!==null:!canPlay()||!!waiting;
+    renderChildren(s,[over,label,disabled,manualGuest],()=>{
+    const b=el("button","primary",label);b.type="button";b.disabled=disabled;
     if(manualGuest)b.title="The host starts the rematch and sends its next turn link.";
     if(over&&!b.disabled){
       b.setAttribute("aria-keyshortcuts","Space");
       b.title=rematchLabel+" (Space)";
     }
-    b.addEventListener("click",()=>{if(over)playAgain();else advanceRound();});s.append(b);
+    b.addEventListener("click",()=>{if(over)playAgain();else advanceRound();});return [b];
+    });
   }
   function historyEntry(e,v,plain=false,other=null){
     const line=el("li","");
@@ -582,13 +623,6 @@
     }
     return active;
   }
-  function replayCards(id,ids,count,description){
-    const box=$(id);box.replaceChildren();
-    if(ids)ids.slice().sort((a,b)=>a-b).forEach(c=>box.append(card(c)));
-    else for(let i=0;i<count;i++){
-      const n=el("span","card back");n.setAttribute("role","img");n.setAttribute("aria-label",description);n.title=description;box.append(n);
-    }
-  }
   function updateAnalysis(at,frame){
     if(!at||!frame||privacyLocked())return;
     const stamp=[...reviewStamp(),at.round,at.step];
@@ -610,7 +644,7 @@
     $("status").title=inVariation()?"Potential actual-deal continuation; recorded game unchanged.":"Read-only historical position.";
     $("replay-live").textContent=inVariation()?"Recorded →":"Live →";$("replay-live").title=inVariation()?"Return to recorded decision":"Return to latest position (End)";
     show("replay-live",true);show("spectator-controls",false);
-    $("play-area").dataset.phase=v.phase;
+    setPhase($("play-area"),v.phase);
     renderBoard(v,null,null,frame);renderAction(v,null,true);renderChoice(v,null,"",true);renderResult(v,true);
     replaceWithCards("secret",v.secret);replaceWithCards("discards",v.discard);
     const os=v.revealedSecrets?v.revealedSecrets[1]:b?b.secret:null,od=v.revealedDiscards?v.revealedDiscards[1]:b?b.discard:null;
@@ -681,23 +715,29 @@
       if(!d.open&&!document.querySelector("dialog[open]"))d.showModal();
     }else if(d.open)d.close();
   }
-  function showSvg(id,yes){if(yes)$(id).removeAttribute("hidden");else $(id).setAttribute("hidden","");}
+  function showSvg(id,yes){
+    const n=$(id),hidden=n.getAttribute("hidden")!==null;
+    if(yes&&hidden)n.removeAttribute("hidden");else if(!yes&&!hidden)n.setAttribute("hidden","");
+  }
   function renderPlayback(){
     show("spectator-controls",spectator()&&!replayAt);
-    $("animation-toggle").setAttribute("aria-pressed",String(animations));
-    $("actions").dataset.tutorialMotion=animations?"on":"off";
-    $("animation-toggle").title=(animations?"Disable animations":"Enable animations")+" (A)";
+    setAttr($("animation-toggle"),"aria-pressed",animations);
+    const motion=animations?"on":"off";
+    if($("actions").dataset.tutorialMotion!==motion)$("actions").dataset.tutorialMotion=motion;
+    setTitle($("animation-toggle"),(animations?"Disable animations":"Enable animations")+" (A)");
     showSvg("animation-slash",!animations);
     const nextRound=state.phase==="roundEnd"&&!animating,nextGame=state.phase==="gameOver"&&!animating;
-    $("playback-toggle").disabled=actor()===null&&(animating?paused:!(nextRound||nextGame));
+    const toggle=$("playback-toggle"),toggleDisabled=actor()===null&&(animating?paused:!(nextRound||nextGame));
+    if(toggle.disabled!==toggleDisabled)toggle.disabled=toggleDisabled;
     const playbackLabel=nextGame?"Play again":nextRound?"Play next round":paused?"Play":"Pause";
-    $("playback-toggle").title=playbackLabel+" (Space)";
-    $("playback-label").textContent=paused?"Play":"Pause";
-    $("playback-toggle").setAttribute("aria-label",playbackLabel);
+    setTitle(toggle,playbackLabel+" (Space)");
+    setText($("playback-label"),paused?"Play":"Pause");
+    setAttr(toggle,"aria-label",playbackLabel);
     showSvg("playback-play",paused);showSvg("playback-pause",!paused);
-    $("playback-step").disabled=!paused||stepPending||animating||actor()===null&&!nextRound;
-    $("playback-step").title=(nextRound?"Deal next round":"Step one decision")+" (N)";
-    $("playback-step").setAttribute("aria-label",nextRound?"Deal next round":"Step one decision");
+    const step=$("playback-step"),stepDisabled=!paused||stepPending||animating||actor()===null&&!nextRound;
+    if(step.disabled!==stepDisabled)step.disabled=stepDisabled;
+    setTitle(step,(nextRound?"Deal next round":"Step one decision")+" (N)");
+    setAttr(step,"aria-label",nextRound?"Deal next round":"Step one decision");
   }
   function savePosition(){
     const changed=replay.record(state);
@@ -729,36 +769,32 @@
     if(online&&online.mode==="links"&&Online.nextActor(position)===1)status="Send turn link";
     if(stage)status=stage.caption;
     show("replay-live",false);$("replay-live").textContent="Live →";$("replay-live").title="Return to latest position (End)";
-    $("status").textContent=status+(!lastSaved?" · Not saved":restoreIssue?" · Previous save unavailable":"");
+    const statusSuffix=!lastSaved?" · Not saved":restoreIssue?" · Previous save unavailable":"";
     $("status").title=!lastSaved?"Browser storage unavailable; a reload may lose this match.":restoreIssue?"The previous match could not be restored.":v.phase==="roundEnd"?"Victory markers carry over to the next round.":"";
     restoreIssue=false;
-    $("play-area").dataset.phase=v.phase;
+    setPhase($("play-area"),v.phase);
     if(!stage)renderOnline();
     renderPlayback();
     renderBoard(v,position,stage?.draw);renderAction(v,stage?.draw);renderChoice(v,stage?.offerStage,stage?.caption);renderResult(v);
     if(!stage&&!locked&&!spectator()&&$("hint").textContent&&(status==="Your turn"||localTwo())){
-      $("status").textContent=(localTwo()?name(0)+" · ":"")+$("hint").textContent+(!lastSaved?" · Not saved":"");
-    }
-    if(locked){
-      resetHistory();
-      replaceWithBacks("secret",raw.secretSizes[0],"Hidden secret");
-      replaceWithBacks("discards",raw.discardSizes[0],"Hidden discards");
-      $("export-text").value="";
-    }else{replaceWithCards("secret",v.secret);replaceWithCards("discards",v.discard);}
+      setText($("status"),(localTwo()?name(0)+" · ":"")+$("hint").textContent+(!lastSaved?" · Not saved":""));
+    }else setText($("status"),status+statusSuffix);
+    if(locked){resetHistory();$("export-text").value="";}
     const other=spectator()?E.view(position,1):null;
-    if(v.revealedSecrets||other)replaceWithCards("bot-secret",v.revealedSecrets?v.revealedSecrets[1]:other.secret);
-    else replaceWithBacks("bot-secret",v.secretSizes[1],"Opponent's unrevealed secret");
-    if(v.revealedDiscards||other)replaceWithCards("bot-discards",v.revealedDiscards?v.revealedDiscards[1]:other.discard);
-    else replaceWithBacks("bot-discards",v.discardSizes[1],"Opponent's face-down discard");
-    if(stage?.maskSecrets){
-      $("secret").replaceChildren(...v.secret.map(()=>arrivalSlot()));
-      $("bot-secret").replaceChildren(...Array.from({length:v.secretSizes[1]},arrivalSlot));
-    }
-    // Empty piles have no measurable contents. Reserve one anonymous,
-    // card-sized destination per incoming card before measuring the flight.
-    if(stage?.pileArrival){
-      const {id,count}=stage.pileArrival;
-      $(id).replaceChildren(...Array.from({length:count},()=>arrivalSlot()));
+    // Select the actual displayed pile state once rather than first painting
+    // its contents and then replacing them with animation placeholders.
+    for(const [id,p,secret] of [["secret",0,true],["discards",0,false],["bot-secret",1,true],["bot-discards",1,false]]){
+      const count=(secret?raw.secretSizes:raw.discardSizes)[p];
+      if(stage?.pileArrival?.id===id){renderSlots(id,stage.pileArrival.count);continue;}
+      if(stage?.maskSecrets&&secret){renderSlots(id,p===0?v.secret.length:v.secretSizes[1]);continue;}
+      if(p===0){
+        if(locked)replaceWithBacks(id,count,secret?"Hidden secret":"Hidden discards");
+        else replaceWithCards(id,secret?v.secret:v.discard);
+      }else{
+        const revealed=secret?v.revealedSecrets:v.revealedDiscards;
+        if(revealed||other)replaceWithCards(id,revealed?revealed[1]:secret?other.secret:other.discard);
+        else replaceWithBacks(id,count,secret?"Opponent's unrevealed secret":"Opponent's face-down discard");
+      }
     }
     if(!stage){
       renderHistory(v);
@@ -791,12 +827,24 @@
       if(acting)commitMove(p,m.action,m.cards,actualController);else commitChoice(p,m,actualController);
     },animations?(spectator()?80:150):0);
   }
+  function renderSpectatorPlayback(){
+    renderPlayback();
+    if(!animating&&!replayAt&&actor()!==null){
+      const status=name(actor()^viewer)+(state.phase==="choose"?" to choose":" to play")+(paused?" · Paused":"");
+      setText($("status"),status+(!lastSaved?" · Not saved":""));
+      setTitle($("status"),lastSaved?"":"Browser storage unavailable; a reload may lose this match.");
+    }
+  }
   function pauseSpectator(){
     // Opening any dialog settles an in-flight move. Only spectators pause
     // automatic play; normal opponents can still move while a dialog is open.
     clearFireworks();
-    if(spectator()){paused=true;stepPending=false;pauseActions();render();}
-    else if(animating){finishAnimation();render();schedule();}
+    if(spectator()){
+      if(paused&&!stepPending&&!animating&&timer===null&&!workerJob&&!mainJob)return;
+      const wasAnimating=animating;
+      paused=true;stepPending=false;pauseActions();
+      if(wasAnimating)render();else renderSpectatorPlayback();
+    }else if(animating){finishAnimation();render();schedule();}
   }
   function clearFlights(){for(const n of flights)n.remove();flights=[];}
   function finishAnimation(){
@@ -962,14 +1010,18 @@
         function award(i){
           if(i===state.owners.length){hold();return;}
           const owner=state.owners[i],tile=$("board").children[i]?.children[1],m=tile?.children[0],r=rect(m),t=rect(tile);
+          let motion=null;
           if(r&&t&&m?.animate){
             const center=owner===null?t.top+t.height/2:owner===viewer?t.top+t.height-r.height/2-1:t.top+r.height/2+1;
             const frames=owner===awarded.owners[i]
               ?[{opacity:1},{opacity:.55},{opacity:1}]
               :[{translate:"0px 0px"},{translate:"0px "+(center-r.top-r.height/2)+"px"}];
-            markerMotions.push(m.animate(frames,{duration:500,fill:"forwards",easing:"ease-in-out"}));
+            motion=m.animate(frames,{duration:500,fill:"forwards",easing:"ease-in-out"});markerMotions.push(motion);
           }
           later(500,()=>{
+            // The marker stays mounted, so release the completed motion
+            // before applying its authoritative CSS position.
+            if(motion){motion.cancel?.();markerMotions.pop();}
             awarded.owners[i]=owner;
             renderPosition(awarded,{caption:"Awarding suits…",maskSecrets:true});
             award(i+1);
@@ -1296,7 +1348,7 @@
     if(replayAt||!spectator()||$("playback-toggle").disabled)return;
     if(state.phase==="roundEnd"&&!animating){advanceRound(true);return;}
     if(state.phase==="gameOver"&&!animating){playAgain(true);return;}
-    if(paused){paused=false;stepPending=false;render();schedule();}
+    if(paused){paused=false;stepPending=false;renderSpectatorPlayback();schedule();}
     else pauseSpectator();
   });
   $("playback-step").addEventListener("click",()=>{
@@ -1398,7 +1450,7 @@
     if(shell.style.getPropertyValue("--device-pixel")!==pixel)shell.style.setProperty("--device-pixel",pixel);
     const x=$("upper-area").getBoundingClientRect().left,shift=(Math.round(x*dpr)/dpr-x)+"px";
     if(boardPanel.style.getPropertyValue("--hand-shift")!==shift)boardPanel.style.setProperty("--hand-shift",shift);
-    if(!fitQuery.matches){shell.style.removeProperty("--fit-portrait-w");return;}
+    if(!fitQuery.matches){if(shell.style.getPropertyValue("--fit-portrait-w"))shell.style.removeProperty("--fit-portrait-w");return;}
     const first=$("board").children[0]?.children[1];
     if(!first)return;
     const top=shell.querySelector(".topbar"),status=shell.querySelector(".statusbar");
@@ -1424,8 +1476,9 @@
   // Side windows use the actual panel edge, including scrollbar and narrow layouts.
   function measureLanterns(){
     const r=boardPanel.getBoundingClientRect(),root=document.documentElement;
-    root.style.setProperty("--side-gutter",Math.max(0,Math.min(r.left,root.clientWidth-r.right))+"px");
-    root.style.setProperty("--board-height",Math.max(0,r.height)+"px");
+    for(const [key,value] of [["--side-gutter",Math.max(0,Math.min(r.left,root.clientWidth-r.right))+"px"],["--board-height",Math.max(0,r.height)+"px"]]){
+      if(root.style.getPropertyValue(key)!==value)root.style.setProperty(key,value);
+    }
   }
   if(boardPanel){
     window.addEventListener("resize",()=>{fitPortraits();measureLanterns();});

@@ -120,6 +120,15 @@ module.exports=(async()=>{
   check($("status").title==="","Successful autosave has no redundant status tooltip");
   check($("review-analysis").hidden,"Analysis takes no space during initial play");
   check(current().state.starter===0,"Migrated starter preserved");
+  const portraits=$("board").children.map(c=>c.children[1]),markers=portraits.map(t=>t.children[0]);
+  const stablePortraits=()=>check(portraits.every((t,i)=>$("board").children[i].children[1]===t&&t.children[0]===markers[i]),"Portrait and marker DOM stay mounted");
+  const initialHand=$("hand").children.slice(),initialUpper=$("spectator-hand").children.slice(),initialPiles=["secret","discards","bot-secret","bot-discards"].map(id=>$(id).children.slice());
+  const initialRows=$("board").children.flatMap(c=>[c.children[0],c.children[2]]);
+  initialHand[0].focus();initialHand[0].fire("click");stablePortraits();
+  check(initialHand.every((n,i)=>$("hand").children[i]===n)&&document.activeElement===initialHand[0],"Selecting cards keeps hand elements and keyboard focus");
+  check(initialUpper.every((n,i)=>$("spectator-hand").children[i]===n)&&initialRows.every((n,i)=>n===$("board").children[Math.floor(i/2)].children[i%2?2:0]),"Selection preserves upper hand and board rows");
+  check(initialPiles.every((a,i)=>a.every((n,j)=>n===$(["secret","discards","bot-secret","bot-discards"][i]).children[j])),"Selection leaves private piles unchanged");
+  initialHand[0].fire("click");
   check(I.scoreText({scores:[{points:11,favors:4},{points:5,favors:1}]},0)==="11 pts, 4 suits"&&I.scoreText({scores:[{points:11,favors:4},{points:5,favors:1}]},1)==="5 pts, 1 suit","Points-first score format and singular suit");
   press("A");check($("animation-toggle").getAttribute("aria-pressed")==="false","A toggles animations");
   press("a",{target:{closest:()=>true}});check($("animation-toggle").getAttribute("aria-pressed")==="false","Shortcut leaves text editing alone");
@@ -894,5 +903,18 @@ module.exports=(async()=>{
     check(!fireworks()&&frames.size===0&&timers.size===0,"Stale result or frame cannot revive celebration after rematch");
     auditActions(current().state,0);
   }
-  console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural, migration, minimax variation/export and online rematch/series tests.");
+  stablePortraits();
+  paste(branchCode);
+  start("0.1","0.2");
+  const staticRegions=["board","hand","spectator-hand","actions","bot-actions","human-score","bot-score","secret","discards","bot-secret","bot-discards","choice-panel","result-panel","history"];
+  const beforeDialog=staticRegions.map(id=>$(id).children);
+  clicks("rules-toggle");check($("rules").open,"Rules opens while spectator is paused");
+  $("rules").close();
+  check(staticRegions.every((id,i)=>$(id).children===beforeDialog[i]),"Idle spectator dialog does not rebuild board or controls");
+  clicks("playback-toggle");check(timers.size===1,"Playback resumes");
+  clicks("rules-toggle");check(timers.size===0&&$("status").textContent.includes("Paused"),"Dialog pauses playback and updates status");
+  $("rules").close();
+  check(staticRegions.every((id,i)=>$(id).children===beforeDialog[i]),"Playback toggles and dialogs preserve unchanged regions");
+  stablePortraits();
+  console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural, migration, minimax variation/export, online rematch/series and stable rendering tests.");
 })();
