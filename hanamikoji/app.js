@@ -723,7 +723,9 @@
     show("spectator-controls",spectator()&&!replayAt);
     setAttr($("animation-toggle"),"aria-pressed",animations);
     const motion=animations?"on":"off";
-    if($("actions").dataset.tutorialMotion!==motion)$("actions").dataset.tutorialMotion=motion;
+    for(const id of ["actions","status"]){
+      const node=$(id);if(node.dataset.tutorialMotion!==motion)node.dataset.tutorialMotion=motion;
+    }
     setTitle($("animation-toggle"),(animations?"Disable animations":"Enable animations")+" (A)");
     showSvg("animation-slash",!animations);
     const nextRound=state.phase==="roundEnd"&&!animating,nextGame=state.phase==="gameOver"&&!animating;

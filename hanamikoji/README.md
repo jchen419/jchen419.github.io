@@ -315,3 +315,7 @@ For every app change, increment the displayed app version in the Hanamikoji head
 ## App v3.4.2
 
 Fireworks return to a single full-canvas clear per rendered frame when the previous frame was visible, allowing the browser's whole-surface clearing optimizations. The 30 FPS drawing clock, one-million-pixel backing-store limit, cached geometry and blank-frame skipping remain. First-time tutorial instructions use emphasized warm-gold text in the normal status bar layout instead of a filled, button-like badge.
+
+## App v3.4.3
+
+The first-time tutorial hint gently pulses between warm gold and bright cream over the same 1.65-second period as the action-button pulse. It remains text-only, with no button-like border or background. The status hint respects the animation toggle and reduced-motion preference, retaining a static gold emphasis when motion is disabled.
