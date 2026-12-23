@@ -319,3 +319,7 @@ Fireworks return to a single full-canvas clear per rendered frame when the previ
 ## App v3.4.3
 
 The first-time tutorial hint gently pulses between warm gold and bright cream over the same 1.65-second period as the action-button pulse. It remains text-only, with no button-like border or background. The status hint respects the animation toggle and reduced-motion preference, retaining a static gold emphasis when motion is disabled.
+
+## App v3.4.4
+
+The combined Candidates table labels neural columns with v0.6. Select a data-column heading to sort; select it again to reverse the direction. The initial ordering remains minimax outcome then canonical move order (or neural rank when minimax is unavailable). Final points sort by the acting player's points, then fewer opponent points; modeled outcomes sort by win frequency, then lower loss frequency. Numeric sorting uses unrounded values, with stable ties and missing evaluations last. The played-move highlight and Review/export controls stay attached to their original moves. JSON reports and solvers are unchanged.

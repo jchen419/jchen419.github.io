@@ -105,6 +105,14 @@
     // Both sources use canonical suit displays, including the intact pairs
     // of Competition. Join by move identity, never by position in a ranking.
     const displayKey=display=>JSON.stringify([display.label,display.groups]);
+    function compareNumbers(a,b){
+      for(let i=0;i<Math.min(a.length,b.length);i++)if(a[i]!==b[i])return a[i]-b[i];
+      return a.length-b.length;
+    }
+    function moveOrder(display){
+      const action=display.label==="Take"?0:root.Hanamikoji.actions.findIndex(a=>a?.name===display.label);
+      return [action,...display.groups.flatMap(g=>[...g,-1])];
+    }
     function candidateDetails(d){
       const m=d.minimax?.status==="checked"?d.minimax:null,j=d.judges.find(x=>x.rank);
       if(!m&&!j)return null;
@@ -146,8 +154,48 @@
           variationLine.append(steps);
           onVariation(d,c,index);
         }
-        const labels=["Move",...(m?["Outcome","Final points"]:[]),...(j?["Rank","Value",...(modeled?["Modeled win / continue / loss"]:[])]:[]),...(m?["Line"]:[])];
-        for(const label of labels){const th=el("th",label);th.scope="col";hr.append(th);}head.append(hr);table.append(head);
+        // Sort presentation rows only, using unrounded numeric values and
+        // preserving the canonical candidate/continuation association.
+        const columns=[
+          {id:"move",label:"Move",direction:1,key:c=>moveOrder(c.display)},
+          ...(m?[
+            {id:"outcome",label:"Outcome",direction:-1,key:c=>[c.value]},
+            {id:"points",label:"Final points",direction:-1,key:c=>[c.scores[d.seat].points,-c.scores[1-d.seat].points],help:"Sort by acting player's points, then by fewer opponent points."}
+          ]:[]),
+          ...(j?[
+            {id:"rank",label:"v0.6 Rank",direction:1,key:(c,r)=>r?[r.rank]:null},
+            {id:"value",label:"v0.6 Value",direction:-1,key:(c,r)=>r?[r.score]:null},
+            ...(modeled?[{id:"modeled",label:"v0.6 Win / continue / loss",direction:-1,key:(c,r)=>r?.outcome?[r.outcome.win,-r.outcome.loss]:null,help:"Sort by modeled win frequency, then by lower loss frequency."}]:[])
+          ]:[]),
+          ...(m?[{label:"Line"}]:[])
+        ];
+        const rows=[],headers=[];
+        let sortId=m?"outcome":"rank",direction=m?-1:1;
+        function sortRows(){
+          const column=columns.find(c=>c.id===sortId);
+          const ordered=rows.slice().sort((a,b)=>{
+            const x=column.key(a.c,a.r),y=column.key(b.c,b.r);
+            // Missing evaluations remain last in either direction.
+            return x===null?(y===null?a.index-b.index:1):y===null?-1:direction*compareNumbers(x,y)||a.index-b.index;
+          });
+          tb.replaceChildren(...ordered.map(x=>x.tr));
+          for(const [col,th] of headers){
+            if(col.id===sortId)th.setAttribute("aria-sort",direction===1?"ascending":"descending");
+            else th.removeAttribute("aria-sort");
+          }
+        }
+        for(const col of columns){
+          const th=el("th");th.scope="col";
+          if(col.id){
+            const b=el("button",col.label,"analysis-sort-button");b.type="button";
+            b.title=(col.help??"Sort by "+col.label+".")+" Click again to reverse.";
+            b.addEventListener("click",()=>{direction=sortId===col.id?-direction:col.direction;sortId=col.id;sortRows();});
+            th.append(b);headers.push([col,th]);
+            if(col.id===sortId)th.setAttribute("aria-sort",direction===1?"ascending":"descending");
+          }else th.textContent=col.label;
+          hr.append(th);
+        }
+        head.append(hr);table.append(head);
         const played=displayKey(d.playedDisplay);
         for(const c of candidates){
           const tr=el("tr"),td=el("td"),r=ranked.get(displayKey(c.display));
@@ -164,7 +212,7 @@
             go.type="button";go.setAttribute("aria-label","Review continuation: "+c.display.label+" "+c.display.groups.map(g=>g.map(i=>root.Hanamikoji.suits[i].label).join(" ")).join(" / "));
             go.addEventListener("click",()=>showLine(c,1));button.append(go);tr.append(button);
           }
-          tb.append(tr);
+          rows.push({c,r,tr,index:rows.length});tb.append(tr);
         }
         table.append(tb);wrap.append(table);body.append(wrap);onRankingOpen();
       });
