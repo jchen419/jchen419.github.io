@@ -905,14 +905,13 @@
         rays.push({x,y,dx:x*reach,dy:y*reach});
       }
     }
-    let width=0,height=0,deviceScale=0,radius=0,length=0,padding=0,start=null,nextPaint=0;
+    let width=0,height=0,deviceScale=0,radius=0,length=0,start=null,nextPaint=0;
     const frameInterval=1000/30;
     const glowWidth=particleWidth*(5/1.8),reducedMotion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
-    // One conservative dirty rectangle per previous burst, in CSS pixels.
-    // Reuse the storage; clear all old rectangles before drawing new paths
-    // (even if bursts overlap). Canvas resize clears its entire backing store.
-    const dirty=new Float64Array(3*4);
-    let dirtyCount=0;
+    // The overlay is disposable between frames. A single whole-surface
+    // clear lets the browser use its full-clear fast path; skip clears when
+    // already blank (including immediately after a backing-store resize).
+    let painted=false;
     const smooth=t=>t*t*(3-2*t);
     function frame(now){
       if(fireworks!==canvas)return;
@@ -940,13 +939,10 @@
         ctx.setTransform(sx,0,0,sy,0,0);
         ctx.lineCap="round";
         radius=Math.min(w*.15,h*.22);length=Math.max(3,Math.min(7,w*.0055));
-        // Include the rounded stroke caps, plus two backing-store pixels
-        // beyond the halo to avoid residual antialiasing at fractional DPR.
-        padding=glowWidth/2+2/Math.min(sx,sy);
-        dirtyCount=0;
+        painted=false;
       }
-      for(let i=0;i<dirtyCount;i+=4)ctx.clearRect(dirty[i],dirty[i+1],dirty[i+2],dirty[i+3]);
-      dirtyCount=0;
+      if(painted)ctx.clearRect(0,0,width,height);
+      painted=false;
       // Nothing is painted between cycles once the preceding burst is
       // cleared. Keep the frame clock running without a second timer.
       for(const [x,y,color,delay] of bursts){
@@ -954,12 +950,7 @@
         const progress=1-Math.pow(1-t,1.65);
         const alpha=.9*(t<.14?smooth(t/.14):t>.70?smooth((1-t)/.30):1);
         const trail=length*(.35+Math.sin(Math.PI*t)),distance=radius*progress,cx=x*width,cy=y*height;
-        // All reaches are <= 1. Bound both endpoints of every spark and
-        // its complete glow, clipped to the canvas. Reuse next frame.
-        const extent=distance+trail+padding,left=Math.max(0,cx-extent),top=Math.max(0,cy-extent);
-        dirty[dirtyCount++]=left;dirty[dirtyCount++]=top;
-        dirty[dirtyCount++]=Math.min(width,cx+extent)-left;
-        dirty[dirtyCount++]=Math.min(height,cy+extent)-top;
+        painted=true;
         ctx.beginPath();
         for(const ray of rays){
           const px=cx+ray.dx*distance,py=cy+ray.dy*distance;
@@ -970,7 +961,7 @@
         ctx.strokeStyle=color;ctx.globalAlpha=alpha*.19;ctx.lineWidth=glowWidth;ctx.stroke();
         ctx.globalAlpha=alpha;ctx.lineWidth=particleWidth;ctx.stroke();
       }
-      if(dirtyCount)ctx.globalAlpha=1;
+      if(painted)ctx.globalAlpha=1;
       fireworksFrame=window.requestAnimationFrame(frame);
     }
     document.body.append(canvas);fireworks=canvas;

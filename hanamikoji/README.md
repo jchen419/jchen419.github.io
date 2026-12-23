@@ -311,3 +311,7 @@ This release collects the actual-deal minimax analysis, same-room online rematch
 Use “Perfect info minimax” in the analysis interface, combine candidate outcomes and neural judge rankings in one table, and clarify the match report footer. Fireworks retain their existing geometry, colors and real-time cycle timing, but paint on a 30 Hz clock; skipped animation callbacks do no canvas work. The backing store is capped at one million pixels, only previous burst regions are cleared, and blank frames avoid drawing. The animation and gameplay rules are otherwise unchanged.
 
 For every app change, increment the displayed app version in the Hanamikoji heading tooltip and update the cache versions of any changed browser assets.
+
+## App v3.4.2
+
+Fireworks return to a single full-canvas clear per rendered frame when the previous frame was visible, allowing the browser's whole-surface clearing optimizations. The 30 FPS drawing clock, one-million-pixel backing-store limit, cached geometry and blank-frame skipping remain. First-time tutorial instructions use emphasized warm-gold text in the normal status bar layout instead of a filled, button-like badge.
