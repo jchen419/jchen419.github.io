@@ -165,7 +165,7 @@
           ]:[]),
           ...(j?[
             {id:"rank",label:"v0.6 Rank",direction:1,key:(c,r)=>r?[r.rank]:null},
-            {id:"value",label:"v0.6 Value",direction:-1,key:(c,r)=>r?[r.score]:null},
+            {id:"value",label:"v0.6 Value",direction:-1,key:(c,r)=>r?[r.score,-r.rank]:null,help:"Sort by full-precision neural value, then neural rank."},
             ...(modeled?[{id:"modeled",label:"v0.6 Win / continue / loss",direction:-1,key:(c,r)=>r?.outcome?[r.outcome.win,-r.outcome.loss]:null,help:"Sort by modeled win frequency, then by lower loss frequency."}]:[])
           ]:[]),
           ...(m?[{label:"Line"}]:[])

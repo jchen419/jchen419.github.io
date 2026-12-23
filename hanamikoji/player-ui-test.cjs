@@ -803,11 +803,12 @@ module.exports=(async()=>{
   check(continuing.state.phase==="roundEnd"&&continuing.state.winner===null&&continuing.state.events.length===13,"Continuing branch exports the scored nonterminal round");
   check(storage.get(S.key)===savedBeforeExport,"Exporting multiple alternatives never changes saved game");
   // Add a rich neural judge with values in a different order from minimax.
-  // Return the recorded legal set in reverse enumeration order, with distinct scores.
+  // Return the recorded legal set in reverse enumeration order, with both tied and distinct scores.
+  const neuralScore=(i,n)=>1-Math.floor(i/2)/(n+1);
   line.querySelector(".analysis-variation-hide").fire("click");
   const actualNeural=globalThis.HanamikojiNeural,combinedAnalysis=globalThis.HanamikojiAnalysis;
   globalThis.HanamikojiNeural={loadBrowser:async()=>({decide:v=>combinedAnalysis.legal(v).at(-1),analyze(v){
-    const ms=combinedAnalysis.legal(v).slice().reverse(),rank=ms.map((m,i)=>({m,score:1-i/(ms.length+1)}));
+    const ms=combinedAnalysis.legal(v).slice().reverse(),rank=ms.map((m,i)=>({m,score:neuralScore(i,ms.length)}));
     return {move:rank[0].m,mode:"greedy",scoreKind:"neural-value",rank};
   }})};
   $("analysis-judge1").value="0.6";$("analysis-judge1").fire("change");
@@ -825,13 +826,19 @@ module.exports=(async()=>{
   check(combined.children[0].children[0].children[1].getAttribute("aria-sort")==="descending","Default outcome sort indicator");
   check(combined.children[1].children.every((row,i)=>{
     const c=defaultOrder[i],r=rr.findIndex(m=>eq(combinedAnalysis.moveDisplay(v,m),c.display));
-    return row.children[1].textContent===c.outcome&&row.children[2].textContent===c.scores[0].points+"–"+c.scores[1].points&&row.children[3].textContent===String(r+1)&&row.children[4].textContent===(1-r/(rr.length+1)).toFixed(3);
+    return row.children[1].textContent===c.outcome&&row.children[2].textContent===c.scores[0].points+"–"+c.scores[1].points&&row.children[3].textContent===String(r+1)&&row.children[4].textContent===neuralScore(r,rr.length).toFixed(3);
   }),"Neural values match the same canonical minimax moves, not their row indices");
   const header=combined.children[0].children[0].children,body=combined.children[1],originalRows=body.children.slice(),winningRow=originalRows[0];
   header[3].children[0].fire("click");
   check(body.children.every((row,i)=>Number(row.children[3].textContent)===i+1)&&header[3].getAttribute("aria-sort")==="ascending","Sort combined table by v0.6 rank");
+  const rankAscending=body.children.slice();
   header[3].children[0].fire("click");
   check(body.children.every((row,i)=>Number(row.children[3].textContent)===body.children.length-i),"Reverse combined rank ordering");
+  const rankDescending=body.children.slice();
+  header[4].children[0].fire("click");
+  check(body.children.every((row,i)=>row===rankAscending[i])&&header[4].getAttribute("aria-sort")==="descending","Descending neural value follows ascending neural rank even for tied scores");
+  header[4].children[0].fire("click");
+  check(body.children.every((row,i)=>row===rankDescending[i])&&header[4].getAttribute("aria-sort")==="ascending","Ascending neural value follows descending neural rank even for tied scores");
   header[1].children[0].fire("click");
   check(body.children.every((row,i)=>row===originalRows[i])&&header[1].getAttribute("aria-sort")==="descending","Outcome sort restores outcome and points ordering");
   header[1].children[0].fire("click");
