@@ -804,7 +804,7 @@ module.exports=(async()=>{
   check(storage.get(S.key)===savedBeforeExport,"Exporting multiple alternatives never changes saved game");
   // Add a rich neural judge with values in a different order from minimax.
   // Return the recorded legal set in reverse enumeration order, with both tied and distinct scores.
-  const neuralScore=(i,n)=>1-Math.floor(i/2)/(n+1);
+  const neuralScore=(i,n)=>1-Math.floor(i/2)/Math.max(1,Math.floor((n-1)/2));
   line.querySelector(".analysis-variation-hide").fire("click");
   const actualNeural=globalThis.HanamikojiNeural,combinedAnalysis=globalThis.HanamikojiAnalysis;
   globalThis.HanamikojiNeural={loadBrowser:async()=>({decide:v=>combinedAnalysis.legal(v).at(-1),analyze(v){
@@ -826,9 +826,15 @@ module.exports=(async()=>{
   check(combined.children[0].children[0].children[1].getAttribute("aria-sort")==="descending","Default outcome sort indicator");
   check(combined.children[1].children.every((row,i)=>{
     const c=defaultOrder[i],r=rr.findIndex(m=>eq(combinedAnalysis.moveDisplay(v,m),c.display));
-    return row.children[1].textContent===c.outcome&&row.children[2].textContent===c.scores[0].points+"–"+c.scores[1].points&&row.children[3].textContent===String(r+1)&&row.children[4].textContent===neuralScore(r,rr.length).toFixed(3);
+    return row.children[1].textContent===c.outcome&&row.children[2].textContent===c.scores[0].points+"–"+c.scores[1].points&&row.children[3].textContent===String(r+1)&&row.children[4].textContent===(2*neuralScore(r,rr.length)-1).toFixed(3);
   }),"Neural values match the same canonical minimax moves, not their row indices");
   const header=combined.children[0].children[0].children,body=combined.children[1],originalRows=body.children.slice(),winningRow=originalRows[0];
+  check(["1.000","0.000","-1.000"].every(value=>body.children.some(row=>row.children[4].textContent===value)),"Neural values span the centered display scale, without leading plus signs");
+  const playedRow=body.children.find(row=>row.classList.contains("analysis-current"));
+  const judgeScore=$("analysis-selected").querySelector(".analysis-judge-score");
+  const playedValue=playedRow.children[4].textContent;
+  check(judgeScore.textContent==="Neural value: "+playedValue+(playedRow.children[3].textContent==="1"?"":" → 1.000"),"Judge summary uses the same centered value as the candidate row");
+  check(judgeScore.title.includes("−1 to 1"),"Neural value tooltip documents centered scale");
   header[3].children[0].fire("click");
   check(body.children.every((row,i)=>Number(row.children[3].textContent)===i+1)&&header[3].getAttribute("aria-sort")==="ascending","Sort combined table by v0.6 rank");
   const rankAscending=body.children.slice();

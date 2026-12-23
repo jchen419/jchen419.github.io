@@ -331,3 +331,7 @@ Candidates initially sort by minimax outcome, then the acting player's final poi
 ## App v3.4.6
 
 The v0.6 Value column now breaks equal full-precision scores by neural rank rather than minimax candidate order, so sorting by Rank and Value produces identical orders in the corresponding directions. The neural solver, displayed scores and default minimax ordering are unchanged.
+
+## App v3.4.7
+
+The analysis panel displays both v0.6 learned and expected values on the signed −1 to 1 scale (2 × native value − 1), consistent with earlier search judges. All scores use three decimal places without a leading plus sign or negative zero. Candidate ranks, full-precision sorting, solver outputs, outcome frequencies and JSON/CLI exports retain their original behavior and native units. Matching numerical scales do not make different judges' utilities equivalent.

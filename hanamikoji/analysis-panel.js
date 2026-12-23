@@ -99,7 +99,13 @@
       if(bad)box.append(moveContent(m.candidates[0].display,"analysis-detail analysis-proof-alternative","Alternative: "));
       return box;
     }
-    const scoreExplanation=j=>j.scoreKind==="neural-value"?"Learned afterstate value (0–1). Offers use the least favorable immediate reply; not a calibrated win probability.":j.scoreKind==="expected-value"?"Expected match value over uniformly weighted distinct unseen-card assignments, using the solver's modeled response and learned continuation value. Not an adversarial guarantee.":"Judge-specific evaluator units; scores are not comparable across judges.";
+    // Keep reports and sorting in native evaluator units; center v0.6 only for display.
+    const formatScore=(j,score)=>{
+      const neural=j.scoreKind==="neural-value"||j.scoreKind==="expected-value";
+      const text=(neural?2*score-1:score).toFixed(3);
+      return text==="-0.000"?"0.000":text;
+    };
+    const scoreExplanation=j=>j.scoreKind==="neural-value"?"Learned afterstate value (−1 to 1, converted from native 0–1). Offers use the least favorable immediate reply; not a calibrated win probability.":j.scoreKind==="expected-value"?"Expected match value (−1 to 1, converted from native 0–1) over uniformly weighted distinct unseen-card assignments, using the solver's modeled response and learned continuation value. Not an adversarial guarantee.":"Judge-specific evaluator units; scores are not comparable across judges.";
     const percent=x=>Math.round(x*1000)/10+"%";
     const outcomeText=o=>percent(o.win)+" / "+percent(o.continuation)+" / "+percent(o.loss);
     // Both sources use canonical suit displays, including the intact pairs
@@ -205,7 +211,7 @@
           tr.append(td);
           if(m)tr.append(el("td",c.outcome),el("td",finalPoints(c)));
           if(j){
-            tr.append(el("td",r?String(r.rank):"—"),el("td",r?r.score.toFixed(3):"—"));
+            tr.append(el("td",r?String(r.rank):"—"),el("td",r?formatScore(j,r.score):"—"));
             if(modeled)tr.append(el("td",r?.outcome?outcomeText(r.outcome):"—"));
           }
           if(m){
@@ -233,7 +239,7 @@
         b.append(el("span",j.name,"analysis-detail analysis-judge-name"),el("span",j.agrees?"Agrees":"Disagrees","analysis-badge "+(j.agrees?"agree":"risk")));
         if(!j.agrees)b.append(moveContent(j.recommendedDisplay,"analysis-recommendation"));
         if(Number.isFinite(j.rawScoreDifference)){
-          const score=j.agrees?j.playedScore.toFixed(3):j.playedScore.toFixed(3)+" → "+j.recommendedScore.toFixed(3);
+          const score=formatScore(j,j.playedScore)+(j.agrees?"":" → "+formatScore(j,j.recommendedScore));
           const label=j.scoreKind==="neural-value"?"Neural value":j.scoreKind==="expected-value"?"Expected value":"Raw score";
           const s=el("span",label+": "+score,"analysis-detail analysis-judge-score");s.title=scoreExplanation(j);b.append(s);
         }
@@ -319,7 +325,7 @@
       for(const j of s.judges)stat(j.disagreements+" / "+(j.agreements+j.disagreements),j.name+" disagreements");
       const name=p=>match.seatName?.(p)??(report.players.every(x=>x==="local")||report.players.every(x=>!["local","remote"].includes(x))?"Player "+(p===report.firstStarter?1:2):p===0?"You":"Opponent");
       const note=root.HanamikojiIO.neuralNote(report.neuralProvenance,name);
-      get("summary-note").textContent="Completed rounds only."+(report.skippedRounds.length?" Unfinished round(s) skipped: "+report.skippedRounds.join(", ")+".":"")+(report.summary.judges.length?" Raw scores are judge-specific, not comparable win probabilities.":"")+(note?" "+note:"");
+      get("summary-note").textContent="Completed rounds only."+(report.skippedRounds.length?" Unfinished round(s) skipped: "+report.skippedRounds.join(", ")+".":"")+(report.summary.judges.length?" Scores are judge-specific, not comparable win probabilities. JSON exports retain native evaluator units.":"")+(note?" "+note:"");
       controls();renderSelected();renderRows();
     }
     function cancel(message="Analysis canceled."){
