@@ -722,7 +722,8 @@ module.exports=(async()=>{
   check($("analysis-selected").textContent.includes("Unique winning move"),"Unique winning Competition displayed");
   $("analysis-filter").value="minimax";$("analysis-filter").fire("change");
   check($("analysis-rows").children.length===1,"Minimax findings filter selects unique win");
-  const rank=$("analysis-selected").querySelector(".analysis-ranking");rank.open=true;rank.fire("toggle");
+  check($("analysis-selected").textContent.includes("Perfect info minimax"),"New minimax heading");
+  const rank=$("analysis-selected").querySelector(".analysis-ranking");check(rank.children[0].textContent==="Candidates (5)","One concise candidates disclosure");rank.open=true;rank.fire("toggle");
   const reviewButton=rank.querySelector(".analysis-line-button");check(reviewButton,"Candidate has Review control");reviewButton.fire("click");
   check($("status").textContent.includes("Variation · 1 / 5")&&$("board-panel").dataset.phase==="choose","Branch shows candidate offer");
   const line=$("analysis-variation"),branch=()=>$("history").querySelectorAll(".timeline-variation-step");
@@ -759,6 +760,32 @@ module.exports=(async()=>{
   const continuing=I.restore(exportLine());
   check(continuing.state.phase==="roundEnd"&&continuing.state.winner===null&&continuing.state.events.length===13,"Continuing branch exports the scored nonterminal round");
   check(storage.get(S.key)===savedBeforeExport,"Exporting multiple alternatives never changes saved game");
+  // Add a rich neural judge with values in a different order from minimax.
+  // Return the recorded legal set in reverse enumeration order, with distinct scores.
+  line.querySelector(".analysis-variation-hide").fire("click");
+  const actualNeural=globalThis.HanamikojiNeural,combinedAnalysis=globalThis.HanamikojiAnalysis;
+  globalThis.HanamikojiNeural={loadBrowser:async()=>({decide:v=>combinedAnalysis.legal(v).at(-1),analyze(v){
+    const ms=combinedAnalysis.legal(v).slice().reverse(),rank=ms.map((m,i)=>({m,score:1-i/(ms.length+1)}));
+    return {move:rank[0].m,mode:"greedy",scoreKind:"neural-value",rank};
+  }})};
+  $("analysis-judge1").value="0.6";$("analysis-judge1").fire("change");
+  clicks("analysis-run");
+  for(let i=0;i<300&&$("analysis-export").disabled;i++){if(timers.size)await tick();else await Promise.resolve();}
+  check(!$("analysis-export").disabled,"Combined report completes");
+  const merged=$("analysis-selected").querySelectorAll(".analysis-ranking");
+  check(merged.length===1&&merged[0].children[0].textContent==="Candidates (5)","Minimax and neural rankings share one disclosure");
+  merged[0].open=true;merged[0].fire("toggle");
+  const combined=merged[0].querySelector(".analysis-ranking-table"),v=current().replay.get(1,7,0,true).human;
+  const rr=combinedAnalysis.legal(v).slice().reverse(),position=M.capture(current(),combinedAnalysis.completed(current()).records[0],7);
+  const mm=M.decode(position,{status:"checked",rows:variationRows,nodes:0},combinedAnalysis.key(v,rr[0]));
+  check(eq(combined.children[0].children[0].children.map(n=>n.textContent),["Move","Outcome","Final points","Rank","Value","Line"]),"Combined candidate columns");
+  check(combined.children[1].children.every((row,i)=>{
+    const c=mm.candidates[i],r=rr.findIndex(m=>eq(combinedAnalysis.moveDisplay(v,m),c.display));
+    return row.children[1].textContent===c.outcome&&row.children[3].textContent===String(r+1)&&row.children[4].textContent===(1-r/(rr.length+1)).toFixed(3);
+  }),"Neural values match the same canonical minimax moves, not their row indices");
+  merged[0].querySelector(".analysis-line-button").fire("click");
+  check(exportLine()===branchCode,"Review/export unchanged in merged candidate table");
+  globalThis.HanamikojiNeural=actualNeural;
   paste(branchCode);check(eq(current().state.events,exported.state.events)&&current().state.winner===exported.state.winner,"Exported continuation can be imported through the normal UI");
   const winsShown=()=>["human-match-score","bot-match-score"].map(id=>Number($(id).textContent.slice(1,-1)));
   const completedFixture=current();

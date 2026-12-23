@@ -269,7 +269,8 @@ async function main(){
   }
   globalThis.HanamikojiNeural={loadBrowser:async()=>richBot};
   check((await A.browserJudge("0.6")).analyze===richBot.analyze,"Browser judge exposes native ranking capability");
-  const richPanel=P.create({moveDisplay,judgeLoader:async()=>richJudge,yieldControl:()=>Promise.resolve()});
+  require("./minimax.js");
+  const richPanel=P.create({moveDisplay,judgeLoader:async()=>richJudge,yieldControl:()=>Promise.resolve(),minimaxFactory:()=>({solve:async()=>({status:"unresolved",reason:"UI fixture"}),close(){}})});
   $("analysis-judge1").value="0.6";$("analysis-judge2").value="none";$("analysis-filter").value="all";
   const richFinal=richReport.decisions.find(d=>d.legalChoices>1&&d.judges[0].mode==="exact-final");
   richPanel.update(fixture,{round:richFinal.round,step:richFinal.step+1},true);
@@ -282,6 +283,29 @@ async function main(){
   check(table&&table.children[1].children.length===richFinal.legalChoices,"Expanded ranking shows every candidate");
   check(table.children[1].children[richFinal.judges[0].playedRank-1].classList.contains("analysis-current"),"Played candidate highlighted");
   check(table.children[1].children.every(row=>row.children.length===4),"Final ranked candidates include modeled outcomes");
+  check(ranking.children[0].textContent==="Candidates ("+richFinal.legalChoices+")"&&richSelected.textContent.includes("Perfect info minimax: unresolved"),"Neural candidate table survives unresolved minimax");
+  check(eq(table.children[0].children[0].children.map(n=>n.textContent),["Move","Rank","Value","Modeled win / continue / loss"]),"Unresolved minimax does not invent outcomes or lines");
+  // Combine exact-final frequencies with independently ordered minimax
+  // candidates; the recorded move's marker and all values must follow identity.
+  const combinedPanel=P.create({moveDisplay,judgeLoader:async()=>richJudge,yieldControl:()=>Promise.resolve(),minimaxFactory:()=>({
+    close(){},
+    async solve(pos,playedKey){
+      const s=pos.state,p=s.phase==="choose"?1-s.pending.actor:s.turn,v=E.view(s,p),ms=A.legal(v);
+      const candidates=ms.slice().reverse().map(m=>({key:A.key(v,m),display:A.moveDisplay(v,m),value:0,outcome:"Continue",scores:[{points:6},{points:8}],line:[]}));
+      return {status:"checked",classification:"optimal",played:0,best:0,playedKey,counts:{win:0,continue:ms.length,loss:0},candidates};
+    }
+  })});
+  combinedPanel.update(fixture,{round:richFinal.round,step:richFinal.step+1},true);
+  const combinedReport=await combinedPanel.run(),combinedDecision=combinedReport.decisions.find(d=>d.round===richFinal.round&&d.step===richFinal.step);
+  const lists=descendants($("analysis-selected")).filter(n=>n.className==="analysis-ranking");
+  check(lists.length===1,"Only one combined list for exact-final neural and minimax results");
+  lists[0].open=true;lists[0].fire("toggle");
+  const merged=descendants(lists[0]).find(n=>n.className==="analysis-ranking-table");
+  check(eq(merged.children[0].children[0].children.map(n=>n.textContent),["Move","Outcome","Final points","Rank","Value","Modeled win / continue / loss","Line"]),"Combined exact-final table distinguishes minimax and modeled outcomes");
+  check(merged.children[1].children.every((row,i)=>{
+    const c=combinedDecision.minimax.candidates[i],j=combinedDecision.judges[0],r=j.rank.findIndex(x=>eq(x.display,c.display));
+    return row.children[1].textContent==="Continue"&&row.children[3].textContent===String(r+1)&&row.children[4].textContent===j.rank[r].score.toFixed(3)&&row.children[5].textContent==="0% / 100% / 0%"&&row.classList.contains("analysis-current")===(c.key===combinedDecision.minimax.playedKey);
+  }),"Merged modeled values and played marker match canonical candidate identity");
   // A missed-win presentation retains the played outcome and candidate
   // counts, without redundantly restating the best outcome.
   require("./minimax.js");
@@ -307,7 +331,7 @@ async function main(){
   mmPanel.update(fixture,{round:1,step:1},true);
   const mmReport=await mmPanel.run();
   const statValue=label=>$("analysis-stats").children.find(c=>c.children[1].textContent===label)?.children[0].textContent;
-  check(statValue("Actual-deal minimax")==="1 / "+mmReport.summary.decisions,"Incomplete minimax coverage remains visible");
+  check(statValue("Perfect info minimax")==="1 / "+mmReport.summary.decisions,"Incomplete minimax coverage remains visible");
   check(statValue("Minimax mistakes")==="1","Minimax mistakes displayed independently");
   const mmText=$("analysis-selected").textContent;
   check(mmText.includes("Played: Continue")&&mmText.includes("1 win · 1 continue")&&!mmText.includes("Best:"),"Minimax keeps played result and counts without redundant best label");
@@ -315,11 +339,11 @@ async function main(){
   check($("analysis-rows").children.length===1,"Minimax findings still filter outcome-changing mistakes");
   coverage="full";mmPanel.reset();mmPanel.update(fixture,{round:1,step:1},true);
   const fullReport=await mmPanel.run();
-  check(fullReport.summary.minimaxChecked===fullReport.summary.decisions&&statValue("Actual-deal minimax")===undefined,"Complete minimax coverage card omitted without changing report data");
+  check(fullReport.summary.minimaxChecked===fullReport.summary.decisions&&statValue("Perfect info minimax")===undefined,"Complete minimax coverage card omitted without changing report data");
   check(statValue("Minimax mistakes")==="1","Minimax mistakes stay visible with complete coverage");
   coverage="none";mmPanel.reset();mmPanel.update(fixture,{round:1,step:1},true);
   const unavailableReport=await mmPanel.run();
-  check(statValue("Actual-deal minimax")==="0 / "+unavailableReport.summary.decisions,"Zero minimax coverage remains visible");
+  check(statValue("Perfect info minimax")==="0 / "+unavailableReport.summary.decisions,"Zero minimax coverage remains visible");
   console.log("PASS: archived/code/observation checks; "+certificates+" final certificates, "+checkedWorlds+" engine comparisons, "+proven+" missed wins, "+risks+" risk findings; Replay panel navigation, filtering, caching, privacy and cancellation.");
 }
 module.exports=main().catch(e=>{console.error(e);if(typeof process!=="undefined")process.exitCode=1;throw e;});
