@@ -305,3 +305,9 @@ The number in parentheses beside each player is now games won in the current ser
 ## App v3.4.0
 
 This release collects the actual-deal minimax analysis, same-room online rematches, persistent series scores, and first-time action/offer guidance introduced since v3.3.2. Live rematches now require consent from both players and use protocol 4; turn-link rematches remain host-initiated. The tutorial highlights the existing status hint and pulses the available action until the first confirmed action, without adding text to the player rail. The board keeps its portraits and victory markers mounted, updates only changed counters and other displayed regions, and avoids rebuilding the board for idle dialog and playback-control interactions. No change to game rules or bot policies.
+
+## App v3.4.1
+
+Use “Perfect info minimax” in the analysis interface, combine candidate outcomes and neural judge rankings in one table, and clarify the match report footer. Fireworks retain their existing geometry, colors and real-time cycle timing, but paint on a 30 Hz clock; skipped animation callbacks do no canvas work. The backing store is capped at one million pixels, only previous burst regions are cleared, and blank frames avoid drawing. The animation and gameplay rules are otherwise unchanged.
+
+For every app change, increment the displayed app version in the Hanamikoji heading tooltip and update the cache versions of any changed browser assets.

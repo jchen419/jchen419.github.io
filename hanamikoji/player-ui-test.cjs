@@ -58,10 +58,10 @@ class FakeElement{
   remove(){document.body.childNodes=document.body.childNodes.filter(n=>n!==this);}
 }
 class FakeContext{
-  constructor(){this.strokes=[];this.clears=[];this.transforms=0;}
+  constructor(){this.strokes=[];this.clears=[];this.transforms=0;this.paths=0;}
   setTransform(...m){check(m.every(Number.isFinite),"Finite canvas scale");this.strokes=[];this.transforms++;}
   clearRect(x,y,w,h){check([x,y,w,h].every(Number.isFinite)&&w>0&&h>0,"Finite dirty rectangle");this.clears.push([x,y,w,h]);this.strokes=[];}
-  beginPath(){this.segments=0;this.firstOrigin=null;this.bounds=[Infinity,Infinity,-Infinity,-Infinity];}
+  beginPath(){this.paths++;this.segments=0;this.firstOrigin=null;this.bounds=[Infinity,Infinity,-Infinity,-Infinity];}
   include(x,y){const b=this.bounds;b[0]=Math.min(b[0],x);b[1]=Math.min(b[1],y);b[2]=Math.max(b[2],x);b[3]=Math.max(b[3],y);}
   moveTo(x,y){check(Number.isFinite(x)&&Number.isFinite(y),"Finite spark origin");if(!this.firstOrigin)this.firstOrigin=[x,y];this.include(x,y);}
   lineTo(x,y){check(Number.isFinite(x)&&Number.isFinite(y),"Finite spark endpoint");this.include(x,y);this.segments++;}
@@ -378,19 +378,21 @@ module.exports=(async()=>{
   {
     const ctx=defaultPreview.context,glows=ctx.strokes.filter((_,i)=>i%2===0),firstClear=ctx.clears.length;
     check(defaultPreview.width*defaultPreview.height<=1000000,"Reduced backing-store pixel cap");
-    runFrame(858);
+    const previousPaths=ctx.paths;
+    runFrame(858);check(ctx.clears.length===firstClear&&ctx.paths===previousPaths&&frames.size===1,"Frames before the next 30 Hz slot do no drawing or clearing");
+    runFrame(884);
     const rects=ctx.clears.slice(firstClear),w=window.innerWidth,h=window.innerHeight,dpr=window.devicePixelRatio;
     check(rects.length===3&&rects.every(([x,y,rw,rh])=>x>=0&&y>=0&&x+rw<=w+1e-8&&y+rh<=h+1e-8&&rw*rh<w*h),"Only the previous burst areas are cleared");
     check(rects.every(([x,y,rw,rh],i)=>{
       const [l,t,r,b]=glows[i].bounds,pad=glows[i].width/2;
       return x<=Math.max(0,l-pad)&&y<=Math.max(0,t-pad)&&x+rw>=Math.min(w,r+pad)&&y+rh>=Math.min(h,b+pad);
     }),"Dirty rectangles cover all previous spark endpoints and halo");
-    check(ctx.strokes.length===6&&frames.size===1,"Active frames are not capped to 30 FPS");
+    check(ctx.strokes.length===6&&ctx.paths===previousPaths+3&&frames.size===1,"Next eligible frame still draws all three bursts");
     const beforeBlank=ctx.clears.length;
     runFrame(2000);check(ctx.clears.length===beforeBlank+3&&ctx.strokes.length===0,"Clear the final visible bursts once");
     const blankClears=ctx.clears.length;
     runFrame(2016);runFrame(2100);check(ctx.clears.length===blankClears&&ctx.strokes.length===0&&frames.size===1&&timers.size===0,"Blank frames do not redraw or create extra timers");
-    runFrame(2167);check(ctx.strokes.length===2,"Next cycle resumes drawing at native frame rate");
+    runFrame(2167);check(ctx.strokes.length===2,"Next cycle resumes drawing on the 30 Hz clock");
     const beforeResize=ctx.clears.length,transforms=ctx.transforms;
     window.innerWidth=3840;window.innerHeight=2160;window.devicePixelRatio=2;
     runFrame(2350);
@@ -398,6 +400,19 @@ module.exports=(async()=>{
     window.innerWidth=w;window.innerHeight=h;window.devicePixelRatio=dpr;
   }
   window.HanamikojiFireworks.stop();
+  // All three bursts are active throughout 400–1400 ms. The same clock
+  // must paint thirty times in this one-second window at either refresh rate.
+  for(const hz of [60,120,144]){
+    check(window.HanamikojiFireworks.preview()===true,"Frame cap preview starts");
+    const ctx=document.body.children.find(n=>n.className==="victory-fireworks").context;
+    const first=Math.ceil(.4*hz);
+    for(let i=0;i<=first;i++)runFrame(i*1000/hz);
+    const paths=ctx.paths;
+    for(let i=first+1;i<=first+hz;i++)runFrame(i*1000/hz);
+    check(ctx.paths-paths===90,"Thirty rendered frames at "+hz+" Hz");
+    check(frames.size===1&&timers.size===0,"Frame cap retains one callback and no timers");
+    window.HanamikojiFireworks.stop();
+  }
   check(frames.size===0&&!document.body.children.some(n=>n.className==="victory-fireworks")&&JSON.stringify(current().state)===previewBefore&&timers.size===0,"Stopping preview leaves match and scheduler unchanged");
   for(const bad of [0,-1,Infinity,NaN,13,"3"]){let rejected=false;try{window.HanamikojiFireworks.preview(bad);}catch(e){rejected=e instanceof RangeError;}check(rejected,"Invalid preview width rejected");}
   if(restoreAnimationSetting)press("a");

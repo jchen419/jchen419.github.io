@@ -905,7 +905,8 @@
         rays.push({x,y,dx:x*reach,dy:y*reach});
       }
     }
-    let width=0,height=0,deviceScale=0,radius=0,length=0,padding=0,start=null;
+    let width=0,height=0,deviceScale=0,radius=0,length=0,padding=0,start=null,nextPaint=0;
+    const frameInterval=1000/30;
     const glowWidth=particleWidth*(5/1.8),reducedMotion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
     // One conservative dirty rectangle per previous burst, in CSS pixels.
     // Reuse the storage; clear all old rectangles before drawing new paths
@@ -917,7 +918,13 @@
       if(fireworks!==canvas)return;
       fireworksFrame=null;
       if(!animations||document.hidden||reducedMotion?.matches){clearFireworks();return;}
-      if(start===null)start=now;
+      if(start===null){start=now;nextPaint=now;}
+      // Paint at most 30 frames per second on average, regardless of display
+      // refresh rate. Keep the clock aligned to 30 Hz rather than drifting
+      // whenever a callback is late; never draw catch-up frames. A small
+      // tolerance avoids missing a slot due to fractional timestamps.
+      if(now+.5<nextPaint){fireworksFrame=window.requestAnimationFrame(frame);return;}
+      nextPaint+=(1+Math.floor((now+.5-nextPaint)/frameInterval))*frameInterval;
       // Reuse the same canvas and particle geometry. Only the three burst
       // descriptors change at cycle boundaries, not on every frame.
       const time=now-start,nextCycle=Math.floor(time/2050),elapsed=time%2050;
