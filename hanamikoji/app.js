@@ -901,15 +901,22 @@
       for(let i=0;i<count;i++){
         const angle=(360*i/count+ring*7.5)*Math.PI/180;
         const variation=((i*7+ring*3)%11)/10;
-        rays.push({x:Math.cos(angle),y:Math.sin(angle),reach:radius+variation*spread});
+        const x=Math.cos(angle),y=Math.sin(angle),reach=radius+variation*spread;
+        rays.push({x,y,dx:x*reach,dy:y*reach});
       }
     }
-    let width=0,height=0,scale=0,start=null;
+    let width=0,height=0,deviceScale=0,radius=0,length=0,padding=0,start=null;
+    const glowWidth=particleWidth*(5/1.8),reducedMotion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    // One conservative dirty rectangle per previous burst, in CSS pixels.
+    // Reuse the storage; clear all old rectangles before drawing new paths
+    // (even if bursts overlap). Canvas resize clears its entire backing store.
+    const dirty=new Float64Array(3*4);
+    let dirtyCount=0;
     const smooth=t=>t*t*(3-2*t);
     function frame(now){
       if(fireworks!==canvas)return;
       fireworksFrame=null;
-      if(!animations||document.hidden||window.matchMedia?.("(prefers-reduced-motion: reduce)").matches){clearFireworks();return;}
+      if(!animations||document.hidden||reducedMotion?.matches){clearFireworks();return;}
       if(start===null)start=now;
       // Reuse the same canvas and particle geometry. Only the three burst
       // descriptors change at cycle boundaries, not on every frame.
@@ -917,32 +924,46 @@
       if(cycle!==nextCycle){bursts=nextBursts();cycle=nextCycle;}
       // Cap backing-store pixels as well as device-pixel ratio; a 4K or
       // high-DPI display need not rasterize a full-resolution overlay.
-      const w=Math.max(1,window.innerWidth||1),h=Math.max(1,window.innerHeight||1);
-      const dpr=Math.min(window.devicePixelRatio||1,1.5,Math.sqrt(1800000/(w*h)));
-      if(width!==w||height!==h||scale!==dpr){
-        width=w;height=h;scale=dpr;
-        canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
-        ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);
+      const w=Math.max(1,window.innerWidth||1),h=Math.max(1,window.innerHeight||1),dpr=window.devicePixelRatio||1;
+      if(width!==w||height!==h||deviceScale!==dpr){
+        width=w;height=h;deviceScale=dpr;
+        const scale=Math.min(dpr,1.5,Math.sqrt(1000000/(w*h)));
+        canvas.width=Math.max(1,Math.floor(w*scale));canvas.height=Math.max(1,Math.floor(h*scale));
+        const sx=canvas.width/w,sy=canvas.height/h;
+        ctx.setTransform(sx,0,0,sy,0,0);
         ctx.lineCap="round";
+        radius=Math.min(w*.15,h*.22);length=Math.max(3,Math.min(7,w*.0055));
+        // Include the rounded stroke caps, plus two backing-store pixels
+        // beyond the halo to avoid residual antialiasing at fractional DPR.
+        padding=glowWidth/2+2/Math.min(sx,sy);
+        dirtyCount=0;
       }
-      ctx.clearRect(0,0,width,height);
-      const radius=Math.min(width*.15,height*.22),length=Math.max(3,Math.min(7,width*.0055));
+      for(let i=0;i<dirtyCount;i+=4)ctx.clearRect(dirty[i],dirty[i+1],dirty[i+2],dirty[i+3]);
+      dirtyCount=0;
+      // Nothing is painted between cycles once the preceding burst is
+      // cleared. Keep the frame clock running without a second timer.
       for(const [x,y,color,delay] of bursts){
         const t=(elapsed-delay)/1550;if(t<=0||t>=1)continue;
         const progress=1-Math.pow(1-t,1.65);
         const alpha=.9*(t<.14?smooth(t/.14):t>.70?smooth((1-t)/.30):1);
-        const trail=length*(.35+Math.sin(Math.PI*t));
+        const trail=length*(.35+Math.sin(Math.PI*t)),distance=radius*progress,cx=x*width,cy=y*height;
+        // All reaches are <= 1. Bound both endpoints of every spark and
+        // its complete glow, clipped to the canvas. Reuse next frame.
+        const extent=distance+trail+padding,left=Math.max(0,cx-extent),top=Math.max(0,cy-extent);
+        dirty[dirtyCount++]=left;dirty[dirtyCount++]=top;
+        dirty[dirtyCount++]=Math.min(width,cx+extent)-left;
+        dirty[dirtyCount++]=Math.min(height,cy+extent)-top;
         ctx.beginPath();
         for(const ray of rays){
-          const distance=radius*ray.reach*progress,px=x*width+ray.x*distance,py=y*height+ray.y*distance;
+          const px=cx+ray.dx*distance,py=cy+ray.dy*distance;
           ctx.moveTo(px,py);ctx.lineTo(px+ray.x*trail,py+ray.y*trail);
         }
         // Two strokes per burst give a soft halo without per-particle
         // shadowBlur or hundreds of opacity/compositing layers.
-        ctx.strokeStyle=color;ctx.globalAlpha=alpha*.19;ctx.lineWidth=particleWidth*(5/1.8);ctx.stroke();
+        ctx.strokeStyle=color;ctx.globalAlpha=alpha*.19;ctx.lineWidth=glowWidth;ctx.stroke();
         ctx.globalAlpha=alpha;ctx.lineWidth=particleWidth;ctx.stroke();
       }
-      ctx.globalAlpha=1;
+      if(dirtyCount)ctx.globalAlpha=1;
       fireworksFrame=window.requestAnimationFrame(frame);
     }
     document.body.append(canvas);fireworks=canvas;

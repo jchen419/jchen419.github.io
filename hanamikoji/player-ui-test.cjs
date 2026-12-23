@@ -58,12 +58,14 @@ class FakeElement{
   remove(){document.body.childNodes=document.body.childNodes.filter(n=>n!==this);}
 }
 class FakeContext{
-  setTransform(...m){check(m.every(Number.isFinite),"Finite canvas scale");}
-  clearRect(){this.strokes=[];}
-  beginPath(){this.segments=0;this.firstOrigin=null;}
-  moveTo(x,y){check(Number.isFinite(x)&&Number.isFinite(y),"Finite spark origin");if(!this.firstOrigin)this.firstOrigin=[x,y];}
-  lineTo(x,y){check(Number.isFinite(x)&&Number.isFinite(y),"Finite spark endpoint");this.segments++;}
-  stroke(){this.strokes.push({segments:this.segments,alpha:this.globalAlpha,color:this.strokeStyle,width:this.lineWidth,firstOrigin:this.firstOrigin});}
+  constructor(){this.strokes=[];this.clears=[];this.transforms=0;}
+  setTransform(...m){check(m.every(Number.isFinite),"Finite canvas scale");this.strokes=[];this.transforms++;}
+  clearRect(x,y,w,h){check([x,y,w,h].every(Number.isFinite)&&w>0&&h>0,"Finite dirty rectangle");this.clears.push([x,y,w,h]);this.strokes=[];}
+  beginPath(){this.segments=0;this.firstOrigin=null;this.bounds=[Infinity,Infinity,-Infinity,-Infinity];}
+  include(x,y){const b=this.bounds;b[0]=Math.min(b[0],x);b[1]=Math.min(b[1],y);b[2]=Math.max(b[2],x);b[3]=Math.max(b[3],y);}
+  moveTo(x,y){check(Number.isFinite(x)&&Number.isFinite(y),"Finite spark origin");if(!this.firstOrigin)this.firstOrigin=[x,y];this.include(x,y);}
+  lineTo(x,y){check(Number.isFinite(x)&&Number.isFinite(y),"Finite spark endpoint");this.include(x,y);this.segments++;}
+  stroke(){this.strokes.push({segments:this.segments,alpha:this.globalAlpha,color:this.strokeStyle,width:this.lineWidth,firstOrigin:this.firstOrigin,bounds:this.bounds.slice()});}
 }
 globalThis.Element=FakeElement;
 function $(id){if(!nodes.has(id))nodes.set(id,new FakeElement());return nodes.get(id);}
@@ -373,6 +375,28 @@ module.exports=(async()=>{
   runFrame(100);runFrame(850);
   const defaultPreview=document.body.children.find(n=>n.className==="victory-fireworks");
   check(defaultPreview.context.strokes.filter((_,i)=>i%2===1).every(s=>s.width===6),"Default width unchanged by custom preview");
+  {
+    const ctx=defaultPreview.context,glows=ctx.strokes.filter((_,i)=>i%2===0),firstClear=ctx.clears.length;
+    check(defaultPreview.width*defaultPreview.height<=1000000,"Reduced backing-store pixel cap");
+    runFrame(858);
+    const rects=ctx.clears.slice(firstClear),w=window.innerWidth,h=window.innerHeight,dpr=window.devicePixelRatio;
+    check(rects.length===3&&rects.every(([x,y,rw,rh])=>x>=0&&y>=0&&x+rw<=w+1e-8&&y+rh<=h+1e-8&&rw*rh<w*h),"Only the previous burst areas are cleared");
+    check(rects.every(([x,y,rw,rh],i)=>{
+      const [l,t,r,b]=glows[i].bounds,pad=glows[i].width/2;
+      return x<=Math.max(0,l-pad)&&y<=Math.max(0,t-pad)&&x+rw>=Math.min(w,r+pad)&&y+rh>=Math.min(h,b+pad);
+    }),"Dirty rectangles cover all previous spark endpoints and halo");
+    check(ctx.strokes.length===6&&frames.size===1,"Active frames are not capped to 30 FPS");
+    const beforeBlank=ctx.clears.length;
+    runFrame(2000);check(ctx.clears.length===beforeBlank+3&&ctx.strokes.length===0,"Clear the final visible bursts once");
+    const blankClears=ctx.clears.length;
+    runFrame(2016);runFrame(2100);check(ctx.clears.length===blankClears&&ctx.strokes.length===0&&frames.size===1&&timers.size===0,"Blank frames do not redraw or create extra timers");
+    runFrame(2167);check(ctx.strokes.length===2,"Next cycle resumes drawing at native frame rate");
+    const beforeResize=ctx.clears.length,transforms=ctx.transforms;
+    window.innerWidth=3840;window.innerHeight=2160;window.devicePixelRatio=2;
+    runFrame(2350);
+    check(ctx.transforms===transforms+1&&ctx.clears.length===beforeResize&&ctx.strokes.length===4&&defaultPreview.width*defaultPreview.height<=1000000,"Resize resets dirty regions and preserves pixel cap");
+    window.innerWidth=w;window.innerHeight=h;window.devicePixelRatio=dpr;
+  }
   window.HanamikojiFireworks.stop();
   check(frames.size===0&&!document.body.children.some(n=>n.className==="victory-fireworks")&&JSON.stringify(current().state)===previewBefore&&timers.size===0,"Stopping preview leaves match and scheduler unchanged");
   for(const bad of [0,-1,Infinity,NaN,13,"3"]){let rejected=false;try{window.HanamikojiFireworks.preview(bad);}catch(e){rejected=e instanceof RangeError;}check(rejected,"Invalid preview width rejected");}
@@ -550,7 +574,7 @@ module.exports=(async()=>{
       check(f.getAttribute("aria-hidden")==="true"&&f.tag==="canvas"&&f.children.length===0&&frames.size===1,"One decorative canvas with one scheduled animation frame");
       check(timers.size===0,"Loop has no independent expiration timer");
       runFrame(100);runFrame(850);
-      check(f.width*f.height<=1802000,"Canvas backing-store resolution is capped");
+      check(f.width*f.height<=1000000,"Canvas backing-store resolution is capped at one million pixels");
       const strokes=f.context.strokes;
       check(strokes.length===6&&strokes.every(s=>s.segments===140)&&new Set(strokes.map(s=>s.color)).size===3,"Three 140-spark bursts rendered in six batched strokes");
       runFrame(1250);const bright=f.context.strokes[1].alpha;
@@ -602,6 +626,12 @@ module.exports=(async()=>{
   check(window.HanamikojiFireworks.preview(3)===false&&!fireworks(),"Preview respects disabled animations");
   press("a");window.matchMedia=()=>({matches:true});
   paste(I.exportGame(["local","0.1"],wins[0],[],[],17));chooseLast();check(!fireworks()&&timers.size===0,"Reduced motion suppresses celebration");
+  {
+    const reduced={matches:false};window.matchMedia=()=>reduced;
+    check(window.HanamikojiFireworks.preview()===true,"Preview starts with motion enabled");
+    runFrame(100);reduced.matches=true;runFrame(200);
+    check(!fireworks()&&frames.size===0,"Cached media query still responds to changes");
+  }
   window.matchMedia=()=>({matches:false});
   const importedWin=JSON.parse(JSON.stringify(wins[0]));E.choose(importedWin,0,0);
   paste(I.exportGame(["local","0.1"],importedWin,[],[],17));check(!fireworks()&&timers.size===0,"Completed imports never celebrate");
