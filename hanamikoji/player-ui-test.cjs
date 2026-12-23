@@ -821,9 +821,11 @@ module.exports=(async()=>{
   const rr=combinedAnalysis.legal(v).slice().reverse(),position=M.capture(current(),combinedAnalysis.completed(current()).records[0],7);
   const mm=M.decode(position,{status:"checked",rows:variationRows,nodes:0},combinedAnalysis.key(v,rr[0]));
   check(eq(combined.children[0].children[0].children.map(n=>n.textContent),["Move","Outcome","Final points","v0.6 Rank","v0.6 Value","Line"]),"Combined candidate columns");
+  const defaultOrder=mm.candidates.slice().sort((a,b)=>b.value-a.value||b.scores[0].points-a.scores[0].points||a.scores[1].points-b.scores[1].points);
+  check(combined.children[0].children[0].children[1].getAttribute("aria-sort")==="descending","Default outcome sort indicator");
   check(combined.children[1].children.every((row,i)=>{
-    const c=mm.candidates[i],r=rr.findIndex(m=>eq(combinedAnalysis.moveDisplay(v,m),c.display));
-    return row.children[1].textContent===c.outcome&&row.children[3].textContent===String(r+1)&&row.children[4].textContent===(1-r/(rr.length+1)).toFixed(3);
+    const c=defaultOrder[i],r=rr.findIndex(m=>eq(combinedAnalysis.moveDisplay(v,m),c.display));
+    return row.children[1].textContent===c.outcome&&row.children[2].textContent===c.scores[0].points+"–"+c.scores[1].points&&row.children[3].textContent===String(r+1)&&row.children[4].textContent===(1-r/(rr.length+1)).toFixed(3);
   }),"Neural values match the same canonical minimax moves, not their row indices");
   const header=combined.children[0].children[0].children,body=combined.children[1],originalRows=body.children.slice(),winningRow=originalRows[0];
   header[3].children[0].fire("click");
@@ -831,7 +833,7 @@ module.exports=(async()=>{
   header[3].children[0].fire("click");
   check(body.children.every((row,i)=>Number(row.children[3].textContent)===body.children.length-i),"Reverse combined rank ordering");
   header[1].children[0].fire("click");
-  check(body.children[0]===winningRow&&header[1].getAttribute("aria-sort")==="descending","Outcome sort restores best outcome first");
+  check(body.children.every((row,i)=>row===originalRows[i])&&header[1].getAttribute("aria-sort")==="descending","Outcome sort restores outcome and points ordering");
   header[1].children[0].fire("click");
   check(body.children.at(-1)===winningRow,"Ascending outcome places the unique win last");
   header[2].children[0].fire("click");

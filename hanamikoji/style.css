@@ -453,10 +453,10 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .analysis-ranking-table th,.analysis-ranking-table td{padding:4px;text-align:left;border-bottom:1px solid #465b7799;vertical-align:top}
 .analysis-ranking-table th{position:sticky;top:0;background:#18283b;color:#b7c6da;z-index:1}
 .analysis-sort-button{display:inline-flex;align-items:center;gap:4px;text-align:left;font:inherit;font-weight:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
-.analysis-sort-button::after{content:"↕";color:#8699ae;font-weight:400;flex:none}
+.analysis-sort-button::after{--sort-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 1.5V12.5M2.5 5L6 1.5 9.5 5M2.5 9L6 12.5 9.5 9'/%3E%3C/svg%3E");content:"";width:12px;height:14px;flex:none;color:#9eafc2;background:currentColor;-webkit-mask:var(--sort-icon) center/contain no-repeat;mask:var(--sort-icon) center/contain no-repeat}
 .analysis-ranking-table th[aria-sort] .analysis-sort-button{color:var(--ink)}
-.analysis-ranking-table th[aria-sort=ascending] .analysis-sort-button::after{content:"↑";color:var(--accent)}
-.analysis-ranking-table th[aria-sort=descending] .analysis-sort-button::after{content:"↓";color:var(--accent)}
+.analysis-ranking-table th[aria-sort=ascending] .analysis-sort-button::after{--sort-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5V1.5M2.5 5L6 1.5 9.5 5'/%3E%3C/svg%3E");color:var(--accent)}
+.analysis-ranking-table th[aria-sort=descending] .analysis-sort-button::after{--sort-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 1.5V12.5M2.5 9L6 12.5 9.5 9'/%3E%3C/svg%3E");color:var(--accent)}
 .analysis-sort-button:hover,.analysis-sort-button:focus-visible{color:var(--accent)}
 .analysis-ranking-table .analysis-current{background:#30435a}
 .replay-analysis details>summary{cursor:pointer;color:var(--accent)}

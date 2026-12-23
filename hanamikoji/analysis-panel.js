@@ -156,11 +156,12 @@
         }
         // Sort presentation rows only, using unrounded numeric values and
         // preserving the canonical candidate/continuation association.
+        const pointsKey=c=>[c.scores[d.seat].points,-c.scores[1-d.seat].points];
         const columns=[
           {id:"move",label:"Move",direction:1,key:c=>moveOrder(c.display)},
           ...(m?[
-            {id:"outcome",label:"Outcome",direction:-1,key:c=>[c.value]},
-            {id:"points",label:"Final points",direction:-1,key:c=>[c.scores[d.seat].points,-c.scores[1-d.seat].points],help:"Sort by acting player's points, then by fewer opponent points."}
+            {id:"outcome",label:"Outcome",direction:-1,key:c=>[c.value,...pointsKey(c)],help:"Sort by outcome, then by acting player's points and fewer opponent points."},
+            {id:"points",label:"Final points",direction:-1,key:pointsKey,help:"Sort by acting player's points, then by fewer opponent points."}
           ]:[]),
           ...(j?[
             {id:"rank",label:"v0.6 Rank",direction:1,key:(c,r)=>r?[r.rank]:null},
@@ -214,6 +215,7 @@
           }
           rows.push({c,r,tr,index:rows.length});tb.append(tr);
         }
+        sortRows();
         table.append(tb);wrap.append(table);body.append(wrap);onRankingOpen();
       });
       return details;

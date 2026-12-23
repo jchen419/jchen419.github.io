@@ -323,3 +323,7 @@ The first-time tutorial hint gently pulses between warm gold and bright cream ov
 ## App v3.4.4
 
 The combined Candidates table labels neural columns with v0.6. Select a data-column heading to sort; select it again to reverse the direction. The initial ordering remains minimax outcome then canonical move order (or neural rank when minimax is unavailable). Final points sort by the acting player's points, then fewer opponent points; modeled outcomes sort by win frequency, then lower loss frequency. Numeric sorting uses unrounded values, with stable ties and missing evaluations last. The played-move highlight and Review/export controls stay attached to their original moves. JSON reports and solvers are unchanged.
+
+## App v3.4.5
+
+Candidates initially sort by minimax outcome, then the acting player's final points (higher first), then opposing points (lower first), then canonical move order. The Outcome heading reverses the same numeric ordering; Final points remains independently sortable without outcome precedence. Points alone cannot distinguish all wins from continuations because four favors can win below 11 points. The sort arrows use thicker, font-independent SVG strokes. Minimax values and continuation selection are unchanged.
