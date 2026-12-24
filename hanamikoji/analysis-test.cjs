@@ -310,10 +310,12 @@ async function main(){
   check(eq(merged.children[0].children[0].children.map(n=>n.textContent),["Move","Outcome","Final points","v0.6 Rank","v0.6 Value","v0.6 Win / continue / loss","Line"]),"Combined exact-final table distinguishes minimax and modeled outcomes");
   check(merged.children[1].children.every((row,i)=>{
     const c=combinedDecision.minimax.candidates[i],j=combinedDecision.judges[0],r=j.rank.findIndex(x=>eq(x.display,c.display));
-    return row.children[1].textContent==="Continue"&&row.children[3].textContent===String(r+1)&&row.children[4].textContent===j.rank[r].score.toFixed(3)&&row.children[5].textContent==="0% / 100% / 0%"&&row.classList.contains("analysis-current")===(c.key===combinedDecision.minimax.playedKey);
+    return row.children[1].textContent==="Continue"&&row.children[3].textContent===String(r+1)&&row.children[4].textContent===(2*j.rank[r].score-1).toFixed(3)&&row.children[5].textContent==="0% / 100% / 0%"&&row.classList.contains("analysis-current")===(c.key===combinedDecision.minimax.playedKey);
   }),"Merged modeled values and played marker match canonical candidate identity");
   const heads=merged.children[0].children[0].children,rows=merged.children[1],original=rows.children.slice();
   check(heads[1].attrs["aria-sort"]==="descending"&&heads.at(-1).children.length===0,"Minimax defaults to descending outcome; Line is not sortable");
+  check(heads.slice(0,-1).every(h=>h.children[0].title==="Sort by "+h.textContent+". Click again to reverse."),"All sortable headers use uniform tooltips");
+  check(!$("analysis-summary-note").textContent.includes("JSON exports retain"),"Report omits redundant JSON export sentence");
   const ranks=()=>rows.children.map(row=>Number(row.children[3].textContent));
   heads[3].children[0].fire("click");
   check(eq(ranks(),Array.from({length:original.length},(_,i)=>i+1))&&heads[3].attrs["aria-sort"]==="ascending","Combined ranks sorted numerically");
@@ -339,7 +341,8 @@ async function main(){
         if(coverage!=="full")return {status:"unresolved",reason:"UI fixture"};
         const p=pos.state.phase==="choose"?1-pos.state.pending.actor:pos.state.turn;
         const ms=A.legal(E.view(pos.state,p));
-        return {status:"checked",classification:"optimal",played:0,best:0,counts:{win:0,continue:ms.length,loss:0},candidates:[]};
+        const lose=ms.length>1&&pos.state.events.length%2===0;
+        return {status:"checked",classification:lose?"all-lose":"optimal",played:lose?-1:0,best:lose?-1:0,counts:{win:0,continue:lose?0:ms.length,loss:lose?ms.length:0},candidates:[]};
       }
       const p=pos.state.turn,v=E.view(pos.state,p),ms=A.legal(v);
       const other=ms.find(m=>A.key(v,m)!==playedKey);
@@ -362,6 +365,10 @@ async function main(){
   const fullReport=await mmPanel.run();
   check(fullReport.summary.minimaxChecked===fullReport.summary.decisions&&statValue("Perfect info minimax")===undefined,"Complete minimax coverage card omitted without changing report data");
   check(statValue("Minimax mistakes")==="1","Minimax mistakes stay visible with complete coverage");
+  check(fullReport.decisions.some(d=>d.minimax.classification==="all-lose"&&d.legalChoices>1)&&fullReport.decisions.some(d=>d.minimax.classification==="optimal"&&d.legalChoices>1),"Full coverage fixture includes both excluded non-forced classifications");
+  check($("analysis-rows").textContent.includes("All moves lose"),"Lost positions remain visible in the unfiltered report");
+  $("analysis-filter").value="minimax";$("analysis-filter").fire("change");
+  check($("analysis-rows").children.length===1&&$("analysis-rows").textContent.includes("Missed forced win"),"Minimax findings exclude all-lose and ordinary optimal decisions");
   coverage="none";mmPanel.reset();mmPanel.update(fixture,{round:1,step:1},true);
   const unavailableReport=await mmPanel.run();
   check(statValue("Perfect info minimax")==="0 / "+unavailableReport.summary.decisions,"Zero minimax coverage remains visible");

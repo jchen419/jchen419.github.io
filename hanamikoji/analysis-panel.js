@@ -4,7 +4,7 @@
   const proofLabels={"missed-guaranteed-win":"Missed guaranteed win · loss possible","missed-immediate-win":"Missed guaranteed win · continuation possible","risked-immediate-loss":"Risked immediate loss","no-proof-found":"No proven mistake"};
   const finding=d=>d.proof.status==="checked"&&d.proof.classification!=="no-proof-found";
   const minimaxLabels={"unique-win":"Unique winning move","unique-survival":"Unique surviving move","missed-win":"Missed forced win","avoidable-loss":"Avoidable loss","all-lose":"All moves lose",optimal:"Optimal move"};
-  const minimaxFinding=d=>d.minimax?.status==="checked"&&d.legalChoices>1&&d.minimax.classification!=="optimal";
+  const minimaxFinding=d=>d.minimax?.status==="checked"&&d.legalChoices>1&&!["optimal","all-lose"].includes(d.minimax.classification);
   function create({select,moveDisplay,onVariation=()=>{},onVariationHide=()=>{},onVariationExport=()=>{},minimaxFactory=()=>root.HanamikojiMinimax?.createClient(),onRankingOpen=()=>{},onRankingScroll=()=>{},onReportChange=()=>{},judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
     const A=root.HanamikojiAnalysis,$=id=>document.getElementById(id),get=id=>$("analysis-"+id);
     const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -166,13 +166,13 @@
         const columns=[
           {id:"move",label:"Move",direction:1,key:c=>moveOrder(c.display)},
           ...(m?[
-            {id:"outcome",label:"Outcome",direction:-1,key:c=>[c.value,...pointsKey(c)],help:"Sort by outcome, then by acting player's points and fewer opponent points."},
-            {id:"points",label:"Final points",direction:-1,key:pointsKey,help:"Sort by acting player's points, then by fewer opponent points."}
+            {id:"outcome",label:"Outcome",direction:-1,key:c=>[c.value,...pointsKey(c)]},
+            {id:"points",label:"Final points",direction:-1,key:pointsKey}
           ]:[]),
           ...(j?[
             {id:"rank",label:"v0.6 Rank",direction:1,key:(c,r)=>r?[r.rank]:null},
-            {id:"value",label:"v0.6 Value",direction:-1,key:(c,r)=>r?[r.score,-r.rank]:null,help:"Sort by full-precision neural value, then neural rank."},
-            ...(modeled?[{id:"modeled",label:"v0.6 Win / continue / loss",direction:-1,key:(c,r)=>r?.outcome?[r.outcome.win,-r.outcome.loss]:null,help:"Sort by modeled win frequency, then by lower loss frequency."}]:[])
+            {id:"value",label:"v0.6 Value",direction:-1,key:(c,r)=>r?[r.score,-r.rank]:null},
+            ...(modeled?[{id:"modeled",label:"v0.6 Win / continue / loss",direction:-1,key:(c,r)=>r?.outcome?[r.outcome.win,-r.outcome.loss]:null}]:[])
           ]:[]),
           ...(m?[{label:"Line"}]:[])
         ];
@@ -195,7 +195,7 @@
           const th=el("th");th.scope="col";
           if(col.id){
             const b=el("button",col.label,"analysis-sort-button");b.type="button";
-            b.title=(col.help??"Sort by "+col.label+".")+" Click again to reverse.";
+            b.title="Sort by "+col.label+". Click again to reverse.";
             b.addEventListener("click",()=>{direction=sortId===col.id?-direction:col.direction;sortId=col.id;sortRows();});
             th.append(b);headers.push([col,th]);
             if(col.id===sortId)th.setAttribute("aria-sort",direction===1?"ascending":"descending");
@@ -325,7 +325,7 @@
       for(const j of s.judges)stat(j.disagreements+" / "+(j.agreements+j.disagreements),j.name+" disagreements");
       const name=p=>match.seatName?.(p)??(report.players.every(x=>x==="local")||report.players.every(x=>!["local","remote"].includes(x))?"Player "+(p===report.firstStarter?1:2):p===0?"You":"Opponent");
       const note=root.HanamikojiIO.neuralNote(report.neuralProvenance,name);
-      get("summary-note").textContent="Completed rounds only."+(report.skippedRounds.length?" Unfinished round(s) skipped: "+report.skippedRounds.join(", ")+".":"")+(report.summary.judges.length?" Scores are judge-specific, not comparable win probabilities. JSON exports retain native evaluator units.":"")+(note?" "+note:"");
+      get("summary-note").textContent="Completed rounds only."+(report.skippedRounds.length?" Unfinished round(s) skipped: "+report.skippedRounds.join(", ")+".":"")+(report.summary.judges.length?" Scores are judge-specific, not comparable win probabilities.":"")+(note?" "+note:"");
       controls();renderSelected();renderRows();
     }
     function cancel(message="Analysis canceled."){
