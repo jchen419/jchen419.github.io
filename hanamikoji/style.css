@@ -704,6 +704,10 @@ html,body{overflow-x:hidden;overflow-y:auto}
  .grouped .board-panel .suit-tile{width:100%}
 }
 
+/* Keep the character row on one compositor layer when native dialogs
+   show their dimmed backdrop. No animation or periodic repaint is needed. */
+.grouped .board-panel .board{will-change:transform}
+
 /* Exact analysis is independent of the optional judge columns. */
 .analysis-minimax{min-width:0;overflow-wrap:anywhere}.analysis-selected-grid.has-minimax>.analysis-minimax{grid-column:1/-1}.analysis-minimax+.analysis-proof,.analysis-proof+.analysis-minimax{margin-top:5px}.analysis-line-button{padding:2px 6px;font-size:.7rem}
 
