@@ -339,3 +339,7 @@ The analysis panel displays both v0.6 learned and expected values on the signed 
 ## App v3.4.8
 
 The Match report footer uses “both players have perfect information,” timeline minimax tooltips use “Perfect info minimax,” and the continuation status tooltip uses the same terminology. Judge-only disagreements have a question mark instead of an exclamation mark; proof and immediate-loss-risk markers remain unchanged. No change to analysis results or finding precedence.
+
+## App v3.4.9
+
+Lower the shared timeline finding selector's specificity so the judge-only question mark and the risk/proven color overrides take effect. Chromium computed-style checks verify the question mark, distinct marker colors, and absence of markers for empty or missing findings.

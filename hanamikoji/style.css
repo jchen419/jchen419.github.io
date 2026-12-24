@@ -534,7 +534,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .timeline-item .move-group{padding:0 1px}
 .timeline-item .move-display>span[hidden]{display:none!important}
 .timeline-fallback{color:#f2d3a4}
-.timeline-item[data-finding]:not([data-finding=""])::after{content:"!";display:inline-grid;place-items:center;font-size:.66rem;font-weight:800;width:12px;height:14px;border-radius:3px;background:#364c70;color:#dbeaff}
+.timeline-item:where([data-finding]:not([data-finding=""]))::after{content:"!";display:inline-grid;place-items:center;font-size:.66rem;font-weight:800;width:12px;height:14px;border-radius:3px;background:#364c70;color:#dbeaff}
 .timeline-item[data-finding="disagree"]::after{content:"?"}
 .timeline-item[data-finding="risk"]::after{background:#725426;color:#ffe3a8}
 .timeline-item[data-finding="proven"]::after{background:#783e45;color:#ffd2d2}
