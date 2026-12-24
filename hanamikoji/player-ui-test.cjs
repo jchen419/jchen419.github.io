@@ -768,6 +768,7 @@ module.exports=(async()=>{
   const rank=$("analysis-selected").querySelector(".analysis-ranking");check(rank.children[0].textContent==="Candidates (5)","One concise candidates disclosure");rank.open=true;rank.fire("toggle");
   const reviewButton=rank.querySelector(".analysis-line-button");check(reviewButton,"Candidate has Review control");reviewButton.fire("click");
   check($("status").textContent.includes("Variation · 1 / 5")&&$("board-panel").dataset.phase==="choose","Branch shows candidate offer");
+  check($("status").title==="Potential perfect info continuation; recorded game unchanged.","Continuation tooltip uses perfect info terminology");
   const line=$("analysis-variation"),branch=()=>$("history").querySelectorAll(".timeline-variation-step");
   const candidatePoints=rank.querySelector(".analysis-ranking-table").children[1].children[0].children[2].textContent;
   check(!line.hidden&&line.children[0].children[0].textContent==="Potential continuation · Win · "+candidatePoints&&line.textContent.includes("Hide"),"Continuation header uses the same compact final score as its candidate");
@@ -815,6 +816,8 @@ module.exports=(async()=>{
   clicks("analysis-run");
   for(let i=0;i<300&&$("analysis-export").disabled;i++){if(timers.size)await tick();else await Promise.resolve();}
   check(!$("analysis-export").disabled,"Combined report completes");
+  const disagreementMarkers=$("history").querySelectorAll("[data-step]").filter(b=>b.dataset.finding==="disagree");
+  check(disagreementMarkers.length>0&&disagreementMarkers.every(b=>b.title.includes("Judge disagreement")&&b.getAttribute("aria-label")===b.title),"Judge-only timeline disagreements have accessible descriptions");
   const merged=$("analysis-selected").querySelectorAll(".analysis-ranking");
   check(merged.length===1&&merged[0].children[0].textContent==="Candidates (5)","Minimax and neural rankings share one disclosure");
   merged[0].open=true;merged[0].fire("toggle");

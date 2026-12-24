@@ -335,3 +335,7 @@ The v0.6 Value column now breaks equal full-precision scores by neural rank rath
 ## App v3.4.7
 
 The analysis panel displays both v0.6 learned and expected values on the signed −1 to 1 scale (2 × native value − 1), consistent with earlier search judges. All scores use three decimal places without a leading plus sign or negative zero. Candidate ranks, full-precision sorting, solver outputs, outcome frequencies and JSON/CLI exports retain their original behavior and native units. Matching numerical scales do not make different judges' utilities equivalent.
+
+## App v3.4.8
+
+The Match report footer uses “both players have perfect information,” timeline minimax tooltips use “Perfect info minimax,” and the continuation status tooltip uses the same terminology. Judge-only disagreements have a question mark instead of an exclamation mark; proof and immediate-loss-risk markers remain unchanged. No change to analysis results or finding precedence.

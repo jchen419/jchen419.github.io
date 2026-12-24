@@ -493,7 +493,7 @@
       const d=map.get(b.dataset.round+":"+b.dataset.step),classification=d?.proof?.classification;
       const mm=d?.minimax,miss=mm?.status==="checked"&&mm.played<mm.best;
       const kind=miss?"proven":classification==="risked-immediate-loss"?"risk":classification==="missed-guaranteed-win"||classification==="missed-immediate-win"?"proven":d?.judges.some(j=>!j.agrees)?"disagree":"";
-      const note=miss?"Actual-deal minimax: "+(mm.classification==="missed-win"?"missed forced win":"avoidable loss"):kind==="risk"?"Immediate-loss risk":kind==="proven"?"Missed guaranteed win":kind==="disagree"?"Judge disagreement":"";
+      const note=miss?"Perfect info minimax: "+(mm.classification==="missed-win"?"missed forced win":"avoidable loss"):kind==="risk"?"Immediate-loss risk":kind==="proven"?"Missed guaranteed win":kind==="disagree"?"Judge disagreement":"";
       b.dataset.finding=kind;
       b.setAttribute("aria-label",b.dataset.label+(note?" · "+note:""));
       b.title=b.dataset.label+(note?" · "+note:"");
@@ -641,7 +641,7 @@
     const v=orient(frame.human,viewer),b=frame.bot,event=v.events.at(-1),info=Review.turnInfo(v.events);
     const phase=event?.kind==="hidden"||event?.kind==="offer"?name(event.player)+" · "+E.actions[event.action].name:event?.kind==="choice"?name(event.player)+" chose":event?.kind==="score"?(v.phase==="gameOver"?name(v.winner)+(name(v.winner)==="You"?" won":" wins"):"Round complete"):name(v.starter)+" starts";
     $("status").textContent=inVariation()?"Variation · "+variation.index+" / "+(variation.states.length-1)+" · "+(variation.index===0?"Before candidate":phase):"Replay · "+info.label+" · "+phase;
-    $("status").title=inVariation()?"Potential actual-deal continuation; recorded game unchanged.":"Read-only historical position.";
+    $("status").title=inVariation()?"Potential perfect info continuation; recorded game unchanged.":"Read-only historical position.";
     $("replay-live").textContent=inVariation()?"Recorded →":"Live →";$("replay-live").title=inVariation()?"Return to recorded decision":"Return to latest position (End)";
     show("replay-live",true);show("spectator-controls",false);
     setPhase($("play-area"),v.phase);
