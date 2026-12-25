@@ -222,7 +222,8 @@ module.exports=(async()=>{
   let automaticOtherSeat=0,automaticGiftChoice=0,sameSeatNextRound=0,otherSeatNextRound=0,forcedImport=null;
   const auditedHidden=new Set(),auditedOffers=new Set();
   const suitNames=ids=>ids.slice().sort((a,b)=>a-b).map(id=>{const i=E.suitOf(id);return E.suits[i].value+" · "+I.itemNames[i];});
-  const plainNames=ids=>ids.slice().sort((a,b)=>a-b).map(id=>{const i=E.suitOf(id);return E.suits[i].label+" ("+I.itemNames[i]+")";}).join(", ");
+  const plainNames=ids=>ids.slice().sort((a,b)=>a-b).map(id=>E.suits[E.suitOf(id)].label).join(", ");
+  const timelineNames=ids=>ids.slice().sort((a,b)=>a-b).map(id=>E.suits[E.suitOf(id)].label);
   function auditHistory(s,p){
     const label=seat=>"Player "+(seat===(s.starter^((s.round-1)%2))?1:2);
     const block=$("history").querySelector(".timeline-recorded").children.at(-1),rows=block.querySelectorAll("[data-step]");
@@ -248,7 +249,7 @@ module.exports=(async()=>{
       if(e.kind==="hidden"){
         const ids=e.player===p?(e.action===1?s.secret[p]:s.discard[p]):[];
         const text=label(e.player)+" played "+E.actions[e.action].name+(ids.length?": "+plainNames(ids):"")+".";
-        check(eq(b.querySelectorAll(".counter").map(n=>n.title),suitNames(ids)),"History hidden-action counters respect viewer");
+        check(eq(b.querySelectorAll(".counter").map(n=>n.getAttribute("aria-label")),timelineNames(ids))&&b.querySelectorAll(".counter").every(n=>!n.title),"History hidden-action counters respect viewer without individual tooltips");
         check(b.getAttribute("aria-label")==="Round "+s.round+" · "+globalThis.HanamikojiReplay.turnInfo(s.events,i+1).label+": "+text,"History accessibility label respects viewer");
         auditedHidden.add(p+":"+e.player+":"+e.action);
       }
@@ -259,7 +260,7 @@ module.exports=(async()=>{
           const rendered=box.querySelectorAll(".history-offer-move")[0];
           check(rendered&&rendered.classList.contains("move-display"),"History and Replay use the shared offer renderer");
           const suitGroups=rendered.querySelectorAll(".history-cards");
-          check(eq(suitGroups.map(g=>g.children.map(c=>c.title)),groups.map(suitNames)),"Offer circles use canonical suit order without breaking pairs");
+          check(eq(suitGroups.map(g=>g.children.map(c=>box===b?c.getAttribute("aria-label"):c.title)),groups.map(box===b?timelineNames:suitNames))&&(box!==b||suitGroups.every(g=>g.children.every(c=>!c.title))),"Offer circles use canonical suit order without breaking pairs or adding timeline tooltips");
           check(suitGroups.every(g=>g.classList.contains("move-group")),"Both Gift and Competition use move boxes");
           check(suitGroups.every(g=>g.classList.contains("move-pair")===(e.action===4)),"Only Competition marks two separate pairs");
           check(rendered.querySelectorAll(".move-pair-divider").length===(e.action===4?1:0),"Only Competition has a pair divider");
@@ -270,7 +271,7 @@ module.exports=(async()=>{
       }
       if(e.kind==="choice"){
         const groups=b.querySelectorAll(".history-cards"),detail=$("replay-event").querySelectorAll(".history-cards");
-        check(eq(groups.map(g=>g.children.map(c=>c.title)),[suitNames(e.taken)])&&groups[0].classList.contains("move-group"),"Timeline choice shows only the taken card or pair");
+        check(eq(groups.map(g=>g.children.map(c=>c.getAttribute("aria-label"))),[timelineNames(e.taken)])&&groups[0].children.every(c=>!c.title)&&groups[0].classList.contains("move-group"),"Timeline choice shows only the taken card or pair");
         check(b.children[1].textContent==="→"&&b.children[2].textContent==="P"+(e.player===(s.starter^((s.round-1)%2))?1:2),"Timeline points the selected cards toward the recipient");
         check(b.getAttribute("aria-label").includes(" received "),"Choice accessibility label still describes both allocations");
         check(eq(detail.map(g=>g.children.map(c=>c.title)),[suitNames(e.taken),suitNames(e.given)])&&detail.every(g=>g.classList.contains("move-group")),"Analysis caption retains both allocations");
@@ -766,7 +767,7 @@ module.exports=(async()=>{
   window.matchMedia=normalMatchMedia;
   press("a");
   selectFrame(locations[0].round,locations[0].step);
-  check(!$("spectator-controls").hidden&&$("playback-toggle").getAttribute("aria-label")==="Play replay"&&!$("playback-step").disabled,"Replay exposes Play and Step");
+  check(!$("spectator-controls").hidden&&$("playback-toggle").getAttribute("aria-label")==="Play replay"&&$("playback-toggle").title==="Autoplay (space)"&&$("playback-step").title==="Step forward one position"&&!$("playback-step").disabled,"Replay exposes Play and Step");
   clicks("playback-step");check(positionIs(locations[1].round,locations[1].step)&&timers.size===0,"Replay Step immediately advances one stored position");
   check(!press("n").defaultPrevented&&positionIs(locations[1].round,locations[1].step)&&timers.size===0,"N does not step during Replay");
   clicks("playback-step");check(positionIs(locations[2].round,locations[2].step)&&timers.size===0,"Step advances one stored position with animations off");
@@ -875,24 +876,26 @@ module.exports=(async()=>{
   check($("analysis-rows").children.length===1,"Minimax findings filter selects unique win");
   check($("analysis-selected").textContent.includes("Perfect info minimax"),"New minimax heading");
   const rank=$("analysis-selected").querySelector(".analysis-ranking");check(rank.children[0].textContent==="Candidates (5)"&&rank.open===true,"Minimax candidates expanded by default");rank.fire("toggle");
-  const reviewButton=rank.querySelector(".analysis-line-button");check(reviewButton,"Candidate has Review control");reviewButton.fire("click");
-  check($("status").textContent.includes("Variation · 1 / 5")&&$("board-panel").dataset.phase==="choose","Branch shows candidate offer");
-  check($("status").title==="Potential perfect info continuation; recorded game unchanged.","Continuation tooltip uses perfect info terminology");
-  const line=$("analysis-variation"),branch=()=>$("history").querySelectorAll(".timeline-variation-step");
-  const candidatePoints=rank.querySelector(".analysis-ranking-table").children[1].children[0].children[2].textContent;
-  check(!line.hidden&&line.children[0].children[0].textContent==="Potential continuation · Win · "+candidatePoints&&line.textContent.includes("Hide"),"Continuation header uses the same compact final score as its candidate");
-  check(branch().length===6&&branch()[1].getAttribute("aria-current")==="step"&&!historyButton(1,8).getAttribute("aria-current"),"Parallel line selects candidate independently of recorded history");
-  check(!line.textContent.includes("Final points:")&&!line.textContent.includes("Use the board arrows"),"Continuation score is in the header and redundant footer removed");
+  const reviewButton=rank.querySelector(".candidate-review"),branch=()=>$("history").querySelectorAll(".timeline-variation-step");
+  check(reviewButton&&reviewButton.querySelectorAll(".timeline-item").length===5&&reviewButton.querySelectorAll(".counter").every(n=>!n.title),"Candidate shows full compact line without individual card tooltips");
   const savedBeforeExport=storage.get(S.key),source=current(),record=A=>globalThis.HanamikojiAnalysis.completed(A).records[0];
   const sourceReport=record(source),expectedPrefix=source.state.events.slice(0,7);
-  const exportLine=()=>{line.querySelector(".analysis-variation-export").fire("click");check($("export-dialog").open&&$("export-title").textContent==="Export continuation"&&!$("export-copy").disabled,"Variation export opens standard copy dialog");const code=$("export-text").value;$("export-dialog").close();return code;};
+  const exportLine=(row=rank.querySelector(".analysis-ranking-table").children[1].children[0])=>{row.querySelector(".candidate-export").fire("click");check($("export-dialog").open&&$("export-title").textContent==="Export continuation"&&!$("export-copy").disabled,"Direct candidate export opens standard copy dialog");const code=$("export-text").value;$("export-dialog").close();return code;};
   const branchCode=exportLine(),exported=I.restore(branchCode);
+  check(branch().length===0&&positionIs(1,8),"Export need not open the branch");
+  reviewButton.fire("click");
+  check($("status").textContent.includes("Variation · 1 / 5")&&$("board-panel").dataset.phase==="choose","Branch shows candidate offer");
+  check($("status").title==="Potential perfect info continuation; recorded game unchanged.","Continuation tooltip uses perfect info terminology");
+  check($("replay-live").textContent==="Original →"&&$("replay-live").title==="Return to original move","Original control names actual move");
+  check(branch().length===6&&branch()[1].getAttribute("aria-current")==="step"&&!historyButton(1,8).getAttribute("aria-current"),"Parallel line selects candidate independently of recorded history");
+  check(eq(reviewButton.querySelectorAll(".timeline-item").map(b=>b.textContent),branch().slice(1).map(b=>b.textContent)),"Candidate and board branch use the same timeline notation");
+  check(exportLine()===branchCode,"Candidate export is unchanged while reviewing");
   check(eq(exported.players,["local","local"])&&!exported.online&&exported.neuralMoves.length===0,"Exported branch is an independent local match without bot provenance");
   check(eq(record(exported).initialHands,sourceReport.initialHands)&&eq(record(exported).draws,sourceReport.draws)&&exported.state.removed===source.state.removed,"Export preserves exact deal");
   check(eq(exported.state.events.slice(0,7),expectedPrefix)&&exported.state.phase==="gameOver"&&exported.state.winner===0,"Export from first branch step includes recorded prefix and complete winning line");
   check(storage.get(S.key)===savedBeforeExport,"Export does not modify original autosave");
   clicks("replay-prev");check($("status").textContent.includes("Variation · 0 / 5")&&$("board-panel").dataset.phase==="act","Previous shows branch root");
-  const steps=line.querySelectorAll(".analysis-variation-step");check(steps.length===5,"All continuation decisions selectable");
+  check(branch().length===6,"All continuation decisions selectable on the timeline");
   check(!$("spectator-controls").hidden&&$("playback-toggle").getAttribute("aria-label")==="Play replay","Continuation exposes playback controls");
   const branchWasAnimated=$("animation-toggle").getAttribute("aria-pressed")==="true";
   if(!branchWasAnimated)press("a");
@@ -907,29 +910,29 @@ module.exports=(async()=>{
   }
   if(!branchWasAnimated)press("a");
   check(timers.size===0&&$("playback-toggle").disabled&&$("playback-step").disabled,"Continuation playback stops at its end");
-  steps.at(-1).fire("click");
+  branch().at(-1).fire("click");
   check($("status").textContent.includes("Variation · 5 / 5")&&$("board-panel").dataset.phase==="gameOver"&&$("replay-next").disabled,"Branch reaches terminal result");
   check(JSON.stringify(current().state)===recorded,"Variation cannot change autosaved game");
-  clicks("replay-live");check(positionIs(1,8)&&!$("status").textContent.includes("Variation"),"Recorded restores historical decision");
+  clicks("replay-live");check(positionIs(1,8)&&!$("status").textContent.includes("Variation")&&branch().length===0,"Original restores historical decision and dismisses branch");
   check(JSON.stringify(current().state)===recorded,"Exiting variation leaves match unchanged");
-  selectFrame(1,9);check(positionIs(1,9)&&branch().length===6&&!line.hidden,"Selecting another recorded move retains parallel variation");
-  check(exportLine()===branchCode,"Branch export is independent of the currently displayed board position");
+  rank.querySelector(".candidate-review").fire("click");
+  selectFrame(1,9);check(positionIs(1,9)&&branch().length===6,"Selecting another recorded move retains parallel variation");
   clicks("export-toggle");check($("export-title").textContent==="Export game"&&eq(I.restore($("export-text").value).players,source.players)&&eq(I.restore($("export-text").value).state.events,source.state.events),"Main Export still exports the actual match");$("export-dialog").close();
   branch().at(-1).fire("click");check($("status").textContent.includes("Variation · 5 / 5")&&branch().at(-1).getAttribute("aria-current")==="step","Timeline branch resumes independently");
   branch()[2].fire("click");check($("status").textContent.includes("Variation · 2 / 5"),"Timeline can jump directly to a branch response");
   clicks("replay-next");check(branch()[3].getAttribute("aria-current")==="step","Arrow navigation marks branch step");
-  line.querySelector(".analysis-variation-hide").fire("click");check(line.hidden&&branch().length===0&&positionIs(1,8),"Hide clears both continuation views and restores recorded decision");
+  clicks("replay-live");check(branch().length===0&&positionIs(1,8),"Original clears continuation and restores recorded decision");
   check(JSON.stringify(current().state)===recorded,"Hiding continuation never changes the match");
   // A different candidate leads to another round; export must end there.
   const rankAgain=$("analysis-selected").querySelector(".analysis-ranking");check(rankAgain.open===true,"Candidates remain expanded by default on return to recorded decision");rankAgain.fire("toggle");
-  rankAgain.querySelectorAll(".analysis-line-button")[1].fire("click");
-  const continuing=I.restore(exportLine());
+  rankAgain.querySelectorAll(".candidate-review")[1].fire("click");
+  const continuing=I.restore(exportLine(rankAgain.querySelector(".analysis-ranking-table").children[1].children[1]));
   check(continuing.state.phase==="roundEnd"&&continuing.state.winner===null&&continuing.state.events.length===13,"Continuing branch exports the scored nonterminal round");
   check(storage.get(S.key)===savedBeforeExport,"Exporting multiple alternatives never changes saved game");
   // Add a rich neural judge with values in a different order from minimax.
   // Return the recorded legal set in reverse enumeration order, with both tied and distinct scores.
   const neuralScore=(i,n)=>1-Math.floor(i/2)/Math.max(1,Math.floor((n-1)/2));
-  line.querySelector(".analysis-variation-hide").fire("click");
+  clicks("replay-live");
   const actualNeural=globalThis.HanamikojiNeural,combinedAnalysis=globalThis.HanamikojiAnalysis;
   globalThis.HanamikojiNeural={loadBrowser:async()=>({decide:v=>combinedAnalysis.legal(v).at(-1),analyze(v){
     const ms=combinedAnalysis.legal(v).slice().reverse(),rank=ms.map((m,i)=>({m,score:neuralScore(i,ms.length)}));
@@ -948,40 +951,30 @@ module.exports=(async()=>{
   const combined=merged[0].querySelector(".analysis-ranking-table"),v=current().replay.get(1,7,0,true).human;
   const rr=combinedAnalysis.legal(v).slice().reverse(),position=M.capture(current(),combinedAnalysis.completed(current()).records[0],7);
   const mm=M.decode(position,{status:"checked",rows:variationRows,nodes:0},combinedAnalysis.key(v,rr[0]));
-  check(eq(combined.children[0].children[0].children.map(n=>n.textContent),["Move","Outcome","Final points","v0.6 Rank","v0.6 Value","Line"]),"Combined candidate columns");
+  check(eq(combined.children[0].children[0].children.map(n=>n.textContent),["Move","Outcome","v0.6 Value","Line"]),"Combined candidate columns");
   const defaultOrder=mm.candidates.slice().sort((a,b)=>b.value-a.value||b.scores[0].points-a.scores[0].points||a.scores[1].points-b.scores[1].points);
   check(combined.children[0].children[0].children[1].getAttribute("aria-sort")==="descending","Default outcome sort indicator");
   check(combined.children[1].children.every((row,i)=>{
     const c=defaultOrder[i],r=rr.findIndex(m=>eq(combinedAnalysis.moveDisplay(v,m),c.display));
-    return row.children[1].textContent===c.outcome&&row.children[2].textContent===c.scores[0].points+"–"+c.scores[1].points&&row.children[3].textContent===String(r+1)&&row.children[4].textContent===(2*neuralScore(r,rr.length)-1).toFixed(3);
+    return row.children[1].children[1].textContent===c.outcome&&row.children[1].children[0].textContent===c.scores[0].points+"–"+c.scores[1].points&&row.children[2].children[1].textContent==="Rank "+(r+1)&&row.children[2].children[0].textContent===(2*neuralScore(r,rr.length)-1).toFixed(3);
   }),"Neural values match the same canonical minimax moves, not their row indices");
   const header=combined.children[0].children[0].children,body=combined.children[1],originalRows=body.children.slice(),winningRow=originalRows[0];
-  check(["1.000","0.000","-1.000"].every(value=>body.children.some(row=>row.children[4].textContent===value)),"Neural values span the centered display scale, without leading plus signs");
+  check(["1.000","0.000","-1.000"].every(value=>body.children.some(row=>row.children[2].children[0].textContent===value)),"Neural values span the centered display scale, without leading plus signs");
   const playedRow=body.children.find(row=>row.classList.contains("analysis-current"));
   const judgeScore=$("analysis-selected").querySelector(".analysis-judge-score");
-  const playedValue=playedRow.children[4].textContent;
-  check(judgeScore.textContent==="Neural value: "+playedValue+(playedRow.children[3].textContent==="1"?"":" → 1.000"),"Judge summary uses the same centered value as the candidate row");
+  const playedValue=playedRow.children[2].children[0].textContent;
+  check(judgeScore.textContent==="Neural value: "+playedValue+(playedRow.children[2].children[1].textContent==="Rank 1"?"":" → 1.000"),"Judge summary uses the same centered value as the candidate row");
   check(judgeScore.title.includes("−1 to 1"),"Neural value tooltip documents centered scale");
-  header[3].children[0].fire("click");
-  check(body.children.every((row,i)=>Number(row.children[3].textContent)===i+1)&&header[3].getAttribute("aria-sort")==="ascending","Sort combined table by v0.6 rank");
-  const rankAscending=body.children.slice();
-  header[3].children[0].fire("click");
-  check(body.children.every((row,i)=>Number(row.children[3].textContent)===body.children.length-i),"Reverse combined rank ordering");
-  const rankDescending=body.children.slice();
-  header[4].children[0].fire("click");
-  check(body.children.every((row,i)=>row===rankAscending[i])&&header[4].getAttribute("aria-sort")==="descending","Descending neural value follows ascending neural rank even for tied scores");
-  header[4].children[0].fire("click");
-  check(body.children.every((row,i)=>row===rankDescending[i])&&header[4].getAttribute("aria-sort")==="ascending","Ascending neural value follows descending neural rank even for tied scores");
+  header[2].children[0].fire("click");
+  check(body.children.every((row,i)=>row.children[2].children[1].textContent==="Rank "+(i+1))&&header[2].getAttribute("aria-sort")==="descending","Descending value follows ascending neural rank even for ties");
+  header[2].children[0].fire("click");
+  check(body.children.every((row,i)=>row.children[2].children[1].textContent==="Rank "+(body.children.length-i))&&header[2].getAttribute("aria-sort")==="ascending","Ascending value reverses neural rank even for ties");
   header[1].children[0].fire("click");
   check(body.children.every((row,i)=>row===originalRows[i])&&header[1].getAttribute("aria-sort")==="descending","Outcome sort restores outcome and points ordering");
   header[1].children[0].fire("click");
   check(body.children.at(-1)===winningRow,"Ascending outcome places the unique win last");
-  header[2].children[0].fire("click");
-  const points=()=>body.children.map(row=>row.children[2].textContent.split("–").map(Number));
-  const sortedPoints=points();
-  check(sortedPoints.every(([a,b],i)=>!i||sortedPoints[i-1][0]>a||sortedPoints[i-1][0]===a&&sortedPoints[i-1][1]<=b),"Final points sort by own points then fewer opposing points");
-  winningRow.querySelector(".analysis-line-button").fire("click");
-  check(exportLine()===branchCode,"Review/export follows the original candidate after sorting");
+  winningRow.querySelector(".candidate-review").fire("click");
+  check(exportLine(winningRow)===branchCode,"Review/export follows the original candidate after sorting");
   globalThis.HanamikojiNeural=actualNeural;
   paste(branchCode);check(eq(current().state.events,exported.state.events)&&current().state.winner===exported.state.winner,"Exported continuation can be imported through the normal UI");
   const winsShown=()=>["human-match-score","bot-match-score"].map(id=>Number($(id).textContent.slice(1,-1)));

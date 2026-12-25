@@ -283,15 +283,15 @@ async function main(){
   const table=descendants(ranking).find(n=>n.className==="analysis-ranking-table");
   check(table&&table.children[1].children.length===richFinal.legalChoices,"Expanded ranking shows every candidate");
   check(table.children[1].children[richFinal.judges[0].playedRank-1].classList.contains("analysis-current"),"Played candidate highlighted");
-  check(table.children[1].children.every(row=>row.children.length===4),"Final ranked candidates include modeled outcomes");
+  check(table.children[1].children.every(row=>row.children.length===3),"Final ranked candidates include modeled outcomes");
   check(ranking.children[0].textContent==="Candidates ("+richFinal.legalChoices+")"&&richSelected.textContent.includes("Perfect info minimax: unresolved"),"Neural candidate table survives unresolved minimax");
-  check(eq(table.children[0].children[0].children.map(n=>n.textContent),["Move","v0.6 Rank","v0.6 Value","v0.6 Win / continue / loss"]),"Unresolved minimax does not invent outcomes or lines");
+  check(eq(table.children[0].children[0].children.map(n=>n.textContent),["Move","v0.6 Value","v0.6 Win / continue / loss"]),"Unresolved minimax does not invent outcomes or lines");
   const neuralHeaders=table.children[0].children[0].children,neuralRows=table.children[1],originalNeural=neuralRows.children.slice();
-  check(neuralHeaders[1].attrs["aria-sort"]==="ascending","Neural-only table defaults to rank order");
+  check(neuralHeaders[1].attrs["aria-sort"]==="descending","Neural-only table defaults to descending value / ascending rank");
   neuralHeaders[1].children[0].fire("click");
-  check(neuralRows.children.every((row,i)=>row===originalNeural[originalNeural.length-1-i])&&neuralHeaders[1].attrs["aria-sort"]==="descending","Rank click reverses neural-only rows");
-  neuralHeaders[2].children[0].fire("click");
-  check(neuralRows.children.every((row,i)=>row===originalNeural[i])&&neuralHeaders[2].attrs["aria-sort"]==="descending"&&!neuralHeaders[1].attrs["aria-sort"],"Value sorts numerically and transfers sort state");
+  check(neuralRows.children.every((row,i)=>row===originalNeural[originalNeural.length-1-i])&&neuralHeaders[1].attrs["aria-sort"]==="ascending","Value click reverses neural-only rows");
+  neuralHeaders[1].children[0].fire("click");
+  check(neuralRows.children.every((row,i)=>row===originalNeural[i])&&neuralHeaders[1].attrs["aria-sort"]==="descending","Value sorts numerically and restores rank order");
   // Combine exact-final frequencies with independently ordered minimax
   // candidates; the recorded move's marker and all values must follow identity.
   const combinedPanel=P.create({moveDisplay,judgeLoader:async()=>richJudge,yieldControl:()=>Promise.resolve(),minimaxFactory:()=>({
@@ -309,10 +309,10 @@ async function main(){
   check(lists[0].open===true,"Combined candidates are expanded by default");
   lists[0].fire("toggle");
   const merged=descendants(lists[0]).find(n=>n.className==="analysis-ranking-table");
-  check(eq(merged.children[0].children[0].children.map(n=>n.textContent),["Move","Outcome","Final points","v0.6 Rank","v0.6 Value","v0.6 Win / continue / loss","Line"]),"Combined exact-final table distinguishes minimax and modeled outcomes");
+  check(eq(merged.children[0].children[0].children.map(n=>n.textContent),["Move","Outcome","v0.6 Value","v0.6 Win / continue / loss","Line"]),"Combined exact-final table distinguishes minimax and modeled outcomes");
   check(merged.children[1].children.every((row,i)=>{
     const c=combinedDecision.minimax.candidates[i],j=combinedDecision.judges[0],r=j.rank.findIndex(x=>eq(x.display,c.display));
-    return row.children[1].textContent==="Continue"&&row.children[3].textContent===String(r+1)&&row.children[4].textContent===(2*j.rank[r].score-1).toFixed(3)&&row.children[5].textContent==="0% / 100% / 0%"&&row.classList.contains("analysis-current")===(c.key===combinedDecision.minimax.playedKey);
+    return row.children[1].children[1].textContent==="Continue"&&row.children[2].children[1].textContent==="Rank "+(r+1)&&row.children[2].children[0].textContent===(2*j.rank[r].score-1).toFixed(3)&&row.children[3].textContent==="0% / 100% / 0%"&&row.classList.contains("analysis-current")===(c.key===combinedDecision.minimax.playedKey);
   }),"Merged modeled values and played marker match canonical candidate identity");
   const heads=merged.children[0].children[0].children,rows=merged.children[1],original=rows.children.slice();
   lists[0].open=false;lists[0].fire("toggle");
@@ -321,14 +321,12 @@ async function main(){
   check(heads[1].attrs["aria-sort"]==="descending"&&heads.at(-1).children.length===0,"Minimax defaults to descending outcome; Line is not sortable");
   check(heads.slice(0,-1).every(h=>h.children[0].title==="Sort by "+h.textContent+". Click again to reverse."),"All sortable headers use uniform tooltips");
   check(!$("analysis-summary-note").textContent.includes("JSON exports retain"),"Report omits redundant JSON export sentence");
-  const ranks=()=>rows.children.map(row=>Number(row.children[3].textContent));
-  heads[3].children[0].fire("click");
-  check(eq(ranks(),Array.from({length:original.length},(_,i)=>i+1))&&heads[3].attrs["aria-sort"]==="ascending","Combined ranks sorted numerically");
-  heads[4].children[0].fire("click");
-  check(eq(ranks(),Array.from({length:original.length},(_,i)=>i+1))&&heads[4].attrs["aria-sort"]==="descending","Higher neural values first");
-  heads[4].children[0].fire("click");
+  const ranks=()=>rows.children.map(row=>Number(row.children[2].children[1].textContent.slice(5)));
+  heads[2].children[0].fire("click");
+  check(eq(ranks(),Array.from({length:original.length},(_,i)=>i+1))&&heads[2].attrs["aria-sort"]==="descending","Higher neural values first");
+  heads[2].children[0].fire("click");
   check(eq(ranks(),Array.from({length:original.length},(_,i)=>original.length-i)),"Reverse neural values");
-  heads[5].children[0].fire("click");
+  heads[3].children[0].fire("click");
   check(rows.children.every((row,i)=>row===original[i]),"Tied modeled frequencies retain original order");
   heads[0].children[0].fire("click");
   const displays=rows.children.map(row=>renderedGroups(row.children[0]));

@@ -84,7 +84,7 @@
   const reviewStamp=()=>[state,state.events.length,archive,viewer,players,neuralMoves.length];
   const sameStamp=(a,b)=>!!a&&a.length===b.length&&a.every((x,i)=>x===b[i]);
   const moveDisplay=globalThis.HanamikojiMoveDisplay.create(counter);
-  const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay,moveDisplay,onVariation:startVariation,onVariationHide:hideVariation,onVariationExport:openVariationExport,onRankingOpen:()=>restoreReviewScroll("analysis-ranking-wrap"),onRankingScroll:()=>rememberReviewScroll("analysis-ranking-wrap"),onReportChange:paintFindings});
+  const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay,moveDisplay,onVariation:startVariation,onVariationExport:openVariationExport,onRankingOpen:()=>restoreReviewScroll("analysis-ranking-wrap"),onRankingScroll:()=>rememberReviewScroll("analysis-ranking-wrap"),onReportChange:paintFindings});
   let worker=null,workerJob=null,workerDisabled=false,requestId=0;
   let mainJob=null,mainNeuralFailed=false;
   function stopSearch(){
@@ -223,11 +223,12 @@
   function marker(o){
     const m=el("span");m.setAttribute("role","img");updateMarker(m,o);return m;
   }
-  function counter(index){
+  function counter(index,tooltips=true){
     const n=el("span","counter");
     paint(n,index);
-    n.title=E.suits[index].value+" · "+itemNames[index];
-    n.setAttribute("role","img");n.setAttribute("aria-label",n.title);
+    const label=E.suits[index].value+" · "+itemNames[index];
+    if(tooltips)n.title=label;
+    n.setAttribute("role","img");n.setAttribute("aria-label",tooltips?label:E.suits[index].label);
     return n;
   }
   function updateCountRow(n,count,index){
@@ -433,7 +434,7 @@
   }
   function historyEntry(e,v,plain=false,other=null){
     const line=el("li","");
-    const plainNames=suits=>suits.map(i=>E.suits[i].label+" ("+itemNames[i]+")").join(", ");
+    const plainNames=suits=>suits.map(i=>E.suits[i].label).join(", ");
     IO.describe(e,v,text=>line.append(document.createTextNode(text)),ids=>{
       const suits=ids.map(E.suitOf).sort((a,b)=>a-b);
       if(plain)line.append(document.createTextNode(plainNames(suits)));
@@ -478,7 +479,7 @@
       ()=>IO.exportGame(players,state,archive,selected,decisionSeed,online,neuralMoves,priorWins));
   }
   function openVariationExport(d,c){
-    if(privacyLocked()||state.phase!=="gameOver"||variation?.d!==d||variation?.c!==c)return;
+    if(privacyLocked()||state.phase!=="gameOver"||!d.minimax?.candidates?.includes(c)||replayAt?.round!==d.round||replayAt?.step!==d.step+1)return;
     const match={players,state,archive,replay,decisionSeed,neuralMoves};
     showExport("Export continuation","Includes the recorded history before the branch and the complete continuation to scoring. Both players are local; later recorded rounds are omitted.","",
       ()=>rootMinimax().exportContinuation(match,d,c));
@@ -508,9 +509,7 @@
     b.addEventListener("click",()=>openReplay(r.round,step));
     return b;
   }
-  function actionGlyph(k){
-    const n=el("span","marker timeline-action");actionIcon(n,k);n.setAttribute("aria-hidden","true");return n;
-  }
+  const actionGlyph=k=>moveDisplay.actionGlyph(k);
   // A single horizontal scroll surface keeps the branch attached to the
   // recorded decision, even when the two lines contain different actions.
   function variationTimeline(){
@@ -522,22 +521,12 @@
       b.addEventListener("click",()=>selectVariation(index));return b;
     }
     const start=button(0,"Potential continuation · Before candidate");start.classList.add("timeline-branch-start");start.textContent="↳";row.append(start);
-    let group=null;
-    for(const [i,l] of variation.c.line.entries()){
-      const frame=variation.states[i+1],events=frame.events,step=events.length-Number(events.at(-1)?.kind==="score"),info=Review.turnInfo(events,step);
-      const p="P"+playerNumber(l.seat),label="Potential continuation · "+info.label+" · "+seatName(l.seat)+" · "+l.display.label+" "+l.display.groups.map(g=>g.map(s=>E.suits[s].label).join(" ")).join(" / ");
-      const b=button(i+1,label);
-      if(l.action===0){
-        b.classList.add("timeline-response");
-        b.append(moveDisplay.suitGroup(l.display.groups[0],{boxed:true}),el("span","timeline-choice","→"),el("span","timeline-player",p));
-        (group??row).append(b);
-      }else{
-        group=el("div","timeline-turn");group.dataset.turn=info.turn;
-        const m=moveDisplay.move(l.display,"history-offer-move");m.children[0].hidden=true;
-        b.append(el("span","timeline-number",String(info.turn)),el("span","timeline-player",p),actionGlyph(l.action),m);
-        group.append(b);row.append(group);
-      }
-    }
+    const first=variation.d,frame=replay.get(first.round,first.step+1,viewer,spectator());
+    const turn=Review.turnInfo(frame.human.events,first.step+1).turn;
+    row.append(...moveDisplay.timelineLine(variation.c.line,turn,playerNumber,(l,i,n)=>{
+      const label="Potential continuation · Move "+n+(l.action===0?" · Response":"")+" · "+seatName(l.seat)+" · "+l.display.label+" "+l.display.groups.map(g=>g.map(s=>E.suits[s].label).join(" ")).join(" / ");
+      return button(i+1,label);
+    }));
     return row;
   }
   function alignVariationTimeline(){
@@ -580,16 +569,16 @@
           b.append(el("span","timeline-number",String(info.turn)),el("span","timeline-player",p),actionGlyph(e.action));
           if(e.kind==="offer"){
             const display=globalThis.HanamikojiAnalysis.moveDisplay(r,{action:e.action,cards:e.groups.flat()});
-            const m=moveDisplay.move(display,"history-offer-move");m.children[0].hidden=true;b.append(m);
+            const m=moveDisplay.move(display,"history-offer-move","",{tooltips:false});m.children[0].hidden=true;b.append(m);
           }else{
             const revealed=e.action===1?r.revealedSecrets:r.revealedDiscards;
             const ids=e.player===0?(e.action===1?r.secret:r.discard):revealed?revealed[1]:other?(e.action===1?other.secret:other.discard):null;
-            if(ids)b.append(moveDisplay.suitGroup(ids.map(E.suitOf).sort((a,b)=>a-b),{boxed:true}));
+            if(ids)b.append(moveDisplay.suitGroup(ids.map(E.suitOf).sort((a,b)=>a-b),{boxed:true,tooltips:false}));
           }
           group.append(b);block.append(group);
         }else{
           b.classList.add("timeline-response");
-          b.append(moveDisplay.suitGroup(e.taken.map(E.suitOf).sort((a,b)=>a-b),{boxed:true}),el("span","timeline-choice","→"),el("span","timeline-player",p));
+          b.append(moveDisplay.suitGroup(e.taken.map(E.suitOf).sort((a,b)=>a-b),{boxed:true,tooltips:false}),el("span","timeline-choice","→"),el("span","timeline-player",p));
           (group??block).append(b);
         }
         if(e.kind!=="score"&&players[e.player^viewer]==="0.6"&&Save.actualController("0.6",neuralMoves,r.round,i+1)!=="0.6")b.append(el("span","timeline-fallback","*"));
@@ -654,7 +643,7 @@
     // Animation stages leave the incoming move's caption untouched.
     if(!stage)renderReplayStatus(frame);
     setTitle($("status"),inVariation()?"Potential perfect info continuation; recorded game unchanged.":"Read-only historical position.");
-    $("replay-live").textContent=inVariation()?"Recorded →":"Live →";$("replay-live").title=inVariation()?"Return to recorded decision":"Return to latest position (End)";
+    $("replay-live").textContent=inVariation()?"Original →":"Latest →";$("replay-live").title=inVariation()?"Return to original move":"Return to latest position (End)";
     show("replay-live",true);renderPlayback();
     setPhase($("play-area"),v.phase);
     renderBoard(v,null,stage?.draw,frame,true);renderAction(v,stage?.draw,true);renderChoice(v,stage?.offerStage,stage?.caption,true);renderResult(v,true);
@@ -817,25 +806,25 @@
       const canStep=replayCanStep(),nextRound=canStep&&replayFrame().human.phase==="roundEnd",
         toggle=$("playback-toggle"),step=$("playback-step"),label=replayPlaying?"Pause replay":nextRound?"Play next round":"Play replay";
       toggle.disabled=(!canStep||!!replayMotion)&&!replayPlaying;step.disabled=!canStep||replayPlaying||!!replayMotion;
-      setTitle(toggle,label+" (Space)");setAttr(toggle,"aria-label",label);setAttr(toggle,"aria-keyshortcuts","Space");
+      setTitle(toggle,replayPlaying?"Pause autoplay (space)":"Autoplay (space)");setAttr(toggle,"aria-label",label);setAttr(toggle,"aria-keyshortcuts","Space");
       setText($("playback-label"),replayPlaying?"Pause":"Play");
       showSvg("playback-play",!replayPlaying);showSvg("playback-pause",replayPlaying);
       const stepLabel=nextRound?"Step to next round":"Step one position";
-      setTitle(step,stepLabel);setAttr(step,"aria-label",stepLabel);
+      setTitle(step,"Step forward one position");setAttr(step,"aria-label",stepLabel);
       return;
     }
     const nextRound=state.phase==="roundEnd"&&!animating,nextGame=state.phase==="gameOver"&&!animating;
     const toggle=$("playback-toggle"),toggleDisabled=actor()===null&&(animating?paused:!(nextRound||nextGame));
     if(toggle.disabled!==toggleDisabled)toggle.disabled=toggleDisabled;
     const playbackLabel=nextGame?"Play again":nextRound?"Play next round":paused?"Play":"Pause";
-    setTitle(toggle,playbackLabel+(nextGame?"":" (Space)"));
+    setTitle(toggle,nextGame?playbackLabel:paused?"Autoplay (space)":"Pause autoplay (space)");
     if(nextGame)toggle.removeAttribute("aria-keyshortcuts");else setAttr(toggle,"aria-keyshortcuts","Space");
     setText($("playback-label"),paused?"Play":"Pause");
     setAttr(toggle,"aria-label",playbackLabel);
     showSvg("playback-play",paused);showSvg("playback-pause",!paused);
     const step=$("playback-step"),stepDisabled=!paused||stepPending||animating||actor()===null&&!nextRound;
     if(step.disabled!==stepDisabled)step.disabled=stepDisabled;
-    setTitle(step,nextRound?"Deal next round":"Step one decision");
+    setTitle(step,"Step forward one position");
     setAttr(step,"aria-label",nextRound?"Deal next round":"Step one decision");
   }
   function savePosition(){
@@ -888,7 +877,7 @@
     if(online&&(v.phase!=="gameOver"||rematchPending!==null)&&online.mode==="live"&&!networkReady)status=networkStatus||"Connecting…";
     if(online&&online.mode==="links"&&Online.nextActor(position)===1)status="Send turn link";
     if(stage)status=stage.caption;
-    show("replay-live",false);$("replay-live").textContent="Live →";$("replay-live").title="Return to latest position (End)";
+    show("replay-live",false);$("replay-live").textContent="Latest →";$("replay-live").title="Return to latest position (End)";
     const statusSuffix=!lastSaved?" · Not saved":restoreIssue?" · Previous save unavailable":"";
     $("status").title=!lastSaved?"Browser storage unavailable; a reload may lose this match.":restoreIssue?"The previous match could not be restored.":v.phase==="roundEnd"?"Victory markers carry over to the next round.":"";
     restoreIssue=false;
@@ -1527,6 +1516,8 @@
       if(!result.hidden&&button&&!button.disabled){e.preventDefault();playAgain(spectator());}
       return;
     }
+    // Preserve native Space activation for candidate buttons.
+    if(key===" "&&e.target?.closest?.(".candidate-review,.candidate-export"))return;
     if(key===" "&&(replayAt&&!privacyLocked()||spectator()&&(state.phase!=="gameOver"||animating))){
       e.preventDefault();const control=$("playback-toggle");if(!control.disabled)control.click();
     }else if(key===" "&&!replayAt&&state.phase==="gameOver"&&($("result-panel").contains(e.target)||spectator()&&$("playback-toggle").contains(e.target))){
@@ -1552,7 +1543,7 @@
   });
   $("replay-prev").addEventListener("click",()=>stepReplay(-1));
   $("replay-next").addEventListener("click",()=>stepReplay(1));
-  $("replay-live").addEventListener("click",()=>{if(inVariation()){const at=replayAt;openReplay(at.round,at.step);}else returnToLive();});
+  $("replay-live").addEventListener("click",()=>{if(inVariation())hideVariation();else returnToLive();});
   // A wheel over the timeline browses the history horizontally, without
   // selecting a move. Keep pinch-to-zoom and unneeded scrolling native.
   $("timeline").addEventListener("wheel",e=>{

@@ -5,7 +5,7 @@
   const finding=d=>d.proof.status==="checked"&&d.proof.classification!=="no-proof-found";
   const minimaxLabels={"unique-win":"Unique winning move","unique-survival":"Unique surviving move","missed-win":"Missed forced win","avoidable-loss":"Avoidable loss","all-lose":"All moves lose",optimal:"Optimal move"};
   const minimaxFinding=d=>d.minimax?.status==="checked"&&d.legalChoices>1&&!["optimal","all-lose"].includes(d.minimax.classification);
-  function create({select,moveDisplay,onVariation=()=>{},onVariationHide=()=>{},onVariationExport=()=>{},minimaxFactory=()=>root.HanamikojiMinimax?.createClient(),onRankingOpen=()=>{},onRankingScroll=()=>{},onReportChange=()=>{},judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
+  function create({select,moveDisplay,onVariation=()=>{},onVariationExport=()=>{},minimaxFactory=()=>root.HanamikojiMinimax?.createClient(),onRankingOpen=()=>{},onRankingScroll=()=>{},onReportChange=()=>{},judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
     const A=root.HanamikojiAnalysis,$=id=>document.getElementById(id),get=id=>$("analysis-"+id);
     const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
     const primary=get("judge1"),secondary=get("judge2"),runButton=get("run"),cancelButton=get("cancel"),exportButton=get("export"),status=get("status"),
@@ -44,8 +44,7 @@
       cancelButton.hidden=!busy;
       exportButton.disabled=!report||!!busy;
     }
-    const {suitGroup,move:moveContent}=moveDisplay,variationLine=get("variation");
-    function clearVariationLine(){variationLine.hidden=true;variationLine.replaceChildren();}
+    const {suitGroup,move:moveContent,timelineLine}=moveDisplay;
     function secretContent(label){
       if(label===null)return el("span","none");
       return suitGroup([root.Hanamikoji.suits.findIndex(s=>s.label===label)]);
@@ -131,34 +130,33 @@
       details.addEventListener("toggle",()=>{
         if(!details.open)return;
         if(body.children.length){onRankingOpen();return;}
-        if(m)body.append(el("p","Select a move to review a complete optimal continuation on the board.","muted small"));
+        if(m)body.append(el("p","Select a line to review a potential optimal continuation on the board.","muted small"));
         const modeled=j?.scoreKind==="expected-value";
         if(j)body.append(el("p",j.name+": "+scoreExplanation(j)+(modeled?" Modeled frequencies of winning now, another round, or losing now are separate from the perfect info minimax outcome.":""),
           "muted small"));
         const wrap=el("div",undefined,"analysis-ranking-wrap"),table=el("table",undefined,"analysis-ranking-table"),head=el("thead"),hr=el("tr"),tb=el("tbody");
         wrap.id="analysis-ranking-wrap";wrap.tabIndex=0;wrap.setAttribute("role","region");wrap.setAttribute("aria-label","Move candidates");wrap.addEventListener("scroll",onRankingScroll);
-        const names=p=>match.seatName?.(p)??(report.players.every(x=>x==="local")||report.players.every(x=>!["local","remote"].includes(x))?"Player "+(p===report.firstStarter?1:2):p===0?"You":"Opponent");
         const finalPoints=c=>c.scores[d.seat].points+"–"+c.scores[1-d.seat].points;
-        function showLine(c,index){
-          const header=el("div",undefined,"analysis-variation-header"),actions=el("span",undefined,"analysis-variation-actions"),
-            save=el("button","Export","analysis-jump analysis-variation-export"),hide=el("button","Hide","analysis-jump analysis-variation-hide");
-          save.type=hide.type="button";save.setAttribute("aria-label","Export potential continuation");save.setAttribute("aria-haspopup","dialog");save.setAttribute("aria-controls","export-dialog");
-          hide.setAttribute("aria-label","Hide potential continuation");
+        const firstTurn=m?root.HanamikojiReplay.turnInfo(match.replay.get(d.round,d.step+1,d.seat,false).human.events,d.step+1).turn:0;
+        const playerNumber=p=>p===report.firstStarter?1:2;
+        function stacked(primary,secondary,cls){
+          const td=el("td",undefined,cls);
+          td.append(el("span",primary,"candidate-number"),el("span",secondary,"candidate-sub"));return td;
+        }
+        function lineCell(c){
+          const td=el("td",undefined,"candidate-line-cell");
+          if(!c.line?.length){td.textContent="—";return td;}
+          const scroll=el("div",undefined,"candidate-line-scroll"),line=el("div",undefined,"candidate-line"),
+            review=el("button",undefined,"candidate-review"),save=el("button","Export","analysis-jump candidate-export");
+          review.type=save.type="button";
+          const label=c.display.label+" "+c.display.groups.map(g=>g.map(i=>root.Hanamikoji.suits[i].label).join(" ")).join(" / ");
+          review.setAttribute("aria-label","Review continuation: "+label);
+          review.title="Review continuation on the board";
+          review.append(...timelineLine(c.line,firstTurn,playerNumber,()=>el("span",undefined,"timeline-item")));
+          review.addEventListener("click",()=>onVariation(d,c,1));
+          save.setAttribute("aria-label","Export continuation: "+label);save.setAttribute("aria-haspopup","dialog");save.setAttribute("aria-controls","export-dialog");
           save.addEventListener("click",()=>onVariationExport(d,c));
-          hide.addEventListener("click",()=>{clearVariationLine();onVariationHide();});
-          actions.append(save,hide);header.append(el("strong","Potential continuation · "+c.outcome+" · "+finalPoints(c)),actions);
-          variationLine.hidden=false;variationLine.replaceChildren(header);
-          const steps=el("ol",undefined,"analysis-variation-steps");
-          c.line.forEach((l,i)=>{
-            const row=el("li"),button=el("button",undefined,"analysis-variation-step");
-            button.type="button";button.append(el("span",names(l.seat)+": ","analysis-detail"),moveContent(l.display,"analysis-table-move"));
-            button.addEventListener("click",()=>onVariation(d,c,i+1));
-            row.append(button);
-            if(l.draw){const draw=el("div",undefined,"analysis-variation-draw analysis-detail");draw.append(el("span",names(l.draw.seat)+" draws "),suitGroup([l.draw.suit]));row.append(draw);}
-            steps.append(row);
-          });
-          variationLine.append(steps);
-          onVariation(d,c,index);
+          line.append(review,save);scroll.append(line);td.append(scroll);return td;
         }
         // Sort presentation rows only, using unrounded numeric values and
         // preserving the canonical candidate/continuation association.
@@ -166,18 +164,19 @@
         const columns=[
           {id:"move",label:"Move",direction:1,key:c=>moveOrder(c.display)},
           ...(m?[
-            {id:"outcome",label:"Outcome",direction:-1,key:c=>[c.value,...pointsKey(c)]},
-            {id:"points",label:"Final points",direction:-1,key:pointsKey}
+            {id:"outcome",label:"Outcome",direction:-1,key:c=>[c.value,...pointsKey(c)]}
           ]:[]),
           ...(j?[
-            {id:"rank",label:"v0.6 Rank",direction:1,key:(c,r)=>r?[r.rank]:null},
             {id:"value",label:"v0.6 Value",direction:-1,key:(c,r)=>r?[r.score,-r.rank]:null},
             ...(modeled?[{id:"modeled",label:"v0.6 Win / continue / loss",direction:-1,key:(c,r)=>r?.outcome?[r.outcome.win,-r.outcome.loss]:null}]:[])
           ]:[]),
-          ...(m?[{label:"Line"}]:[])
+          ...(m?[{label:"Line",cls:"candidate-line-cell"}]:[])
         ];
+        if(m)table.classList.add("has-line");
+        if(modeled)table.classList.add("has-modeled");
+        if(j)table.classList.add("has-value");
         const rows=[],headers=[];
-        let sortId=m?"outcome":"rank",direction=m?-1:1;
+        let sortId=m?"outcome":"value",direction=-1;
         function sortRows(){
           const column=columns.find(c=>c.id===sortId);
           const ordered=rows.slice().sort((a,b)=>{
@@ -192,7 +191,7 @@
           }
         }
         for(const col of columns){
-          const th=el("th");th.scope="col";
+          const th=el("th",undefined,col.cls??"candidate-col-"+col.id);th.scope="col";
           if(col.id){
             const b=el("button",col.label,"analysis-sort-button");b.type="button";
             b.title="Sort by "+col.label+". Click again to reverse.";
@@ -209,16 +208,12 @@
           td.append(moveContent(c.display,"analysis-table-move"));
           if(displayKey(c.display)===played){tr.classList.add("analysis-current");td.append(el("span","Played","analysis-detail"));}
           tr.append(td);
-          if(m)tr.append(el("td",c.outcome),el("td",finalPoints(c)));
+          if(m)tr.append(stacked(finalPoints(c),c.outcome,"candidate-outcome"));
           if(j){
-            tr.append(el("td",r?String(r.rank):"—"),el("td",r?formatScore(j,r.score):"—"));
+            tr.append(r?stacked(formatScore(j,r.score),"Rank "+r.rank,"candidate-value"):el("td","—","candidate-value"));
             if(modeled)tr.append(el("td",r?.outcome?outcomeText(r.outcome):"—"));
           }
-          if(m){
-            const go=el("button","Review","secondary analysis-line-button"),button=el("td");
-            go.type="button";go.setAttribute("aria-label","Review continuation: "+c.display.label+" "+c.display.groups.map(g=>g.map(i=>root.Hanamikoji.suits[i].label).join(" ")).join(" / "));
-            go.addEventListener("click",()=>showLine(c,1));button.append(go);tr.append(button);
-          }
+          if(m)tr.append(lineCell(c));
           rows.push({c,r,tr,index:rows.length});tb.append(tr);
         }
         sortRows();
@@ -344,13 +339,13 @@
     }
     function update(m,at,revealed){
       const next=A.snapshotKey(m),changed=signature!==next,wasHidden=!match,positionChanged=!location||location.round!==at.round||location.step!==at.step||canReveal!==!!revealed;
-      if(changed){clearVariationLine();cancel();cache.clear();signature=next;completedCount=A.completed(m).records.length;report=null;}
+      if(changed){cancel();cache.clear();signature=next;completedCount=A.completed(m).records.length;report=null;}
       match=m;location={...at};canReveal=!!revealed;
       if(changed||wasHidden){chooseReport({compact:true});}
       else{if(positionChanged)renderSelected();if(report)markSelected();controls();}
     }
     function hide(){
-      clearVariationLine();cancel();match=null;location=null;canReveal=false;report=null;
+      cancel();match=null;location=null;canReveal=false;report=null;
       // Explicit Hide replay scrubs the panel but retains cached reports.
       // Closing the outer History dialog leaves the panel mounted.
       clear();say("");controls();
