@@ -404,3 +404,8 @@ Use present-tense verbs with subject agreement in hypothetical continuation time
 ## App v3.5.10
 
 Use variation terminology for hypothetical lines in the Candidates instructions, review and export controls, and variation timeline tooltips. Keep the status bar's explanatory perfect-info continuation tooltip and the distinct meaning of continuation in match outcome evaluations. Rules describe Home/End as navigating the beginning/end of the current line.
+
+
+## App v3.5.11
+
+Highlight the active variation's candidate row while retaining the Played label on the actual move. The highlight follows variation selection, navigation, sorting and return to the original line without rebuilding the candidate list. Exclude the supplementary variation timeline row from the portrait fit budget and retain the existing portrait width throughout a reviewed variation until the viewport or zoom changes. Original play and replay continue to fit normally.

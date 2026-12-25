@@ -84,7 +84,7 @@
   const reviewStamp=()=>[state,state.events.length,archive,viewer,players,neuralMoves.length];
   const sameStamp=(a,b)=>!!a&&a.length===b.length&&a.every((x,i)=>x===b[i]);
   const moveDisplay=globalThis.HanamikojiMoveDisplay.create(counter);
-  const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay,moveDisplay,onVariation:startVariation,onVariationExport:openVariationExport,onRankingOpen:()=>restoreReviewScroll("analysis-ranking-wrap"),onRankingScroll:()=>rememberReviewScroll("analysis-ranking-wrap"),onReportChange:paintFindings});
+  const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay,moveDisplay,onVariation:startVariation,activeVariation:()=>inVariation()?variation:null,onVariationExport:openVariationExport,onRankingOpen:()=>restoreReviewScroll("analysis-ranking-wrap"),onRankingScroll:()=>rememberReviewScroll("analysis-ranking-wrap"),onReportChange:paintFindings});
   let worker=null,workerJob=null,workerDisabled=false,requestId=0;
   let mainJob=null,mainNeuralFailed=false;
   function stopSearch(){
@@ -621,13 +621,14 @@
   function updateAnalysis(at,frame){
     if(!at||!frame||privacyLocked())return;
     const stamp=[...reviewStamp(),at.round,at.step];
-    if(sameStamp(replayStamp,stamp))return;
+    if(sameStamp(replayStamp,stamp)){analysisPanel.markCandidates();return;}
     replayStamp=stamp;
     const v=orient(frame.human,viewer),event=v.events.at(-1),caption=$("replay-event");
     caption.replaceChildren();
     if(event)caption.append(...Array.from(historyEntry(event,v,false,frame.bot).childNodes));
     else caption.textContent=name(v.starter)+" started.";
     analysisPanel.update({players,state,archive,replay,decisionSeed,neuralMoves,seatName},at,frame.canReveal);
+    analysisPanel.markCandidates();
   }
   function replayFrame(at=replayAt,index=inVariation()?variation.index:null){
     const branch=index===null?null:variation.states[index];
@@ -1592,6 +1593,7 @@
   const shell=document.querySelector(".shell.grouped");
   const boardPanel=document.querySelector(".shell .board-panel");
   const fitQuery=typeof window.matchMedia==="function"?window.matchMedia("(min-width:601px)"):null;
+  let fitViewport=null;
   function fitPortraits(){
     alignVariationTimeline();
     if(!shell||!boardPanel||!fitQuery||typeof getComputedStyle!=="function")return;
@@ -1602,7 +1604,11 @@
     if(shell.style.getPropertyValue("--device-pixel")!==pixel)shell.style.setProperty("--device-pixel",pixel);
     const x=$("upper-area").getBoundingClientRect().left,shift=(Math.round(x*dpr)/dpr-x)+"px";
     if(boardPanel.style.getPropertyValue("--hand-shift")!==shift)boardPanel.style.setProperty("--hand-shift",shift);
-    if(!fitQuery.matches){if(shell.style.getPropertyValue("--fit-portrait-w"))shell.style.removeProperty("--fit-portrait-w");return;}
+    if(!fitQuery.matches){fitViewport=null;if(shell.style.getPropertyValue("--fit-portrait-w"))shell.style.removeProperty("--fit-portrait-w");return;}
+    const viewport=[window.innerWidth,window.innerHeight,dpr].join(":");
+    // Keep the reviewed board at its existing scale, even at the end of
+    // a variation. A real viewport/zoom change still permits a fresh fit.
+    if(inVariation()&&fitViewport===viewport&&shell.style.getPropertyValue("--fit-portrait-w"))return;
     const first=$("board").children[0]?.children[1];
     if(!first)return;
     const top=shell.querySelector(".topbar"),status=shell.querySelector(".statusbar");
@@ -1614,6 +1620,14 @@
     const cap=Math.min(144,Math.floor((boardWidth-6*gap)/7));
     const panels=[top,status,boardPanel,$("timeline")];
     let total=panels.reduce((h,n)=>h+n.getBoundingClientRect().height,0);
+    // The extra variation row is supplemental, just like Analysis below.
+    // A retained branch must not shrink the board on the original line either.
+    const history=$("history"),branch=history.querySelector(".timeline-variation"),original=history.querySelector(".timeline-recorded");
+    if(branch&&original){
+      total-=branch.getBoundingClientRect().height+px(getComputedStyle(history),"rowGap");
+      if(original.getBoundingClientRect().width<=history.clientWidth)
+        total-=Math.max(0,history.offsetHeight-history.clientHeight);
+    }
     total+=px(style,"paddingTop")+px(style,"paddingBottom")+(panels.length-1)*px(style,"rowGap");
     const portrait=first.getBoundingClientRect();
     if(!portrait.height||cap<=0)return;
@@ -1622,7 +1636,7 @@
     // even when Competition causes the timeline scrollbar to appear.
     const fixed=Math.round(total-portrait.height);
     const ideal=Math.min(cap,Math.max(32,Math.floor((window.innerHeight-fixed-2)*108/154)));
-    const value=ideal+"px";
+    const value=ideal+"px";fitViewport=viewport;
     if(shell.style.getPropertyValue("--fit-portrait-w")!==value)shell.style.setProperty("--fit-portrait-w",value);
   }
   // Side windows use the actual panel edge, including scrollbar and narrow layouts.

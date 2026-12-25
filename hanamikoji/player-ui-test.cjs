@@ -70,9 +70,11 @@ class FakeContext{
 }
 globalThis.Element=FakeElement;
 function $(id){if(!nodes.has(id))nodes.set(id,new FakeElement());return nodes.get(id);}
-globalThis.document={body:new FakeElement("body"),getElementById:$,createElement:tag=>new FakeElement(tag),createTextNode:text=>({textContent:text}),activeElement:null,
-  addEventListener(k,f,options){(options===true||options?.capture?docCaptureEvents:docEvents)[k]??=[];(options===true||options?.capture?docCaptureEvents:docEvents)[k].push(f);},querySelectorAll(){return [];},querySelector(sel){return sel==="dialog[open]"?[...nodes.values()].find(x=>x.tag==="dialog"&&x.open)??null:null;}};
-globalThis.window={innerWidth:1920,innerHeight:1080,devicePixelRatio:3,requestAnimationFrame:f=>{const id=++frameId;frames.set(id,f);return id;},cancelAnimationFrame:id=>frames.delete(id),addEventListener(){},matchMedia:()=>({matches:false}),history:{replaceState(){location.hash="";}}};
+const fitShell=$("test-shell"),fitMedia={matches:false},windowEvents={};
+$("test-topbar").className="topbar";$("test-statusbar").className="statusbar";fitShell.append($("test-topbar"),$("test-statusbar"));
+globalThis.document={documentElement:$("test-root"),body:new FakeElement("body"),getElementById:$,createElement:tag=>new FakeElement(tag),createTextNode:text=>({textContent:text}),activeElement:null,
+  addEventListener(k,f,options){(options===true||options?.capture?docCaptureEvents:docEvents)[k]??=[];(options===true||options?.capture?docCaptureEvents:docEvents)[k].push(f);},querySelectorAll(){return [];},querySelector(sel){if(sel===".shell.grouped")return fitShell;if(sel===".shell .board-panel")return $("board-panel");return sel==="dialog[open]"?[...nodes.values()].find(x=>x.tag==="dialog"&&x.open)??null:null;}};
+globalThis.window={innerWidth:1920,innerHeight:1080,devicePixelRatio:3,requestAnimationFrame:f=>{const id=++frameId;frames.set(id,f);return id;},cancelAnimationFrame:id=>frames.delete(id),addEventListener(k,f){windowEvents[k]=f;},matchMedia:q=>q==="(min-width:601px)"?fitMedia:({matches:false}),history:{replaceState(){location.hash="";}}};
 globalThis.location={hash:"",href:"file:///hanamikoji/index.html",protocol:"file:"};
 Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
 globalThis.Worker=class{
@@ -883,7 +885,32 @@ module.exports=(async()=>{
   const exportLine=(row=rank.querySelector(".analysis-ranking-table").children[1].children[0])=>{row.querySelector(".candidate-export").fire("click");check($("export-dialog").open&&$("export-title").textContent==="Export variation"&&!$("export-copy").disabled,"Direct candidate export opens standard copy dialog");const code=$("export-text").value;$("export-dialog").close();return code;};
   const branchCode=exportLine(),exported=I.restore(branchCode);
   check(branch().length===0&&positionIs(1,8),"Export need not open the branch");
+  const candidateRows=rank.querySelector(".analysis-ranking-table").children[1].children,playedCandidate=candidateRows.find(r=>r.classList.contains("analysis-current"));
+  const assertCandidate=(row,rows=candidateRows)=>check(rows.filter(r=>r.classList.contains("analysis-current")).length===1&&row.classList.contains("analysis-current")&&row.getAttribute("aria-current")==="true","Exactly the viewed candidate is highlighted");
+  assertCandidate(playedCandidate);
+  // Exercise the real portrait-fit handler with deterministic desktop geometry.
+  // An added timeline row and compact scored board both change measured heights.
+  const oldViewport=[window.innerWidth,window.innerHeight],oldStyle=globalThis.getComputedStyle;
+  const rect=(width,height)=>({left:10,top:20,width,height,right:10+width,bottom:20+height});
+  const portraitWidth=()=>parseFloat(fitShell.style.getPropertyValue("--fit-portrait-w"))||100;
+  const fakePortraitHeight=()=>portraitWidth()*154/108;
+  const testPortrait=$("board").children[0].children[1],testBoard=$("board-panel"),testTimeline=$("timeline"),testHistory=$("history");
+  testPortrait.getBoundingClientRect=()=>rect(portraitWidth(),fakePortraitHeight());
+  testBoard.getBoundingClientRect=()=>rect(756,(/roundEnd|gameOver/.test(testBoard.dataset.phase)?320:360)+fakePortraitHeight());
+  testTimeline.getBoundingClientRect=()=>rect(756,40+(branch().length?72:0));
+  $("test-topbar").getBoundingClientRect=$("test-statusbar").getBoundingClientRect=()=>rect(756,40);
+  testHistory.clientWidth=700;testHistory.offsetHeight=testHistory.clientHeight=40;
+  globalThis.getComputedStyle=n=>n===fitShell?{paddingTop:"10px",paddingBottom:"10px",rowGap:"6px"}:n===testHistory?{rowGap:"2px"}:n===$("board")?{columnGap:"2px"}:{};
+  fitMedia.matches=true;window.innerWidth=991;window.innerHeight=644;windowEvents.resize();
+  const originalPortraitWidth=portraitWidth();
   reviewButton.fire("click");
+  check(portraitWidth()===originalPortraitWidth,"Opening a variation preserves portrait width");
+  assertCandidate(candidateRows[0]);
+  candidateRows[1].querySelector(".candidate-review").fire("click");assertCandidate(candidateRows[1]);
+  check(portraitWidth()===originalPortraitWidth&&playedCandidate.textContent.includes("Played"),"Changing variation keeps card size and the Played label");
+  reviewButton.fire("click");assertCandidate(candidateRows[0]);
+  window.innerHeight+=40;windowEvents.resize();check(portraitWidth()!==originalPortraitWidth,"Resizing the browser still refits an active variation");
+  window.innerHeight-=40;windowEvents.resize();check(portraitWidth()===originalPortraitWidth,"The extra timeline row does not consume the refitted portrait budget");
   check($("status").textContent.includes("Variation · 1 / 5")&&$("board-panel").dataset.phase==="choose","Branch shows candidate offer");
   check($("status").title==="Potential perfect info continuation; recorded game unchanged.","Continuation tooltip uses perfect info terminology");
   check($("replay-live").textContent==="Original →"&&$("replay-live").title==="Return to original move","Original control names actual move");
@@ -909,6 +936,7 @@ module.exports=(async()=>{
   check(branch().slice(1).every(b=>b.title===b.getAttribute("aria-label")&&!b.title.endsWith(".")&&!I.itemNames.some(name=>b.title.includes(name))&&!b.title.includes("fallback")),"Continuation tooltips and accessible names use suit labels and no actual-controller provenance");
   check(exportLine()===branchCode,"Candidate export is unchanged while reviewing");
   check(press("End").defaultPrevented&&branch().at(-1).getAttribute("aria-current")==="step"&&$("replay-live").textContent==="Original →"&&$("board-panel").dataset.phase==="gameOver","End goes to the final continuation position without returning to the original line");
+  check(portraitWidth()===originalPortraitWidth,"A scored variation endpoint preserves portrait width");assertCandidate(candidateRows[0]);
   check(press("Home").defaultPrevented&&branch()[0].getAttribute("aria-current")==="step"&&$("status").textContent.includes("Variation · 0 / 5"),"Home goes to the continuation root");
   branch()[1].fire("click");
   check(eq(exported.players,["local","local"])&&!exported.online&&exported.neuralMoves.length===0,"Exported branch is an independent local match without bot provenance");
@@ -936,8 +964,10 @@ module.exports=(async()=>{
   check(JSON.stringify(current().state)===recorded,"Variation cannot change autosaved game");
   clicks("replay-live");check(positionIs(1,8)&&!$("status").textContent.includes("Variation")&&branch().length===0,"Original restores historical decision and dismisses branch");
   check(JSON.stringify(current().state)===recorded,"Exiting variation leaves match unchanged");
+  assertCandidate(playedCandidate);check(portraitWidth()===originalPortraitWidth,"Returning to the original restores the played highlight without resizing portraits");
   rank.querySelector(".candidate-review").fire("click");
   selectFrame(1,9);check(positionIs(1,9)&&branch().length===6,"Selecting another recorded move retains parallel variation");
+  check(portraitWidth()===originalPortraitWidth,"A retained variation row does not shrink the original board");
   clicks("export-toggle");check($("export-title").textContent==="Export game"&&eq(I.restore($("export-text").value).players,source.players)&&eq(I.restore($("export-text").value).state.events,source.state.events),"Main Export still exports the actual match");$("export-dialog").close();
   branch().at(-1).fire("click");check($("status").textContent.includes("Variation · 5 / 5")&&branch().at(-1).getAttribute("aria-current")==="step","Timeline branch resumes independently");
   branch()[2].fire("click");check($("status").textContent.includes("Variation · 2 / 5"),"Timeline can jump directly to a branch response");
@@ -955,6 +985,9 @@ module.exports=(async()=>{
   // Return the recorded legal set in reverse enumeration order, with both tied and distinct scores.
   const neuralScore=(i,n)=>1-Math.floor(i/2)/Math.max(1,Math.floor((n-1)/2));
   clicks("replay-live");
+  fitMedia.matches=false;[window.innerWidth,window.innerHeight]=oldViewport;windowEvents.resize();
+  if(oldStyle===undefined)delete globalThis.getComputedStyle;else globalThis.getComputedStyle=oldStyle;
+  for(const n of [testPortrait,testBoard,testTimeline,$("test-topbar"),$("test-statusbar")])delete n.getBoundingClientRect;
   const actualNeural=globalThis.HanamikojiNeural,combinedAnalysis=globalThis.HanamikojiAnalysis;
   globalThis.HanamikojiNeural={loadBrowser:async()=>({decide:v=>combinedAnalysis.legal(v).at(-1),analyze(v){
     const ms=combinedAnalysis.legal(v).slice().reverse(),rank=ms.map((m,i)=>({m,score:neuralScore(i,ms.length)}));
@@ -996,6 +1029,8 @@ module.exports=(async()=>{
   header[1].children[0].fire("click");
   check(body.children.at(-1)===winningRow,"Ascending outcome places the unique win last");
   winningRow.querySelector(".candidate-review").fire("click");
+  assertCandidate(winningRow,body.children);
+  header[2].children[0].fire("click");assertCandidate(winningRow,body.children);
   check(exportLine(winningRow)===branchCode,"Review/export follows the original candidate after sorting");
   globalThis.HanamikojiNeural=actualNeural;
   paste(branchCode);check(eq(current().state.events,exported.state.events)&&current().state.winner===exported.state.winner,"Exported continuation can be imported through the normal UI");

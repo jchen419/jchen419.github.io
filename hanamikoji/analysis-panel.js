@@ -5,7 +5,7 @@
   const finding=d=>d.proof.status==="checked"&&d.proof.classification!=="no-proof-found";
   const minimaxLabels={"unique-win":"Unique winning move","unique-survival":"Unique surviving move","missed-win":"Missed forced win","avoidable-loss":"Avoidable loss","all-lose":"All moves lose",optimal:"Optimal move"};
   const minimaxFinding=d=>d.minimax?.status==="checked"&&d.legalChoices>1&&!["optimal","all-lose"].includes(d.minimax.classification);
-  function create({select,moveDisplay,onVariation=()=>{},onVariationExport=()=>{},minimaxFactory=()=>root.HanamikojiMinimax?.createClient(),onRankingOpen=()=>{},onRankingScroll=()=>{},onReportChange=()=>{},judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
+  function create({select,moveDisplay,onVariation=()=>{},activeVariation=()=>null,onVariationExport=()=>{},minimaxFactory=()=>root.HanamikojiMinimax?.createClient(),onRankingOpen=()=>{},onRankingScroll=()=>{},onReportChange=()=>{},judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
     const A=root.HanamikojiAnalysis,$=id=>document.getElementById(id),get=id=>$("analysis-"+id);
     const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
     const primary=get("judge1"),secondary=get("judge2"),runButton=get("run"),cancelButton=get("cancel"),exportButton=get("export"),status=get("status"),
@@ -13,7 +13,7 @@
     if(!["none","0.1","0.2","0.3","0.4","0.5","0.6"].includes(primary.value))primary.value="0.5";
     if(!["none","0.1","0.2","0.3","0.4","0.5","0.6"].includes(secondary.value))secondary.value="none";
     if(!["all","disagree","minimax"].includes(get("filter").value))get("filter").value="all";
-    let match=null,location=null,canReveal=false,signature=null,report=null,busy=null,completedCount=0,rowRefs=[];
+    let match=null,location=null,canReveal=false,signature=null,report=null,busy=null,completedCount=0,rowRefs=[],markCandidateRows=()=>{};
     // Keep reports across replay navigation and ordinary dialog dismissal.
     // In-progress moves do not change the completed snapshot.
     const cache=new Map();
@@ -127,6 +127,17 @@
       const candidates=m?m.candidates:j.rank;
       const details=el("details",undefined,"analysis-ranking"),body=el("div",undefined,"analysis-ranking-body");
       details.append(el("summary","Candidates ("+candidates.length+")"),body);
+      const rows=[],played=displayKey(d.playedDisplay);
+      function markRows(){
+        const active=activeVariation();
+        const key=active?.d.round===d.round&&active.d.step===d.step?displayKey(active.c.display):played;
+        for(const {c,tr} of rows){
+          const selected=displayKey(c.display)===key;
+          tr.classList.toggle("analysis-current",selected);
+          if(selected)tr.setAttribute("aria-current","true");else tr.removeAttribute("aria-current");
+        }
+      }
+      markCandidateRows=markRows;
       details.addEventListener("toggle",()=>{
         if(!details.open)return;
         if(body.children.length){onRankingOpen();return;}
@@ -175,7 +186,7 @@
         if(m)table.classList.add("has-line");
         if(modeled)table.classList.add("has-modeled");
         if(j)table.classList.add("has-value");
-        const rows=[],headers=[];
+        const headers=[];
         let sortId=m?"outcome":"value",direction=-1;
         function sortRows(){
           const column=columns.find(c=>c.id===sortId);
@@ -202,11 +213,10 @@
           hr.append(th);
         }
         head.append(hr);table.append(head);
-        const played=displayKey(d.playedDisplay);
         for(const c of candidates){
           const tr=el("tr"),td=el("td"),r=ranked.get(displayKey(c.display));
           td.append(moveContent(c.display,"analysis-table-move"));
-          if(displayKey(c.display)===played){tr.classList.add("analysis-current");td.append(el("span","Played","analysis-detail"));}
+          if(displayKey(c.display)===played)td.append(el("span","Played","analysis-detail"));
           tr.append(td);
           if(m)tr.append(stacked(finalPoints(c),c.outcome,"candidate-outcome"));
           if(j){
@@ -216,7 +226,7 @@
           if(m)tr.append(lineCell(c));
           rows.push({c,r,tr,index:rows.length});tb.append(tr);
         }
-        sortRows();
+        sortRows();markRows();
         table.append(tb);wrap.append(table);body.append(wrap);onRankingOpen();
       });
       details.open=true;
@@ -254,6 +264,7 @@
     }
     const selectedDecision=()=>report&&canReveal&&location?report.decisions.find(d=>d.round===location.round&&d.step+1===location.step):null;
     function renderSelected(){
+      markCandidateRows=()=>{};
       const box=get("selected");box.replaceChildren();
       if(!location||!match)return;
       if(!canReveal){box.append(el("p","Analysis of this round is available after scoring.","muted small"));return;}
@@ -399,7 +410,7 @@
       const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:"application/json"})),a=document.createElement("a");
       a.href=url;a.download="hanamikoji-analysis.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     });
-    controls();return Object.freeze({update,hide,reset,run});
+    controls();return Object.freeze({update,hide,reset,run,markCandidates:()=>markCandidateRows()});
   }
   root.HanamikojiAnalysisPanel=Object.freeze({create});
   if(typeof module==="object"&&module.exports)module.exports=root.HanamikojiAnalysisPanel;
