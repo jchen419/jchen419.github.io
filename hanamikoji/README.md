@@ -363,3 +363,7 @@ The status-bar Play/Pause and Step controls, with Space and N shortcuts, also op
 ## App v3.5.1
 
 Replay Play/Pause and Step respect the animation setting and reduced-motion preference. Historical moves animate from authorized snapshots only, with staged offers, allocations, hidden piles, draws and suit awards; Left/Right navigation stays instantaneous. A separate replay animation clock and flight list avoid interfering with live decisions, and manual navigation cancels replay effects. Space starts or pauses autoplay in Replay/Spectator mode; N replaces Space as the rematch shortcut, and Step has no shortcut. The spectator Play button can still explicitly start continuous play in a rematch.
+
+## App v3.5.2
+
+Live play, Replay and minimax continuations share a single observation-snapshot transition pipeline, including card flight timings, draw staging, Secret reveals, award sequencing and motion cleanup. Their scheduling and completion callbacks stay independent. Completed replay rounds supply both observations, as in spectator play; incomplete non-spectator rounds supply only the authorized observation and anonymous card backs. Manual navigation remains instantaneous, and the recorded scoring frame remains independently navigable. Regression coverage compares live and replay animation traces from the same spectator round.

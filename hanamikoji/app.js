@@ -46,7 +46,7 @@
   }
   const actor=()=>state.phase==="act"?state.turn:state.phase==="choose"?1-state.pending.actor:null;
   const playerNumber=p=>p===firstStarter()?1:2;
-  let viewer=0,viewerConfirmed=!localTwo(),handover=false,paused=true,stepPending=false,animating=false,animationTimer=null,flights=[],markerMotions=[],lastSaved=true,epoch=0;
+  let viewer=0,viewerConfirmed=!localTwo(),handover=false,paused=true,stepPending=false,animating=false,liveMotion=null,lastSaved=true,epoch=0;
   let fireworks=null,fireworksFrame=null;
   function orient(v,seat){
     if(seat===0)return v;
@@ -259,7 +259,7 @@
       n.title="Unused card: "+n.title;n.setAttribute("aria-label",n.title);return [n];
     });
   }
-  function renderBoard(v,position=state,draw=null,frame=null){
+  function renderBoard(v,position=state,draw=null,frame=null,review=false){
     // Use the displayed phase, not the authoritative state: the full rows
     // remain available until the scoring animation reaches its reveal.
     setPhase($("board-panel"),v.phase);
@@ -271,7 +271,7 @@
     setText($("human-version"),isBot(viewer)?"· v"+shownBotVersion(viewer,provenance):"");
     setTitle($("human-version"),isBot(viewer)?botVersionTitle(viewer,provenance):"");
     setText($("round"),v.round);renderDeck(v);
-    const score=Save.matchScore(seriesBefore(),frame||v.phase==="gameOver"?state:null);
+    const score=Save.matchScore(seriesBefore(),review||v.phase==="gameOver"?state:null);
     for(const [id,p] of [["bot-match-score",1],["human-match-score",0]]){
       const node=$(id),wins=score[p^viewer];setText(node,"("+wins+")");setTitle(node,name(p)+" · "+wins+" game"+(wins===1?"":"s")+" won in this series");setAttr(node,"aria-label",node.title);
     }
@@ -651,13 +651,8 @@
     $("replay-live").textContent=inVariation()?"Recorded →":"Live →";$("replay-live").title=inVariation()?"Return to recorded decision":"Return to latest position (End)";
     show("replay-live",true);renderPlayback();
     setPhase($("play-area"),v.phase);
-    renderBoard(v,null,stage?.draw,frame);renderAction(v,stage?.draw,true);renderChoice(v,stage?.offerStage,stage?.caption,true);renderResult(v,true);
-    const os=v.revealedSecrets?v.revealedSecrets[1]:b?b.secret:null,od=v.revealedDiscards?v.revealedDiscards[1]:b?b.discard:null;
-    for(const [id,cards,count,secret] of [["secret",v.secret,v.secretSizes[0],true],["discards",v.discard,v.discardSizes[0],false],["bot-secret",os,v.secretSizes[1],true],["bot-discards",od,v.discardSizes[1],false]]){
-      if(stage?.pileArrival?.id===id){renderSlots(id,stage.pileArrival.count);continue;}
-      if(secret&&stage?.maskSecrets){renderSlots(id,count);continue;}
-      if(cards)replaceWithCards(id,cards);else replaceWithBacks(id,count,secret?"Opponent's unrevealed secret":"Opponent's face-down discard");
-    }
+    renderBoard(v,null,stage?.draw,frame,true);renderAction(v,stage?.draw,true);renderChoice(v,stage?.offerStage,stage?.caption,true);renderResult(v,true);
+    renderPiles(v,b,stage);
     if(!stage){renderHistory(ownView());updateAnalysis(replayAt,inVariation()?replay.get(round,step,viewer,spectator()):frame);}
     fitPortraits();
   }
@@ -732,7 +727,7 @@
       replayTimer=null;
       if(!replayPlaying||!replayCanStep()||document.hidden||document.querySelector("dialog[open]")){stopReplayPlayback();return;}
       advanceReplay();
-    },shouldAnimate()?100:replayInterval);
+    },shouldAnimate()?80:replayInterval);
   }
   function toggleReplayPlayback(){
     if(replayPlaying){stopReplayPlayback();return;}
@@ -741,10 +736,7 @@
   }
   function clearReplayMotion(){
     const m=replayMotion;if(!m)return;
-    replayMotion=null;
-    if(m.timer!==null)clearTimeout(m.timer);
-    for(const n of m.flights)n.remove();
-    for(const motion of m.markers)motion.cancel?.();
+    replayMotion=null;cancelMotion(m);
   }
   function finishReplayMotion(){
     clearReplayMotion();
@@ -758,98 +750,22 @@
       const locs=replay.locations(),index=locs.findIndex(p=>atSame(p,replayAt));
       const next=inVariation()?replayFrame(replayAt,variation.index+1):locs[index+1]&&locs[index+1].round===replayAt.round?replayFrame(locs[index+1],null):null;
       if(next){
-        try{if(animateReplayTransition(replayFrame(),next))return;}catch{clearReplayMotion();}
+        try{
+          const before=replayFrame();
+          replayMotion=createMotion(
+            (frame,stage)=>renderReplay({frame,...stage}),
+            m=>replayMotion===m,
+            finishReplayMotion,
+            ()=>{if(privacyLocked()||document.hidden){stopReplayPlayback();return false;}return true;}
+          );
+          renderPlayback();
+          if(animateTransition(before,next,replayMotion))return;
+          clearReplayMotion();
+        }catch{clearReplayMotion();}
       }
     }
     stepReplay(1,false,true);
     if(replayPlaying)scheduleReplayPlayback();
-  }
-  // Animate only the authorized replay views. A missing opponent view
-  // never supplies card IDs, even for animation; unknown cards fly as backs.
-  function animateReplayTransition(before,after){
-    const old=before.human,end=after.human,events=end.events.slice(old.events.length),event=events[0];
-    if(!event)return false;
-    const m={timer:null,flights:[],markers:[]};replayMotion=m;renderPlayback();
-    const clear=()=>{for(const n of m.flights)n.remove();m.flights=[];};
-    const later=(delay,fn)=>{m.timer=setTimeout(()=>{m.timer=null;if(replayMotion!==m)return;try{if(privacyLocked()||document.hidden){stopReplayPlayback();return;}fn();}catch{finishReplayMotion();}},delay);};
-    const showStage=(frame,caption,extra={})=>renderReplay({frame,caption,...extra});
-    const views=f=>[f.human,f.bot].filter(Boolean);
-    const forSeat=(f,p)=>p===viewer?f.human:f.bot;
-    const base=snapshot(after),scored=events.some(e=>e.kind==="score");
-    let draw=null;
-    if(end.deckSize<old.deckSize){
-      const p=end.turn,v=forSeat(after,p),prior=forSeat(before,p),id=v&&prior?v.hand.find(c=>!prior.hand.includes(c)):null;
-      if(v&&id===undefined)throw Error("Missing replay draw");
-      draw={player:p,id:id??null};
-      for(const x of views(base)){x.deckSize++;x.handSizes[p]--;if(x.player===p&&id!=null)x.hand=x.hand.filter(c=>c!==id);}
-    }
-    // Recorded scoring is its own timeline position; a variation may
-    // combine its final decision and scoring into one transition.
-    if(scored)for(const x of views(base)){
-      x.phase="scoring";x.winner=null;x.owners=old.owners.slice();x.scores=E.score(x.owners);
-      x.table=x.table.map((cards,p)=>cards.filter(id=>!x.revealedSecrets[p].includes(id)));
-      x.events=x.events.filter(e=>e.kind!=="score");
-      x.revealedSecrets=x.revealedDiscards=x.revealedDeal=x.revealedUnused=null;
-    }
-    const hold=()=>{clear();showStage(after,scored?"Round scored":"Move complete");later(180,finishReplayMotion);};
-    function reveal(){
-      const origins=[rect($("secret")),rect($("bot-secret"))];
-      showStage(base,"Revealing Secrets…",{maskSecrets:true});
-      for(let q=0;q<2;q++)for(const id of end.revealedSecrets[q])fly(id,origins[q===viewer?0:1],tableTarget(q,id),false,460,0,false,m.flights);
-      later(460,()=>{
-        clear();const awarded=snapshot(base);
-        for(const x of views(awarded))x.table=end.table.map(cards=>cards.slice());
-        showStage(awarded,"Awarding suits…",{maskSecrets:true});
-        function award(i){
-          if(i===end.owners.length){hold();return;}
-          const owner=end.owners[i],motion=awardMarkerMotion(i,owner,awarded.human.owners[i]);
-          if(motion)m.markers.push(motion);
-          later(500,()=>{
-            if(motion){motion.cancel?.();m.markers.pop();}
-            for(const x of views(awarded)){x.owners[i]=owner;x.scores=E.score(x.owners);}
-            showStage(awarded,"Awarding suits…",{maskSecrets:true});award(i+1);
-          });
-        }
-        award(0);
-      });
-    }
-    if(event.kind==="score"){reveal();return true;}
-    function landed(){
-      clear();
-      if(scored){showStage(base,"Revealing Secrets…");reveal();return;}
-      if(draw){
-        showStage(base,name(draw.player^viewer)+" drawing…",{draw});
-        later(140,()=>{
-          const box=handBox(draw.player),slot=box.querySelector?.(".arrival-slot");
-          fly(draw.id,rect($("deck")),rect(slot)||rect(box),true,430,0,!!slot,m.flights);later(430,hold);
-        });
-      }else hold();
-    }
-    const p=event.player,kind=event.action,hidden=event.kind==="hidden",choice=event.kind==="choice";
-    const known=p===viewer||!!before.bot;
-    let ids;
-    if(choice)ids=old.pending.groups.flat();
-    else if(hidden)ids=known?forSeat(base,p)[kind===1?"secret":"discard"].slice():Array(kind).fill(null);
-    else ids=event.groups.flat();
-    const origins=ids.map((id,i)=>choice?rect($("choice-panel").querySelector?.('[data-card-id="'+id+'"]'))||rect($("choice-panel")):handOrigin(p,id,i));
-    if(choice){
-      showStage(before,"Allocating cards…",{offerStage:"departing"});
-      ids.forEach((id,i)=>fly(id,origins[i],tableTarget(event.taken.includes(id)?p:1-p,id),false,680,i*25,false,m.flights));
-    }else if(hidden){
-      const pile=p===viewer?(kind===1?"secret":"discards"):(kind===1?"bot-secret":"bot-discards");
-      showStage(base,name(p^viewer)+" · "+E.actions[kind].name,{pileArrival:{id:pile,count:ids.length}});
-      const slots=$(pile).querySelectorAll(".arrival-slot");
-      ids.forEach((id,i)=>{
-        const source=origins[i],to=rect(slots[i]),origin=source&&to?{left:source.left,width:source.width,height:source.height,top:to.top+(to.height-source.height)/2}:source;
-        fly(id,origin,to,!known,680,i*25,true,m.flights);
-      });
-    }else{
-      showStage(base,name(p^viewer)+" · "+E.actions[kind].name,{offerStage:"arriving"});
-      const slots=$("choice-panel").querySelectorAll(".arrival-slot");
-      ids.forEach((id,i)=>fly(id,origins[i],rect(slots[i])||rect($("choice-panel")),!known,680,i*25,!!slots[i],m.flights));
-    }
-    later(680+Math.max(0,ids.length-1)*25,landed);
-    return true;
   }
   function updateHandover(){
     const p=actor();
@@ -921,8 +837,28 @@
   }
   // Render a presentation snapshot, never mutate the authoritative state.
   // During a flight the next observation is not yet painted or described.
+  function liveFrame(position=state){
+    return {human:E.view(position,viewer),bot:spectator()?E.view(position,1-viewer):null};
+  }
+  function renderPiles(v,other,stage,locked=false){
+    // One visibility and placeholder policy for both presentation paths.
+    const os=v.revealedSecrets?v.revealedSecrets[1]:other?.secret,
+      od=v.revealedDiscards?v.revealedDiscards[1]:other?.discard;
+    for(const [id,cards,count,secret,own] of [
+      ["secret",locked?null:v.secret,v.secretSizes[0],true,true],
+      ["discards",locked?null:v.discard,v.discardSizes[0],false,true],
+      ["bot-secret",os,v.secretSizes[1],true,false],
+      ["bot-discards",od,v.discardSizes[1],false,false]
+    ]){
+      if(stage?.pileArrival?.id===id){renderSlots(id,stage.pileArrival.count);continue;}
+      if(secret&&stage?.maskSecrets){renderSlots(id,count);continue;}
+      if(cards)replaceWithCards(id,cards);
+      else replaceWithBacks(id,count,own?(secret?"Hidden secret":"Hidden discards"):secret?"Opponent's unrevealed secret":"Opponent's face-down discard");
+    }
+  }
   function renderPosition(position,stage=null){
-    const locked=privacyLocked(),raw=orient(E.view(position,viewer),viewer),v=locked?{...raw,hand:[],secret:[],discard:[]}:raw;
+    const locked=privacyLocked(),frame=stage?.frame??liveFrame(position),
+      raw=orient(frame.human,viewer),v=locked?{...raw,hand:[],secret:[],discard:[]}:raw;
     let status;
     if(v.phase==="gameOver")status=name(v.winner)+(name(v.winner)==="You"?" won the game":" wins");
     else if(v.phase==="roundEnd")status="Round complete";
@@ -944,27 +880,12 @@
     setPhase($("play-area"),v.phase);
     if(!stage)renderOnline();
     renderPlayback();
-    renderBoard(v,position,stage?.draw);renderAction(v,stage?.draw);renderChoice(v,stage?.offerStage,stage?.caption);renderResult(v);
+    renderBoard(v,position,stage?.draw,frame);renderAction(v,stage?.draw);renderChoice(v,stage?.offerStage,stage?.caption);renderResult(v);
     if(!stage&&!locked&&!spectator()&&$("hint").textContent&&(status==="Your turn"||localTwo())){
       setText($("status"),(localTwo()?name(0)+" · ":"")+$("hint").textContent+(!lastSaved?" · Not saved":""));
     }else setText($("status"),status+statusSuffix);
     if(locked){resetHistory();$("export-text").value="";}
-    const other=spectator()?E.view(position,1):null;
-    // Select the actual displayed pile state once rather than first painting
-    // its contents and then replacing them with animation placeholders.
-    for(const [id,p,secret] of [["secret",0,true],["discards",0,false],["bot-secret",1,true],["bot-discards",1,false]]){
-      const count=(secret?raw.secretSizes:raw.discardSizes)[p];
-      if(stage?.pileArrival?.id===id){renderSlots(id,stage.pileArrival.count);continue;}
-      if(stage?.maskSecrets&&secret){renderSlots(id,p===0?v.secret.length:v.secretSizes[1]);continue;}
-      if(p===0){
-        if(locked)replaceWithBacks(id,count,secret?"Hidden secret":"Hidden discards");
-        else replaceWithCards(id,secret?v.secret:v.discard);
-      }else{
-        const revealed=secret?v.revealedSecrets:v.revealedDiscards;
-        if(revealed||other)replaceWithCards(id,revealed?revealed[1]:secret?other.secret:other.discard);
-        else replaceWithBacks(id,count,secret?"Opponent's unrevealed secret":"Opponent's face-down discard");
-      }
-    }
+    renderPiles(v,frame.bot,stage,locked);
     if(!stage){
       renderHistory(v);
       if(!locked){const at=latestPosition();if(at)updateAnalysis(at,replay.get(at.round,at.step,viewer,spectator()));}
@@ -1015,11 +936,8 @@
       if(wasAnimating)render();else renderSpectatorPlayback();
     }else if(animating){finishAnimation();render();schedule();}
   }
-  function clearFlights(){for(const n of flights)n.remove();flights=[];}
   function finishAnimation(){
-    if(animationTimer!==null){clearTimeout(animationTimer);animationTimer=null;}
-    clearFlights();
-    for(const m of markerMotions)m.cancel?.();markerMotions=[];
+    if(liveMotion){cancelMotion(liveMotion);liveMotion=null;}
     animating=false;
     if(spectator()&&actor()===null){paused=true;stepPending=false;}
   }
@@ -1147,7 +1065,7 @@
     const box=handBox(p),backs=box.querySelectorAll?.(".back")??[];
     return rect(box.querySelector?.('[data-card-id="'+id+'"]'))||rect(backs[index])||rect(backs[0])||rect(box)||rect($("deck"));
   }
-  function fly(id,from,to,back=false,duration=680,delay=0,fillSlot=false,motionList=flights){
+  function fly(id,from,to,back,duration,delay,fillSlot,motionList){
     if(!from||!to)return;
     const n=back?el("span","card back"):card(id);
     n.classList.add("flight-card");n.setAttribute("aria-hidden","true");
@@ -1173,101 +1091,125 @@
     return m.animate(frames,{duration:500,fill:"forwards",easing:"ease-in-out"});
   }
   const snapshot=s=>JSON.parse(JSON.stringify(s));
-  function animationOrigins(kind,p,ids){
-    if(!shouldAnimate()||localTwo()&&!viewerConfirmed)return null;
-    return {kind,p,ids,before:snapshot(state),from:ids.map((id,i)=>kind==="choice"?rect($("choice-panel").querySelector?.('[data-card-id="'+id+'"]'))||rect($("choice-panel")):handOrigin(p,id,i))};
+  // Shared motion lifecycle; each caller supplies a render target and
+  // completion callback, rather than a separate choreography.
+  function createMotion(render,active,finish,guard=()=>true){
+    const m={timer:null,flights:[],markers:[],render,finish};
+    m.later=(delay,fn)=>{
+      m.timer=setTimeout(()=>{
+        m.timer=null;
+        if(!active(m))return;
+        try{if(guard())fn();}catch{finish();}
+      },delay);
+    };
+    return m;
   }
-  function animateTransition(info){
-    if(!info||handover)return false;
-    const {kind,p,ids,from,before}=info,base=snapshot(state);
-    const scored=base.phase==="gameOver"||base.phase==="roundEnd";
+  function clearMotionFlights(m){for(const n of m.flights)n.remove();m.flights=[];}
+  function cancelMotion(m){
+    if(m.timer!==null){clearTimeout(m.timer);m.timer=null;}
+    clearMotionFlights(m);
+    for(const motion of m.markers)motion.cancel?.();
+    m.markers=[];
+  }
+  function liveAnimationSource(){
+    if(!shouldAnimate()||localTwo()&&!viewerConfirmed||replayAt)return null;
+    return liveFrame();
+  }
+  // One transition sequence for live play and replay, using only the
+  // before/after views the board is authorized to display.
+  function animateTransition(before,after,m){
+    const old=before.human,end=after.human,events=end.events.slice(old.events.length),event=events[0];
+    if(!event)return false;
+    const clear=()=>clearMotionFlights(m),later=m.later;
+    const showStage=(frame,caption,extra={})=>m.render(frame,{caption,...extra});
+    const views=f=>[f.human,f.bot].filter(Boolean);
+    const forSeat=(f,p)=>p===viewer?f.human:f.bot;
+    const base=snapshot(after),scored=events.some(e=>e.kind==="score");
     let draw=null;
-    for(let q=0;q<2;q++)if(base.draws[q].length>before.draws[q].length){
-      const id=base.draws[q].pop();base.hands[q]=base.hands[q].filter(c=>c!==id);base.deck.push(id);draw={player:q,id};
+    if(end.deckSize<old.deckSize){
+      const p=end.turn,v=forSeat(after,p),prior=forSeat(before,p),id=v&&prior?v.hand.find(c=>!prior.hand.includes(c)):null;
+      if(v&&id===undefined)throw Error("Missing animation draw");
+      draw={player:p,id:id??null};
+      for(const x of views(base)){x.deckSize++;x.handSizes[p]--;if(x.player===p&&id!=null)x.hand=x.hand.filter(c=>c!==id);}
     }
-    // The engine scores atomically; the display first shows just the public
-    // allocations, then reveals Secrets and finally awards the suits.
-    if(scored){base.phase="act";base.winner=null;base.owners=before.owners.slice();base.events=base.events.filter(e=>e.kind!=="score");}
-    const later=(delay,fn)=>{animationTimer=setTimeout(()=>{animationTimer=null;if(!animating)return;try{fn();}catch{settleAnimation();}},delay);};
-    const hold=()=>{clearFlights();renderPosition(state,{caption:scored?"Round scored":state.phase==="choose"?name((1-state.pending.actor)^viewer)+" to choose":name(state.turn^viewer)+" to play"});later(240,settleAnimation);};
+    // Recorded scoring is its own timeline position; live play and a
+    // variation may combine the last decision and scoring.
+    if(scored)for(const x of views(base)){
+      x.phase="act";x.winner=null;x.owners=old.owners.slice();x.scores=E.score(x.owners);
+      x.table=x.table.map((cards,p)=>cards.filter(id=>!x.revealedSecrets[p].includes(id)));
+      x.events=x.events.filter(e=>e.kind!=="score");
+      x.revealedSecrets=x.revealedDiscards=x.revealedDeal=x.revealedUnused=null;
+    }
+    const hold=()=>{clear();showStage(after,scored?"Round scored":end.phase==="choose"?name((1-end.pending.actor)^viewer)+" to choose":name(end.turn^viewer)+" to play");later(240,m.finish);};
     function reveal(){
-      renderPosition(base,{caption:"Revealing Secrets…"});
+      showStage(base,"Revealing Secrets…");
       const origins=[rect($("secret")),rect($("bot-secret"))];
-      renderPosition(base,{caption:"Revealing Secrets…",maskSecrets:true});
-      for(let q=0;q<2;q++)for(const id of state.secret[q])fly(id,origins[q===viewer?0:1],tableTarget(q,id),false,460);
+      showStage(base,"Revealing Secrets…",{maskSecrets:true});
+      for(let q=0;q<2;q++)for(const id of end.revealedSecrets[q])fly(id,origins[q===viewer?0:1],tableTarget(q,id),false,460,0,false,m.flights);
       later(460,()=>{
-        clearFlights();
-        const awarded=snapshot(base);
-        awarded.table=state.table.map((cards,q)=>cards.concat(state.secret[q]));
-        renderPosition(awarded,{caption:"Awarding suits…",maskSecrets:true});
-        // Adjudicate in board order, leaving later markers and scores at
-        // their previous values. A tied suit gets a gentle pulse, not a move.
+        clear();const awarded=snapshot(base);
+        for(const x of views(awarded))x.table=end.table.map(cards=>cards.slice());
+        showStage(awarded,"Awarding suits…",{maskSecrets:true});
         function award(i){
-          if(i===state.owners.length){hold();return;}
-          const owner=state.owners[i],motion=awardMarkerMotion(i,owner,awarded.owners[i]);
-          if(motion)markerMotions.push(motion);
+          if(i===end.owners.length){hold();return;}
+          const owner=end.owners[i],motion=awardMarkerMotion(i,owner,awarded.human.owners[i]);
+          if(motion)m.markers.push(motion);
           later(500,()=>{
-            // The marker stays mounted, so release the completed motion
-            // before applying its authoritative CSS position.
-            if(motion){motion.cancel?.();markerMotions.pop();}
-            awarded.owners[i]=owner;
-            renderPosition(awarded,{caption:"Awarding suits…",maskSecrets:true});
-            award(i+1);
+            if(motion){motion.cancel?.();m.markers.pop();}
+            for(const x of views(awarded)){x.owners[i]=owner;x.scores=E.score(x.owners);}
+            showStage(awarded,"Awarding suits…",{maskSecrets:true});award(i+1);
           });
         }
         award(0);
       });
     }
+    if(event.kind==="score"){reveal();return true;}
     function landed(){
-      clearFlights();
+      clear();
       if(scored){reveal();return;}
       if(draw){
-        renderPosition(base,{caption:name(draw.player^viewer)+" drawing…",draw});
-        // Let the dashed destination register before moving the face-down card.
+        showStage(base,name(draw.player^viewer)+" drawing…",{draw});
         later(140,()=>{
-          const box=handBox(draw.player),slot=box.querySelector?.(".arrival-slot"),target=rect(slot)||rect(box);
-          fly(draw.id,rect($("deck")),target,true,430,0,!!slot);
-          later(430,hold);
+          const box=handBox(draw.player),slot=box.querySelector?.(".arrival-slot");
+          fly(draw.id,rect($("deck")),rect(slot)||rect(box),true,430,0,!!slot,m.flights);later(430,hold);
         });
       }else hold();
     }
-    let moving=snapshot(base),caption;
-    if(kind==="choice"){
-      const e=state.events.filter(e=>e.kind==="choice").at(-1);
-      moving=before;caption="Allocating cards…";
-      renderPosition(moving,{caption,offerStage:"departing"});
-      ids.forEach((id,i)=>fly(id,from[i],tableTarget(e.taken.includes(id)?p:1-p,id),false,680,i*25));
-    }else if(kind===1||kind===2){
-      if(kind===1)moving.secret=before.secret;else moving.discard=before.discard;
-      caption=name(p^viewer)+" · "+E.actions[kind].name;
+    const p=event.player,kind=event.action,hidden=event.kind==="hidden",choice=event.kind==="choice";
+    const known=!!forSeat(before,p);
+    let ids;
+    if(choice)ids=old.pending.groups.flat();
+    else if(hidden)ids=known?forSeat(base,p)[kind===1?"secret":"discard"].slice():Array(kind).fill(null);
+    else ids=event.groups.flat();
+    const origins=ids.map((id,i)=>choice?rect($("choice-panel").querySelector?.('[data-card-id="'+id+'"]'))||rect($("choice-panel")):handOrigin(p,id,i));
+    if(choice){
+      showStage(before,"Allocating cards…",{offerStage:"departing"});
+      ids.forEach((id,i)=>fly(id,origins[i],tableTarget(event.taken.includes(id)?p:1-p,id),false,680,i*25,false,m.flights));
+    }else if(hidden){
       const pile=p===viewer?(kind===1?"secret":"discards"):(kind===1?"bot-secret":"bot-discards");
-      renderPosition(moving,{caption,pileArrival:{id:pile,count:ids.length}});
+      showStage(base,name(p^viewer)+" · "+E.actions[kind].name,{pileArrival:{id:pile,count:ids.length}});
       const slots=$(pile).querySelectorAll(".arrival-slot");
       ids.forEach((id,i)=>{
-        const to=rect(slots[i]),source=from[i];
-        // Hand and pile are on the same row. Align centers to the freshly
-        // rendered row (also compensating for raised selected cards or a
-        // wrapped status bar) and shrink to each exact pile-card rectangle.
-        const origin=source&&to?{left:source.left,width:source.width,height:source.height,top:to.top+(to.height-source.height)/2}:source;
-        fly(id,origin,to,p!==viewer&&!spectator(),680,i*25,true);
+        const source=origins[i],to=rect(slots[i]),origin=source&&to?{left:source.left,width:source.width,height:source.height,top:to.top+(to.height-source.height)/2}:source;
+        fly(id,origin,to,!known,680,i*25,true,m.flights);
       });
     }else{
-      caption=name(p^viewer)+" · "+E.actions[kind].name;
-      renderPosition(moving,{caption,offerStage:"arriving"});
-      const slots=$("choice-panel").querySelectorAll?.(".arrival-slot")??[];
-      ids.forEach((id,i)=>fly(id,from[i],rect(slots[i])||rect($("choice-panel")),p!==viewer&&!spectator(),680,i*25,!!slots[i]));
+      showStage(base,name(p^viewer)+" · "+E.actions[kind].name,{offerStage:"arriving"});
+      const slots=$("choice-panel").querySelectorAll(".arrival-slot");
+      ids.forEach((id,i)=>fly(id,origins[i],rect(slots[i])||rect($("choice-panel")),!known,680,i*25,!!slots[i],m.flights));
     }
-    later(680+Math.max(0,ids.length-1)*25,landed);return true;
+    later(680+Math.max(0,ids.length-1)*25,landed);
+    return true;
   }
   function recordController(p,step,actual){
     if(players[p]==="0.6"&&["0.5","0.6"].includes(actual))neuralMoves.push([state.round,step,actual]);
   }
   function commitMove(p,action,cards,actual=null,manual=false){
-    const info=animationOrigins(action,p,cards),step=state.events.length+1;
+    const info=liveAnimationSource(),step=state.events.length+1;
     E.play(state,p,action,cards);if(manual)completeTutorial();recordController(p,step,actual);afterMove(info);
   }
   function commitChoice(p,index,actual=null){
-    const info=animationOrigins("choice",p,state.pending.groups.flat()),step=state.events.length+1;
+    const info=liveAnimationSource(),step=state.events.length+1;
     E.choose(state,p,index);recordController(p,step,actual);afterMove(info);
   }
   function afterMove(info=null,publish=true){
@@ -1275,7 +1217,10 @@
     animating=!!info&&!handover&&!replayAt;
     if(animating){
       savePosition();
-      try{if(!animateTransition(info)){finishAnimation();render();}}catch{finishAnimation();render();}
+      try{
+        liveMotion=createMotion((frame,stage)=>renderPosition(state,{frame,...stage}),m=>animating&&liveMotion===m,settleAnimation);
+        if(!animateTransition(info,liveFrame(),liveMotion)){finishAnimation();render();}
+      }catch{finishAnimation();render();}
     }else{finishAnimation();render();}
     if(publish&&online?.mode==="live")transport?.publish();
     // A catch-up snapshot can score without a single-move animation.
@@ -1417,12 +1362,7 @@
           let info=null;
           if(r.state.round===state.round){
             const added=r.state.events.slice(state.events.length).filter(e=>e.kind!=="score");
-            if(added.length===1){
-              const e=added[0];
-              if(e.kind==="choice")info=animationOrigins("choice",e.player,state.pending?.groups.flat()??[]);
-              else if(e.kind==="offer")info=animationOrigins(e.action,e.player,e.groups.flat());
-              else if(e.kind==="hidden")info=animationOrigins(e.action,e.player,(e.action===1?r.state.secret:r.state.discard)[e.player]);
-            }
+            if(added.length===1)info=liveAnimationSource();
           }
           state=r.state;archive=r.archive;replay=r.replay;afterMove(info,false);
         }

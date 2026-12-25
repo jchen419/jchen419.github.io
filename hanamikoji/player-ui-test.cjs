@@ -9,7 +9,7 @@ for(const version of ["01","02","03","04","05"])globalThis["HanamikojiBotV"+vers
   move(v){observed.push(v);return E.legalMoves(v)[0];},
   choose(v){observed.push(v);return 0;}
 };
-const nodes=new Map(),storage=new Map(),timers=new Map(),workers=[];
+const nodes=new Map(),storage=new Map(),timers=new Map(),workers=[],motionTrace=[];
 let timerId=0,frameId=0,handoffCount=0;const docEvents={},docCaptureEvents={},markerOrder=[],frames=new Map();
 const runFrame=now=>{const pending=[...frames.values()];frames.clear();for(const f of pending)f(now);};
 globalThis.setTimeout=(fn,delay)=>{const id=++timerId;timers.set(id,{fn,delay});return id;};
@@ -49,6 +49,7 @@ class FakeElement{
   getBoundingClientRect(){return {left:10,top:20,width:50,height:70,right:60,bottom:90};}
   animate(frames,opts){check(!JSON.stringify(frames).includes("NaN"),"Animation has valid coordinates");
     this.animationFrames=frames;
+    motionTrace.push({className:this.className,id:this.dataset.cardId??null,frames,opts});
     if(this.className.split(" ").includes("favor")){
       const i=$("board").children.findIndex(c=>c.children[1].children[0]===this);
       check(i>=0&&opts.duration===500,"Victory marker animates for half a second");markerOrder.push(i);
@@ -427,7 +428,7 @@ module.exports=(async()=>{
   clicks("replay-prev");clicks("playback-step");check(timers.size===0&&$("replay-live").hidden&&JSON.stringify(current().state)===beforeReplayLive,"Replay step to live never schedules a spectator decision");
   clicks("replay-prev");clicks("replay-live");check(timers.size===0,"Returning live does not resume");
   press("a");
-  const beforeTrade=current().state;check(!press("n").defaultPrevented&&timers.size===0,"N does not step during a game");clicks("playback-step");check(timers.size===1,"Step button schedules one step");await tick();
+  const liveTraceStart=motionTrace.length,beforeTrade=current().state;check(!press("n").defaultPrevented&&timers.size===0,"N does not step during a game");clicks("playback-step");check(timers.size===1,"Step button schedules one step");await tick();
   const afterTrade=current().state,newCard=afterTrade.draws[1].at(-1);
   check(document.body.children.length>0&&$("playback-step").disabled,"Animated step holds playback through flight");
   check(cardIds("discards").length===0&&eq(cardIds("spectator-hand"),sorted(beforeTrade.hands[1]))&&Number($("deck").textContent)===beforeTrade.deck.length+1,"Trade-off and draw remain hidden during outgoing flight");
@@ -471,6 +472,14 @@ module.exports=(async()=>{
   check(scoring&&["roundEnd","gameOver"].includes(current().state.phase)&&timers.size===0&&!$("result-panel").hidden,"Continuous playback settles then stops at scoring");
   check($("board-panel").dataset.phase===current().state.phase,"Scored display enables compact pile-only rows");
   check(!$("spectator-hand").hidden&&$("spectator-hand").children.length===0&&!$("unused").hidden&&$("deck").hidden&&Number($("deck").textContent)===1&&$("unused").children[0].title.includes(I.itemNames[E.suitOf(current().state.removed)]),"Completed scoring preserves player area and reveals bottom card");
+  // Compare actual Web Animation calls from forward play and replay.
+  const liveTrace=motionTrace.slice(liveTraceStart),paritySave=storage.get(S.key),parityDecisions=observed.length,parityStart=motionTrace.length;
+  selectFrame(beforeTrade.round,beforeTrade.events.length);
+  clicks("playback-toggle");let replayGuard=0;
+  while(timers.size&&replayGuard++<180)await tick();
+  check(timers.size===0&&$("replay-live").hidden,"Shared animation pipeline reaches the recorded round result");
+  check(eq(motionTrace.slice(parityStart),liveTrace),"Replay and live spectator use identical card and marker animation traces");
+  check(storage.get(S.key)===paritySave&&observed.length===parityDecisions&&document.body.children.length===0,"Animation parity replay preserves match and makes no bot decisions");
   press("a");
   const fixture=require("./recorded-games.json").find(f=>f.rounds.length>1),finished=I.restore(fixture.fragment);
   const firstRecord=JSON.parse(S.encode(finished.players,finished.state,finished.archive,null,[],0)).rounds[0];
