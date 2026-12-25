@@ -359,3 +359,7 @@ Expand the selected move's Candidates disclosure by default, including when navi
 ## App v3.5.0
 
 The status-bar Play/Pause and Step controls, with Space and N shortcuts, also operate in Replay for all controller pairings and in reviewed minimax continuations. Replay advances one recorded position at a time (including offers, responses, scoring reveals and round boundaries) on a separate 700ms playback clock, without bot inference or move animations. It stops on the latest recorded position or the end of a continuation; it never starts a new round or rematch automatically. Manual navigation, dialogs, hidden tabs and match replacement cancel replay autoplay. The live game, observation privacy and existing spectator playback behavior are unchanged.
+
+## App v3.5.1
+
+Replay Play/Pause and Step respect the animation setting and reduced-motion preference. Historical moves animate from authorized snapshots only, with staged offers, allocations, hidden piles, draws and suit awards; Left/Right navigation stays instantaneous. A separate replay animation clock and flight list avoid interfering with live decisions, and manual navigation cancels replay effects. Space starts or pauses autoplay in Replay/Spectator mode; N replaces Space as the rematch shortcut, and Step has no shortcut. The spectator Play button can still explicitly start continuous play in a rematch.

@@ -72,7 +72,7 @@
     }catch{return false;}
   }
   let replayAt=null,historyStamp=null,replayStamp=null,variation=null;
-  let replayPlaying=false,replayTimer=null;
+  let replayPlaying=false,replayTimer=null,replayMotion=null;
   const replayInterval=700;
   const Review=globalThis.HanamikojiReplay,reviewScroll=new Map();
   function rememberReviewScroll(id){
@@ -425,8 +425,8 @@
     const b=el("button","primary",label);b.type="button";b.disabled=disabled;
     if(manualGuest)b.title="The host starts the rematch and sends its next turn link.";
     if(over&&!b.disabled){
-      b.setAttribute("aria-keyshortcuts","Space");
-      b.title=rematchLabel+" (Space)";
+      b.setAttribute("aria-keyshortcuts","N");
+      b.title=rematchLabel+" (N)";
     }
     b.addEventListener("click",()=>{if(over)playAgain();else advanceRound();});return [b];
     });
@@ -636,23 +636,30 @@
     else caption.textContent=name(v.starter)+" started.";
     analysisPanel.update({players,state,archive,replay,decisionSeed,neuralMoves,seatName},at,frame.canReveal);
   }
-  function renderReplay(){
+  function replayFrame(at=replayAt,index=inVariation()?variation.index:null){
+    const branch=index===null?null:variation.states[index];
+    return branch?{human:E.view(branch,viewer),bot:E.view(branch,1-viewer),canReveal:true,unused:branch.removed}:replay.get(at.round,at.step,viewer,spectator());
+  }
+  function renderReplay(stage=null){
     if(!replayAt||privacyLocked())return;
-    const {round,step}=replayAt,branch=inVariation()?variation.states[variation.index]:null,frame=branch?{human:E.view(branch,viewer),bot:E.view(branch,1-viewer),canReveal:true,unused:branch.removed}:replay.get(round,step,viewer,spectator());
+    const {round,step}=replayAt,frame=stage?.frame??replayFrame();
     if(!frame){stopReplayPlayback(false);replayAt=null;renderPosition(state);return;}
     const v=orient(frame.human,viewer),b=frame.bot,event=v.events.at(-1),info=Review.turnInfo(v.events);
     const phase=event?.kind==="hidden"||event?.kind==="offer"?name(event.player)+" · "+E.actions[event.action].name:event?.kind==="choice"?name(event.player)+" chose":event?.kind==="score"?(v.phase==="gameOver"?name(v.winner)+(name(v.winner)==="You"?" won":" wins"):"Round complete"):name(v.starter)+" starts";
-    $("status").textContent=inVariation()?"Variation · "+variation.index+" / "+(variation.states.length-1)+" · "+(variation.index===0?"Before candidate":phase):"Replay · "+info.label+" · "+phase;
+    $("status").textContent=inVariation()?"Variation · "+variation.index+" / "+(variation.states.length-1)+" · "+(stage?.caption??(variation.index===0?"Before candidate":phase)):"Replay · "+info.label+" · "+(stage?.caption??phase);
     $("status").title=inVariation()?"Potential perfect info continuation; recorded game unchanged.":"Read-only historical position.";
     $("replay-live").textContent=inVariation()?"Recorded →":"Live →";$("replay-live").title=inVariation()?"Return to recorded decision":"Return to latest position (End)";
     show("replay-live",true);renderPlayback();
     setPhase($("play-area"),v.phase);
-    renderBoard(v,null,null,frame);renderAction(v,null,true);renderChoice(v,null,"",true);renderResult(v,true);
-    replaceWithCards("secret",v.secret);replaceWithCards("discards",v.discard);
+    renderBoard(v,null,stage?.draw,frame);renderAction(v,stage?.draw,true);renderChoice(v,stage?.offerStage,stage?.caption,true);renderResult(v,true);
     const os=v.revealedSecrets?v.revealedSecrets[1]:b?b.secret:null,od=v.revealedDiscards?v.revealedDiscards[1]:b?b.discard:null;
-    if(os)replaceWithCards("bot-secret",os);else replaceWithBacks("bot-secret",v.secretSizes[1],"Opponent's unrevealed secret");
-    if(od)replaceWithCards("bot-discards",od);else replaceWithBacks("bot-discards",v.discardSizes[1],"Opponent's face-down discard");
-    renderHistory(ownView());updateAnalysis(replayAt,branch?replay.get(round,step,viewer,spectator()):frame);fitPortraits();
+    for(const [id,cards,count,secret] of [["secret",v.secret,v.secretSizes[0],true],["discards",v.discard,v.discardSizes[0],false],["bot-secret",os,v.secretSizes[1],true],["bot-discards",od,v.discardSizes[1],false]]){
+      if(stage?.pileArrival?.id===id){renderSlots(id,stage.pileArrival.count);continue;}
+      if(secret&&stage?.maskSecrets){renderSlots(id,count);continue;}
+      if(cards)replaceWithCards(id,cards);else replaceWithBacks(id,count,secret?"Opponent's unrevealed secret":"Opponent's face-down discard");
+    }
+    if(!stage){renderHistory(ownView());updateAnalysis(replayAt,inVariation()?replay.get(round,step,viewer,spectator()):frame);}
+    fitPortraits();
   }
   function startVariation(d,c,index=1){
     if(privacyLocked()||state.phase!=="gameOver"||!rootMinimax())return;
@@ -696,11 +703,12 @@
     show("replay-live",false);show("review-analysis",false);
   }
   function stepReplay(delta,focusHistory=false,automatic=false){
-    if(!automatic)stopReplayPlayback();
+    if(!automatic)stopReplayPlayback(false);
     if(privacyLocked())return;
     if(inVariation()){selectVariation(variation.index+delta,focusHistory,automatic);return;}
     const locs=replay.locations(),i=locs.findIndex(p=>atSame(p,visiblePosition()));
     const at=locs[i+delta];if(at)openReplay(at.round,at.step,automatic);
+    else if(replayAt)renderReplay();
     if(focusHistory)markReplay(true)?.focus({preventScroll:true});
   }
   // Historical playback has its own clock. Never schedule a controller
@@ -711,6 +719,10 @@
   function stopReplayPlayback(refresh=true){
     if(replayTimer!==null){clearTimeout(replayTimer);replayTimer=null;}
     const changed=replayPlaying;replayPlaying=false;
+    if(replayMotion){
+      clearReplayMotion();
+      if(refresh&&replayAt&&!privacyLocked())stepReplay(1,false,true);
+    }
     if(changed&&refresh)renderPlayback();
   }
   function scheduleReplayPlayback(){
@@ -719,14 +731,125 @@
     replayTimer=setTimeout(()=>{
       replayTimer=null;
       if(!replayPlaying||!replayCanStep()||document.hidden||document.querySelector("dialog[open]")){stopReplayPlayback();return;}
-      stepReplay(1,false,true);
-      if(replayPlaying)scheduleReplayPlayback();
-    },replayInterval);
+      advanceReplay();
+    },shouldAnimate()?100:replayInterval);
   }
   function toggleReplayPlayback(){
     if(replayPlaying){stopReplayPlayback();return;}
     if(!replayCanStep()||document.querySelector("dialog[open]")||document.hidden)return;
     replayPlaying=true;renderPlayback();scheduleReplayPlayback();
+  }
+  function clearReplayMotion(){
+    const m=replayMotion;if(!m)return;
+    replayMotion=null;
+    if(m.timer!==null)clearTimeout(m.timer);
+    for(const n of m.flights)n.remove();
+    for(const motion of m.markers)motion.cancel?.();
+  }
+  function finishReplayMotion(){
+    clearReplayMotion();
+    if(!replayAt||privacyLocked()){stopReplayPlayback();return;}
+    stepReplay(1,false,true);
+    if(replayPlaying)scheduleReplayPlayback();
+  }
+  function advanceReplay(){
+    if(!replayCanStep()||replayMotion)return;
+    if(shouldAnimate()){
+      const locs=replay.locations(),index=locs.findIndex(p=>atSame(p,replayAt));
+      const next=inVariation()?replayFrame(replayAt,variation.index+1):locs[index+1]&&locs[index+1].round===replayAt.round?replayFrame(locs[index+1],null):null;
+      if(next){
+        try{if(animateReplayTransition(replayFrame(),next))return;}catch{clearReplayMotion();}
+      }
+    }
+    stepReplay(1,false,true);
+    if(replayPlaying)scheduleReplayPlayback();
+  }
+  // Animate only the authorized replay views. A missing opponent view
+  // never supplies card IDs, even for animation; unknown cards fly as backs.
+  function animateReplayTransition(before,after){
+    const old=before.human,end=after.human,events=end.events.slice(old.events.length),event=events[0];
+    if(!event)return false;
+    const m={timer:null,flights:[],markers:[]};replayMotion=m;renderPlayback();
+    const clear=()=>{for(const n of m.flights)n.remove();m.flights=[];};
+    const later=(delay,fn)=>{m.timer=setTimeout(()=>{m.timer=null;if(replayMotion!==m)return;try{if(privacyLocked()||document.hidden){stopReplayPlayback();return;}fn();}catch{finishReplayMotion();}},delay);};
+    const showStage=(frame,caption,extra={})=>renderReplay({frame,caption,...extra});
+    const views=f=>[f.human,f.bot].filter(Boolean);
+    const forSeat=(f,p)=>p===viewer?f.human:f.bot;
+    const base=snapshot(after),scored=events.some(e=>e.kind==="score");
+    let draw=null;
+    if(end.deckSize<old.deckSize){
+      const p=end.turn,v=forSeat(after,p),prior=forSeat(before,p),id=v&&prior?v.hand.find(c=>!prior.hand.includes(c)):null;
+      if(v&&id===undefined)throw Error("Missing replay draw");
+      draw={player:p,id:id??null};
+      for(const x of views(base)){x.deckSize++;x.handSizes[p]--;if(x.player===p&&id!=null)x.hand=x.hand.filter(c=>c!==id);}
+    }
+    // Recorded scoring is its own timeline position; a variation may
+    // combine its final decision and scoring into one transition.
+    if(scored)for(const x of views(base)){
+      x.phase="scoring";x.winner=null;x.owners=old.owners.slice();x.scores=E.score(x.owners);
+      x.table=x.table.map((cards,p)=>cards.filter(id=>!x.revealedSecrets[p].includes(id)));
+      x.events=x.events.filter(e=>e.kind!=="score");
+      x.revealedSecrets=x.revealedDiscards=x.revealedDeal=x.revealedUnused=null;
+    }
+    const hold=()=>{clear();showStage(after,scored?"Round scored":"Move complete");later(180,finishReplayMotion);};
+    function reveal(){
+      const origins=[rect($("secret")),rect($("bot-secret"))];
+      showStage(base,"Revealing Secrets…",{maskSecrets:true});
+      for(let q=0;q<2;q++)for(const id of end.revealedSecrets[q])fly(id,origins[q===viewer?0:1],tableTarget(q,id),false,460,0,false,m.flights);
+      later(460,()=>{
+        clear();const awarded=snapshot(base);
+        for(const x of views(awarded))x.table=end.table.map(cards=>cards.slice());
+        showStage(awarded,"Awarding suits…",{maskSecrets:true});
+        function award(i){
+          if(i===end.owners.length){hold();return;}
+          const owner=end.owners[i],motion=awardMarkerMotion(i,owner,awarded.human.owners[i]);
+          if(motion)m.markers.push(motion);
+          later(500,()=>{
+            if(motion){motion.cancel?.();m.markers.pop();}
+            for(const x of views(awarded)){x.owners[i]=owner;x.scores=E.score(x.owners);}
+            showStage(awarded,"Awarding suits…",{maskSecrets:true});award(i+1);
+          });
+        }
+        award(0);
+      });
+    }
+    if(event.kind==="score"){reveal();return true;}
+    function landed(){
+      clear();
+      if(scored){showStage(base,"Revealing Secrets…");reveal();return;}
+      if(draw){
+        showStage(base,name(draw.player^viewer)+" drawing…",{draw});
+        later(140,()=>{
+          const box=handBox(draw.player),slot=box.querySelector?.(".arrival-slot");
+          fly(draw.id,rect($("deck")),rect(slot)||rect(box),true,430,0,!!slot,m.flights);later(430,hold);
+        });
+      }else hold();
+    }
+    const p=event.player,kind=event.action,hidden=event.kind==="hidden",choice=event.kind==="choice";
+    const known=p===viewer||!!before.bot;
+    let ids;
+    if(choice)ids=old.pending.groups.flat();
+    else if(hidden)ids=known?forSeat(base,p)[kind===1?"secret":"discard"].slice():Array(kind).fill(null);
+    else ids=event.groups.flat();
+    const origins=ids.map((id,i)=>choice?rect($("choice-panel").querySelector?.('[data-card-id="'+id+'"]'))||rect($("choice-panel")):handOrigin(p,id,i));
+    if(choice){
+      showStage(before,"Allocating cards…",{offerStage:"departing"});
+      ids.forEach((id,i)=>fly(id,origins[i],tableTarget(event.taken.includes(id)?p:1-p,id),false,680,i*25,false,m.flights));
+    }else if(hidden){
+      const pile=p===viewer?(kind===1?"secret":"discards"):(kind===1?"bot-secret":"bot-discards");
+      showStage(base,name(p^viewer)+" · "+E.actions[kind].name,{pileArrival:{id:pile,count:ids.length}});
+      const slots=$(pile).querySelectorAll(".arrival-slot");
+      ids.forEach((id,i)=>{
+        const source=origins[i],to=rect(slots[i]),origin=source&&to?{left:source.left,width:source.width,height:source.height,top:to.top+(to.height-source.height)/2}:source;
+        fly(id,origin,to,!known,680,i*25,true,m.flights);
+      });
+    }else{
+      showStage(base,name(p^viewer)+" · "+E.actions[kind].name,{offerStage:"arriving"});
+      const slots=$("choice-panel").querySelectorAll(".arrival-slot");
+      ids.forEach((id,i)=>fly(id,origins[i],rect(slots[i])||rect($("choice-panel")),!known,680,i*25,!!slots[i],m.flights));
+    }
+    later(680+Math.max(0,ids.length-1)*25,landed);
+    return true;
   }
   function updateHandover(){
     const p=actor();
@@ -763,24 +886,25 @@
     showSvg("animation-slash",!animations);
     if(reviewing){
       const canStep=replayCanStep(),toggle=$("playback-toggle"),step=$("playback-step"),label=replayPlaying?"Pause replay":"Play replay";
-      toggle.disabled=!canStep&&!replayPlaying;step.disabled=!canStep||replayPlaying;
-      setTitle(toggle,label+" (Space)");setAttr(toggle,"aria-label",label);
+      toggle.disabled=(!canStep||!!replayMotion)&&!replayPlaying;step.disabled=!canStep||replayPlaying||!!replayMotion;
+      setTitle(toggle,label+" (Space)");setAttr(toggle,"aria-label",label);setAttr(toggle,"aria-keyshortcuts","Space");
       setText($("playback-label"),replayPlaying?"Pause":"Play");
       showSvg("playback-play",!replayPlaying);showSvg("playback-pause",replayPlaying);
-      setTitle(step,"Step one position (N)");setAttr(step,"aria-label","Step one position");
+      setTitle(step,"Step one position");setAttr(step,"aria-label","Step one position");
       return;
     }
     const nextRound=state.phase==="roundEnd"&&!animating,nextGame=state.phase==="gameOver"&&!animating;
     const toggle=$("playback-toggle"),toggleDisabled=actor()===null&&(animating?paused:!(nextRound||nextGame));
     if(toggle.disabled!==toggleDisabled)toggle.disabled=toggleDisabled;
     const playbackLabel=nextGame?"Play again":nextRound?"Play next round":paused?"Play":"Pause";
-    setTitle(toggle,playbackLabel+" (Space)");
+    setTitle(toggle,playbackLabel+(nextGame?"":" (Space)"));
+    if(nextGame)toggle.removeAttribute("aria-keyshortcuts");else setAttr(toggle,"aria-keyshortcuts","Space");
     setText($("playback-label"),paused?"Play":"Pause");
     setAttr(toggle,"aria-label",playbackLabel);
     showSvg("playback-play",paused);showSvg("playback-pause",!paused);
     const step=$("playback-step"),stepDisabled=!paused||stepPending||animating||actor()===null&&!nextRound;
     if(step.disabled!==stepDisabled)step.disabled=stepDisabled;
-    setTitle(step,(nextRound?"Deal next round":"Step one decision")+" (N)");
+    setTitle(step,nextRound?"Deal next round":"Step one decision");
     setAttr(step,"aria-label",nextRound?"Deal next round":"Step one decision");
   }
   function savePosition(){
@@ -790,7 +914,8 @@
   }
   function render(){
     updateHandover();savePosition();
-    if(animating){renderPlayback();return;}
+    if(privacyLocked()&&replayMotion)stopReplayPlayback(false);
+    if(animating||replayMotion){renderPlayback();return;}
     if(replayAt&&!privacyLocked()){renderReplay();syncHandover();}
     else renderPosition(state);
   }
@@ -1022,14 +1147,14 @@
     const box=handBox(p),backs=box.querySelectorAll?.(".back")??[];
     return rect(box.querySelector?.('[data-card-id="'+id+'"]'))||rect(backs[index])||rect(backs[0])||rect(box)||rect($("deck"));
   }
-  function fly(id,from,to,back=false,duration=680,delay=0,fillSlot=false){
+  function fly(id,from,to,back=false,duration=680,delay=0,fillSlot=false,motionList=flights){
     if(!from||!to)return;
     const n=back?el("span","card back"):card(id);
     n.classList.add("flight-card");n.setAttribute("aria-hidden","true");
     const width=Math.max(22,Math.min(72,from.width,from.height*101/138)),height=width*138/101;
     const x=from.left+(from.width-width)/2,y=from.top+(from.height-height)/2;
     n.style.left=x+"px";n.style.top=y+"px";n.style.width=width+"px";n.style.height=height+"px";
-    document.body.append(n);flights.push(n);
+    document.body.append(n);motionList.push(n);
     const dx=to.left+to.width/2-x-width/2,dy=to.top+to.height/2-y-height/2;
     const fit=Math.min(to.width/width,to.height/height),scale=fillSlot?fit:Math.min(1.25,Math.max(.3,fit));
     n.animate([{transform:"translate(0,0)",opacity:1},{transform:"translate(0,0)",opacity:1,offset:.16},{transform:"translate("+dx+"px,"+dy+"px) scale("+scale+")",opacity:1}],{duration,delay,fill:"both",easing:"ease-in-out"});
@@ -1039,6 +1164,13 @@
     if(!r)return null;
     const width=Math.min(r.width,r.height,24);
     return {left:r.left+(r.width-width)/2,top:r.top,width,height:r.height};
+  }
+  function awardMarkerMotion(i,owner,previous){
+    const tile=$("board").children[i]?.children[1],m=tile?.children[0],r=rect(m),t=rect(tile);
+    if(!r||!t||!m?.animate)return null;
+    const center=owner===null?t.top+t.height/2:owner===viewer?t.top+t.height-r.height/2-1:t.top+r.height/2+1;
+    const frames=owner===previous?[{opacity:1},{opacity:.55},{opacity:1}]:[{translate:"0px 0px"},{translate:"0px "+(center-r.top-r.height/2)+"px"}];
+    return m.animate(frames,{duration:500,fill:"forwards",easing:"ease-in-out"});
   }
   const snapshot=s=>JSON.parse(JSON.stringify(s));
   function animationOrigins(kind,p,ids){
@@ -1072,15 +1204,8 @@
         // their previous values. A tied suit gets a gentle pulse, not a move.
         function award(i){
           if(i===state.owners.length){hold();return;}
-          const owner=state.owners[i],tile=$("board").children[i]?.children[1],m=tile?.children[0],r=rect(m),t=rect(tile);
-          let motion=null;
-          if(r&&t&&m?.animate){
-            const center=owner===null?t.top+t.height/2:owner===viewer?t.top+t.height-r.height/2-1:t.top+r.height/2+1;
-            const frames=owner===awarded.owners[i]
-              ?[{opacity:1},{opacity:.55},{opacity:1}]
-              :[{translate:"0px 0px"},{translate:"0px "+(center-r.top-r.height/2)+"px"}];
-            motion=m.animate(frames,{duration:500,fill:"forwards",easing:"ease-in-out"});markerMotions.push(motion);
-          }
+          const owner=state.owners[i],motion=awardMarkerMotion(i,owner,awarded.owners[i]);
+          if(motion)markerMotions.push(motion);
           later(500,()=>{
             // The marker stays mounted, so release the completed motion
             // before applying its authoritative CSS position.
@@ -1405,7 +1530,8 @@
   $("animation-toggle").addEventListener("click",()=>{
     animations=!animations;try{localStorage.setItem("hanamikoji.animations",animations?"on":"off");}catch{}
     if(!animations)clearFireworks();
-    if(!animations&&animating){finishAnimation();render();schedule();}else renderPlayback();
+    if(!animations&&replayMotion)finishReplayMotion();
+    else if(!animations&&animating){finishAnimation();render();schedule();}else renderPlayback();
   });
   $("playback-toggle").addEventListener("click",()=>{
     if($("playback-toggle").disabled)return;
@@ -1418,7 +1544,7 @@
   });
   $("playback-step").addEventListener("click",()=>{
     if($("playback-step").disabled)return;
-    if(replayAt){if(replayCanStep()&&!replayPlaying&&!document.querySelector("dialog[open]"))stepReplay(1);return;}
+    if(replayAt){if(replayCanStep()&&!replayPlaying&&!document.querySelector("dialog[open]"))advanceReplay();return;}
     if(!spectator())return;
     if(state.phase==="roundEnd"){advanceRound();return;}
     stepPending=true;renderPlayback();schedule();
@@ -1438,13 +1564,16 @@
       e.preventDefault();$(key==="a"?"animation-toggle":"music-toggle").click();return;
     }
     if(document.querySelector("dialog[open]"))return;
-    if(!replayAt&&!spectator()&&key===" "&&state.phase==="gameOver"&&!animating){
+    if(key==="n"&&!replayAt&&state.phase==="gameOver"&&!animating){
       const result=$("result-panel"),button=result.children[0];
-      if(!result.hidden&&button&&!button.disabled){e.preventDefault();playAgain();}
+      if(!result.hidden&&button&&!button.disabled){e.preventDefault();playAgain(spectator());}
       return;
     }
-    if((replayAt&&!privacyLocked()||spectator())&&(key===" "||key==="n")){
-      e.preventDefault();const control=$(key===" "?"playback-toggle":"playback-step");if(!control.disabled)control.click();
+    if(key===" "&&(replayAt&&!privacyLocked()||spectator()&&(state.phase!=="gameOver"||animating))){
+      e.preventDefault();const control=$("playback-toggle");if(!control.disabled)control.click();
+    }else if(key===" "&&!replayAt&&state.phase==="gameOver"&&($("result-panel").contains(e.target)||spectator()&&$("playback-toggle").contains(e.target))){
+      // Space is no longer the rematch shortcut, even on a focused button.
+      e.preventDefault();
     }
   });
   $("export-toggle").addEventListener("click",openExport);
