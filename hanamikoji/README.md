@@ -367,3 +367,7 @@ Replay Play/Pause and Step respect the animation setting and reduced-motion pref
 ## App v3.5.2
 
 Live play, Replay and minimax continuations share a single observation-snapshot transition pipeline, including card flight timings, draw staging, Secret reveals, award sequencing and motion cleanup. Their scheduling and completion callbacks stay independent. Completed replay rounds supply both observations, as in spectator play; incomplete non-spectator rounds supply only the authorized observation and anonymous card backs. Manual navigation remains instantaneous, and the recorded scoring frame remains independently navigable. Regression coverage compares live and replay animation traces from the same spectator round.
+
+## App v3.5.3
+
+Replay autoplay pauses at every scored round boundary, just as live spectator playback does. Play at a recorded round result opens the next recorded round and resumes autoplay; Step opens the next round and stays paused. Both animated and instantaneous replay use the same completion path. No new deals, bot decisions or saved-game changes are made by historical playback.

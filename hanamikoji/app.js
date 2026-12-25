@@ -679,8 +679,11 @@
   }
   function rootMinimax(){return globalThis.HanamikojiMinimax;}
   function openReplay(round,step,automatic=false){
-    if(privacyLocked()||!replay.get(round,step,viewer,spectator()))return;
-    if(!automatic)stopReplayPlayback(false);
+    if(privacyLocked())return;
+    const frame=replay.get(round,step,viewer,spectator());
+    if(!frame)return;
+    // Pause on arrival at a scored round, not on its pre-reveal frame.
+    if(!automatic||frame.human.phase==="roundEnd"||frame.human.phase==="gameOver")stopReplayPlayback(false);
     if(variation)variation.index=null;
     clearFireworks();
     const at={round,step},latest=latestPosition();
@@ -732,7 +735,11 @@
   function toggleReplayPlayback(){
     if(replayPlaying){stopReplayPlayback();return;}
     if(!replayCanStep()||document.querySelector("dialog[open]")||document.hidden)return;
-    replayPlaying=true;renderPlayback();scheduleReplayPlayback();
+    replayPlaying=true;
+    // Like live Spectator mode, Play on a round result opens the next
+    // recorded round immediately and then resumes its autoplay.
+    if(replayFrame().human.phase==="roundEnd")advanceReplay();
+    else{renderPlayback();scheduleReplayPlayback();}
   }
   function clearReplayMotion(){
     const m=replayMotion;if(!m)return;
@@ -764,8 +771,7 @@
         }catch{clearReplayMotion();}
       }
     }
-    stepReplay(1,false,true);
-    if(replayPlaying)scheduleReplayPlayback();
+    finishReplayMotion();
   }
   function updateHandover(){
     const p=actor();
@@ -801,12 +807,14 @@
     setTitle($("animation-toggle"),(animations?"Disable animations":"Enable animations")+" (A)");
     showSvg("animation-slash",!animations);
     if(reviewing){
-      const canStep=replayCanStep(),toggle=$("playback-toggle"),step=$("playback-step"),label=replayPlaying?"Pause replay":"Play replay";
+      const canStep=replayCanStep(),nextRound=canStep&&replayFrame().human.phase==="roundEnd",
+        toggle=$("playback-toggle"),step=$("playback-step"),label=replayPlaying?"Pause replay":nextRound?"Play next round":"Play replay";
       toggle.disabled=(!canStep||!!replayMotion)&&!replayPlaying;step.disabled=!canStep||replayPlaying||!!replayMotion;
       setTitle(toggle,label+" (Space)");setAttr(toggle,"aria-label",label);setAttr(toggle,"aria-keyshortcuts","Space");
       setText($("playback-label"),replayPlaying?"Pause":"Play");
       showSvg("playback-play",!replayPlaying);showSvg("playback-pause",replayPlaying);
-      setTitle(step,"Step one position");setAttr(step,"aria-label","Step one position");
+      const stepLabel=nextRound?"Step to next round":"Step one position";
+      setTitle(step,stepLabel);setAttr(step,"aria-label",stepLabel);
       return;
     }
     const nextRound=state.phase==="roundEnd"&&!animating,nextGame=state.phase==="gameOver"&&!animating;

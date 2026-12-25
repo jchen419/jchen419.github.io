@@ -500,6 +500,22 @@ module.exports=(async()=>{
   await tick();check(current().state.events.length===1&&timers.size===1,"Play continues automatically in next round");
   press(" ");check(timers.size===0,"Pause stops next-round playback");
   paste(roundCode);$("result-panel").children.at(-1).fire("click");check(current().state.round===2&&current().state.starter===1-first.state.starter&&timers.size===0,"Next round button still advances and pauses");
+  // A historical round result is a pause boundary even when there are
+  // further rounds in the match, with or without move animations.
+  const historicalCode=I.exportGame(["0.1","0.2"],finished.state,finished.archive,[],finished.decisionSeed);
+  const initialMotion=$("animation-toggle").getAttribute("aria-pressed")==="true";
+  for(const animated of [false,true]){
+    if(($("animation-toggle").getAttribute("aria-pressed")==="true")!==animated)press("a");
+    paste(historicalCode);
+    const boundarySave=storage.get(S.key),boundaryDecisions=observed.length,boundaryWorkers=workers.length;
+    selectFrame(1,12);clicks("playback-toggle");await remainingReplay();
+    check(positionIs(1,13)&&$("board-panel").dataset.phase==="roundEnd"&&!$("replay-live").hidden&&timers.size===0&&$("playback-label").textContent==="Play","Historical round pauses after scoring with motion "+animated);
+    check(!$( "playback-toggle").disabled&&!$("playback-step").disabled&&$("playback-toggle").getAttribute("aria-label")==="Play next round"&&$("playback-step").getAttribute("aria-label")==="Step to next round","Replay round end offers explicit next-round controls");
+    clicks("playback-step");check(positionIs(2,0)&&timers.size===0&&$("playback-label").textContent==="Play","Step starts next recorded round paused");
+    selectFrame(1,13);check(press(" ").defaultPrevented&&positionIs(2,0)&&timers.size===1&&$("playback-label").textContent==="Pause","Play starts next recorded round and resumes autoplay");
+    press(" ");check(timers.size===0&&storage.get(S.key)===boundarySave&&observed.length===boundaryDecisions&&workers.length===boundaryWorkers,"Round boundary playback leaves the recorded match unchanged");
+  }
+  if(($("animation-toggle").getAttribute("aria-pressed")==="true")!==initialMotion)press("a");
   start("0.5","0.5");clicks("playback-step");const pending=runTimer();check(workers.length&&workers.at(-1).msg.view.player===0,"Worker receives acting seat's view");
   const w=workers.at(-1);clicks("playback-toggle");clicks("playback-toggle");await pending;
   check(w.terminated&&current().state.events.length===0&&timers.size===0,"Pause cancels pending search without committing a move");
@@ -745,7 +761,11 @@ module.exports=(async()=>{
   clicks("playback-toggle");clicks("new-game");check(timers.size===0&&$("new-game-dialog").open,"Opening New game pauses replay");$("new-game-dialog").close();
   selectFrame(locations[0].round,locations[0].step);
   clicks("playback-toggle");
-  for(const at of locations.slice(1)){check(timers.size===1,"Exactly one replay timer");await tick();check(positionIs(at.round,at.step),"Replay visits every stored position in order");}
+  for(const at of locations.slice(1)){
+    if(at.step===0){check(timers.size===0,"Replay pauses between rounds");clicks("playback-toggle");check(timers.size===1,"Play resumes the next recorded round");}
+    else{check(timers.size===1,"Exactly one replay timer");await tick();}
+    check(positionIs(at.round,at.step),"Replay visits every stored position in order");
+  }
   check(timers.size===0&&$("replay-live").hidden&&storage.get(S.key)===replaySave&&observed.length===observedBeforeReplay&&workers.length===workersBeforeReplay,"Replay reaches live without mutating save, making bot decisions or starting rematch");
   if(replayWasAnimated)press("a");
   const strip=$("history"),timeline=$("timeline"),selectedBeforeWheel=strip.querySelectorAll("[data-step]").find(n=>n.getAttribute("aria-current")==="step");
