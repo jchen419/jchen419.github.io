@@ -765,7 +765,7 @@ module.exports=(async()=>{
   $("analysis-filter").value="minimax";$("analysis-filter").fire("change");
   check($("analysis-rows").children.length===1,"Minimax findings filter selects unique win");
   check($("analysis-selected").textContent.includes("Perfect info minimax"),"New minimax heading");
-  const rank=$("analysis-selected").querySelector(".analysis-ranking");check(rank.children[0].textContent==="Candidates (5)","One concise candidates disclosure");rank.open=true;rank.fire("toggle");
+  const rank=$("analysis-selected").querySelector(".analysis-ranking");check(rank.children[0].textContent==="Candidates (5)"&&rank.open===true,"Minimax candidates expanded by default");rank.fire("toggle");
   const reviewButton=rank.querySelector(".analysis-line-button");check(reviewButton,"Candidate has Review control");reviewButton.fire("click");
   check($("status").textContent.includes("Variation · 1 / 5")&&$("board-panel").dataset.phase==="choose","Branch shows candidate offer");
   check($("status").title==="Potential perfect info continuation; recorded game unchanged.","Continuation tooltip uses perfect info terminology");
@@ -798,7 +798,7 @@ module.exports=(async()=>{
   line.querySelector(".analysis-variation-hide").fire("click");check(line.hidden&&branch().length===0&&positionIs(1,8),"Hide clears both continuation views and restores recorded decision");
   check(JSON.stringify(current().state)===recorded,"Hiding continuation never changes the match");
   // A different candidate leads to another round; export must end there.
-  const rankAgain=$("analysis-selected").querySelector(".analysis-ranking");rankAgain.open=true;rankAgain.fire("toggle");
+  const rankAgain=$("analysis-selected").querySelector(".analysis-ranking");check(rankAgain.open===true,"Candidates remain expanded by default on return to recorded decision");rankAgain.fire("toggle");
   rankAgain.querySelectorAll(".analysis-line-button")[1].fire("click");
   const continuing=I.restore(exportLine());
   check(continuing.state.phase==="roundEnd"&&continuing.state.winner===null&&continuing.state.events.length===13,"Continuing branch exports the scored nonterminal round");
@@ -820,7 +820,8 @@ module.exports=(async()=>{
   check(disagreementMarkers.length>0&&disagreementMarkers.every(b=>b.title.includes("Judge disagreement")&&b.getAttribute("aria-label")===b.title),"Judge-only timeline disagreements have accessible descriptions");
   const merged=$("analysis-selected").querySelectorAll(".analysis-ranking");
   check(merged.length===1&&merged[0].children[0].textContent==="Candidates (5)","Minimax and neural rankings share one disclosure");
-  merged[0].open=true;merged[0].fire("toggle");
+  check(merged[0].open===true,"Combined candidates expanded by default");
+  merged[0].fire("toggle");
   const combined=merged[0].querySelector(".analysis-ranking-table"),v=current().replay.get(1,7,0,true).human;
   const rr=combinedAnalysis.legal(v).slice().reverse(),position=M.capture(current(),combinedAnalysis.completed(current()).records[0],7);
   const mm=M.decode(position,{status:"checked",rows:variationRows,nodes:0},combinedAnalysis.key(v,rr[0]));

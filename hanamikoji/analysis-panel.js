@@ -224,6 +224,7 @@
         sortRows();
         table.append(tb);wrap.append(table);body.append(wrap);onRankingOpen();
       });
+      details.open=true;
       return details;
     }
     function judgesContent(d){

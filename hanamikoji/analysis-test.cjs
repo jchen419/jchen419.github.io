@@ -278,7 +278,8 @@ async function main(){
   const richSelected=$("analysis-selected"),ranking=descendants(richSelected).find(n=>n.className==="analysis-ranking");
   check(ranking&&richSelected.textContent.includes("Expected value:")&&richSelected.textContent.includes("Win / next round / loss:"),"Selected neural result exposes value, mode and exact outcome frequencies");
   check(!descendants($("analysis-rows")).some(n=>n.className==="analysis-ranking"),"Match report stays compact");
-  ranking.open=true;ranking.fire("toggle");
+  check(ranking.open===true,"Neural-only candidates are expanded by default");
+  ranking.fire("toggle");
   const table=descendants(ranking).find(n=>n.className==="analysis-ranking-table");
   check(table&&table.children[1].children.length===richFinal.legalChoices,"Expanded ranking shows every candidate");
   check(table.children[1].children[richFinal.judges[0].playedRank-1].classList.contains("analysis-current"),"Played candidate highlighted");
@@ -305,7 +306,8 @@ async function main(){
   const combinedReport=await combinedPanel.run(),combinedDecision=combinedReport.decisions.find(d=>d.round===richFinal.round&&d.step===richFinal.step);
   const lists=descendants($("analysis-selected")).filter(n=>n.className==="analysis-ranking");
   check(lists.length===1,"Only one combined list for exact-final neural and minimax results");
-  lists[0].open=true;lists[0].fire("toggle");
+  check(lists[0].open===true,"Combined candidates are expanded by default");
+  lists[0].fire("toggle");
   const merged=descendants(lists[0]).find(n=>n.className==="analysis-ranking-table");
   check(eq(merged.children[0].children[0].children.map(n=>n.textContent),["Move","Outcome","Final points","v0.6 Rank","v0.6 Value","v0.6 Win / continue / loss","Line"]),"Combined exact-final table distinguishes minimax and modeled outcomes");
   check(merged.children[1].children.every((row,i)=>{
@@ -313,6 +315,9 @@ async function main(){
     return row.children[1].textContent==="Continue"&&row.children[3].textContent===String(r+1)&&row.children[4].textContent===(2*j.rank[r].score-1).toFixed(3)&&row.children[5].textContent==="0% / 100% / 0%"&&row.classList.contains("analysis-current")===(c.key===combinedDecision.minimax.playedKey);
   }),"Merged modeled values and played marker match canonical candidate identity");
   const heads=merged.children[0].children[0].children,rows=merged.children[1],original=rows.children.slice();
+  lists[0].open=false;lists[0].fire("toggle");
+  lists[0].open=true;lists[0].fire("toggle");
+  check(descendants(lists[0]).filter(n=>n.className==="analysis-ranking-table").length===1&&rows.children.every((row,i)=>row===original[i]),"Collapsing and reopening retains the same candidate rows");
   check(heads[1].attrs["aria-sort"]==="descending"&&heads.at(-1).children.length===0,"Minimax defaults to descending outcome; Line is not sortable");
   check(heads.slice(0,-1).every(h=>h.children[0].title==="Sort by "+h.textContent+". Click again to reverse."),"All sortable headers use uniform tooltips");
   check(!$("analysis-summary-note").textContent.includes("JSON exports retain"),"Report omits redundant JSON export sentence");

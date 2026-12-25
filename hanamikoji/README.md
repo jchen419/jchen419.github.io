@@ -351,3 +351,7 @@ The Minimax findings filter excludes all-losing positions as well as ordinary op
 ## App v3.4.11
 
 Experimentally give the character row a single compositing hint (will-change: transform) to isolate static portrait painting from native dialog backdrop changes after idle periods. No timers, forced repaints, animation, or layout changes are added. A small Chromium fixture confirmed that the hint produces a dedicated layer retained while a modal opens and closes, with unchanged board bounds; the reported intermittent flicker has not been reproduced or confirmed fixed.
+
+## App v3.4.12
+
+Expand the selected move's Candidates disclosure by default, including when navigating to another analyzed move. The list remains collapsible, retains its 260px maximum scroll height and existing sorting and continuation controls, and is still populated on the native disclosure toggle event. No analysis or solver changes.
