@@ -640,18 +640,19 @@
     const branch=index===null?null:variation.states[index];
     return branch?{human:E.view(branch,viewer),bot:E.view(branch,1-viewer),canReveal:true,unused:branch.removed}:replay.get(at.round,at.step,viewer,spectator());
   }
+  function renderReplayStatus(frame,index=inVariation()?variation.index:null,moving=false){
+    const v=orient(frame.human,viewer),event=v.events.at(-1),info=Review.turnInfo(v.events),starter=name(v.starter);
+    // Do not announce the round result before its reveal animation settles.
+    const phase=event?.kind==="hidden"||event?.kind==="offer"?name(event.player)+" · "+E.actions[event.action].name:event?.kind==="choice"?name(event.player)+" chose":event?.kind==="score"?(moving?"Scoring":v.phase==="gameOver"?name(v.winner)+(name(v.winner)==="You"?" won":" wins"):"Round complete"):starter+(starter==="You"?" start":" starts");
+    setText($("status"),index===null?"Replay · "+info.label+" · "+phase:"Variation · "+index+" / "+(variation.states.length-1)+" · "+(index===0?"Before candidate":phase));
+  }
   function renderReplay(stage=null){
     if(!replayAt||privacyLocked())return;
     const {round,step}=replayAt,frame=stage?.frame??replayFrame();
     if(!frame){stopReplayPlayback(false);replayAt=null;renderPosition(state);return;}
     const v=orient(frame.human,viewer),b=frame.bot;
-    // Keep the selected timeline position's description until the next
-    // position is selected, regardless of intermediate animation frames.
-    if(!stage){
-      const event=v.events.at(-1),info=Review.turnInfo(v.events);
-      const phase=event?.kind==="hidden"||event?.kind==="offer"?name(event.player)+" · "+E.actions[event.action].name:event?.kind==="choice"?name(event.player)+" chose":event?.kind==="score"?(v.phase==="gameOver"?name(v.winner)+(name(v.winner)==="You"?" won":" wins"):"Round complete"):name(v.starter)+" starts";
-      setText($("status"),inVariation()?"Variation · "+variation.index+" / "+(variation.states.length-1)+" · "+(variation.index===0?"Before candidate":phase):"Replay · "+info.label+" · "+phase);
-    }
+    // Animation stages leave the incoming move's caption untouched.
+    if(!stage)renderReplayStatus(frame);
     setTitle($("status"),inVariation()?"Potential perfect info continuation; recorded game unchanged.":"Read-only historical position.");
     $("replay-live").textContent=inVariation()?"Recorded →":"Live →";$("replay-live").title=inVariation()?"Return to recorded decision":"Return to latest position (End)";
     show("replay-live",true);renderPlayback();
@@ -771,6 +772,7 @@
             ()=>{if(privacyLocked()||document.hidden){stopReplayPlayback();return false;}return true;}
           );
           renderPlayback();
+          renderReplayStatus(next,inVariation()?variation.index+1:null,true);
           if(animateTransition(before,next,replayMotion))return;
           clearReplayMotion();
         }catch{clearReplayMotion();}

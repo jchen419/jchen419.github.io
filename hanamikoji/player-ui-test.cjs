@@ -188,6 +188,7 @@ module.exports=(async()=>{
   check($("actions").children[0].title===$("bot-actions").children[0].title,"Both seats show identical latest Secret tooltip");
   paste(I.exportGame(["local","0.1"],openingOffer(4),[],[],17));
   check(!highlighted()&&tutorial.textContent==="Choose one pair","Completed tutorial does not highlight subsequent offers");
+  selectFrame(1,0);check($("status").textContent==="Replay · Start · Opponent starts","Third-person replay start agrees with subject");clicks("replay-live");
   start("local","local");
   check(eq(current().players,["local","local"])&&$("handover-dialog").open&&cardIds("hand").length===0,"First local hand hidden");
   check($("handover-title").textContent==="Player 1 — play an action"&&$("handover-instructions").textContent==="Player 2: pass the device to Player 1."&&$("handover-continue").textContent.includes("Player 1"),"Handoff identifies recipient, task and privacy instructions");
@@ -659,7 +660,11 @@ module.exports=(async()=>{
   press(" ");check(JSON.stringify(current().state)===finishedBeforeSpace&&timers.size===1,"Space plays history instead of rematching during review");
   const historicalAwards=markerOrder.length;
   await tick();check($("unused").hidden&&document.body.children.length>0,"Historical scoring flies the secrets before revealing the unused card");
-  await remainingReplay();check(JSON.stringify(current().state)===finishedBeforeSpace&&timers.size===0&&$("replay-live").hidden,"Historical playback stops at completed match instead of rematching");
+  const scoringCaption=$("status").textContent;
+  check(scoringCaption==="Replay · Reveal · Scoring","Replay announces scoring without the result at the start of the reveal");
+  let scoringGuard=0;
+  while(timers.size&&scoringGuard++<30){await tick();if(timers.size)check($("status").textContent===scoringCaption,"Scoring status stays stable until the result");}
+  check(JSON.stringify(current().state)===finishedBeforeSpace&&timers.size===0&&$("replay-live").hidden,"Historical playback stops at completed match instead of rematching");
   check(eq(markerOrder.slice(historicalAwards),[0,1,2,3,4,5,6]),"Historical scoring animates all seven awards");
   clicks("replay-live");check(!fireworks(),"Repainting a final result does not celebrate again");
   clicks("rules-toggle");press("n");check(JSON.stringify(current().state)===finishedBeforeSpace&&timers.size===0,"N does not rematch with a dialog open");$("rules").close();
@@ -736,16 +741,19 @@ module.exports=(async()=>{
   const replayWasAnimated=$("animation-toggle").getAttribute("aria-pressed")==="true";
   if(!replayWasAnimated)press("a");
   selectFrame(offerAt.round,offerAt.step-1);
+  const priorCaption=$("status").textContent;
   clicks("playback-step");check(timers.size===1&&document.body.children.length>0&&offerIds().length===0,"Animated replay offer flies before cards appear");
+  const offerCaption=$("status").textContent;
+  check(offerCaption!==priorCaption&&/ · (Gift|Competition)$/.test(offerCaption),"Replay identifies the incoming offer at the start of its flight");
   check($("playback-step").disabled,"Replay Step disabled during flight");
   press("ArrowRight");check(positionIs(offerAt.round,offerAt.step)&&timers.size===0&&document.body.children.length===0&&offerIds().length>0,"Right skips animation and settles next snapshot");
-  const offerCaption=$("status").textContent;
+  check($("status").textContent===offerCaption,"Offer caption unchanged when settling");
   clicks("playback-step");check(timers.size===1&&document.body.children.length>0,"Animated replay response flies to table");
-  check($("status").textContent===offerCaption,"Replay status matches selected offer when response animation starts");
+  const responseCaption=$("status").textContent;
+  check(responseCaption.includes("Response")&&responseCaption.endsWith(" chose")&&responseCaption!==offerCaption,"Replay identifies the response before allocating cards");
   let responseGuard=0;
-  while(timers.size&&responseGuard++<30){await tick();if(timers.size)check($("status").textContent===offerCaption,"Replay status stays on the selected move through allocation and draw");}
+  while(timers.size&&responseGuard++<30){await tick();check($("status").textContent===responseCaption,"Replay response caption stays stable through allocation, draw and settling");}
   check(timers.size===0&&positionIs(offerAt.round,offerAt.step+1)&&document.body.children.length===0,"Replay response settles without changing match");
-  check($("status").textContent.endsWith(" chose")&&$("status").textContent!==offerCaption,"Replay status changes once to the selected response");
   selectFrame(offerAt.round,offerAt.step-1);clicks("playback-toggle");await tick();check(document.body.children.length>0,"Autoplay uses card flights when enabled");
   press(" ");check(timers.size===0&&positionIs(offerAt.round,offerAt.step)&&document.body.children.length===0,"Pause settles active replay animation");
   selectFrame(offerAt.round,offerAt.step-1);clicks("playback-toggle");await tick();
@@ -810,6 +818,7 @@ module.exports=(async()=>{
   start("0.1","0.2");
   check($("replay-live").hidden&&$("review-analysis").hidden&&!analysis.open&&$("analysis-results").hidden&&$("analysis-rows").children.length===0,"New game hides and clears review and report");
   start("local","0.1");play(1);selectFrame(1,0);const oldHand=cardIds("hand");
+  check($("status").textContent==="Replay · Start · You start","First-person replay start agrees with subject");
   await tick();await remaining();
   check(current().state.events.length===2&&positionIs(1,0)&&eq(cardIds("hand"),oldHand),"Bot advances without displacing historical board");
   check($("history").querySelectorAll("[data-step]").length===3,"Incoming move updates timeline");
@@ -892,8 +901,9 @@ module.exports=(async()=>{
   clicks("playback-toggle");
   for(let i=2;i<=5;i++){
     check(timers.size===1,"Continuation schedules one replay tick");await tick();
-    for(let j=0;j<20&&!$("status").textContent.includes("Variation · "+i+" / 5");j++){check(timers.size===1,"Continuation animates one stage at a time");await tick();}
-    check($("status").textContent.includes("Variation · "+i+" / 5"),"Continuation autoplay advances one decision");
+    check($("status").textContent.includes("Variation · "+i+" / 5"),"Continuation caption updates at animation start");
+    for(let j=0;j<20&&branch()[i].getAttribute("aria-current")!=="step";j++){check(timers.size===1,"Continuation animates one stage at a time");await tick();}
+    check(branch()[i].getAttribute("aria-current")==="step"&&$("status").textContent.includes("Variation · "+i+" / 5"),"Continuation autoplay advances one decision");
   }
   if(!branchWasAnimated)press("a");
   check(timers.size===0&&$("playback-toggle").disabled&&$("playback-step").disabled,"Continuation playback stops at its end");

@@ -375,3 +375,7 @@ Replay autoplay pauses at every scored round boundary, just as live spectator pl
 ## App v3.5.4
 
 Keep status text stable during animation. Replay and minimax continuations describe the selected timeline position until the next position is selected on completion of its transition. Live play shows one caption for the action or choice throughout its animation, then the next turn or result. Intermediate allocation, draw and suit-award stages no longer change the status text. Card and marker motion, visibility, and playback scheduling are unchanged.
+
+## App v3.5.5
+
+Replay and continuation status captions identify the incoming position as soon as its animation begins and remain stable through its intermediate stages. The timeline selection and analysis still settle at the end of the transition; a scoring reveal reports Scoring until the result is displayed. Use “You start” for a human player's round start. Animation timing and scheduling are unchanged.
