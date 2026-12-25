@@ -429,15 +429,19 @@ module.exports=(async()=>{
   clicks("replay-prev");clicks("replay-live");check(timers.size===0,"Returning live does not resume");
   press("a");
   const liveTraceStart=motionTrace.length,beforeTrade=current().state;check(!press("n").defaultPrevented&&timers.size===0,"N does not step during a game");clicks("playback-step");check(timers.size===1,"Step button schedules one step");await tick();
-  const afterTrade=current().state,newCard=afterTrade.draws[1].at(-1);
+  const afterTrade=current().state,newCard=afterTrade.draws[1].at(-1),tradeCaption=$("status").textContent;
+  check(tradeCaption.endsWith(" · Trade-off"),"Live status describes the animated move");
   check(document.body.children.length>0&&$("playback-step").disabled,"Animated step holds playback through flight");
   check(cardIds("discards").length===0&&eq(cardIds("spectator-hand"),sorted(beforeTrade.hands[1]))&&Number($("deck").textContent)===beforeTrade.deck.length+1,"Trade-off and draw remain hidden during outgoing flight");
   await tick();check(eq(cardIds("discards"),sorted(afterTrade.discard[0]))&&!cardIds("spectator-hand").includes(newCard)&&Number($("deck").textContent)===beforeTrade.deck.length+1,"Discard lands before next draw is revealed");
   check($("spectator-hand").querySelectorAll(".arrival-slot").length===1&&document.body.children.length===0,"Empty draw slot appears before flight");
+  check($("status").textContent===tradeCaption,"Live status remains unchanged at the draw stage");
   checkArrival("spectator-hand",afterTrade.hands[1],newCard);
   await tick();check($("spectator-hand").querySelectorAll(".arrival-slot").length===1&&document.body.children.length===1&&!cardIds("spectator-hand").includes(newCard),"Dashed draw destination persists during flight");
   await tick();check(eq(cardIds("spectator-hand"),sorted(afterTrade.hands[1]))&&Number($("deck").textContent)===afterTrade.deck.length+1&&$("spectator-hand").querySelectorAll(".arrival-slot").length===0,"Draw only appears on landing");
+  check($("status").textContent===tradeCaption,"Live status remains unchanged after draw landing");
   await remaining();check(document.body.children.length===0&&!$("playback-step").disabled,"Animation completes without another decision");
+  check($("status").textContent!==tradeCaption,"Live status advances when the move settles");
   await oneStep();const lowerDraw=current().state;
   await tick();checkArrival("hand",lowerDraw.hands[0],lowerDraw.draws[0].at(-1));
   await remaining(); // Other player's Trade-off.
@@ -446,11 +450,13 @@ module.exports=(async()=>{
   check(eq(tableCounts(),beforeOffer.table.map(E.counts)),"No table changes while offer flies");
   check($("choice-panel").children[2].children.every(b=>!b.getAttribute("aria-label").includes(" · ")),"Arriving offer does not announce card identities early");
   await tick();check(eq(offerIds(),sorted(pendingOffer.pending.groups.flat()))&&$("choice-panel").querySelectorAll(".arrival-slot").length===0,"Filled offer has no arrival outlines");await remaining();
-  await oneStep();const chosen=current().state;
+  await oneStep();const chosen=current().state,choiceCaption=$("status").textContent;
+  check(choiceCaption.endsWith(" chose"),"Live choice has a single move caption");
   check(offerIds().length===0&&eq(tableCounts(),pendingOffer.table.map(E.counts)),"Choice flies from empty offer slots before table counters change");
   check($("choice-panel").querySelectorAll(".arrival-slot").length===0&&$("choice-panel").querySelectorAll(".departure-slot").length===pendingOffer.pending.groups.flat().length,"Allocation retains invisible departure slots without arrival outlines");
   await tick();check(eq(tableCounts(),chosen.table.map(E.counts)),"Choice allocation appears at landing");
-  await remaining();
+  check($("status").textContent===choiceCaption,"Live choice caption is stable through allocation");
+  while(timers.size){await tick();if(timers.size)check($("status").textContent===choiceCaption,"Live choice caption remains stable until settling");}
   clicks("playback-toggle");let guard=0,scoring=false,previousOwners=null,checkedAwards=0;
   const displayedOwners=()=>$("board").children.map(c=>{const cls=c.children[1].children[0].className;return cls.includes(" you")?0:cls.includes(" bot")?1:null;});
   while(timers.size&&guard++<100){
@@ -733,8 +739,13 @@ module.exports=(async()=>{
   clicks("playback-step");check(timers.size===1&&document.body.children.length>0&&offerIds().length===0,"Animated replay offer flies before cards appear");
   check($("playback-step").disabled,"Replay Step disabled during flight");
   press("ArrowRight");check(positionIs(offerAt.round,offerAt.step)&&timers.size===0&&document.body.children.length===0&&offerIds().length>0,"Right skips animation and settles next snapshot");
+  const offerCaption=$("status").textContent;
   clicks("playback-step");check(timers.size===1&&document.body.children.length>0,"Animated replay response flies to table");
-  await remainingReplay();check(positionIs(offerAt.round,offerAt.step+1)&&document.body.children.length===0,"Replay response settles without changing match");
+  check($("status").textContent===offerCaption,"Replay status matches selected offer when response animation starts");
+  let responseGuard=0;
+  while(timers.size&&responseGuard++<30){await tick();if(timers.size)check($("status").textContent===offerCaption,"Replay status stays on the selected move through allocation and draw");}
+  check(timers.size===0&&positionIs(offerAt.round,offerAt.step+1)&&document.body.children.length===0,"Replay response settles without changing match");
+  check($("status").textContent.endsWith(" chose")&&$("status").textContent!==offerCaption,"Replay status changes once to the selected response");
   selectFrame(offerAt.round,offerAt.step-1);clicks("playback-toggle");await tick();check(document.body.children.length>0,"Autoplay uses card flights when enabled");
   press(" ");check(timers.size===0&&positionIs(offerAt.round,offerAt.step)&&document.body.children.length===0,"Pause settles active replay animation");
   selectFrame(offerAt.round,offerAt.step-1);clicks("playback-toggle");await tick();

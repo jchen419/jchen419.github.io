@@ -371,3 +371,7 @@ Live play, Replay and minimax continuations share a single observation-snapshot 
 ## App v3.5.3
 
 Replay autoplay pauses at every scored round boundary, just as live spectator playback does. Play at a recorded round result opens the next recorded round and resumes autoplay; Step opens the next round and stays paused. Both animated and instantaneous replay use the same completion path. No new deals, bot decisions or saved-game changes are made by historical playback.
+
+## App v3.5.4
+
+Keep status text stable during animation. Replay and minimax continuations describe the selected timeline position until the next position is selected on completion of its transition. Live play shows one caption for the action or choice throughout its animation, then the next turn or result. Intermediate allocation, draw and suit-award stages no longer change the status text. Card and marker motion, visibility, and playback scheduling are unchanged.

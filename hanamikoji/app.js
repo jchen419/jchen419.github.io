@@ -644,10 +644,15 @@
     if(!replayAt||privacyLocked())return;
     const {round,step}=replayAt,frame=stage?.frame??replayFrame();
     if(!frame){stopReplayPlayback(false);replayAt=null;renderPosition(state);return;}
-    const v=orient(frame.human,viewer),b=frame.bot,event=v.events.at(-1),info=Review.turnInfo(v.events);
-    const phase=event?.kind==="hidden"||event?.kind==="offer"?name(event.player)+" · "+E.actions[event.action].name:event?.kind==="choice"?name(event.player)+" chose":event?.kind==="score"?(v.phase==="gameOver"?name(v.winner)+(name(v.winner)==="You"?" won":" wins"):"Round complete"):name(v.starter)+" starts";
-    $("status").textContent=inVariation()?"Variation · "+variation.index+" / "+(variation.states.length-1)+" · "+(stage?.caption??(variation.index===0?"Before candidate":phase)):"Replay · "+info.label+" · "+(stage?.caption??phase);
-    $("status").title=inVariation()?"Potential perfect info continuation; recorded game unchanged.":"Read-only historical position.";
+    const v=orient(frame.human,viewer),b=frame.bot;
+    // Keep the selected timeline position's description until the next
+    // position is selected, regardless of intermediate animation frames.
+    if(!stage){
+      const event=v.events.at(-1),info=Review.turnInfo(v.events);
+      const phase=event?.kind==="hidden"||event?.kind==="offer"?name(event.player)+" · "+E.actions[event.action].name:event?.kind==="choice"?name(event.player)+" chose":event?.kind==="score"?(v.phase==="gameOver"?name(v.winner)+(name(v.winner)==="You"?" won":" wins"):"Round complete"):name(v.starter)+" starts";
+      setText($("status"),inVariation()?"Variation · "+variation.index+" / "+(variation.states.length-1)+" · "+(variation.index===0?"Before candidate":phase):"Replay · "+info.label+" · "+phase);
+    }
+    setTitle($("status"),inVariation()?"Potential perfect info continuation; recorded game unchanged.":"Read-only historical position.");
     $("replay-live").textContent=inVariation()?"Recorded →":"Live →";$("replay-live").title=inVariation()?"Return to recorded decision":"Return to latest position (End)";
     show("replay-live",true);renderPlayback();
     setPhase($("play-area"),v.phase);
@@ -1129,7 +1134,11 @@
     const old=before.human,end=after.human,events=end.events.slice(old.events.length),event=events[0];
     if(!event)return false;
     const clear=()=>clearMotionFlights(m),later=m.later;
-    const showStage=(frame,caption,extra={})=>m.render(frame,{caption,...extra});
+    const p=event.player,kind=event.action,hidden=event.kind==="hidden",choice=event.kind==="choice";
+    // One caption for the move, rather than a succession of captions
+    // for its draw, allocation, reveal and award stages.
+    const caption=event.kind==="score"?"Scoring":choice?name(p^viewer)+" chose":name(p^viewer)+" · "+E.actions[kind].name;
+    const showStage=(frame,extra={})=>m.render(frame,{caption,...extra});
     const views=f=>[f.human,f.bot].filter(Boolean);
     const forSeat=(f,p)=>p===viewer?f.human:f.bot;
     const base=snapshot(after),scored=events.some(e=>e.kind==="score");
@@ -1148,16 +1157,16 @@
       x.events=x.events.filter(e=>e.kind!=="score");
       x.revealedSecrets=x.revealedDiscards=x.revealedDeal=x.revealedUnused=null;
     }
-    const hold=()=>{clear();showStage(after,scored?"Round scored":end.phase==="choose"?name((1-end.pending.actor)^viewer)+" to choose":name(end.turn^viewer)+" to play");later(240,m.finish);};
+    const hold=()=>{clear();showStage(after);later(240,m.finish);};
     function reveal(){
-      showStage(base,"Revealing Secrets…");
+      showStage(base);
       const origins=[rect($("secret")),rect($("bot-secret"))];
-      showStage(base,"Revealing Secrets…",{maskSecrets:true});
+      showStage(base,{maskSecrets:true});
       for(let q=0;q<2;q++)for(const id of end.revealedSecrets[q])fly(id,origins[q===viewer?0:1],tableTarget(q,id),false,460,0,false,m.flights);
       later(460,()=>{
         clear();const awarded=snapshot(base);
         for(const x of views(awarded))x.table=end.table.map(cards=>cards.slice());
-        showStage(awarded,"Awarding suits…",{maskSecrets:true});
+        showStage(awarded,{maskSecrets:true});
         function award(i){
           if(i===end.owners.length){hold();return;}
           const owner=end.owners[i],motion=awardMarkerMotion(i,owner,awarded.human.owners[i]);
@@ -1165,7 +1174,7 @@
           later(500,()=>{
             if(motion){motion.cancel?.();m.markers.pop();}
             for(const x of views(awarded)){x.owners[i]=owner;x.scores=E.score(x.owners);}
-            showStage(awarded,"Awarding suits…",{maskSecrets:true});award(i+1);
+            showStage(awarded,{maskSecrets:true});award(i+1);
           });
         }
         award(0);
@@ -1176,14 +1185,13 @@
       clear();
       if(scored){reveal();return;}
       if(draw){
-        showStage(base,name(draw.player^viewer)+" drawing…",{draw});
+        showStage(base,{draw});
         later(140,()=>{
           const box=handBox(draw.player),slot=box.querySelector?.(".arrival-slot");
           fly(draw.id,rect($("deck")),rect(slot)||rect(box),true,430,0,!!slot,m.flights);later(430,hold);
         });
       }else hold();
     }
-    const p=event.player,kind=event.action,hidden=event.kind==="hidden",choice=event.kind==="choice";
     const known=!!forSeat(before,p);
     let ids;
     if(choice)ids=old.pending.groups.flat();
@@ -1191,18 +1199,18 @@
     else ids=event.groups.flat();
     const origins=ids.map((id,i)=>choice?rect($("choice-panel").querySelector?.('[data-card-id="'+id+'"]'))||rect($("choice-panel")):handOrigin(p,id,i));
     if(choice){
-      showStage(before,"Allocating cards…",{offerStage:"departing"});
+      showStage(before,{offerStage:"departing"});
       ids.forEach((id,i)=>fly(id,origins[i],tableTarget(event.taken.includes(id)?p:1-p,id),false,680,i*25,false,m.flights));
     }else if(hidden){
       const pile=p===viewer?(kind===1?"secret":"discards"):(kind===1?"bot-secret":"bot-discards");
-      showStage(base,name(p^viewer)+" · "+E.actions[kind].name,{pileArrival:{id:pile,count:ids.length}});
+      showStage(base,{pileArrival:{id:pile,count:ids.length}});
       const slots=$(pile).querySelectorAll(".arrival-slot");
       ids.forEach((id,i)=>{
         const source=origins[i],to=rect(slots[i]),origin=source&&to?{left:source.left,width:source.width,height:source.height,top:to.top+(to.height-source.height)/2}:source;
         fly(id,origin,to,!known,680,i*25,true,m.flights);
       });
     }else{
-      showStage(base,name(p^viewer)+" · "+E.actions[kind].name,{offerStage:"arriving"});
+      showStage(base,{offerStage:"arriving"});
       const slots=$("choice-panel").querySelectorAll(".arrival-slot");
       ids.forEach((id,i)=>fly(id,origins[i],rect(slots[i])||rect($("choice-panel")),!known,680,i*25,!!slots[i],m.flights));
     }
