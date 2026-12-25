@@ -33,10 +33,16 @@ class FakeElement{
   get children(){return this.childNodes;}
   showModal(){this.tag="dialog";if(this===nodes.get("handover-dialog"))handoffCount++;this.open=true;}
   close(){if(this.open){this.open=false;this.fire("close");}}
-  focus(){document.activeElement=this;}
+  focus(options){document.activeElement=this;this.focusOptions=options;}
   select(){}
   contains(n){return n===this||this.children.some(c=>c===n||c.contains?.(n));}
-  closest(sel){return sel==="button[data-step]"&&this.dataset.step!==undefined?this:null;}
+  closest(sel){
+    if(sel==="button[data-step]")return this.dataset.step!==undefined?this:null;
+    if(sel==="button,summary")return ["button","summary"].includes(this.tag)?this:null;
+    if(sel==="dialog")return this.tag==="dialog"?this:this.parentDialog??null;
+    if(sel===".candidate-review,.candidate-export")return this.className.split(" ").some(c=>["candidate-review","candidate-export"].includes(c))?this:null;
+    return null;
+  }
   querySelector(sel){return this.querySelectorAll(sel)[0]??null;}
   querySelectorAll(sel){const m=sel?.match(/^\[data-card-id="(\d+)"\]$/),cls=sel?.startsWith(".")?sel.slice(1):null;
     const all=n=>n.childNodes?.flatMap(x=>[x,...all(x)])??[];
@@ -88,6 +94,14 @@ require("./game-analysis.js");require("./move-display.js");require("./analysis-p
 require("./app.js");
 const current=()=>I.restore(storage.get(S.key));
 const clicks=id=>$(id).fire("click"),cardIds=id=>$(id).children.filter(n=>n.dataset?.cardId!==undefined).map(n=>Number(n.dataset.cardId)).sort((a,b)=>a-b);
+function pointerClick(node){
+  node.focus();
+  const event={target:node,detail:1,preventDefault(){this.defaultPrevented=true;}};
+  for(const f of docCaptureEvents.click??[])f(event);
+  node.fire("click",event);
+  for(const f of docEvents.click??[])f(event);
+}
+const boardFocused=()=>document.activeElement===$("board-panel")&&$("board-panel").focusOptions?.preventScroll===true;
 const sorted=a=>a.slice().sort((a,b)=>a-b);
 const handOrder=id=>$(id).children.map(n=>n.className.split(" ").includes("arrival-slot")?null:Number(n.dataset.cardId));
 function checkArrival(id,hand,drawn){
@@ -134,7 +148,7 @@ module.exports=(async()=>{
   check(initialHand.every((n,i)=>$("hand").children[i]===n)&&document.activeElement===initialHand[0],"Selecting cards keeps hand elements and keyboard focus");
   check(initialUpper.every((n,i)=>$("spectator-hand").children[i]===n)&&initialRows.every((n,i)=>n===$("board").children[Math.floor(i/2)].children[i%2?2:0]),"Selection preserves upper hand and board rows");
   check(initialPiles.every((a,i)=>a.every((n,j)=>n===$(["secret","discards","bot-secret","bot-discards"][i]).children[j])),"Selection leaves private piles unchanged");
-  initialHand[0].fire("click");
+  pointerClick(initialHand[0]);check(boardFocused(),"Pointer card selection returns keyboard control without scrolling");
   check(I.scoreText({scores:[{points:11,favors:4},{points:5,favors:1}]},0)==="11 pts, 4 suits"&&I.scoreText({scores:[{points:11,favors:4},{points:5,favors:1}]},1)==="5 pts, 1 suit","Points-first score format and singular suit");
   press("A");check($("animation-toggle").getAttribute("aria-pressed")==="false","A toggles animations");
   press("a",{target:{closest:()=>true}});check($("animation-toggle").getAttribute("aria-pressed")==="false","Shortcut leaves text editing alone");
@@ -777,10 +791,19 @@ module.exports=(async()=>{
   await tick();check(positionIs(locations[3].round,locations[3].step)&&timers.size===1,"Autoplay advances one position and schedules another");
   press(" ");check(timers.size===0&&positionIs(locations[3].round,locations[3].step)&&!$("playback-step").disabled,"Replay pauses without changing position");
   clicks("playback-toggle");clicks("replay-prev");check(timers.size===0&&positionIs(locations[2].round,locations[2].step),"Manual navigation pauses replay");
-  clicks("playback-toggle");clicks("rules-toggle");check(timers.size===0&&$("rules").open,"Opening Rules pauses replay");$("rules").close();
+  clicks("playback-toggle");$("rules-toggle").tag="button";pointerClick($("rules-toggle"));check(timers.size===0&&$("rules").open,"Opening Rules pauses replay");
+  $("rules").focus();$("rules").close();check(boardFocused(),"Closing Rules restores board focus");
+  check(press(" ").defaultPrevented&&timers.size===1,"Space resumes replay after closing Rules");press(" ");
   clicks("playback-toggle");document.hidden=true;for(const f of docEvents.visibilitychange??[])f();document.hidden=false;
   check(timers.size===0&&$("playback-label").textContent==="Play","Hidden tab pauses replay");
-  clicks("playback-toggle");clicks("new-game");check(timers.size===0&&$("new-game-dialog").open,"Opening New game pauses replay");$("new-game-dialog").close();
+  clicks("playback-toggle");clicks("new-game");check(timers.size===0&&$("new-game-dialog").open,"Opening New game pauses replay");$("new-game-dialog").close();check(boardFocused(),"Closing New game restores board focus");
+  clicks("import-toggle");check(document.activeElement===$("import-text"),"Import keeps text field focus inside dialog");$("import-dialog").close();check(boardFocused(),"Canceling Import restores board focus");
+  clicks("online-toggle");$("online-input").tag="textarea";$("online-input").focus();$("online-dialog").close();check(boardFocused(),"Closing online controls restores board focus");
+  $("replay-prev").tag="button";pointerClick($("replay-prev"));check(boardFocused(),"Pointer timeline navigation restores board focus");
+  $("animation-toggle").tag="button";const motionBeforeFocus=$("animation-toggle").getAttribute("aria-pressed");pointerClick($("animation-toggle"));check(boardFocused(),"Pointer status toggle restores board focus");pointerClick($("animation-toggle"));check($("animation-toggle").getAttribute("aria-pressed")===motionBeforeFocus,"Animation setting restored");
+  $("analysis-title").tag="summary";pointerClick($("analysis-title"));check(boardFocused(),"Pointer disclosure returns focus to board");
+  $("analysis-filter").tag="select";pointerClick($("analysis-filter"));check(document.activeElement===$("analysis-filter"),"Form controls retain native focus");
+  $("test-keyboard-button").tag="button";$("test-keyboard-button").focus();for(const f of docEvents.click??[])f({target:$("test-keyboard-button"),detail:0});check(document.activeElement===$("test-keyboard-button"),"Keyboard activation retains focus on ordinary commands");
   selectFrame(locations[0].round,locations[0].step);
   clicks("playback-toggle");
   for(const at of locations.slice(1)){
@@ -884,6 +907,7 @@ module.exports=(async()=>{
   const sourceReport=record(source),expectedPrefix=source.state.events.slice(0,7);
   const exportLine=(row=rank.querySelector(".analysis-ranking-table").children[1].children[0])=>{row.querySelector(".candidate-export").fire("click");check($("export-dialog").open&&$("export-title").textContent==="Export variation"&&!$("export-copy").disabled,"Direct candidate export opens standard copy dialog");const code=$("export-text").value;$("export-dialog").close();return code;};
   const branchCode=exportLine(),exported=I.restore(branchCode);
+  check(boardFocused(),"Closing variation export restores board focus");
   check(branch().length===0&&positionIs(1,8),"Export need not open the branch");
   const candidateRows=rank.querySelector(".analysis-ranking-table").children[1].children,playedCandidate=candidateRows.find(r=>r.classList.contains("analysis-current"));
   const assertCandidate=(row,rows=candidateRows)=>check(rows.filter(r=>r.classList.contains("analysis-current")).length===1&&row.classList.contains("analysis-current")&&row.getAttribute("aria-current")==="true","Exactly the viewed candidate is highlighted");
@@ -903,7 +927,9 @@ module.exports=(async()=>{
   globalThis.getComputedStyle=n=>n===fitShell?{paddingTop:"10px",paddingBottom:"10px",rowGap:"6px"}:n===testHistory?{rowGap:"2px"}:n===$("board")?{columnGap:"2px"}:{};
   fitMedia.matches=true;window.innerWidth=991;window.innerHeight=644;windowEvents.resize();
   const originalPortraitWidth=portraitWidth();
-  reviewButton.fire("click");
+  reviewButton.focus();check(!press(" ").defaultPrevented,"Space can activate a variation button reached by Tab");
+  reviewButton.fire("click");check(boardFocused(),"Opening variation returns keyboard focus to board");
+  check(press(" ").defaultPrevented&&timers.size===1,"Space immediately starts variation autoplay");press(" ");check(timers.size===0,"Space immediately pauses variation autoplay");
   check(portraitWidth()===originalPortraitWidth,"Opening a variation preserves portrait width");
   assertCandidate(candidateRows[0]);
   candidateRows[1].querySelector(".candidate-review").fire("click");assertCandidate(candidateRows[1]);
@@ -964,6 +990,7 @@ module.exports=(async()=>{
   check(JSON.stringify(current().state)===recorded,"Variation cannot change autosaved game");
   clicks("replay-live");check(positionIs(1,8)&&!$("status").textContent.includes("Variation")&&branch().length===0,"Original restores historical decision and dismisses branch");
   check(JSON.stringify(current().state)===recorded,"Exiting variation leaves match unchanged");
+  check(boardFocused(),"Original returns keyboard focus to board");
   assertCandidate(playedCandidate);check(portraitWidth()===originalPortraitWidth,"Returning to the original restores the played highlight without resizing portraits");
   rank.querySelector(".candidate-review").fire("click");
   selectFrame(1,9);check(positionIs(1,9)&&branch().length===6,"Selecting another recorded move retains parallel variation");

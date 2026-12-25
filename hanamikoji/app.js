@@ -656,13 +656,18 @@
     if(!stage){renderHistory(ownView());updateAnalysis(replayAt,inVariation()?replay.get(round,step,viewer,spectator()):frame);}
     fitPortraits();
   }
+  function focusBoard(){
+    // Return keyboard control without jumping away from the current scroll position.
+    // A handoff or another modal may have opened as a result of the action.
+    if(!document.querySelector("dialog[open]"))$("board-panel").focus({preventScroll:true});
+  }
   function startVariation(d,c,index=1){
     if(privacyLocked()||state.phase!=="gameOver"||!rootMinimax())return;
     if(variation?.d!==d||variation?.c!==c){
       const match={players,state,archive,replay,decisionSeed,neuralMoves},states=rootMinimax().frames(match,d,c);
       variation={d,c,states,index:null};
     }
-    selectVariation(index);
+    selectVariation(index);focusBoard();
   }
   function selectVariation(index,focusHistory=false,automatic=false){
     if(!variation||privacyLocked()||state.phase!=="gameOver")return;
@@ -675,7 +680,7 @@
   }
   function hideVariation(){
     if(!variation)return;
-    stopReplayPlayback(false);variation=null;render();markReplay(true)?.focus({preventScroll:true});
+    stopReplayPlayback(false);variation=null;render();markReplay(true);focusBoard();
   }
   function rootMinimax(){return globalThis.HanamikojiMinimax;}
   function openReplay(round,step,automatic=false){
@@ -1507,6 +1512,13 @@
   }
   // Dismiss without intercepting the underlying click, including controls.
   document.addEventListener("click",()=>{if(fireworks)clearFireworks();},true);
+  // Let pointer-clicked commands hand focus back to the game. Do not move
+  // focus on Tab/keyboard activation, native form editing, or modal controls.
+  document.addEventListener("click",e=>{
+    if(!(e.detail>0))return;
+    const control=e.target?.closest?.("button,summary");
+    if(control&&!control.closest("dialog"))focusBoard();
+  });
   document.addEventListener("visibilitychange",()=>{if(document.hidden){stopReplayPlayback();clearFireworks();}});
   document.addEventListener("keydown",e=>{
     if(e.key==="Escape"&&fireworks){clearFireworks();return;}
@@ -1565,6 +1577,8 @@
     restoreReviewScroll("analysis-table-wrap");restoreReviewScroll("analysis-ranking-wrap");
   });
   for(const id of ["new-game-dialog","rules","import-dialog","export-dialog"])$(id).addEventListener("close",()=>{syncHandover();schedule();});
+  for(const id of ["new-game-dialog","rules","import-dialog","export-dialog","online-dialog","handover-dialog"])
+    $(id).addEventListener("close",focusBoard);
   document.addEventListener("keydown",e=>{
     if(e.defaultPrevented||e.isComposing||e.metaKey||e.altKey||e.shiftKey||editingText(e.target)||privacyLocked()||document.querySelector("dialog[open]"))return;
     // On a result screen Home starts review even without timeline focus.

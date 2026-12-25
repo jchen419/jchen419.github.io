@@ -409,3 +409,8 @@ Use variation terminology for hypothetical lines in the Candidates instructions,
 ## App v3.5.11
 
 Highlight the active variation's candidate row while retaining the Played label on the actual move. The highlight follows variation selection, navigation, sorting and return to the original line without rebuilding the candidate list. Exclude the supplementary variation timeline row from the portrait fit budget and retain the existing portrait width throughout a reviewed variation until the viewport or zoom changes. Original play and replay continue to fit normally.
+
+
+## App v3.5.12
+
+Return focus to the board after selecting a variation, returning to the original move, clicking ordinary non-modal commands with a pointer, or closing a dialog. Use a programmatic focus target without scrolling the page. Preserve native focus while editing forms, navigating by Tab, and activating ordinary controls from the keyboard. Never move focus away from an open dialog or a newly opened local handoff. Space can start autoplay immediately after selecting a variation or dismissing a modal.
