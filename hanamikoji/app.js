@@ -481,7 +481,7 @@
   function openVariationExport(d,c){
     if(privacyLocked()||state.phase!=="gameOver"||!d.minimax?.candidates?.includes(c)||replayAt?.round!==d.round||replayAt?.step!==d.step+1)return;
     const match={players,state,archive,replay,decisionSeed,neuralMoves};
-    showExport("Export continuation","Includes the recorded history before the branch and the complete continuation to scoring. Both players are local; later recorded rounds are omitted.","",
+    showExport("Export variation","Includes the recorded history before the branch and the complete variation to scoring. Both players are local; later recorded rounds are omitted.","",
       ()=>rootMinimax().exportContinuation(match,d,c));
   }
   const latestPosition=()=>replay.locations().at(-1);
@@ -514,13 +514,13 @@
   // recorded decision, even when the two lines contain different actions.
   function variationTimeline(){
     const row=el("div","timeline-variation");
-    row.setAttribute("role","group");row.setAttribute("aria-label","Potential continuation");
+    row.setAttribute("role","group");row.setAttribute("aria-label","Variation");
     function button(index,label){
       const b=el("button","timeline-item timeline-variation-step");
       b.type="button";b.dataset.variationIndex=index;b.title=label;b.setAttribute("aria-label",label);
       b.addEventListener("click",()=>selectVariation(index));return b;
     }
-    const start=button(0,"Potential continuation · Before candidate");start.classList.add("timeline-branch-start");start.textContent="↳";row.append(start);
+    const start=button(0,"Variation · Before candidate");start.classList.add("timeline-branch-start");start.textContent="↳";row.append(start);
     const first=variation.d,frame=replay.get(first.round,first.step+1,viewer,spectator());
     const turn=Review.turnInfo(frame.human.events,first.step+1).turn;
     // Each checked continuation reaches scoring. Use its own fully revealed
@@ -528,7 +528,7 @@
     const end=orient(E.view(variation.states.at(-1),viewer),viewer);
     row.append(...moveDisplay.timelineLine(variation.c.line,turn,playerNumber,(l,i,n)=>{
       const step=first.step+i+1,e=end.events[step-1],info=Review.turnInfo(end.events,step);
-      const label="Potential continuation · "+info.label+": "+historyEntry(e,end,true,null,false).textContent;
+      const label="Variation · "+info.label+": "+historyEntry(e,end,true,null,false).textContent;
       return button(i+1,label);
     }));
     return row;

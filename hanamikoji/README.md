@@ -399,3 +399,8 @@ Center candidate lines vertically with 6px of scrollport padding on each side. O
 ## App v3.5.9
 
 Use present-tense verbs with subject agreement in hypothetical continuation timeline tooltips; actual moves and replay captions remain in past tense. Clarify Home/End and Replay or Spectator keyboard shortcuts in Rules.
+
+
+## App v3.5.10
+
+Use variation terminology for hypothetical lines in the Candidates instructions, review and export controls, and variation timeline tooltips. Keep the status bar's explanatory perfect-info continuation tooltip and the distinct meaning of continuation in match outcome evaluations. Rules describe Home/End as navigating the beginning/end of the current line.

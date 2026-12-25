@@ -880,7 +880,7 @@ module.exports=(async()=>{
   check(reviewButton&&reviewButton.querySelectorAll(".timeline-item").length===5&&reviewButton.querySelectorAll(".counter").every(n=>!n.title),"Candidate shows full compact line without individual card tooltips");
   const savedBeforeExport=storage.get(S.key),source=current(),record=A=>globalThis.HanamikojiAnalysis.completed(A).records[0];
   const sourceReport=record(source),expectedPrefix=source.state.events.slice(0,7);
-  const exportLine=(row=rank.querySelector(".analysis-ranking-table").children[1].children[0])=>{row.querySelector(".candidate-export").fire("click");check($("export-dialog").open&&$("export-title").textContent==="Export continuation"&&!$("export-copy").disabled,"Direct candidate export opens standard copy dialog");const code=$("export-text").value;$("export-dialog").close();return code;};
+  const exportLine=(row=rank.querySelector(".analysis-ranking-table").children[1].children[0])=>{row.querySelector(".candidate-export").fire("click");check($("export-dialog").open&&$("export-title").textContent==="Export variation"&&!$("export-copy").disabled,"Direct candidate export opens standard copy dialog");const code=$("export-text").value;$("export-dialog").close();return code;};
   const branchCode=exportLine(),exported=I.restore(branchCode);
   check(branch().length===0&&positionIs(1,8),"Export need not open the branch");
   reviewButton.fire("click");
@@ -890,6 +890,8 @@ module.exports=(async()=>{
   check(branch().length===6&&branch()[1].getAttribute("aria-current")==="step"&&!historyButton(1,8).getAttribute("aria-current"),"Parallel line selects candidate independently of recorded history");
   check(eq(reviewButton.querySelectorAll(".timeline-item").map(b=>b.textContent),branch().slice(1).map(b=>b.textContent)),"Candidate and board branch use the same timeline notation");
   const continuationTitles=branch().slice(1).map(b=>b.title);
+  check(rank.textContent.includes("Select a line to review an optimal variation on the board.")&&reviewButton.title==="Review variation on the board"&&reviewButton.getAttribute("aria-label").startsWith("Review variation: ")&&rank.querySelector(".candidate-export").getAttribute("aria-label").startsWith("Export variation: "),"Candidate instruction and controls use variation terminology");
+  check(branch()[0].title==="Variation · Before candidate"&&continuationTitles.every(t=>t.startsWith("Variation · "))&&$("history").querySelector(".timeline-variation").getAttribute("aria-label")==="Variation","Variation timeline uses consistent terminology");
   // Exercise both grammatical persons independently of this fixture's seats.
   {
     const prose=(e,names,present)=>{let s="";I.describe(e,{},w=>s+=w,()=>s+="2A",names,null,null,present);return s;};

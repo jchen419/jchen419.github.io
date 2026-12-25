@@ -130,7 +130,7 @@
       details.addEventListener("toggle",()=>{
         if(!details.open)return;
         if(body.children.length){onRankingOpen();return;}
-        if(m)body.append(el("p","Select a line to review a potential optimal continuation on the board.","muted small"));
+        if(m)body.append(el("p","Select a line to review an optimal variation on the board.","muted small"));
         const modeled=j?.scoreKind==="expected-value";
         if(j)body.append(el("p",j.name+": "+scoreExplanation(j)+(modeled?" Modeled frequencies of winning now, another round, or losing now are separate from the perfect info minimax outcome.":""),
           "muted small"));
@@ -150,11 +150,11 @@
             review=el("button",undefined,"candidate-review"),save=el("button","Export","analysis-jump candidate-export");
           review.type=save.type="button";
           const label=c.display.label+" "+c.display.groups.map(g=>g.map(i=>root.Hanamikoji.suits[i].label).join(" ")).join(" / ");
-          review.setAttribute("aria-label","Review continuation: "+label);
-          review.title="Review continuation on the board";
+          review.setAttribute("aria-label","Review variation: "+label);
+          review.title="Review variation on the board";
           review.append(...timelineLine(c.line,firstTurn,playerNumber,()=>el("span",undefined,"timeline-item")));
           review.addEventListener("click",()=>onVariation(d,c,1));
-          save.setAttribute("aria-label","Export continuation: "+label);save.setAttribute("aria-haspopup","dialog");save.setAttribute("aria-controls","export-dialog");
+          save.setAttribute("aria-label","Export variation: "+label);save.setAttribute("aria-haspopup","dialog");save.setAttribute("aria-controls","export-dialog");
           save.addEventListener("click",()=>onVariationExport(d,c));
           line.append(review,save);scroll.append(line);td.append(scroll);return td;
         }
