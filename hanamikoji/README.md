@@ -355,3 +355,7 @@ Experimentally give the character row a single compositing hint (will-change: tr
 ## App v3.4.12
 
 Expand the selected move's Candidates disclosure by default, including when navigating to another analyzed move. The list remains collapsible, retains its 260px maximum scroll height and existing sorting and continuation controls, and is still populated on the native disclosure toggle event. No analysis or solver changes.
+
+## App v3.5.0
+
+The status-bar Play/Pause and Step controls, with Space and N shortcuts, also operate in Replay for all controller pairings and in reviewed minimax continuations. Replay advances one recorded position at a time (including offers, responses, scoring reveals and round boundaries) on a separate 700ms playback clock, without bot inference or move animations. It stops on the latest recorded position or the end of a continuation; it never starts a new round or rematch automatically. Manual navigation, dialogs, hidden tabs and match replacement cancel replay autoplay. The live game, observation privacy and existing spectator playback behavior are unchanged.

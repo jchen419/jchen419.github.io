@@ -27,13 +27,13 @@
 <script defer src="minimax.js?v=3"></script>
 <script defer src="move-display.js?v=2.2.10"></script>
 <script defer src="analysis-panel.js?v=3.4.12"></script>
-<script defer src="app.js?v=3.4.8"></script>
+<script defer src="app.js?v=3.5.0"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v3.4.12">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v3.5.0">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -109,7 +109,7 @@
   <section class="rules-section" aria-labelledby="rules-controls">
     <h3 id="rules-controls">Controls</h3>
     <p class="muted">Select or deselect cards by tapping them, then tap the matching action icon to play. For Competition, the first 2 selected cards form one pair and the last 2 form the other. If your last remaining action in a round is not Competition, it is played automatically using your remaining cards.</p>
-    <p class="muted">Use Left/Right arrow keys to navigate the timeline, or select a position to review it. Home and End jump to the beginning and latest position. Space starts a rematch after a game; in bot-versus-bot games it also plays or pauses autoplay.</p>
+    <p class="muted">Use Left/Right arrow keys to navigate the timeline, or select a position to review it. Home and End jump to the beginning and latest position. In Replay and bot-versus-bot games, Space plays or pauses and N steps forward. Space starts a rematch after a game.</p>
   </section>
 </dialog>
 <section class="statusbar" aria-label="Game status">

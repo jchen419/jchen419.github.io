@@ -72,6 +72,8 @@
     }catch{return false;}
   }
   let replayAt=null,historyStamp=null,replayStamp=null,variation=null;
+  let replayPlaying=false,replayTimer=null;
+  const replayInterval=700;
   const Review=globalThis.HanamikojiReplay,reviewScroll=new Map();
   function rememberReviewScroll(id){
     const n=$(id);if(n&&!n.hidden)reviewScroll.set(id,{top:n.scrollTop||0,left:n.scrollLeft||0,node:n});
@@ -468,7 +470,7 @@
     try{field.value=encode();}
     catch(e){status.textContent=e.message||"Unable to export this match.";}
     $("export-copy").disabled=!field.value;
-    dialog.showModal();if(field.value)copyExport();
+    stopReplayPlayback();dialog.showModal();if(field.value)copyExport();
   }
   function openExport(){
     if(privacyLocked())return;pauseSpectator();
@@ -637,13 +639,13 @@
   function renderReplay(){
     if(!replayAt||privacyLocked())return;
     const {round,step}=replayAt,branch=inVariation()?variation.states[variation.index]:null,frame=branch?{human:E.view(branch,viewer),bot:E.view(branch,1-viewer),canReveal:true,unused:branch.removed}:replay.get(round,step,viewer,spectator());
-    if(!frame){replayAt=null;renderPosition(state);return;}
+    if(!frame){stopReplayPlayback(false);replayAt=null;renderPosition(state);return;}
     const v=orient(frame.human,viewer),b=frame.bot,event=v.events.at(-1),info=Review.turnInfo(v.events);
     const phase=event?.kind==="hidden"||event?.kind==="offer"?name(event.player)+" · "+E.actions[event.action].name:event?.kind==="choice"?name(event.player)+" chose":event?.kind==="score"?(v.phase==="gameOver"?name(v.winner)+(name(v.winner)==="You"?" won":" wins"):"Round complete"):name(v.starter)+" starts";
     $("status").textContent=inVariation()?"Variation · "+variation.index+" / "+(variation.states.length-1)+" · "+(variation.index===0?"Before candidate":phase):"Replay · "+info.label+" · "+phase;
     $("status").title=inVariation()?"Potential perfect info continuation; recorded game unchanged.":"Read-only historical position.";
     $("replay-live").textContent=inVariation()?"Recorded →":"Live →";$("replay-live").title=inVariation()?"Return to recorded decision":"Return to latest position (End)";
-    show("replay-live",true);show("spectator-controls",false);
+    show("replay-live",true);renderPlayback();
     setPhase($("play-area"),v.phase);
     renderBoard(v,null,null,frame);renderAction(v,null,true);renderChoice(v,null,"",true);renderResult(v,true);
     replaceWithCards("secret",v.secret);replaceWithCards("discards",v.discard);
@@ -660,19 +662,23 @@
     }
     selectVariation(index);
   }
-  function selectVariation(index,focusHistory=false){
+  function selectVariation(index,focusHistory=false,automatic=false){
     if(!variation||privacyLocked()||state.phase!=="gameOver")return;
+    if(!automatic)stopReplayPlayback(false);
     clearFireworks();replayAt={round:variation.d.round,step:variation.d.step+1};
-    variation.index=Math.max(0,Math.min(variation.states.length-1,index));render();
+    variation.index=Math.max(0,Math.min(variation.states.length-1,index));
+    if(variation.index===variation.states.length-1)stopReplayPlayback(false);
+    render();
     const active=markReplay(true);if(focusHistory)active?.focus({preventScroll:true});
   }
   function hideVariation(){
     if(!variation)return;
-    variation=null;render();markReplay(true)?.focus({preventScroll:true});
+    stopReplayPlayback(false);variation=null;render();markReplay(true)?.focus({preventScroll:true});
   }
   function rootMinimax(){return globalThis.HanamikojiMinimax;}
-  function openReplay(round,step){
+  function openReplay(round,step,automatic=false){
     if(privacyLocked()||!replay.get(round,step,viewer,spectator()))return;
+    if(!automatic)stopReplayPlayback(false);
     if(variation)variation.index=null;
     clearFireworks();
     const at={round,step},latest=latestPosition();
@@ -681,20 +687,46 @@
     replayAt=at;render();markReplay(true);
   }
   function returnToLive(){
-    if(variation)variation.index=null;replayAt=null;render();markReplay(true);schedule();
+    stopReplayPlayback(false);if(variation)variation.index=null;replayAt=null;render();markReplay(true);schedule();
   }
   function resetHistory(){
-    variation=null;replayAt=null;historyStamp=null;replayStamp=null;findingsReport=null;reviewScroll.clear();
+    stopReplayPlayback(false);variation=null;replayAt=null;historyStamp=null;replayStamp=null;findingsReport=null;reviewScroll.clear();
     $("history").replaceChildren();$("history").scrollLeft=0;
     $("replay-event").replaceChildren();$("replay-analysis").open=false;analysisPanel.reset();
     show("replay-live",false);show("review-analysis",false);
   }
-  function stepReplay(delta,focusHistory=false){
+  function stepReplay(delta,focusHistory=false,automatic=false){
+    if(!automatic)stopReplayPlayback();
     if(privacyLocked())return;
-    if(inVariation()){selectVariation(variation.index+delta,focusHistory);return;}
+    if(inVariation()){selectVariation(variation.index+delta,focusHistory,automatic);return;}
     const locs=replay.locations(),i=locs.findIndex(p=>atSame(p,visiblePosition()));
-    const at=locs[i+delta];if(at)openReplay(at.round,at.step);
+    const at=locs[i+delta];if(at)openReplay(at.round,at.step,automatic);
     if(focusHistory)markReplay(true)?.focus({preventScroll:true});
+  }
+  // Historical playback has its own clock. Never schedule a controller
+  // decision or modify the live spectator's paused/step state from it.
+  function replayCanStep(){
+    return !!replayAt&&!privacyLocked()&&(inVariation()?variation.index<variation.states.length-1:!atSame(replayAt,latestPosition()));
+  }
+  function stopReplayPlayback(refresh=true){
+    if(replayTimer!==null){clearTimeout(replayTimer);replayTimer=null;}
+    const changed=replayPlaying;replayPlaying=false;
+    if(changed&&refresh)renderPlayback();
+  }
+  function scheduleReplayPlayback(){
+    if(!replayPlaying)return;
+    if(!replayCanStep()||document.hidden||document.querySelector("dialog[open]")){stopReplayPlayback();return;}
+    replayTimer=setTimeout(()=>{
+      replayTimer=null;
+      if(!replayPlaying||!replayCanStep()||document.hidden||document.querySelector("dialog[open]")){stopReplayPlayback();return;}
+      stepReplay(1,false,true);
+      if(replayPlaying)scheduleReplayPlayback();
+    },replayInterval);
+  }
+  function toggleReplayPlayback(){
+    if(replayPlaying){stopReplayPlayback();return;}
+    if(!replayCanStep()||document.querySelector("dialog[open]")||document.hidden)return;
+    replayPlaying=true;renderPlayback();scheduleReplayPlayback();
   }
   function updateHandover(){
     const p=actor();
@@ -720,7 +752,8 @@
     if(yes&&hidden)n.removeAttribute("hidden");else if(!yes&&!hidden)n.setAttribute("hidden","");
   }
   function renderPlayback(){
-    show("spectator-controls",spectator()&&!replayAt);
+    const reviewing=!!replayAt&&!privacyLocked();
+    show("spectator-controls",spectator()||reviewing);
     setAttr($("animation-toggle"),"aria-pressed",animations);
     const motion=animations?"on":"off";
     for(const id of ["actions","status"]){
@@ -728,6 +761,15 @@
     }
     setTitle($("animation-toggle"),(animations?"Disable animations":"Enable animations")+" (A)");
     showSvg("animation-slash",!animations);
+    if(reviewing){
+      const canStep=replayCanStep(),toggle=$("playback-toggle"),step=$("playback-step"),label=replayPlaying?"Pause replay":"Play replay";
+      toggle.disabled=!canStep&&!replayPlaying;step.disabled=!canStep||replayPlaying;
+      setTitle(toggle,label+" (Space)");setAttr(toggle,"aria-label",label);
+      setText($("playback-label"),replayPlaying?"Pause":"Play");
+      showSvg("playback-play",!replayPlaying);showSvg("playback-pause",replayPlaying);
+      setTitle(step,"Step one position (N)");setAttr(step,"aria-label","Step one position");
+      return;
+    }
     const nextRound=state.phase==="roundEnd"&&!animating,nextGame=state.phase==="gameOver"&&!animating;
     const toggle=$("playback-toggle"),toggleDisabled=actor()===null&&(animating?paused:!(nextRound||nextGame));
     if(toggle.disabled!==toggleDisabled)toggle.disabled=toggleDisabled;
@@ -838,9 +880,9 @@
     }
   }
   function pauseSpectator(){
-    // Opening any dialog settles an in-flight move. Only spectators pause
-    // automatic play; normal opponents can still move while a dialog is open.
-    clearFireworks();
+    // Opening a dialog pauses historical playback. Only spectators pause
+    // live automatic play; normal opponents can still move during a dialog.
+    stopReplayPlayback();clearFireworks();
     if(spectator()){
       if(paused&&!stepPending&&!animating&&timer===null&&!workerJob&&!mainJob)return;
       const wasAnimating=animating;
@@ -1366,14 +1408,18 @@
     if(!animations&&animating){finishAnimation();render();schedule();}else renderPlayback();
   });
   $("playback-toggle").addEventListener("click",()=>{
-    if(replayAt||!spectator()||$("playback-toggle").disabled)return;
+    if($("playback-toggle").disabled)return;
+    if(replayAt){toggleReplayPlayback();return;}
+    if(!spectator())return;
     if(state.phase==="roundEnd"&&!animating){advanceRound(true);return;}
     if(state.phase==="gameOver"&&!animating){playAgain(true);return;}
     if(paused){paused=false;stepPending=false;renderSpectatorPlayback();schedule();}
     else pauseSpectator();
   });
   $("playback-step").addEventListener("click",()=>{
-    if(replayAt||!spectator()||$("playback-step").disabled)return;
+    if($("playback-step").disabled)return;
+    if(replayAt){if(replayCanStep()&&!replayPlaying&&!document.querySelector("dialog[open]"))stepReplay(1);return;}
+    if(!spectator())return;
     if(state.phase==="roundEnd"){advanceRound();return;}
     stepPending=true;renderPlayback();schedule();
   });
@@ -1383,7 +1429,7 @@
   }
   // Dismiss without intercepting the underlying click, including controls.
   document.addEventListener("click",()=>{if(fireworks)clearFireworks();},true);
-  document.addEventListener("visibilitychange",()=>{if(document.hidden)clearFireworks();});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden){stopReplayPlayback();clearFireworks();}});
   document.addEventListener("keydown",e=>{
     if(e.key==="Escape"&&fireworks){clearFireworks();return;}
     if(e.defaultPrevented||e.repeat||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||editingText(e.target))return;
@@ -1397,7 +1443,7 @@
       if(!result.hidden&&button&&!button.disabled){e.preventDefault();playAgain();}
       return;
     }
-    if(!replayAt&&spectator()&&(key===" "||key==="n")){
+    if((replayAt&&!privacyLocked()||spectator())&&(key===" "||key==="n")){
       e.preventDefault();const control=$(key===" "?"playback-toggle":"playback-step");if(!control.disabled)control.click();
     }
   });

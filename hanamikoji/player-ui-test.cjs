@@ -419,7 +419,12 @@ module.exports=(async()=>{
   check(cardIds("secret").length===1&&cardIds("bot-secret").length===0,"Spectator sees first secret");
   await oneStep();check(current().state.events.length===2&&timers.size===0&&cardIds("bot-secret").length===1,"Single step includes upper bot");
   check(observed.every(v=>v.revealedDeal===null&&v.revealedSecrets===null&&v.revealedDiscards===null&&v.hand.length===v.handSizes[v.player]),"Bots get legal observations, not spectator views");
-  press(" ");check(timers.size===1,"Space schedules playback");press(" ");check(timers.size===0,"Space pauses playback");press(" ");check(timers.size===1,"Space resumes playback");clicks("replay-prev");check(timers.size===0&&!$("replay-live").hidden,"Review pauses playback");clicks("replay-live");check(timers.size===0,"Returning live does not resume");
+  press(" ");check(timers.size===1,"Space schedules playback");press(" ");check(timers.size===0,"Space pauses playback");press(" ");check(timers.size===1,"Space resumes playback");clicks("replay-prev");check(timers.size===0&&!$("replay-live").hidden,"Review pauses playback");
+  const beforeReplayLive=JSON.stringify(current().state);
+  clicks("playback-toggle");check(timers.size===1&&$("playback-toggle").getAttribute("aria-label")==="Pause replay","Spectator history uses independent replay clock");
+  await tick();check(timers.size===0&&$("replay-live").hidden&&JSON.stringify(current().state)===beforeReplayLive&&$("playback-toggle").getAttribute("aria-label")==="Play","Catching up to live leaves spectator paused without another decision");
+  clicks("replay-prev");clicks("playback-step");check(timers.size===0&&$("replay-live").hidden&&JSON.stringify(current().state)===beforeReplayLive,"Replay step to live never schedules a spectator decision");
+  clicks("replay-prev");clicks("replay-live");check(timers.size===0,"Returning live does not resume");
   press("a");
   const beforeTrade=current().state;press("n");check(timers.size===1,"N schedules one step");await tick();
   const afterTrade=current().state,newCard=afterTrade.draws[1].at(-1);
@@ -619,7 +624,8 @@ module.exports=(async()=>{
   check(press("End").defaultPrevented&&$("replay-live").hidden&&$("board-panel").dataset.phase==="gameOver","End restores the compact final result");
   clicks("replay-prev");
   const finishedBeforeSpace=JSON.stringify(current().state);
-  press(" ");check(JSON.stringify(current().state)===finishedBeforeSpace&&timers.size===0,"Space does not rematch during historical review");
+  press(" ");check(JSON.stringify(current().state)===finishedBeforeSpace&&timers.size===1,"Space plays history instead of rematching during review");
+  await tick();check(JSON.stringify(current().state)===finishedBeforeSpace&&timers.size===0&&$("replay-live").hidden,"Historical playback stops at completed match instead of rematching");
   clicks("replay-live");check(!fireworks(),"Repainting a final result does not celebrate again");
   clicks("rules-toggle");press(" ");check(JSON.stringify(current().state)===finishedBeforeSpace&&timers.size===0,"Space does not rematch with a dialog open");$("rules").close();
   check(press(" ").defaultPrevented&&current().state.round===1&&current().state.events.length===0&&timers.size===1,"Space starts a fresh spectator match and resumes autoplay");
@@ -687,6 +693,24 @@ module.exports=(async()=>{
   check(!press("ArrowUp").defaultPrevented&&positionIs(locations[1].round,locations[1].step),"Up does not navigate");
   check(!press("ArrowDown").defaultPrevented,"Down does not navigate");
   check(press("End").defaultPrevented&&$("replay-live").hidden,"End restores live");
+  // Replay controls work for historical positions regardless of controller.
+  const replaySave=storage.get(S.key),observedBeforeReplay=observed.length,workersBeforeReplay=workers.length;
+  selectFrame(locations[0].round,locations[0].step);
+  check(!$("spectator-controls").hidden&&$("playback-toggle").getAttribute("aria-label")==="Play replay"&&!$("playback-step").disabled,"Replay exposes Play and Step");
+  clicks("playback-step");check(positionIs(locations[1].round,locations[1].step)&&timers.size===0,"Replay Step immediately advances one stored position");
+  check(press("n").defaultPrevented&&positionIs(locations[2].round,locations[2].step)&&timers.size===0,"N advances one stored position");
+  check(press(" ").defaultPrevented&&timers.size===1&&$("playback-step").disabled&&$("playback-label").textContent==="Pause","Space starts replay autoplay");
+  await tick();check(positionIs(locations[3].round,locations[3].step)&&timers.size===1,"Autoplay advances one position and schedules another");
+  press(" ");check(timers.size===0&&positionIs(locations[3].round,locations[3].step)&&!$("playback-step").disabled,"Replay pauses without changing position");
+  clicks("playback-toggle");clicks("replay-prev");check(timers.size===0&&positionIs(locations[2].round,locations[2].step),"Manual navigation pauses replay");
+  clicks("playback-toggle");clicks("rules-toggle");check(timers.size===0&&$("rules").open,"Opening Rules pauses replay");$("rules").close();
+  clicks("playback-toggle");document.hidden=true;for(const f of docEvents.visibilitychange??[])f();document.hidden=false;
+  check(timers.size===0&&$("playback-label").textContent==="Play","Hidden tab pauses replay");
+  clicks("playback-toggle");clicks("new-game");check(timers.size===0&&$("new-game-dialog").open,"Opening New game pauses replay");$("new-game-dialog").close();
+  selectFrame(locations[0].round,locations[0].step);
+  clicks("playback-toggle");
+  for(const at of locations.slice(1)){check(timers.size===1,"Exactly one replay timer");await tick();check(positionIs(at.round,at.step),"Replay visits every stored position in order");}
+  check(timers.size===0&&$("replay-live").hidden&&storage.get(S.key)===replaySave&&observed.length===observedBeforeReplay&&workers.length===workersBeforeReplay,"Replay reaches live without mutating save, making bot decisions or starting rematch");
   const strip=$("history"),timeline=$("timeline"),selectedBeforeWheel=strip.querySelectorAll("[data-step]").find(n=>n.getAttribute("aria-current")==="step");
   strip.scrollWidth=1200;strip.clientWidth=400;strip.scrollLeft=100;
   check(timeline.fire("wheel",{deltaY:60,deltaX:0,deltaMode:0}).defaultPrevented&&strip.scrollLeft===160,"Wheel down browses right");
@@ -784,6 +808,11 @@ module.exports=(async()=>{
   check(storage.get(S.key)===savedBeforeExport,"Export does not modify original autosave");
   clicks("replay-prev");check($("status").textContent.includes("Variation · 0 / 5")&&$("board-panel").dataset.phase==="act","Previous shows branch root");
   const steps=line.querySelectorAll(".analysis-variation-step");check(steps.length===5,"All continuation decisions selectable");
+  check(!$("spectator-controls").hidden&&$("playback-toggle").getAttribute("aria-label")==="Play replay","Continuation exposes playback controls");
+  clicks("playback-step");check($("status").textContent.includes("Variation · 1 / 5")&&timers.size===0,"Continuation Step advances one decision");
+  clicks("playback-toggle");
+  for(let i=2;i<=5;i++){check(timers.size===1,"Continuation schedules one replay tick");await tick();check($("status").textContent.includes("Variation · "+i+" / 5"),"Continuation autoplay advances one decision");}
+  check(timers.size===0&&$("playback-toggle").disabled&&$("playback-step").disabled,"Continuation playback stops at its end");
   steps.at(-1).fire("click");
   check($("status").textContent.includes("Variation · 5 / 5")&&$("board-panel").dataset.phase==="gameOver"&&$("replay-next").disabled,"Branch reaches terminal result");
   check(JSON.stringify(current().state)===recorded,"Variation cannot change autosaved game");
