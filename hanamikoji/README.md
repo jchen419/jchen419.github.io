@@ -389,3 +389,8 @@ The Candidates table stacks final points and minimax outcome in one sortable col
 ## App v3.5.7
 
 Give the Outcome and v0.6 Value headers sufficient room for their sort arrows, including in narrow layouts. Reserve a 12px bottom strip inside candidate line scrollports so overlay scrollbars do not cover the selectable line's hover underline. Continuation timeline tooltips reuse recorded move descriptions with the branch's own fully revealed allocations, including bracketed Competition pairs and both recipients of a response, without recorded bot-controller provenance. No solver or game state changes.
+
+
+## App v3.5.8
+
+Center candidate lines vertically with 6px of scrollport padding on each side. Omit terminal punctuation in timeline move tooltips, including before finding and controller annotations, while preserving the prose in the replay caption. Home and End navigate to the root and terminal position of an active continuation rather than leaving it; their behavior on the original timeline is unchanged. Update the Rules shortcut description accordingly.

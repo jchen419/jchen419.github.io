@@ -248,7 +248,7 @@ module.exports=(async()=>{
       check(!!b,"History row contains replay button");
       if(e.kind==="hidden"){
         const ids=e.player===p?(e.action===1?s.secret[p]:s.discard[p]):[];
-        const text=label(e.player)+" played "+E.actions[e.action].name+(ids.length?": "+plainNames(ids):"")+".";
+        const text=label(e.player)+" played "+E.actions[e.action].name+(ids.length?": "+plainNames(ids):"");
         check(eq(b.querySelectorAll(".counter").map(n=>n.getAttribute("aria-label")),timelineNames(ids))&&b.querySelectorAll(".counter").every(n=>!n.title),"History hidden-action counters respect viewer without individual tooltips");
         check(b.getAttribute("aria-label")==="Round "+s.round+" · "+globalThis.HanamikojiReplay.turnInfo(s.events,i+1).label+": "+text,"History accessibility label respects viewer");
         auditedHidden.add(p+":"+e.player+":"+e.action);
@@ -265,7 +265,7 @@ module.exports=(async()=>{
           check(suitGroups.every(g=>g.classList.contains("move-pair")===(e.action===4)),"Only Competition marks two separate pairs");
           check(rendered.querySelectorAll(".move-pair-divider").length===(e.action===4?1:0),"Only Competition has a pair divider");
         }
-        const text=label(e.player)+" played "+E.actions[e.action].name+" "+(e.action===3?plainNames(groups[0]):groups.map(g=>"["+plainNames(g)+"]").join(" / "))+".";
+        const text=label(e.player)+" played "+E.actions[e.action].name+" "+(e.action===3?plainNames(groups[0]):groups.map(g=>"["+plainNames(g)+"]").join(" / "));
         check(b.getAttribute("aria-label")==="Round "+s.round+" · "+globalThis.HanamikojiReplay.turnInfo(s.events,i+1).label+": "+text,"Accessible offer text preserves action and pair groups");
         auditedOffers.add(e.action);
       }
@@ -890,10 +890,13 @@ module.exports=(async()=>{
   check(branch().length===6&&branch()[1].getAttribute("aria-current")==="step"&&!historyButton(1,8).getAttribute("aria-current"),"Parallel line selects candidate independently of recorded history");
   check(eq(reviewButton.querySelectorAll(".timeline-item").map(b=>b.textContent),branch().slice(1).map(b=>b.textContent)),"Candidate and board branch use the same timeline notation");
   const continuationTitles=branch().slice(1).map(b=>b.title);
-  check(continuationTitles.some(t=>/played Competition \[[^\]]+\] \/ \[[^\]]+\]\./.test(t)),"Continuation Competition tooltip keeps both bracketed pairs");
+  check(continuationTitles.some(t=>/played Competition \[[^\]]+\] \/ \[[^\]]+\]$/.test(t)),"Continuation Competition tooltip keeps both bracketed pairs");
   check(continuationTitles.some(t=>t.includes(" took ")&&t.includes(" received ")),"Continuation response tooltip describes both allocations");
-  check(branch().slice(1).every(b=>b.title===b.getAttribute("aria-label")&&!I.itemNames.some(name=>b.title.includes(name))&&!b.title.includes("fallback")),"Continuation tooltips and accessible names use suit labels and no actual-controller provenance");
+  check(branch().slice(1).every(b=>b.title===b.getAttribute("aria-label")&&!b.title.endsWith(".")&&!I.itemNames.some(name=>b.title.includes(name))&&!b.title.includes("fallback")),"Continuation tooltips and accessible names use suit labels and no actual-controller provenance");
   check(exportLine()===branchCode,"Candidate export is unchanged while reviewing");
+  check(press("End").defaultPrevented&&branch().at(-1).getAttribute("aria-current")==="step"&&$("replay-live").textContent==="Original →"&&$("board-panel").dataset.phase==="gameOver","End goes to the final continuation position without returning to the original line");
+  check(press("Home").defaultPrevented&&branch()[0].getAttribute("aria-current")==="step"&&$("status").textContent.includes("Variation · 0 / 5"),"Home goes to the continuation root");
+  branch()[1].fire("click");
   check(eq(exported.players,["local","local"])&&!exported.online&&exported.neuralMoves.length===0,"Exported branch is an independent local match without bot provenance");
   check(eq(record(exported).initialHands,sourceReport.initialHands)&&eq(record(exported).draws,sourceReport.draws)&&exported.state.removed===source.state.removed,"Export preserves exact deal");
   check(eq(exported.state.events.slice(0,7),expectedPrefix)&&exported.state.phase==="gameOver"&&exported.state.winner===0,"Export from first branch step includes recorded prefix and complete winning line");
@@ -932,6 +935,7 @@ module.exports=(async()=>{
   rankAgain.querySelectorAll(".candidate-review")[1].fire("click");
   const continuing=I.restore(exportLine(rankAgain.querySelector(".analysis-ranking-table").children[1].children[1]));
   check(continuing.state.phase==="roundEnd"&&continuing.state.winner===null&&continuing.state.events.length===13,"Continuing branch exports the scored nonterminal round");
+  check(press("End").defaultPrevented&&branch().at(-1).getAttribute("aria-current")==="step"&&$("board-panel").dataset.phase==="roundEnd"&&$("replay-live").textContent==="Original →","End respects a nonterminal continuation endpoint");
   check(storage.get(S.key)===savedBeforeExport,"Exporting multiple alternatives never changes saved game");
   // Add a rich neural judge with values in a different order from minimax.
   // Return the recorded legal set in reverse enumeration order, with both tied and distinct scores.
@@ -947,7 +951,7 @@ module.exports=(async()=>{
   for(let i=0;i<300&&$("analysis-export").disabled;i++){if(timers.size)await tick();else await Promise.resolve();}
   check(!$("analysis-export").disabled,"Combined report completes");
   const disagreementMarkers=$("history").querySelectorAll("[data-step]").filter(b=>b.dataset.finding==="disagree");
-  check(disagreementMarkers.length>0&&disagreementMarkers.every(b=>b.title.includes("Judge disagreement")&&b.getAttribute("aria-label")===b.title),"Judge-only timeline disagreements have accessible descriptions");
+  check(disagreementMarkers.length>0&&disagreementMarkers.every(b=>b.title.includes("Judge disagreement")&&!b.title.includes(". · ")&&b.getAttribute("aria-label")===b.title),"Judge-only timeline disagreements have accessible descriptions");
   const merged=$("analysis-selected").querySelectorAll(".analysis-ranking");
   check(merged.length===1&&merged[0].children[0].textContent==="Candidates (5)","Minimax and neural rankings share one disclosure");
   check(merged[0].open===true,"Combined candidates expanded by default");

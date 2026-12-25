@@ -435,7 +435,7 @@
   function historyEntry(e,v,plain=false,other=null,recorded=true){
     const line=el("li","");
     const plainNames=suits=>suits.map(i=>E.suits[i].label).join(", ");
-    IO.describe(e,v,text=>line.append(document.createTextNode(text)),ids=>{
+    IO.describe(e,v,text=>{if(!plain||text!==".")line.append(document.createTextNode(text));},ids=>{
       const suits=ids.map(E.suitOf).sort((a,b)=>a-b);
       if(plain)line.append(document.createTextNode(plainNames(suits)));
       else line.append(moveDisplay.suitGroup(suits,{boxed:true}));
@@ -564,7 +564,7 @@
         const info=Review.turnInfo(r.events,i+1),full="Round "+r.round+" · "+info.label+": "+historyEntry(e,r,true,other).textContent;
         const b=historyButton(r,i+1,full);
         if(e.kind==="score"){
-          b.classList.add("timeline-reveal");b.textContent="Reveal";b.dataset.label+=" "+name(0)+": "+scoreText(r,0)+" · "+name(1)+": "+scoreText(r,1);
+          b.classList.add("timeline-reveal");b.textContent="Reveal";b.dataset.label+=" · "+name(0)+": "+scoreText(r,0)+" · "+name(1)+": "+scoreText(r,1);
           block.append(b);continue;
         }
         const p="P"+playerNumber(e.player^viewer);
@@ -1578,6 +1578,9 @@
         if(at)openReplay(at.round,at.step);
       }else stepReplay(e.key==="ArrowLeft"?-1:1,onTimeline);
     }else if(!e.ctrlKey&&(e.key==="Home"||e.key==="End")){
+      if(inVariation()){
+        e.preventDefault();selectVariation(e.key==="Home"?0:variation.states.length-1,onTimeline);return;
+      }
       const at=Review.jump(replay.locations(),visiblePosition(),e.key);
       if(at){e.preventDefault();openReplay(at.round,at.step);}
     }

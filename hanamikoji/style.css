@@ -734,7 +734,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .candidate-number,.candidate-sub{display:block;line-height:1.35;white-space:nowrap}
 .candidate-sub{color:var(--muted);font-size:.68rem}
 .candidate-line-cell{min-width:0}
-.candidate-line-scroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;overscroll-behavior-inline:contain;max-width:100%;min-width:0;padding-bottom:12px}
+.candidate-line-scroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;overscroll-behavior-inline:contain;max-width:100%;min-width:0;padding-block:6px}
 .candidate-line{display:flex;width:max-content;align-items:center;gap:7px;padding-right:6px}
 .candidate-review{display:flex;align-items:stretch;flex:none;width:max-content;min-height:30px;padding:0;border:0;border-radius:4px;background:transparent;color:inherit;text-align:left}
 .candidate-review:hover,.candidate-review:focus-visible{background:#344960;box-shadow:inset 0 -2px var(--accent)}
