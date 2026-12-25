@@ -384,3 +384,8 @@ Replay and continuation status captions identify the incoming position as soon a
 ## App v3.5.6
 
 The Candidates table stacks final points and minimax outcome in one sortable column, and v0.6 value and rank in another. The conditional modeled-outcome column remains separate when available. The Line column takes the remaining width and shows each full optimal continuation in the shared timeline notation, with independent horizontal scrolling; select the line to review it on the board, or Export at its end to copy the continuation without opening it first. The old Potential continuation box is removed. Original → returns to the original move and dismisses the branch; Latest → returns to the newest position. Timeline card circles have no individual tooltips, and move tooltips use suit labels. Play/Pause and Step use clearer tooltips. Solver results, sorting keys, game codes and playback timing remain unchanged.
+
+
+## App v3.5.7
+
+Give the Outcome and v0.6 Value headers sufficient room for their sort arrows, including in narrow layouts. Reserve a 12px bottom strip inside candidate line scrollports so overlay scrollbars do not cover the selectable line's hover underline. Continuation timeline tooltips reuse recorded move descriptions with the branch's own fully revealed allocations, including bracketed Competition pairs and both recipients of a response, without recorded bot-controller provenance. No solver or game state changes.

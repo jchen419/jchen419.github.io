@@ -432,7 +432,7 @@
     b.addEventListener("click",()=>{if(over)playAgain();else advanceRound();});return [b];
     });
   }
-  function historyEntry(e,v,plain=false,other=null){
+  function historyEntry(e,v,plain=false,other=null,recorded=true){
     const line=el("li","");
     const plainNames=suits=>suits.map(i=>E.suits[i].label).join(", ");
     IO.describe(e,v,text=>line.append(document.createTextNode(text)),ids=>{
@@ -446,7 +446,7 @@
         line.append(document.createTextNode(display.label+" "+(e.action===4?groups.map(g=>"["+g+"]").join(" / "):groups[0])));
       }else line.append(moveDisplay.move(display,"history-offer-move"));
     });
-    if(e.kind!=="score"&&players[e.player^viewer]==="0.6"){
+    if(recorded&&e.kind!=="score"&&players[e.player^viewer]==="0.6"){
       const actual=Save.actualController("0.6",neuralMoves,v.round,v.events.indexOf(e)+1);
       if(actual!=="0.6"){
         const suffix=" · "+IO.controllerLabel("0.6",actual);
@@ -523,8 +523,12 @@
     const start=button(0,"Potential continuation · Before candidate");start.classList.add("timeline-branch-start");start.textContent="↳";row.append(start);
     const first=variation.d,frame=replay.get(first.round,first.step+1,viewer,spectator());
     const turn=Review.turnInfo(frame.human.events,first.step+1).turn;
+    // Each checked continuation reaches scoring. Use its own fully revealed
+    // result, not the recorded deal's allocations or controller provenance.
+    const end=orient(E.view(variation.states.at(-1),viewer),viewer);
     row.append(...moveDisplay.timelineLine(variation.c.line,turn,playerNumber,(l,i,n)=>{
-      const label="Potential continuation · Move "+n+(l.action===0?" · Response":"")+" · "+seatName(l.seat)+" · "+l.display.label+" "+l.display.groups.map(g=>g.map(s=>E.suits[s].label).join(" ")).join(" / ");
+      const step=first.step+i+1,e=end.events[step-1],info=Review.turnInfo(end.events,step);
+      const label="Potential continuation · "+info.label+": "+historyEntry(e,end,true,null,false).textContent;
       return button(i+1,label);
     }));
     return row;

@@ -889,6 +889,10 @@ module.exports=(async()=>{
   check($("replay-live").textContent==="Original →"&&$("replay-live").title==="Return to original move","Original control names actual move");
   check(branch().length===6&&branch()[1].getAttribute("aria-current")==="step"&&!historyButton(1,8).getAttribute("aria-current"),"Parallel line selects candidate independently of recorded history");
   check(eq(reviewButton.querySelectorAll(".timeline-item").map(b=>b.textContent),branch().slice(1).map(b=>b.textContent)),"Candidate and board branch use the same timeline notation");
+  const continuationTitles=branch().slice(1).map(b=>b.title);
+  check(continuationTitles.some(t=>/played Competition \[[^\]]+\] \/ \[[^\]]+\]\./.test(t)),"Continuation Competition tooltip keeps both bracketed pairs");
+  check(continuationTitles.some(t=>t.includes(" took ")&&t.includes(" received ")),"Continuation response tooltip describes both allocations");
+  check(branch().slice(1).every(b=>b.title===b.getAttribute("aria-label")&&!I.itemNames.some(name=>b.title.includes(name))&&!b.title.includes("fallback")),"Continuation tooltips and accessible names use suit labels and no actual-controller provenance");
   check(exportLine()===branchCode,"Candidate export is unchanged while reviewing");
   check(eq(exported.players,["local","local"])&&!exported.online&&exported.neuralMoves.length===0,"Exported branch is an independent local match without bot provenance");
   check(eq(record(exported).initialHands,sourceReport.initialHands)&&eq(record(exported).draws,sourceReport.draws)&&exported.state.removed===source.state.removed,"Export preserves exact deal");

@@ -722,8 +722,8 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .analysis-ranking-table.has-line.has-value{min-width:390px}
 .analysis-ranking-table.has-line.has-modeled{min-width:505px}
 .analysis-ranking-table.has-line th.candidate-col-move{width:110px}
-.analysis-ranking-table.has-line th.candidate-col-outcome{width:67px}
-.analysis-ranking-table.has-line th.candidate-col-value{width:82px}
+.analysis-ranking-table.has-line th.candidate-col-outcome{width:7.5em}
+.analysis-ranking-table.has-line th.candidate-col-value{width:8.2em}
 .analysis-ranking-table.has-line th.candidate-col-modeled{width:115px}
 .analysis-ranking-table th,.analysis-ranking-table td{vertical-align:middle;padding:5px 4px}
 .analysis-ranking-table .analysis-table-move{display:flex;align-items:center;flex-wrap:wrap;gap:2px}
@@ -734,7 +734,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .candidate-number,.candidate-sub{display:block;line-height:1.35;white-space:nowrap}
 .candidate-sub{color:var(--muted);font-size:.68rem}
 .candidate-line-cell{min-width:0}
-.candidate-line-scroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;overscroll-behavior-inline:contain;max-width:100%;min-width:0;padding-bottom:2px}
+.candidate-line-scroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;overscroll-behavior-inline:contain;max-width:100%;min-width:0;padding-bottom:12px}
 .candidate-line{display:flex;width:max-content;align-items:center;gap:7px;padding-right:6px}
 .candidate-review{display:flex;align-items:stretch;flex:none;width:max-content;min-height:30px;padding:0;border:0;border-radius:4px;background:transparent;color:inherit;text-align:left}
 .candidate-review:hover,.candidate-review:focus-visible{background:#344960;box-shadow:inset 0 -2px var(--accent)}
@@ -746,6 +746,4 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .candidate-export{flex:none;padding:3px 2px;white-space:nowrap}
 @media(max-width:760px){
  .analysis-ranking-table.has-line th.candidate-col-move{width:105px}
- .analysis-ranking-table.has-line th.candidate-col-outcome{width:64px}
- .analysis-ranking-table.has-line th.candidate-col-value{width:80px}
 }
