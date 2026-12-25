@@ -7,16 +7,17 @@ globalThis.HanamikojiIO=(function(E,S){
   const complete=v=>v.phase==="roundEnd"||v.phase==="gameOver";
   const historyTitle=r=>"Round "+r.round+(complete(r)?" · Complete":" · In progress");
   const historySummary=(r,names=["You","Opponent"])=>names[r.starter]+" started"+(complete(r)?" · "+names[0]+": "+scoreText(r,0)+" · "+names[1]+": "+scoreText(r,1):"");
-  function describe(e,v,words,cards,names=["You","Opponent"],other=null,offer=null){
+  function describe(e,v,words,cards,names=["You","Opponent"],other=null,offer=null,present=false){
     const subject=names[e.player];
+    const verb=(seat,base,past)=>present?base+(names[seat]==="You"?"":"s"):past;
     if(e.kind==="hidden"){
-      words(subject+" played "+E.actions[e.action].name);
+      words(subject+" "+verb(e.player,"play","played")+" "+E.actions[e.action].name);
       const revealed=e.action===1?v.revealedSecrets:v.revealedDiscards;
       const visible=e.player===0?(e.action===1?v.secret:v.discard):revealed?revealed[1]:other?(e.action===1?other.secret:other.discard):null;
       if(visible){words(": ");cards(visible);}
       words(".");
     }else if(e.kind==="offer"){
-      words(subject+" played ");
+      words(subject+" "+verb(e.player,"play","played")+" ");
       if(offer)offer(e);
       else{
         // Accessible text retains the action name and the distinction between
@@ -27,8 +28,8 @@ globalThis.HanamikojiIO=(function(E,S){
       }
       words(".");
     }else if(e.kind==="choice"){
-      words(subject+" took ");cards(e.taken);
-      words("; "+names[1-e.player]+" received ");cards(e.given);words(".");
+      words(subject+" "+verb(e.player,"take","took")+" ");cards(e.taken);
+      words("; "+names[1-e.player]+" "+verb(1-e.player,"receive","received")+" ");cards(e.given);words(".");
     }else if(e.kind==="score"){
       words("Secrets: "+names[0]+" ");cards(v.revealedSecrets[0]);words("; "+names[1]+" ");cards(v.revealedSecrets[1]);words(". Discards: "+names[0]+" ");cards(v.revealedDiscards[0]);words("; "+names[1]+" ");cards(v.revealedDiscards[1]);words(". Unused: ");cards([v.revealedUnused]);words(".");
     }

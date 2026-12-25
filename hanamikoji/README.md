@@ -394,3 +394,8 @@ Give the Outcome and v0.6 Value headers sufficient room for their sort arrows, i
 ## App v3.5.8
 
 Center candidate lines vertically with 6px of scrollport padding on each side. Omit terminal punctuation in timeline move tooltips, including before finding and controller annotations, while preserving the prose in the replay caption. Home and End navigate to the root and terminal position of an active continuation rather than leaving it; their behavior on the original timeline is unchanged. Update the Rules shortcut description accordingly.
+
+
+## App v3.5.9
+
+Use present-tense verbs with subject agreement in hypothetical continuation timeline tooltips; actual moves and replay captions remain in past tense. Clarify Home/End and Replay or Spectator keyboard shortcuts in Rules.

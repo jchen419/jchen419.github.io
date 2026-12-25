@@ -445,7 +445,7 @@
         const groups=display.groups.map(plainNames);
         line.append(document.createTextNode(display.label+" "+(e.action===4?groups.map(g=>"["+g+"]").join(" / "):groups[0])));
       }else line.append(moveDisplay.move(display,"history-offer-move"));
-    });
+    },!recorded);
     if(recorded&&e.kind!=="score"&&players[e.player^viewer]==="0.6"){
       const actual=Save.actualController("0.6",neuralMoves,v.round,v.events.indexOf(e)+1);
       if(actual!=="0.6"){

@@ -890,8 +890,20 @@ module.exports=(async()=>{
   check(branch().length===6&&branch()[1].getAttribute("aria-current")==="step"&&!historyButton(1,8).getAttribute("aria-current"),"Parallel line selects candidate independently of recorded history");
   check(eq(reviewButton.querySelectorAll(".timeline-item").map(b=>b.textContent),branch().slice(1).map(b=>b.textContent)),"Candidate and board branch use the same timeline notation");
   const continuationTitles=branch().slice(1).map(b=>b.title);
-  check(continuationTitles.some(t=>/played Competition \[[^\]]+\] \/ \[[^\]]+\]$/.test(t)),"Continuation Competition tooltip keeps both bracketed pairs");
-  check(continuationTitles.some(t=>t.includes(" took ")&&t.includes(" received ")),"Continuation response tooltip describes both allocations");
+  // Exercise both grammatical persons independently of this fixture's seats.
+  {
+    const prose=(e,names,present)=>{let s="";I.describe(e,{},w=>s+=w,()=>s+="2A",names,null,null,present);return s;};
+    const choice={kind:"choice",player:0,taken:[0],given:[1]};
+    check(prose(choice,["You","Opponent"],true)==="You take 2A; Opponent receives 2A.","Present choice agrees with You and Opponent");
+    check(prose(choice,["Opponent","You"],true)==="Opponent takes 2A; You receive 2A.","Present choice agrees with reversed seats");
+    check(prose(choice,["Player 1","Player 2"],true)==="Player 1 takes 2A; Player 2 receives 2A.","Present choice agrees with named players");
+    check(prose(choice,["You","Opponent"],false)==="You took 2A; Opponent received 2A.","Original move descriptions remain past tense");
+    const offer={kind:"offer",player:0,action:3,groups:[[0],[1],[2]]};
+    check(prose(offer,["You","Opponent"],true)==="You play Gift 2A."&&prose(offer,["Opponent","You"],true)==="Opponent plays Gift 2A.","Present action agrees with both subjects");
+  }
+  check(continuationTitles.some(t=>/plays? Competition \[[^\]]+\] \/ \[[^\]]+\]$/.test(t)),"Continuation Competition tooltip keeps both bracketed pairs");
+  check(continuationTitles.some(t=>/ takes? .*; .* receives? /.test(t)),"Continuation response tooltip describes both allocations");
+  check(continuationTitles.every(t=>!/\b(?:played|took|received)\b/.test(t)),"Continuation move tooltips use present tense");
   check(branch().slice(1).every(b=>b.title===b.getAttribute("aria-label")&&!b.title.endsWith(".")&&!I.itemNames.some(name=>b.title.includes(name))&&!b.title.includes("fallback")),"Continuation tooltips and accessible names use suit labels and no actual-controller provenance");
   check(exportLine()===branchCode,"Candidate export is unchanged while reviewing");
   check(press("End").defaultPrevented&&branch().at(-1).getAttribute("aria-current")==="step"&&$("replay-live").textContent==="Original →"&&$("board-panel").dataset.phase==="gameOver","End goes to the final continuation position without returning to the original line");
