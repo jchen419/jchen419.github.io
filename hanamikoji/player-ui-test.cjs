@@ -1280,12 +1280,16 @@ module.exports=(async()=>{
   check(!$("online-toggle").hidden,"Online lobby accessible from bot and spectator boards");
   clicks("online-toggle");let lobby=lobbies.at(-1);
   check(lobby.started&&!lobby.stopped&&lobby.room===null,"Browsing connects without advertising a room");
+  lobby.callback({ready:true,rooms:[],participants:1});
+  check($("online-lobby-status").textContent==="1 player"&&$("online-rooms").children.length===0&&!$("online-rooms-empty").hidden&&$("online-rooms-empty").textContent==="No rooms","Ready empty lobby separates the count and empty-list message");
+  lobby.callback({ready:false,rooms:[],participants:0,status:"Connecting to lobby…"});
+  check($("online-lobby-status").textContent===""&&!$("online-rooms-empty").hidden&&$("online-rooms-empty").textContent==="Connecting to lobby…","Connecting lobby does not falsely report an empty registry or a player count");
   const nameField=$("online-player-name");nameField.value="  Sakura   ";nameField.fire("change");
   check(nameField.value==="Sakura"&&storage.get("hanamikoji.playerName")==="Sakura","Optional player name is normalized and saved");
   lobby.callback({ready:true,rooms:[available],participants:2,codes:{[available]:"007"}});
-  check($("online-rooms").children.length===1&&$("online-rooms").children[0].textContent.includes("007")&&$("online-lobby-status").textContent.includes("2 players"),"Public room shown with short code");
+  check($("online-rooms").children.length===1&&$("online-rooms").children[0].textContent.includes("007")&&$("online-lobby-status").textContent==="2 players"&&$("online-rooms-empty").hidden,"Public room shown with short code and separate participant count");
   lobby.callback({ready:true,rooms:[available],participants:2,codes:{[available]:"007"},names:{[available]:["Hana",""]}});
-  check($("online-rooms").children[0].textContent.includes("Hana"),"Named host appears in room list");
+  check($("online-rooms").children[0].textContent.includes("Hana")&&$("online-rooms").children[0].children[0].title.includes("Hana"),"Named host appears in room list with full label tooltip");
   const roomNoWatch="c".repeat(32);
   lobby.callback({ready:true,rooms:[roomNoWatch],participants:3,codes:{[roomNoWatch]:"006"},playing:{[roomNoWatch]:true},spectating:{[roomNoWatch]:false}});
   check($("online-rooms").children.length===1&&$("online-rooms").children[0].children.length===1&&$("online-rooms").children[0].textContent.includes("No spectating"),"Occupied non-spectatable room has no Watch button");
@@ -1406,7 +1410,7 @@ module.exports=(async()=>{
   let currentRoomRow=$("online-rooms").children[0];
   check($("online-rooms").children.length===1&&currentRoomRow.className.includes("own-room")&&currentRoomRow.children[1].textContent==="Guest"&&currentRoomRow.textContent.includes("007")&&currentRoomRow.textContent.includes("1 watching")&&currentRoomRow.querySelector(".online-room-reconnect")&&currentRoomRow.querySelector(".online-room-leave")&&!currentRoomRow.querySelector(".online-room-spectating"),"Guest has a single highlighted row with reconnect and leave");
   lobby.callback({ready:true,rooms:[],participants:2});
-  check($("online-rooms").children.length===1&&$("online-rooms").children[0].children[1].textContent==="Guest","Guest's current room remains visible during registry gaps");
+  check($("online-rooms").children.length===1&&$("online-rooms").children[0].children[1].textContent==="Guest"&&$("online-rooms-empty").hidden,"Guest's current room remains visible during registry gaps");
   resolvedChannel.callbacks.receive(guestRounds,0,[0,0],"008");
   check($("online-rooms").children[0].textContent.includes("008"),"Guest updates displayed code without a move");
   resolvedChannel.callbacks.receive(guestRounds,0,[0,0],null);
@@ -1513,7 +1517,7 @@ module.exports=(async()=>{
   lobby=lobbies.at(-1);lobby.callback({ready:true,rooms:[cancelledId],participants:1,codes:{[cancelledId]:"099"}});
   $("online-rooms").children[0].querySelector(".online-room-leave").click();
   check(reconnectedHost.stopped&&cancelledCode.stopped&&lobby.room===null&&!sessionData.has("hanamikoji.hostBackup")&&!sessionData.has("hanamikoji.awaitingHost"),"Leaving a waiting room releases game and code peers, listing and backup");
-  check(storage.get(S.key)===beforeHost&&current().online.mode==="links"&&$("online-dialog").open&&$("online-rooms").children.length===0,"Leaving a waiting room restores previous match and immediately removes stale own row");
+  check(storage.get(S.key)===beforeHost&&current().online.mode==="links"&&$("online-dialog").open&&$("online-rooms").children.length===0&&!$("online-rooms-empty").hidden&&$("online-rooms-empty").textContent==="No rooms","Leaving a waiting room restores previous match and immediately removes stale own row");
   reconnectedHost.callbacks.status("Connected",true,"connected");check(storage.get(S.key)===beforeHost,"Late status from canceled host ignored");
   clicks("online-host");
   check(eye().getAttribute("aria-pressed")==="true","New room defaults to allowing spectating");

@@ -510,3 +510,8 @@ Remove automatic v0.5 substitution for v0.6 gameplay. Before starting a neural m
 ## App v3.8.6
 
 Start public lobby discovery asynchronously after the first board render, including for local and bot play. Cache background room snapshots without triggering hidden Lobby dialog updates; render the current snapshot when opened. Offline events and page exit release discovery; online events and cached-page restore rejoin it. Serve the pinned PeerJS 1.5.5 distribution, MIT license and optional developer-tools source map from `vendor/peerjs-1.5.5/` (the npm build mirrored by cdnjs), rather than downloading it from jsDelivr. The public PeerJS signaling service is still external; discovery failures do not block local play. No game, room or protocol format changes.
+
+
+## App v3.8.7
+
+Title the dialog Online lobby, move the participant count beside Rooms, and reserve a lighter, scrollable area for three fixed-height room rows. Show No rooms inside the list only after discovery is ready; display connection progress or unavailability in the empty area instead while discovery is pending. Keep current-room controls and highlighting, and retain full room label tooltips for clipped names on narrow screens. No networking or game state changes.

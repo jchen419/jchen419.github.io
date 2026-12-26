@@ -1482,13 +1482,16 @@
     const occupied="2/2 players"+(ownCount?" · "+ownCount+" watching":"");
     const ownWatchable=own===null||watching|| (online?.seat===0?allowsSpectating(own):view?.spectating?.[own]!==false);
     const ownStatus=own===null?"":(watching?(watching.ready?occupied:watching.status||"Connecting…"):joining?"Previous match":networkReady?occupied:connectionText())+(ownWatchable||ownRole==="Host"?"":" · No spectating");
-    const status=view?.ready?view.participants+" "+(view.participants===1?"player":"players")+" in lobby"+(!rooms.length&&own===null?" · No rooms":""):view?.status??"Lobby unavailable. You can still use an invitation.";
-    if($("online-lobby-status").textContent!==status)$("online-lobby-status").textContent=status;
+    const hasRooms=own!==null||rooms.length>0,unavailable=view?.status??"Lobby unavailable. You can still use an invitation.";
+    const status=view?.ready?view.participants+" "+(view.participants===1?"player":"players"):hasRooms?(view?.status==="Connecting to lobby…"?"Connecting…":view?.status==="Lobby disconnected. Retrying…"?"Retrying…":"Lobby unavailable"):"";
+    setText($("online-lobby-status"),status);setTitle($("online-lobby-status"),!view?.ready&&hasRooms?unavailable:"");
+    setText($("online-rooms-empty"),hasRooms?"":view?.ready?"No rooms":unavailable);show("online-rooms-empty",!hasRooms);
     renderChildren($("online-rooms"),[onlineBusy(),own,ownCode,ownRole,ownStatus,ownWatchable,ownNames,...rooms,...labels,...playing,...watchable,...counts,...roomNames],()=>{
       const rows=[];
       if(own!==null){
         const row=el("div","online-room own-room");
-        row.append(el("span","","Room"+(ownCode!==null?" "+ownCode:"")+(ownNames?" · "+ownNames:"")+" · "+ownStatus),el("span","online-room-role",ownRole));
+        const label=el("span","","Room"+(ownCode!==null?" "+ownCode:"")+(ownNames?" · "+ownNames:"")+" · "+ownStatus);label.title=label.textContent;
+        row.append(label,el("span","online-room-role",ownRole));
         if(!watching){
           const reconnect=el("button","secondary online-room-reconnect","↻");reconnect.type="button";
           reconnect.title="Reconnect";reconnect.setAttribute("aria-label","Reconnect");reconnect.disabled=onlineBusy();
@@ -1524,7 +1527,7 @@
         const action=playing[i]?(watchable[i]?"Watch":null):"Join";
         const status=(playing[i]?"2/2 players"+(counts[i]?" · "+counts[i]+" watching":""):"Waiting for opponent")+(watchable[i]?"":" · No spectating");
         const row=el("div","online-room"),label=el("span","","Room "+labels[i]+(roomNames[i]?" · "+roomNames[i]:"")+" · "+status);
-        row.append(label);
+        label.title=label.textContent;row.append(label);
         if(action){
           const button=el("button","secondary",action);button.type="button";button.disabled=onlineBusy();
           button.setAttribute("aria-label",action+" room "+labels[i]);

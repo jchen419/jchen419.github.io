@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
-<link rel="stylesheet" href="style.css?v=3.8.5">
+<link rel="stylesheet" href="style.css?v=3.8.7">
 <script defer src="engine.js?v=2.0.0"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -29,13 +29,13 @@
 <script defer src="minimax.js?v=3"></script>
 <script defer src="move-display.js?v=3.5.6"></script>
 <script defer src="analysis-panel.js?v=3.5.11"></script>
-<script defer src="app.js?v=3.8.6"></script>
+<script defer src="app.js?v=3.8.7"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v3.8.6">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v3.8.7">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button><button id="online-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="online-dialog">Lobby</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -66,12 +66,14 @@
   <div class="new-game-actions"><button id="online-mode" class="secondary" type="button" hidden>Continue current match via turn links</button><button id="start-game" class="primary" type="button">Start game</button></div>
 </dialog>
 <dialog id="online-dialog" class="overlay" aria-labelledby="online-title">
-  <div class="dialog-title"><h2 id="online-title">Lobby</h2><button class="secondary close" data-close="online-dialog" aria-label="Close lobby"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="dialog-title"><h2 id="online-title">Online lobby</h2><button class="secondary close" data-close="online-dialog" aria-label="Close lobby"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div class="online-name"><label for="online-player-name">Player name</label><input id="online-player-name" type="text" maxlength="24" placeholder="Optional" autocomplete="off" spellcheck="false"></div>
   <section id="online-lobby" aria-labelledby="online-lobby-title">
-    <h3 id="online-lobby-title">Rooms</h3>
-    <p id="online-lobby-status" class="muted small" role="status"></p>
-    <div id="online-rooms" aria-label="Available rooms"></div>
+    <div class="online-lobby-heading"><h3 id="online-lobby-title">Rooms</h3><p id="online-lobby-status" class="muted small" role="status"></p></div>
+    <div class="online-rooms-frame">
+      <div id="online-rooms" aria-label="Available rooms"></div>
+      <p id="online-rooms-empty" class="muted small" role="status">Connecting to lobby…</p>
+    </div>
     <div class="online-buttons">
       <button id="online-host" class="primary" type="button">Host game</button>
       <select id="online-starter" aria-label="Starting player"><option value="0">You start</option><option value="1">Opponent starts</option></select>
