@@ -1,13 +1,13 @@
 "use strict";
-// PeerJS is fetched only when a live human game is requested.
+// Load the pinned, locally hosted PeerJS bundle asynchronously; share initialization.
 globalThis.HanamikojiPeer=(function(){
-  const URL="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js";
+  const URL="vendor/peerjs-1.5.5/peerjs.min.js";
   let loading=null;
   function loadPeer(){
     if(typeof globalThis.Peer==="function")return Promise.resolve(globalThis.Peer);
     if(loading)return loading;
     loading=new Promise((resolve,reject)=>{
-      const script=document.createElement("script");script.src=URL;script.async=true;script.crossOrigin="anonymous";script.referrerPolicy="no-referrer";
+      const script=document.createElement("script");script.src=URL;script.async=true;
       let done=false;
       const timeout=setTimeout(()=>finish(Error("PeerJS download timed out.")),12000);
       function finish(err){

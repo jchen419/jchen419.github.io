@@ -505,3 +505,8 @@ Use version names for bots in the player headings instead of a separate version 
 ## App v3.8.5
 
 Remove automatic v0.5 substitution for v0.6 gameplay. Before starting a neural match, check the actual initialized model on fixed synthetic opening, Gift/Competition response and final-action positions; a failed check leaves the old match and New game dialog intact. Reuse a checked engine (including across rounds/rematches) and retain an idle or logically canceled neural worker. A worker initialization failure can still use the same v0.6 engine on the main thread, including file://. Restored/imported unfinished neural matches are gated until the engine is ready. A later neural decision error stops the match on its current saved position, reports the failure and offers Retry v0.6; no other bot makes that decision. Existing recorded fallback provenance remains supported; portable formats are unchanged.
+
+
+## App v3.8.6
+
+Start public lobby discovery asynchronously after the first board render, including for local and bot play. Cache background room snapshots without triggering hidden Lobby dialog updates; render the current snapshot when opened. Offline events and page exit release discovery; online events and cached-page restore rejoin it. Serve the pinned PeerJS 1.5.5 distribution, MIT license and optional developer-tools source map from `vendor/peerjs-1.5.5/` (the npm build mirrored by cdnjs), rather than downloading it from jsDelivr. The public PeerJS signaling service is still external; discovery failures do not block local play. No game, room or protocol format changes.

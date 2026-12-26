@@ -24,7 +24,7 @@
   const defaultConfig=config(preferred.includes("remote")?["local","0.5"]:preferred);
   let players=restored?.players??defaultConfig.players;
   let online=restored?.online??null,joining=null,transport=null,networkStatus="",networkPhase="idle",networkReady=false,hostStarter=preferred.includes("remote")?config(preferred).starter:0,rematchPending=null,remoteRematchPending=null;
-  let lobby=null,lobbyView=null,lobbyEntered=false,lobbySuspended=false,withdrawnRoom=null;
+  let lobby=null,lobbyView=null,lobbyEnabled=false,lobbySuspended=false,withdrawnRoom=null;
   let watching=null,watchPending=null,watchBackup=null;
   const roomCodeKey="hanamikoji.roomCode",awaitingHostKey="hanamikoji.awaitingHost",hostBackupKey="hanamikoji.hostBackup";
   let codeHost=null,roomCode=null,codeLookup=null,roomProbe=null,guestRoomCode=null,awaitingHost=null,hostBackup=null;
@@ -1538,11 +1538,10 @@
   }
   function syncLobby(){
     const hosting=!joining&&liveRoom()&&online.seat===0;
-    if($("online-dialog").open||hosting||liveRoom()||watching)lobbyEntered=true;
     const advertised=hosting&&(networkPhase==="connected"&&networkReady||awaitingHost===online.room&&networkPhase==="waiting")?online.room:null;
     const occupied=advertised!==null&&networkReady,count=occupied?(transport?.watcherCount?.()??0):0;
-    if(lobbyEntered&&!lobbySuspended&&!lobby&&globalThis.HanamikojiLobby){
-      const next=globalThis.HanamikojiLobby.create(view=>{if(lobby===next){lobbyView=view;if(view.ready&&withdrawnRoom&&!view.rooms.includes(withdrawnRoom))withdrawnRoom=null;paintLobby();}});
+    if(lobbyEnabled&&!lobbySuspended&&globalThis.navigator?.onLine!==false&&!lobby&&globalThis.HanamikojiLobby){
+      const next=globalThis.HanamikojiLobby.create(view=>{if(lobby===next){lobbyView=view;if(view.ready&&withdrawnRoom&&!view.rooms.includes(withdrawnRoom))withdrawnRoom=null;if($("online-dialog").open)paintLobby();}});
       lobby=next;lobby.advertise(advertised,roomCode,occupied,count,allowsSpectating(advertised),advertised?canonicalNames():["",""]);lobby.start();
     }
     lobby?.advertise(advertised,roomCode,occupied,count,allowsSpectating(advertised),advertised?canonicalNames():["",""]);
@@ -1939,9 +1938,10 @@
     openImport(location.href);
   }
   window.addEventListener("hashchange",handleGameLink);
-  window.addEventListener("pagehide",()=>{
-    lobbySuspended=true;const old=lobby;lobby=null;lobbyView=null;old?.stop();
-  });
+  function stopLobby(){const old=lobby;lobby=null;lobbyView=null;old?.stop();}
+  window.addEventListener("offline",()=>{stopLobby();paintLobby();});
+  window.addEventListener("online",syncLobby);
+  window.addEventListener("pagehide",()=>{lobbySuspended=true;stopLobby();});
   window.addEventListener("pageshow",()=>{if(lobbySuspended){lobbySuspended=false;syncLobby();}});
 
   function updatePlayerMenus(){
@@ -2190,6 +2190,9 @@
     }
     measureLanterns();
   }
-  render();if(liveRoom()&&!opponentLeft())startTransport(online);else schedule();
+  render();
+  // Start discovery after the first board render, without waiting for signaling.
+  lobbyEnabled=true;syncLobby();
+  if(liveRoom()&&!opponentLeft())startTransport(online);else schedule();
   handleGameLink();
 })();

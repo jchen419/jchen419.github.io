@@ -91,6 +91,11 @@ globalThis.Worker=class{
 };
 const old=JSON.parse(S.encode("0.1",E.newGame(S.rng(18),0),[],null,[],6));old.schema=1;old.level="0.1";delete old.players;storage.set(S.legacyKey,JSON.stringify(old));
 require("./game-analysis.js");require("./move-display.js");require("./analysis-panel.js");
+const lobbies=[];
+globalThis.HanamikojiLobby={create(callback){
+  const l={callback,room:null,code:null,started:false,stopped:false,advertise(room,code,occupied,count,allowed,names){this.room=room;this.code=room===null?null:code;this.occupied=occupied;this.count=count;this.allowSpectating=allowed;this.names=names;},start(){this.started=true;},stop(){this.stopped=true;}};
+  lobbies.push(l);return l;
+}};
 require("./app.js");
 const current=()=>I.restore(storage.get(S.key));
 const clicks=id=>$(id).fire("click"),reconnectRoom=()=>$("online-rooms").querySelector(".online-room-reconnect").click(),cardIds=id=>$(id).children.filter(n=>n.dataset?.cardId!==undefined).map(n=>Number(n.dataset.cardId)).sort((a,b)=>a-b);
@@ -136,6 +141,11 @@ function auditActions(s,p){
 }
 function oneStep(){clicks("playback-step");check(timers.size===1,"Exactly one pending decision");return tick();}
 module.exports=(async()=>{
+  const startupLobby=lobbies[0];
+  check(lobbies.length===1&&startupLobby.started&&startupLobby.room===null&&!$("online-dialog").open,"Initial board starts lobby discovery without advertising a room");
+  const startupRoom="a".repeat(32);
+  startupLobby.callback({ready:true,rooms:[startupRoom],participants:2,codes:{[startupRoom]:"123"}});
+  check(!$("online-rooms").children.length,"Closed lobby caches snapshots without rebuilding room rows");
   check(!storage.has(S.legacyKey)&&eq(current().players,["local","0.1"]),"One-time autosave migration");
   check($("status").title==="","Successful autosave has no redundant status tooltip");
   check($("review-analysis").hidden,"Analysis takes no space during initial play");
@@ -799,7 +809,7 @@ module.exports=(async()=>{
   check(timers.size===0&&$("playback-label").textContent==="Play","Hidden tab pauses replay");
   clicks("playback-toggle");clicks("new-game");check(timers.size===0&&$("new-game-dialog").open,"Opening New game pauses replay");$("new-game-dialog").close();check(boardFocused(),"Closing New game restores board focus");
   clicks("import-toggle");check(document.activeElement===$("import-text"),"Import keeps text field focus inside dialog");$("import-dialog").close();check(boardFocused(),"Canceling Import restores board focus");
-  clicks("online-toggle");$("online-host").focus();$("online-dialog").close();check(boardFocused(),"Closing online controls restores board focus");
+  clicks("online-toggle");check(lobbies.length===1&&$("online-rooms").children[0].textContent.includes("123"),"First lobby opening shows the cached room list without reconnecting");$("online-host").focus();$("online-dialog").close();check(boardFocused(),"Closing online controls restores board focus");
   $("replay-prev").tag="button";pointerClick($("replay-prev"));check(boardFocused(),"Pointer timeline navigation restores board focus");
   $("animation-toggle").tag="button";const motionBeforeFocus=$("animation-toggle").getAttribute("aria-pressed");pointerClick($("animation-toggle"));check(boardFocused(),"Pointer status toggle restores board focus");pointerClick($("animation-toggle"));check($("animation-toggle").getAttribute("aria-pressed")===motionBeforeFocus,"Animation setting restored");
   $("analysis-title").tag="summary";pointerClick($("analysis-title"));check(boardFocused(),"Pointer disclosure returns focus to board");
@@ -1247,7 +1257,7 @@ module.exports=(async()=>{
   check(staticRegions.every((id,i)=>$(id).children===beforeDialog[i]),"Playback toggles and dialogs preserve unchanged regions");
   stablePortraits();
   // Lobby presence outlives its dialog; paired rooms are watchable.
-  const lobbies=[],available="d".repeat(32),codeHosts=[],lookups=[],watchConnections=[],probes=[];
+  const available="d".repeat(32),codeHosts=[],lookups=[],watchConnections=[],probes=[];
   globalThis.HanamikojiRoomCode={
     host(room,hint,callback){
       const h={room,callback,started:false,stopped:false,start(){this.started=true;},stop(){this.stopped=true;}};
@@ -1258,10 +1268,6 @@ module.exports=(async()=>{
       lookups.push(l);return l;
     }
   };
-  globalThis.HanamikojiLobby={create(callback){
-    const l={callback,room:null,code:null,started:false,stopped:false,advertise(room,code,occupied,count,allowed,names){this.room=room;this.code=room===null?null:code;this.occupied=occupied;this.count=count;this.allowSpectating=allowed;this.names=names;},start(){this.started=true;},stop(){this.stopped=true;}};
-    lobbies.push(l);return l;
-  }};
   globalThis.HanamikojiPeer={create(meta,callbacks){
     const c={meta,callbacks,stopped:false,count:0,watchPublishes:0,start(){callbacks.status(meta.seat===0?"Waiting for opponent…":"Connecting to host…",false,meta.seat===0?"waiting":"connecting");},stop(){this.stopped=true;},leave(){this.left=this.stopped=true;},publish(){this.publishes=(this.publishes??0)+1;},publishSpectators(){this.watchPublishes++;},updateSpectating(){this.spectatingUpdates=(this.spectatingUpdates??0)+1;if(!callbacks.allowSpectating()){this.count=0;callbacks.watchers(0);}},watcherCount(){return this.count;},requestRematch(){}};
     connections.push(c);return c;
@@ -1408,6 +1414,11 @@ module.exports=(async()=>{
   $("online-dialog").close();check(!lobby.stopped,"Guest remains in lobby with dialog closed");
   windowEvents.pagehide();check(lobby.stopped,"Page exit releases discovery");windowEvents.pageshow();
   check(lobbies.at(-1)!==lobby&&lobbies.at(-1).started,"Cached-page restore rejoins lobby");
+  const beforeOffline=lobbies.at(-1);navigator.onLine=false;windowEvents.offline();
+  check(beforeOffline.stopped,"Offline event releases discovery");
+  clicks("online-toggle");check(lobbies.at(-1)===beforeOffline&&$("online-lobby-status").textContent.includes("Lobby unavailable"),"Offline lobby opens without restarting signaling");
+  $("online-dialog").close();navigator.onLine=true;windowEvents.online();
+  check(lobbies.at(-1)!==beforeOffline&&lobbies.at(-1).started,"Online event restores background discovery");
   // Watch a third room without overwriting the current guest match.
   lobby=lobbies.at(-1);
   const watchedRoom="e".repeat(32),watchMeta={room:watchedRoom,seat:0,mode:"live"};
