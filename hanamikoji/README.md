@@ -470,3 +470,8 @@ Move Lobby after New game. Put a copy-invitation icon on the host and guest room
 ## App v3.7.5
 
 Use Leave for every current lobby room, including waiting hosts and spectators. Leaving a waiting host restores its previous match; leaving a spectator restores the match it was watching from. Leaving a paired player room stops its connections (and releases a host's code and advertisement), keeps the last saved position and replay available offline, and prevents automatic reconnect on reload using a separate local-storage marker. Explicitly importing a room invitation or game code can reopen the match. This is not a turn-link mode switch. Center all shared dialog headers against their close button and increase the right-edge crop of the five-point portrait using the existing sprite clipping scheme. No wire or portable save format changes.
+
+
+## App v3.7.6
+
+Balance the shared dialog header's vertical spacing: 11px top dialog padding plus the 1px outer border, and 12px padding below the centered 32px close control before the divider. The header moves upward by 8px and the divider by 5px. The handoff dialog retains its own padding. This is a style-only change; multiplayer transport and save formats are unchanged.
