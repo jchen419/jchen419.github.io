@@ -88,6 +88,7 @@
     try{if(left)localStorage.setItem(opponentLeftKey,opponentLeftRoom);else localStorage.removeItem(opponentLeftKey);}catch{}
   }
   const onlineBusy=()=>!!joining||!!codeLookup||!!roomProbe||!!watchPending;
+  const waitingHost=()=>liveRoom()&&online.seat===0&&awaitingHost===online.room&&networkPhase==="waiting";
   function connectionText(){
     if(opponentLeft()&&(networkPhase==="idle"||networkPhase==="left"))return otherSubject()+" left";
     if(networkPhase==="waiting"&&online?.seat===0&&awaitingHost!==online.room)return "Waiting for reconnection…";
@@ -1044,7 +1045,10 @@
     }
     else if(v.phase==="choose")status=v.pending.actor===1?(v.pending.action===3?"Choose one card":"Choose one pair"):otherSubject()+" is choosing…";
     else status=v.turn===0?(forcedFinal(v)&&canPlay()?"Playing final action…":isSelfLabel(0)?"Your turn":possessive(subject(0))+" turn"):online?opponentTurn():otherSubject()+" is thinking…";
-    if(liveRoom()&&!networkReady&&(v.phase!=="gameOver"||rematchPending!==null||networkPhase==="left"||opponentLeft()))status=connectionText();
+    if(liveRoom()&&!networkReady&&(v.phase!=="gameOver"||rematchPending!==null||networkPhase==="left"||opponentLeft())){
+      status=connectionText();
+      if(waitingHost()&&cleanCode(roomCode)!==null)status="Room "+roomCode+" · "+status;
+    }
     if(online&&online.mode==="links"&&Online.nextActor(position)===1)status=opponentTurn();
     if(roomLeft()){const code=cleanCode(leftRoomCode)??savedRoomCode(online.room);status="Left room"+(code!==null?" "+code:"");}
     if(stage)status=stage.caption;
@@ -1463,7 +1467,7 @@
       if(codeHost!==entry)return;
       roomCode=code;
       if(code!==null)try{sessionStorage.setItem(roomCodeKey,JSON.stringify({room,code}));}catch{}
-      renderOnline();
+      if(waitingHost())render();else renderOnline();
       // An alias can arrive or change after the first game handshake.
       if(online?.room===room&&online.seat===0)transport?.publish();
     });
@@ -1483,7 +1487,7 @@
     const ownWatchable=own===null||watching|| (online?.seat===0?allowsSpectating(own):view?.spectating?.[own]!==false);
     const ownStatus=own===null?"":(watching?(watching.ready?occupied:watching.status||"Connecting…"):joining?"Previous match":networkReady?occupied:connectionText())+(ownWatchable||ownRole==="Host"?"":" · No spectating");
     const hasRooms=own!==null||rooms.length>0,unavailable=view?.status??"Lobby unavailable. You can still use an invitation.";
-    const status=view?.ready?view.participants+" "+(view.participants===1?"player":"players"):hasRooms?(view?.status==="Connecting to lobby…"?"Connecting…":view?.status==="Lobby disconnected. Retrying…"?"Retrying…":"Lobby unavailable"):"";
+    const status=view?.ready?view.participants+" "+(view.participants===1?"player":"players")+" in lobby":hasRooms?(view?.status==="Connecting to lobby…"?"Connecting…":view?.status==="Lobby disconnected. Retrying…"?"Retrying…":"Lobby unavailable"):"";
     setText($("online-lobby-status"),status);setTitle($("online-lobby-status"),!view?.ready&&hasRooms?unavailable:"");
     setText($("online-rooms-empty"),hasRooms?"":view?.ready?"No rooms":unavailable);show("online-rooms-empty",!hasRooms);
     renderChildren($("online-rooms"),[onlineBusy(),own,ownCode,ownRole,ownStatus,ownWatchable,ownNames,...rooms,...labels,...playing,...watchable,...counts,...roomNames],()=>{

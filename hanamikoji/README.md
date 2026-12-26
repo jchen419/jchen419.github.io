@@ -515,3 +515,8 @@ Start public lobby discovery asynchronously after the first board render, includ
 ## App v3.8.7
 
 Title the dialog Online lobby, move the participant count beside Rooms, and reserve a lighter, scrollable area for three fixed-height room rows. Show No rooms inside the list only after discovery is ready; display connection progress or unavailability in the empty area instead while discovery is pending. Keep current-room controls and highlighting, and retain full room label tooltips for clipped names on narrow screens. No networking or game state changes.
+
+
+## App v3.8.8
+
+Restore the wording “in lobby” beside the participant count and lighten the room list background relative to the player-name field. A host awaiting an initial opponent sees Room NNN · Waiting for opponent… on the board once the short code is reserved; code acquisition, loss and reassignment update the status even with the Lobby closed. Paired-room reconnection and other connection statuses are unchanged.

@@ -331,7 +331,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #online-starter{font:inherit;font-size:.79rem;color:var(--ink);background:#24344b;border:1px solid #697b94;border-radius:6px;padding:5px 7px}
 #online-starter:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #turn-link-send{flex:none;padding:3px 7px;font-size:.72rem}
-.online-rooms-frame{--room-row-height:56px;position:relative;background:#24344b;border:1px solid #40546e;border-radius:6px;overflow:hidden}
+.online-rooms-frame{--room-row-height:56px;position:relative;background:#2e4058;border:1px solid #40546e;border-radius:6px;overflow:hidden}
 #online-rooms{display:grid;grid-auto-rows:var(--room-row-height);align-content:start;height:calc(3 * var(--room-row-height));overflow:auto;scrollbar-gutter:stable}
 #online-rooms-empty{position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:12px;font-size:.8rem;text-align:center;pointer-events:none}
 .online-room{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:0;border-bottom:1px solid #40546e;padding:4px 7px;font-size:.8rem}
