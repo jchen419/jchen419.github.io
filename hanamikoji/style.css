@@ -322,6 +322,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #online-lobby{padding-bottom:8px;border-bottom:1px solid #40546e;margin-bottom:9px}
 #online-lobby>p:last-child{margin-bottom:0}
 #online-session .online-buttons{margin:5px 0}
+#online-code-note:empty{display:none}
 #online-rooms{display:grid;gap:4px;max-height:150px;overflow:auto}
 .online-room{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid #40546e;border-radius:6px;padding:4px 7px;background:#24344b;font-size:.8rem}
 .online-room .secondary{flex:none;padding:4px 9px}

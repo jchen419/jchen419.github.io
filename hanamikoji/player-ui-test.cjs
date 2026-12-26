@@ -1219,7 +1219,17 @@ module.exports=(async()=>{
   stablePortraits();
   // Discovery is active only while browsing or publicly waiting; paired rooms
   // cannot be advertised again after the first successful join.
-  const lobbies=[],available="d".repeat(32);
+  const lobbies=[],available="d".repeat(32),codeHosts=[],lookups=[];
+  globalThis.HanamikojiRoomCode={
+    host(room,hint,callback){
+      const h={room,callback,started:false,stopped:false,start(){this.started=true;},stop(){this.stopped=true;}};
+      codeHosts.push(h);return h;
+    },
+    lookup(code,callback){
+      const l={code,callback,started:false,stopped:false,start(){this.started=true;},stop(){this.stopped=true;}};
+      lookups.push(l);return l;
+    }
+  };
   globalThis.HanamikojiLobby={create(callback){
     const l={callback,room:null,started:false,stopped:false,advertise(room){this.room=room;},start(){this.started=true;},stop(){this.stopped=true;}};
     lobbies.push(l);return l;
@@ -1258,7 +1268,10 @@ module.exports=(async()=>{
   lobby.callback({ready:true,rooms:[available,publicId],participants:3});
   check($("online-rooms").children.length===1&&$("online-rooms").children[0].textContent.includes(available.slice(0,6))&&!$("online-session").hidden,"Paired room controls and lobby coexist; stale own listing is excluded");
   clicks("online-private");check(!lobby.stopped&&lobby.room===null&&current().online.room!==publicId,"Private hosting never advertises but keeps lobby open");
-  const privateChannel=connections.at(-1);
+  const privateChannel=connections.at(-1),privateCode=codeHosts.at(-1);
+  check(privateCode.started&&privateCode.room===current().online.room&&codeHosts[0].stopped,"Host code reservation follows room changes");
+  privateCode.callback("042");
+  check($("online-seat").textContent.includes("042")&&$("online-input").value==="042"&&!$("online-copy-code").hidden,"Host shows three digits including leading zero");
   lobby.callback({ready:true,rooms:[available],participants:2});
   check($("online-rooms").children.length===1&&!privateChannel.stopped&&!$("online-session").hidden,"Private host can still see other public rooms");
   $("online-dialog").close();check(lobby.stopped&&!privateChannel.stopped,"Closing private host dialog stops only discovery");
@@ -1267,5 +1280,21 @@ module.exports=(async()=>{
   location.hash="#room="+available;location.href=invite;$("online-dialog").close();windowEvents.hashchange();
   check($("online-dialog").open&&$("online-input").value===invite,"Incoming invitation is not overwritten by current room link");
   $("online-dialog").close();
+  clicks("online-toggle");check(codeHosts.at(-1)===privateCode&&!privateCode.stopped,"Host reservation survives dialog reopening");
+  const oldSave=storage.get(S.key);
+  $("online-input").value="042";clicks("online-join");check(!lookups.length,"Own code cannot be joined");
+  $("online-input").value="007";clicks("online-join");let lookup=lookups.at(-1);
+  check(lookup.code==="007"&&lookup.started&&!privateChannel.stopped&&$("online-join").disabled,"Code lookup does not interrupt current transport");
+  lookup.callback(null,"No host found for code 007.");
+  check($("online-message").textContent.includes("No host")&&!$("online-join").disabled&&storage.get(S.key)===oldSave,"Missing code preserves match and enables retry");
+  clicks("online-join");lookup=lookups.at(-1);$("online-dialog").close();
+  check(lookup.stopped&&!privateChannel.stopped&&!privateCode.stopped,"Closing during lookup cancels only lookup");
+  lookup.callback(available,null);check(storage.get(S.key)===oldSave,"Late canceled result ignored");
+  clicks("online-toggle");$("online-input").value="https://example.test/#room=007";clicks("online-join");lookup=lookups.at(-1);
+  lookup.callback(available,null);
+  const resolvedChannel=connections.at(-1);
+  check(resolvedChannel.meta.room===available&&resolvedChannel.meta.seat===1&&privateCode.stopped&&storage.get(S.key)===oldSave,"Short invitation resolves to full game identity; match preserved until handshake");
+  resolvedChannel.callbacks.receive(O.canonical(host,E.newGame(S.rng(9),0),[]),0,[0,0]);
+  check(current().online.room===available&&current().online.seat===1&&!$("online-dialog").open,"Resolved code joins via normal gameplay handshake");
   console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural, migration, minimax variation/export, online lobby/rematch/series and stable rendering tests.");
 })();

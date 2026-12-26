@@ -78,6 +78,10 @@ globalThis.HanamikojiOnline=(function(E,S,IO,Codec){
     m=metadata(m);const g=generation(m),series=S.seriesScore(m.series);
     return "#turn="+(series.some(Boolean)?4:g?3:2)+"."+Codec.encode(m.room,1-m.seat,canonical(m,state,archive),g,series);
   }
+  function shortCode(text){
+    const s=String(text||"").trim(),m=s.match(/(?:^|#)room=(\d{3})$/);
+    return m?m[1]:/^\d{3}$/.test(s)?s:null;
+  }
   function invitation(text){
     const s=String(text||"").trim(),m=s.match(/(?:^|#)room=([0-9a-f]{32})$/);
     return m?m[1]:roomPattern.test(s)?s:null;
@@ -90,5 +94,5 @@ globalThis.HanamikojiOnline=(function(E,S,IO,Codec){
     if(input.startsWith("{")){const data=JSON.parse(input);if(data&&Object.hasOwn(data,"online"))return restore(data);}
     return null;
   }
-  return Object.freeze({protocol,generation,metadata,newRoom,canonical,fromCanonical,encode,restore,compare,nextActor,turn,invitation,read});
+  return Object.freeze({protocol,generation,metadata,newRoom,canonical,fromCanonical,encode,restore,compare,nextActor,turn,shortCode,invitation,read});
 })(globalThis.Hanamikoji,globalThis.HanamikojiSave,globalThis.HanamikojiIO,globalThis.HanamikojiTurnCodec);

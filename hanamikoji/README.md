@@ -426,3 +426,10 @@ No additional server or account is required: interested browsers compete to regi
 ## App v3.6.1
 
 Keep the public lobby and current room controls together in the Online dialog; remove the separate Find a room view. The host's own waiting public room appears first with its status and no Join button, even while its listing is being established. Other waiting rooms remain joinable. Discovery continues for as long as the Online dialog is open, including private and paired sessions, and still continues in the background only for an unpaired public host. Preserve explicitly supplied incoming invitations when opening the dialog from a link. Invitation encoding and gameplay transport are unchanged.
+
+
+## App v3.6.2 — three-digit room codes
+
+Live hosts (public or private) now acquire an ephemeral three-digit invitation code, including leading zeros. The host displays it in the Online dialog; guests can enter the code directly or follow a URL ending in `#room=042`. The full invitation link remains available and is permanently tied to the original 128-bit room ID. Codes are not passwords: they are reusable rendezvous aliases and may refer to different rooms after a host leaves. The public lobby continues using full room IDs internally, independent of code availability. Private codes do not require the lobby coordinator.
+
+Each host claims an exclusive PeerJS ID for its code and retries another code after a collision. A separate temporary lookup peer resolves the alias to the full room ID; only the existing gameplay transport exchanges game state. The code reservation survives rematches and ordinary game reconnection, is released when the host leaves live play, and attempts to reclaim the same code on refresh when session storage is available. Code failure does not interrupt gameplay, and a failed or canceled lookup does not replace the current match. All save, export, turn-link and gameplay protocol formats are unchanged. See `room-code-test.cjs` for collision, lookup, error, timeout and cleanup tests.
