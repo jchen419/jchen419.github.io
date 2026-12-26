@@ -149,7 +149,7 @@
         wrap.id="analysis-ranking-wrap";wrap.tabIndex=0;wrap.setAttribute("role","region");wrap.setAttribute("aria-label","Move candidates");wrap.addEventListener("scroll",onRankingScroll);
         const finalPoints=c=>c.scores[d.seat].points+"–"+c.scores[1-d.seat].points;
         const firstTurn=m?root.HanamikojiReplay.turnInfo(match.replay.get(d.round,d.step+1,d.seat,false).human.events,d.step+1).turn:0;
-        const playerNumber=p=>p===report.firstStarter?1:2;
+        const playerNumber=p=>match.playerNumber?.(p)??(report.decisions.find(d=>d.seat===p)?.playerNumber??(p===report.firstStarter?1:2));
         function stacked(primary,secondary,cls){
           const td=el("td",undefined,cls);
           td.append(el("span",primary,"candidate-number"),el("span",secondary,"candidate-sub"));return td;
@@ -330,7 +330,7 @@
       stat(report.decisions.filter(d=>d.legalChoices>1&&d.proof.status==="checked").length,"Non-forced guarantee checks");
       stat(s.missedGuaranteedWins,"Missed wins · loss possible");stat(s.missedImmediateWins,"Missed wins · continuation possible");stat(s.riskedImmediateLoss,"Immediate-loss risks");
       for(const j of s.judges)stat(j.disagreements+" / "+(j.agreements+j.disagreements),j.name+" disagreements");
-      const name=p=>match.seatName?.(p)??(report.players.every(x=>x==="local")||report.players.every(x=>!["local","remote"].includes(x))?"Player "+(p===report.firstStarter?1:2):p===0?"You":"Opponent");
+      const name=p=>match.seatName?.(p)??(report.players.every(x=>x==="local")||report.players.every(x=>!["local","remote"].includes(x))?"Player "+(report.decisions.find(d=>d.seat===p)?.playerNumber??(p===report.firstStarter?1:2)):p===0?"You":"Opponent");
       const note=root.HanamikojiIO.neuralNote(report.neuralProvenance,name);
       get("summary-note").textContent="Completed rounds only."+(report.skippedRounds.length?" Unfinished round(s) skipped: "+report.skippedRounds.join(", ")+".":"")+(report.summary.judges.length?" Scores are judge-specific, not comparable win probabilities.":"")+(note?" "+note:"");
       controls();renderSelected();renderRows();

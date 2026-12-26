@@ -154,7 +154,9 @@
     const done=match.state.phase==="roundEnd"||match.state.phase==="gameOver";
     if(done)views.push(E().view(match.state,0));
     const neuralMoves=(match.neuralMoves??[]).filter(m=>views.some(v=>v.round===m[0])).map(m=>m.slice());
-    return {players:match.players.slice(),neuralMoves,firstStarter:views[0]?.starter??(match.state.starter^((match.state.round-1)%2)),winner:match.state.winner,skippedRounds:done?[]:[match.state.round],
+    const firstStarter=views[0]?.starter??(match.state.starter^((match.state.round-1)%2));
+    const numberFirst=match.playerNumber?Number(match.playerNumber(0)!==1):match.players[0]===match.players[1]?0:firstStarter;
+    return {players:match.players.slice(),neuralMoves,firstStarter,numberFirst,winner:match.state.winner,skippedRounds:done?[]:[match.state.round],
       records:views.map(v=>{
         check(v.revealedDeal&&v.events.at(-1)?.kind==="score","Expected completed round");
         return {round:v.round,starter:v.starter,initialHands:clone(v.revealedDeal.initialHands),draws:clone(v.revealedDeal.draws),
@@ -179,7 +181,7 @@
     // All inputs captured before awaiting a judge. Live play cannot change them.
     for(const {v,ms,played,actualSecret,round,step,p,position} of inputs){
       if(cancelled())return null;
-      const d={round,step,seat:p,controller:snapshot.players[p],actualController:S().actualController(snapshot.players[p],snapshot.neuralMoves,round,step+1),playerNumber:p===snapshot.firstStarter?1:2,played:describe(v,played),playedDisplay:moveDisplay(v,played),legalChoices:ms.length,proof:finalProof(v,ms,played,actualSecret),judges:[]};
+      const d={round,step,seat:p,controller:snapshot.players[p],actualController:S().actualController(snapshot.players[p],snapshot.neuralMoves,round,step+1),playerNumber:p===snapshot.numberFirst?1:2,played:describe(v,played),playedDisplay:moveDisplay(v,played),legalChoices:ms.length,proof:finalProof(v,ms,played,actualSecret),judges:[]};
       if(minimax){
         d.minimax=await minimax(position,key(v,played));
         if(cancelled())return null;

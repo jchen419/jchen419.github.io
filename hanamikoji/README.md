@@ -525,3 +525,8 @@ Restore the wording “in lobby” beside the participant count and lighten the 
 ## App v3.8.9
 
 Add a persistent muted game-mode prefix to the status bar (Bot game, Local 2-player, Online (live), Turn-link, Spectating (bots), Spectating (online), or Offline review). The independent event caption retains its existing turn, animation, Replay, Variation and connection wording without losing the mode. Use Spectate/Spectating and singular/plural spectator counts in the online UI, including connection messages and the spectator tab title. The empty lobby suggests Host game. No game rules, protocol identifiers or save format changes.
+
+
+## App v3.8.10
+
+Every rematch starts with the player who did not start the previous game’s first round, independently of its number of rounds. This applies to human/bot play, local two-player, bot spectating, live rooms and turn-link games. The same controllers, engine seats, accumulated wins and online room/consent rules are retained. Identical local controllers use stable seat numbers across games (including handoffs, history and analysis); distinct controllers retain their existing per-game starting-order numbering. New game retains manual starting-order selection. No save, game-code, turn-link or network format changes.

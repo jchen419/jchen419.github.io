@@ -251,7 +251,7 @@ module.exports=(async()=>{
   const plainNames=ids=>ids.slice().sort((a,b)=>a-b).map(id=>E.suits[E.suitOf(id)].label).join(", ");
   const timelineNames=ids=>ids.slice().sort((a,b)=>a-b).map(id=>E.suits[E.suitOf(id)].label);
   function auditHistory(s,p){
-    const label=seat=>"Player "+(seat===(s.starter^((s.round-1)%2))?1:2);
+    const label=seat=>"Player "+(seat+1);
     const block=$("history").querySelector(".timeline-recorded").children.at(-1),rows=block.querySelectorAll("[data-step]");
     check(rows.length===s.events.length+1&&rows[0].textContent==="R"+s.round+" start","Timeline retains all positions");
     check(block.children.filter(n=>n.dataset.turn!==undefined).length===s.events.filter(e=>e.kind==="hidden"||e.kind==="offer").length,"Only actual actions create numbered turns");
@@ -298,7 +298,7 @@ module.exports=(async()=>{
       if(e.kind==="choice"){
         const groups=b.querySelectorAll(".history-cards"),detail=$("replay-event").querySelectorAll(".history-cards");
         check(eq(groups.map(g=>g.children.map(c=>c.getAttribute("aria-label"))),[timelineNames(e.taken)])&&groups[0].children.every(c=>!c.title)&&groups[0].classList.contains("move-group"),"Timeline choice shows only the taken card or pair");
-        check(b.children[1].textContent==="→"&&b.children[2].textContent==="P"+(e.player===(s.starter^((s.round-1)%2))?1:2),"Timeline points the selected cards toward the recipient");
+        check(b.children[1].textContent==="→"&&b.children[2].textContent==="P"+(e.player+1),"Timeline points the selected cards toward the recipient");
         check(b.getAttribute("aria-label").includes(" received "),"Choice accessibility label still describes both allocations");
         check(eq(detail.map(g=>g.children.map(c=>c.title)),[suitNames(e.taken),suitNames(e.given)])&&detail.every(g=>g.classList.contains("move-group")),"Analysis caption retains both allocations");
       }
@@ -324,7 +324,7 @@ module.exports=(async()=>{
       const forced=k!==null&&k<4;
       if(forced){
         check(!$("handover-dialog").open&&timers.size===1,"No handoff before any forced final action");
-        check(lastViewer!==null&&$("bottom-name").textContent==="Player "+(lastViewer===starter?1:2),"Forced action keeps last confirmed perspective");
+        check(lastViewer!==null&&$("bottom-name").textContent==="Player "+(lastViewer+1),"Forced action keeps last confirmed perspective");
         if(p!==lastViewer){
           automaticOtherSeat++;
           check(cardIds("bot-secret").length===0&&cardIds("bot-discards").length===0,"Opposing forced action keeps private piles hidden");
@@ -355,7 +355,7 @@ module.exports=(async()=>{
     if(end.phase==="roundEnd")check($("status").textContent==="Round complete"&&$("status").title.includes("Victory markers carry over"),"Status bar reports the round result and carry-over");
     check(block.children.length===10&&block.querySelectorAll("[data-step]").length===14&&footer.textContent==="Reveal","Eight turns, start and reveal retain 14 positions");
     const result=E.view(end,lastViewer),other=1-lastViewer;
-    check(footer.title.includes("Player "+(lastViewer===starter?1:2)+": "+I.scoreText(result,lastViewer)+" · Player "+(other===starter?1:2)+": "+I.scoreText(result,other)),"Reveal tooltip includes scores");
+    check(footer.title.includes("Player "+(lastViewer+1)+": "+I.scoreText(result,lastViewer)+" · Player "+(other+1)+": "+I.scoreText(result,other)),"Reveal tooltip includes scores");
     if(last0===4&&last1===4){
       const revealed=[result.revealedSecrets[lastViewer],result.revealedSecrets[other],result.revealedDiscards[lastViewer],result.revealedDiscards[other],[result.revealedUnused]];
       footer.fire("click");
@@ -365,7 +365,7 @@ module.exports=(async()=>{
     }
     if(end.phase==="roundEnd"){
       const nextStarter=1-end.starter,same=lastViewer===nextStarter;
-      if(same){sameSeatNextRound++;check($("result-panel").children.at(-1).textContent.includes("Player "+(lastViewer===starter?1:2)),"Same player gets a named next-round button");}
+      if(same){sameSeatNextRound++;check($("result-panel").children.at(-1).textContent.includes("Player "+(lastViewer+1)),"Same player gets a named next-round button");}
       else otherSeatNextRound++;
       const beforeCount=handoffCount;
       $("result-panel").children.at(-1).fire("click");
@@ -1101,16 +1101,16 @@ module.exports=(async()=>{
   globalThis.HanamikojiNeural=actualNeural;
   paste(branchCode);check(eq(current().state.events,exported.state.events)&&current().state.winner===exported.state.winner,"Exported continuation can be imported through the normal UI");
   const winsShown=()=>["human-match-score","bot-match-score"].map(id=>Number($(id).textContent.slice(1,-1)));
-  const completedFixture=current();
+  const completedFixture=current(),initialStarter=completedFixture.state.starter^((completedFixture.state.round-1)%2),nextStarter=1-initialStarter;
   const seriesCode=I.exportGame(["0.1","0.2"],completedFixture.state,completedFixture.archive,[],0,null,[],[2,4]);
   paste(seriesCode);check(eq(winsShown(),[3,4]),"Finished imported series counts its current win exactly once");
   clicks("replay-next");check(eq(winsShown(),[3,4]),"Replay leaves series score unchanged");
   clicks("replay-live");check(eq(winsShown(),[3,4]),"Returning to the result does not count another win");
   $("result-panel").children[0].fire("click");
-  check(eq(current().series,[3,4])&&eq(winsShown(),[3,4])&&current().state.events.length===0&&timers.size===0,"Play again preserves the completed game in the series and remains paused");
-  paste(seriesCode);clicks("replay-live");check(press("n").defaultPrevented&&eq(current().series,[3,4])&&eq(winsShown(),[3,4])&&current().state.events.length===0&&timers.size===1,"N rematches and preserves spectator series while resuming autoplay");
+  check(eq(current().series,[3,4])&&eq(winsShown(),[3,4])&&current().state.events.length===0&&current().state.starter===nextStarter&&timers.size===0,"Play again alternates the first starter, preserves scores and remains paused");
+  paste(seriesCode);clicks("replay-live");check(press("n").defaultPrevented&&eq(current().series,[3,4])&&eq(winsShown(),[3,4])&&current().state.events.length===0&&current().state.starter===nextStarter&&timers.size===1,"N alternates the starter and preserves spectator series while resuming autoplay");
   press(" ");check(timers.size===0,"Rematch playback can be paused");
-  paste(seriesCode);clicks("replay-live");clicks("playback-toggle");check(eq(current().series,[3,4])&&current().state.events.length===0&&timers.size===1,"Play control also resumes autoplay in the rematch");press(" ");
+  paste(seriesCode);clicks("replay-live");clicks("playback-toggle");check(eq(current().series,[3,4])&&current().state.events.length===0&&current().state.starter===nextStarter&&timers.size===1,"Play control alternates starter and resumes autoplay in the rematch");press(" ");
   clicks("export-toggle");const savedSeries=I.restore($("export-text").value);$("export-dialog").close();
   check(eq(savedSeries.series,[3,4]),"Main Export preserves series score");
   start("0.1","0.2",true);
@@ -1119,9 +1119,15 @@ module.exports=(async()=>{
   start("0.2","0.3");check(eq(winsShown(),[0,0])&&!current().series,"Different opponent starts a fresh series");
   paste(I.exportGame(["local","local"],completedFixture.state,completedFixture.archive,[],0,null,[],[2,4]));
   clicks("replay-live");check(press("n").defaultPrevented,"N starts local two-player rematch");
-  check(eq(current().series,[3,4]),"Local two-player rematch preserves series");
+  check(eq(current().series,[3,4])&&current().state.starter===nextStarter&&$("handover-title").textContent.startsWith("Player "+(nextStarter+1)+" —"),"Local two-player rematch alternates starter with stable player identity and series");
   if($("handover-dialog").open)clicks("handover-continue");
-  const p=current().state.turn;check(eq(winsShown(),p===0?[3,4]:[4,3]),"Local handoff maps scores to the viewer");
+  const p=current().state.turn;check(eq(winsShown(),p===0?[3,4]:[4,3])&&$("bottom-name").textContent==="Player "+(p+1),"Local handoff maps scores and stable identity to the viewer");
+  paste(I.exportGame(["local","0.1"],completedFixture.state,completedFixture.archive,[],0,null,[],[2,4]));clicks("replay-live");$("result-panel").children[0].fire("click");
+  check(eq(current().series,[3,4])&&current().state.starter===nextStarter,"Human versus bot rematch alternates first starter with scores intact");
+  // Two-round fixture ends with the opposite starter from its first round.
+  paste(I.exportGame(["0.1","0.1"],finished.state,finished.archive,[],0,null,[],[2,4]));clicks("replay-live");$("result-panel").children[0].fire("click");
+  const evenStarter=1^(finished.state.starter^((finished.state.round-1)%2));
+  check(finished.state.round===2&&current().state.starter===evenStarter&&eq(current().series,[3,4])&&$("status").textContent.includes("v0.1 (P"+(evenStarter+1)+")"),"Even-round rematch flips the first-round starter, not the last-round starter, and identical bots keep their numbers");
   // Independent example for online tests.
   paste(branchCode);
   // The host owns the fresh shuffle; the guest sends a request on the same
@@ -1143,7 +1149,7 @@ module.exports=(async()=>{
   channel.callbacks.rematch(0,true);
   onlineMatch=current();
   check(eq(onlineMatch.online,{...host,generation:1,series:[1,0]})&&!channel.callbacks.rematchRequested(),"Host rematch retains room and seat and clears consent");
-  check(onlineMatch.state.round===1&&onlineMatch.state.starter===starter&&onlineMatch.state.events.length===0&&onlineMatch.archive.length===0&&onlineMatch.state.owners.every(x=>x===null),"Host resets match with same original starter");
+  check(onlineMatch.state.round===1&&onlineMatch.state.starter===1-starter&&onlineMatch.state.events.length===0&&onlineMatch.archive.length===0&&onlineMatch.state.owners.every(x=>x===null),"Host resets match with opposite first starter");
   check($("review-analysis").hidden&&$("history").querySelectorAll("[data-step]").length===1&&channel.published.length===1&&channel.published[0].generation===1&&eq(channel.published[0].series,[1,0])&&eq(winsShown(),[1,0]),"Rematch clears analysis/history and publishes fresh generation");
   const freshRounds=O.canonical(onlineMatch.online,onlineMatch.state,onlineMatch.archive),freshSaved=storage.get(S.key);
   channel.callbacks.rematch(0);channel.callbacks.receive(originalRounds,0);
@@ -1172,7 +1178,7 @@ module.exports=(async()=>{
   check(playAgain().textContent==="Starting rematch…","Guest knows host also agreed");
   channel.callbacks.receive(freshRounds,1,[1,0]);
   onlineMatch=current();
-  check(!channel.stopped&&eq(onlineMatch.online,{...guest,generation:1,series:[1,0]})&&eq(winsShown(),[0,1])&&eq(O.canonical(onlineMatch.online,onlineMatch.state,onlineMatch.archive),freshRounds),"Guest installs host's rematch in its own perspective without reconnecting");
+  check(!channel.stopped&&eq(onlineMatch.online,{...guest,generation:1,series:[1,0]})&&eq(winsShown(),[0,1])&&onlineMatch.state.starter===starter&&eq(O.canonical(onlineMatch.online,onlineMatch.state,onlineMatch.archive),freshRounds),"Guest installs host's rematch in its own perspective without reconnecting");
   check($("review-analysis").hidden&&$("history").querySelectorAll("[data-step]").length===1,"Guest clears old history");
   const staleCode=onlineCode(guest,guestOriginal);
   clicks("import-toggle");$("import-text").value=staleCode;clicks("import-submit");
@@ -1180,7 +1186,7 @@ module.exports=(async()=>{
   paste(branchCode); // Separate browser/session fixture.
   paste(onlineCode({...host,mode:"links",generation:2,series:[1,1]}));clicks("replay-live");playAgain().fire("click");
   onlineMatch=current();
-  check(eq(onlineMatch.online,{...host,mode:"links",generation:3,series:[2,1]})&&eq(winsShown(),[2,1])&&onlineMatch.state.round===1,"Manual host rematch retains room and advances generation");
+  check(eq(onlineMatch.online,{...host,mode:"links",generation:3,series:[2,1]})&&eq(winsShown(),[2,1])&&onlineMatch.state.round===1&&onlineMatch.state.starter===1-starter,"Manual host rematch retains room, advances generation and alternates starter");
   const link=O.turn(onlineMatch.online,onlineMatch.state,onlineMatch.archive);
   check(link.startsWith("#turn=4.")&&I.restore(link).online.generation===3&&eq(I.restore(link).online.series,[2,1]),"Manual rematch can be sent with normal turn link");
   // Host and guest use local-player-zero perspective; test each possible
@@ -1234,7 +1240,7 @@ module.exports=(async()=>{
     check(press("n").defaultPrevented,"Winner accepts the invitation using N");
     if(meta.seat===1){
       check(current().state.phase==="gameOver"&&winningChannel.callbacks.rematchRequested(),"Guest consent awaits host's new deal");
-      const next=E.newGame(S.rng(42),current().state.starter^meta.seat);
+      const next=E.newGame(S.rng(42),1^(current().state.starter^meta.seat));
       winningChannel.callbacks.receive(O.canonical(host,next,[]),1,[0,1]);
     }
     check(current().state.phase==="act"&&current().online.generation===1,"Both consents advance to the next game");
@@ -1472,7 +1478,7 @@ module.exports=(async()=>{
   clicks("replay-live");check(eq(cardIds("bot-secret"),watchedNext.cards),"Return to latest reveals opponent secret");
   watcher.callbacks.status("Reconnecting…",false,"reconnecting");check($("game-mode").textContent==="Spectating (online)"&&$("status").textContent==="Reconnecting…","Spectator mode survives connection loss");
   watcher.callbacks.status("Spectating",true,"watching");check($("game-mode").textContent==="Spectating (online)"&&$("status").textContent.includes("to play"),"Reconnected spectator returns to move caption");
-  const watchedRematch=E.newGame(S.rng(305),0);
+  const watchedRematch=E.newGame(S.rng(305),1);
   watcher.callbacks.receive(O.canonical({...watchMeta,generation:1},watchedRematch,[]),1,[1,0],"123");
   check($("human-match-score").textContent==="(1)"&&eq(cardIds("hand"),watchedRematch.hands[0].slice().sort((a,b)=>a-b)),"Watcher follows rematch generation and series");
   clicks("online-toggle");check($("online-rooms").children[0].querySelector(".online-room-leave"),"Leave is available for spectators");
