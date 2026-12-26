@@ -22,7 +22,7 @@ globalThis.HanamikojiPeer=(function(){
   }
   // Live wire protocol is independent of the portable game format.
   const protocol=5,watchProtocol=2,probeProtocol=1,heartbeat=10000,lease=35000,timeout=18000;
-  const phases=Object.freeze({connecting:"Connecting…",waiting:"Waiting for opponent…",synchronizing:"Synchronizing…",connected:"Connected",reconnecting:"Reconnecting…",left:"Opponent left",error:"Connection failed",watching:"Watching"});
+  const phases=Object.freeze({connecting:"Connecting…",waiting:"Waiting for opponent…",synchronizing:"Synchronizing…",connected:"Connected",reconnecting:"Reconnecting…",left:"Opponent left",error:"Connection failed",watching:"Spectating"});
   const validRoom=r=>typeof r==="string"&&/^[0-9a-f]{32}$/.test(r);
   const cleanCode=x=>typeof x==="string"&&/^\d{3}$/.test(x)?x:null;
   const validVersion=m=>Number.isInteger(m.generation)&&m.generation>=0&&m.generation<=0xffffffff&&Array.isArray(m.series)&&m.series.length===2&&m.series.every(x=>Number.isInteger(x)&&x>=0&&x<=0xffffffff)&&m.series[0]+m.series[1]<=m.generation;
@@ -344,14 +344,14 @@ globalThis.HanamikojiPeer=(function(){
       dispose();report("reconnecting",phases.reconnecting+" "+message);
       if(!closed)retry=delay(()=>{retry=null;start();},4000);
     }
-    function arm(tag){clear(expiry);expiry=delay(()=>again(tag,"Watch connection timed out."),lease);}
+    function arm(tag){clear(expiry);expiry=delay(()=>again(tag,"Spectator connection timed out."),lease);}
     function tick(tag){
       if(closed||tag!==epoch||!ready)return;
-      try{channel.send({watchProtocol,room,kind:"heartbeat"});pulse=delay(()=>tick(tag),heartbeat);}catch{again(tag,"Watch connection failed.");}
+      try{channel.send({watchProtocol,room,kind:"heartbeat"});pulse=delay(()=>tick(tag),heartbeat);}catch{again(tag,"Spectator connection failed.");}
     }
     async function start(){
       if(closed)return;dispose();const tag=epoch;report("connecting","Connecting to room…");
-      deadline=delay(()=>again(tag,"Watch connection timed out."),timeout);
+      deadline=delay(()=>again(tag,"Spectator connection timed out."),timeout);
       try{
         const Peer=await load();if(closed||tag!==epoch)return;
         peer=new Peer(clientId(),{secure:true,debug:0});
@@ -359,7 +359,7 @@ globalThis.HanamikojiPeer=(function(){
           if(closed||tag!==epoch)return;
           try{
             const c=peer.connect("hanamikoji-"+room+"-0",{reliable:true,serialization:"binary",metadata:{watchProtocol,room}});
-            if(!c){again(tag,"Unable to watch room.");return;}channel=c;
+            if(!c){again(tag,"Unable to spectate this room.");return;}channel=c;
             c.on("data",m=>{
               if(closed||tag!==epoch||channel!==c)return;
               try{
@@ -375,13 +375,13 @@ globalThis.HanamikojiPeer=(function(){
                 arm(tag);
               }catch(err){again(tag,err.message||"Invalid spectator snapshot.");}
             });
-            c.on("close",()=>again(tag,ready?"Room disconnected.":"Room is not available to watch."));
-            c.on("error",()=>again(tag,"Watch connection failed."));
-          }catch{again(tag,"Unable to watch room.");}
+            c.on("close",()=>again(tag,ready?"Room disconnected.":"Room is not available for spectating."));
+            c.on("error",()=>again(tag,"Spectator connection failed."));
+          }catch{again(tag,"Unable to spectate this room.");}
         });
-        peer.on("error",()=>{if(!ready)again(tag,"Room is not available to watch.");});
+        peer.on("error",()=>{if(!ready)again(tag,"Room is not available for spectating.");});
         peer.on("disconnected",()=>{if(!channel?.open)again(tag,"Signaling disconnected.");});
-        peer.on("close",()=>again(tag,"Watch connection closed."));
+        peer.on("close",()=>again(tag,"Spectator connection closed."));
       }catch{again(tag,"Unable to connect to room.");}
     }
     function stop(){closed=true;dispose();}

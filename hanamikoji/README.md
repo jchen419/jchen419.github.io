@@ -520,3 +520,8 @@ Title the dialog Online lobby, move the participant count beside Rooms, and rese
 ## App v3.8.8
 
 Restore the wording “in lobby” beside the participant count and lighten the room list background relative to the player-name field. A host awaiting an initial opponent sees Room NNN · Waiting for opponent… on the board once the short code is reserved; code acquisition, loss and reassignment update the status even with the Lobby closed. Paired-room reconnection and other connection statuses are unchanged.
+
+
+## App v3.8.9
+
+Add a persistent muted game-mode prefix to the status bar (Bot game, Local 2-player, Online (live), Turn-link, Spectating (bots), Spectating (online), or Offline review). The independent event caption retains its existing turn, animation, Replay, Variation and connection wording without losing the mode. Use Spectate/Spectating and singular/plural spectator counts in the online UI, including connection messages and the spectator tab title. The empty lobby suggests Host game. No game rules, protocol identifiers or save format changes.

@@ -415,7 +415,7 @@
     // Use the displayed phase, not the authoritative state: the full rows
     // remain available until the scoring animation reaches its reveal.
     setPhase($("board-panel"),v.phase);
-    setTitle(document,"Hanamikoji · "+(watching?"Watching online":roomLeft()?"Offline review":online?(online.mode==="live"?"Online (live)":"Online (turn links)"):localTwo()?"Local 2-player":spectator()?"v"+players[0]+" vs. v"+players[1]:"Bot v"+players[1]));
+    setTitle(document,"Hanamikoji · "+(watching?"Spectating (online)":roomLeft()?"Offline review":online?(online.mode==="live"?"Online (live)":"Online (turn links)"):localTwo()?"Local 2-player":spectator()?"v"+players[0]+" vs. v"+players[1]:"Bot v"+players[1]));
     const provenance=neuralSummary();
     for(const [id,p] of [["bottom-name",0],["top-name",1]]){
       const n=$(id),label=boardName(p,provenance),seat=p^viewer;
@@ -961,7 +961,11 @@
     const n=$(id),hidden=n.getAttribute("hidden")!==null;
     if(yes&&hidden)n.removeAttribute("hidden");else if(!yes&&!hidden)n.setAttribute("hidden","");
   }
+  function gameMode(){
+    return watching?"Spectating (online)":roomLeft()?"Offline review":online?online.mode==="live"?"Online (live)":"Turn-link":localTwo()?"Local 2-player":spectator()?"Spectating (bots)":"Bot game";
+  }
   function renderPlayback(){
+    setText($("game-mode"),gameMode());
     const reviewing=!!replayAt&&!privacyLocked();
     show("turn-link-send",canSendTurnLink());
     show("neural-retry",!reviewing&&!!currentNeuralError());
@@ -1053,7 +1057,7 @@
     if(roomLeft()){const code=cleanCode(leftRoomCode)??savedRoomCode(online.room);status="Left room"+(code!==null?" "+code:"");}
     if(stage)status=stage.caption;
     else if(neuralStatus())status=neuralStatus();
-    if(watching)status=["left","error"].includes(watching.phase)?watching.status:"Watching · "+(watching.ready?status:watching.status||"Connecting…");
+    if(watching&&(!watching.ready||["left","error"].includes(watching.phase)))status=watching.status||"Connecting…";
     show("replay-live",false);$("replay-live").textContent="Latest →";$("replay-live").title="Return to latest position (End)";
     const statusSuffix=!lastSaved?" · Not saved":restoreIssue?" · Previous save unavailable":"";
     $("status").title=currentNeuralError()||(!lastSaved?"Browser storage unavailable; a reload may lose this match.":restoreIssue?"The previous match could not be restored.":v.phase==="roundEnd"?"Victory markers carry over to the next round.":"");
@@ -1473,6 +1477,7 @@
     });
     codeHost=entry;entry.task.start();
   }
+  const spectatorCount=count=>count?" · "+count+" spectator"+(count===1?"":"s"):"";
   function paintLobby(){
     const view=lobbyView,own=watching?.room??(liveRoom()?online.room:null);
     const rooms=(view?.rooms??[]).filter(room=>room!==own&&room!==withdrawnRoom);
@@ -1482,14 +1487,14 @@
     const ownNames=own===null?"":roomNameSummary(watching?watching.playerNames:canonicalNames(),watching?true:online.seat===1||awaitingHost!==own);
     const ownCount=own===null?0:online?.seat===0?transport?.watcherCount?.()??0:view?.spectators?.[own]??0;
     const ownCode=own===null?null:(watching?watching.code:online.seat===0?roomCode:guestRoomCode)??cleanCode(view?.codes?.[own]);
-    const ownRole=own===null?"":watching?"Watching":online.seat===0?"Host":"Guest";
-    const occupied="2/2 players"+(ownCount?" · "+ownCount+" watching":"");
+    const ownRole=own===null?"":watching?"Spectating":online.seat===0?"Host":"Guest";
+    const occupied="2/2 players"+spectatorCount(ownCount);
     const ownWatchable=own===null||watching|| (online?.seat===0?allowsSpectating(own):view?.spectating?.[own]!==false);
     const ownStatus=own===null?"":(watching?(watching.ready?occupied:watching.status||"Connecting…"):joining?"Previous match":networkReady?occupied:connectionText())+(ownWatchable||ownRole==="Host"?"":" · No spectating");
     const hasRooms=own!==null||rooms.length>0,unavailable=view?.status??"Lobby unavailable. You can still use an invitation.";
     const status=view?.ready?view.participants+" "+(view.participants===1?"player":"players")+" in lobby":hasRooms?(view?.status==="Connecting to lobby…"?"Connecting…":view?.status==="Lobby disconnected. Retrying…"?"Retrying…":"Lobby unavailable"):"";
     setText($("online-lobby-status"),status);setTitle($("online-lobby-status"),!view?.ready&&hasRooms?unavailable:"");
-    setText($("online-rooms-empty"),hasRooms?"":view?.ready?"No rooms":unavailable);show("online-rooms-empty",!hasRooms);
+    setText($("online-rooms-empty"),hasRooms?"":view?.ready?"No rooms (use “Host game” to create one)":unavailable);show("online-rooms-empty",!hasRooms);
     renderChildren($("online-rooms"),[onlineBusy(),own,ownCode,ownRole,ownStatus,ownWatchable,ownNames,...rooms,...labels,...playing,...watchable,...counts,...roomNames],()=>{
       const rows=[];
       if(own!==null){
@@ -1528,8 +1533,8 @@
         row.append(leave);rows.push(row);
       }
       for(const [i,room] of rooms.entries()){
-        const action=playing[i]?(watchable[i]?"Watch":null):"Join";
-        const status=(playing[i]?"2/2 players"+(counts[i]?" · "+counts[i]+" watching":""):"Waiting for opponent")+(watchable[i]?"":" · No spectating");
+        const action=playing[i]?(watchable[i]?"Spectate":null):"Join";
+        const status=(playing[i]?"2/2 players"+spectatorCount(counts[i]):"Waiting for opponent")+(watchable[i]?"":" · No spectating");
         const row=el("div","online-room"),label=el("span","","Room "+labels[i]+(roomNames[i]?" · "+roomNames[i]:"")+" · "+status);
         label.title=label.textContent;row.append(label);
         if(action){
@@ -1756,7 +1761,7 @@
   }
   function startWatch(room,code=null){
     if(onlineBusy()||watching?.room===room||online?.room===room)return;
-    if(!globalThis.HanamikojiPeer?.watch){$("online-message").textContent="Watching is unavailable in this version.";return;}
+    if(!globalThis.HanamikojiPeer?.watch){$("online-message").textContent="Spectating is unavailable in this version.";return;}
     const entry={room,code:cleanCode(code),status:"Connecting to room…",ready:false,task:null,rounds:null,meta:null,playerNames:["",""]};
     entry.task=globalThis.HanamikojiPeer.watch(room,{
       receive:(rounds,generation,series,code,playerNames)=>{
@@ -1800,7 +1805,7 @@
         else{renderOnline();render();}
       }
     });
-    watchPending=entry;$("online-message").textContent="Your current game is kept while you watch.";renderOnline();entry.task.start();
+    watchPending=entry;$("online-message").textContent="Your current game is kept while you spectate.";renderOnline();entry.task.start();
   }
   function captureHostBackup(){
     const prior=watching?watchBackup:{state,archive,players,online,series:priorWins,selected,decisionSeed,neuralMoves,viewer,viewerConfirmed,guestRoomCode,awaitingHost,hostBackup};
