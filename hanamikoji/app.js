@@ -23,7 +23,10 @@
   }
   const defaultConfig=config(preferred.includes("remote")?["local","0.5"]:preferred);
   let players=restored?.players??defaultConfig.players;
-  let online=restored?.online??null,joining=null,transport=null,networkStatus="",networkReady=false,onlineSetup=false,onlineFieldAuto="",hostStarter=0,rematchPending=null,remoteRematchPending=null;
+  let online=restored?.online??null,joining=null,transport=null,networkStatus="",networkReady=false,onlineSetup=false,onlineFieldAuto="",hostStarter=preferred.includes("remote")?config(preferred).starter:0,rematchPending=null,remoteRematchPending=null;
+  const publicRoomKey="hanamikoji.publicRoom";
+  let publicRoom=null,lobby=null,lobbyView=null;
+  try{if(online?.seat===0&&online.mode==="live"&&sessionStorage.getItem(publicRoomKey)===online.room)publicRoom=online.room;}catch{}
   const tutorialKey="hanamikoji.actionTutorialSeen";
   let tutorialSeen=false;
   try{tutorialSeen=localStorage.getItem(tutorialKey)==="yes";}catch{}
@@ -1260,14 +1263,45 @@
   function setOnlineField(value=""){
     $("online-input").value=value;onlineFieldAuto=value;
   }
+  function setPublicRoom(room){
+    publicRoom=room;
+    try{if(room===null)sessionStorage.removeItem(publicRoomKey);else sessionStorage.setItem(publicRoomKey,room);}catch{}
+  }
+  function paintLobby(){
+    const view=lobbyView,rooms=(view?.rooms??[]).filter(room=>room!==online?.room);
+    const status=view?.ready?view.participants+" "+(view.participants===1?"player":"players")+" in lobby"+(rooms.length?"":" · No rooms waiting"):view?.status??"Lobby unavailable. You can still use an invitation.";
+    if($("online-lobby-status").textContent!==status)$("online-lobby-status").textContent=status;
+    renderChildren($("online-rooms"),[!!joining,...rooms],()=>rooms.map(room=>{
+      const row=el("div","online-room"),label=el("span","","Room "+room.slice(0,6)+" · Waiting for opponent");
+      const button=el("button","secondary","Join");button.type="button";button.disabled=!!joining;
+      button.setAttribute("aria-label","Join room "+room.slice(0,6));
+      button.addEventListener("click",()=>{if(!joining){setOnlineField(room);joinOnline();}});
+      row.append(label,button);return row;
+    }));
+    const hosting=publicRoom!==null&&publicRoom===online?.room&&online.seat===0&&online.mode==="live";
+    const hostStatus=hosting?(view?.ready?(view.rooms.includes(publicRoom)?"Public room · Visible in lobby":"Public room · Waiting for game connection"):view?.status??"Lobby unavailable. Use the invitation."):"";
+    if($("online-lobby-host-status").textContent!==hostStatus)$("online-lobby-host-status").textContent=hostStatus;
+  }
+  function syncLobby(){
+    const hosting=!joining&&publicRoom!==null&&publicRoom===online?.room&&online.seat===0&&online.mode==="live";
+    const browsing=$("online-dialog").open&&(onlineSetup||!online);
+    if(!hosting&&!browsing){
+      const old=lobby;lobby=null;lobbyView=null;old?.stop();
+    }else if(!lobby&&globalThis.HanamikojiLobby){
+      const next=globalThis.HanamikojiLobby.create(view=>{if(lobby===next){lobbyView=view;paintLobby();}});
+      lobby=next;lobby.advertise(hosting&&networkStatus==="Waiting for opponent…"?publicRoom:null);lobby.start();
+    }
+    lobby?.advertise(hosting&&networkStatus==="Waiting for opponent…"?publicRoom:null);
+    paintLobby();
+  }
   function renderOnline(){
-    show("online-toggle",!!online||!!joining);
+    show("online-toggle",true);
     if(online)$("online-toggle").textContent=online.mode==="links"&&Online.nextActor(state)!==0?"Send link":"Online";
     else $("online-toggle").textContent="Online";
     const setup=onlineSetup||!online,session=!setup&&!!online;
     show("online-setup",setup);show("online-session",session);
     $("online-connection").textContent=joining||session?(online?.mode==="links"&&!joining?"Turn-link mode":networkStatus||"Disconnected"):"";
-    $("online-host").disabled=!!joining;$("online-join").disabled=!!joining;
+    $("online-host").disabled=!!joining;$("online-private").disabled=!!joining;$("online-join").disabled=!!joining;
     $("online-invite").hidden=!session||online.seat!==0||online.mode!=="live";
     $("online-turn").hidden=!session||online.mode!=="links";
     $("online-turn").disabled=!session||Online.nextActor(state)===0;
@@ -1282,6 +1316,7 @@
       if(field.value===onlineFieldAuto&&session&&!joining)setOnlineField(suggested);
       $("online-link-label").textContent=setup?"INVITATION OR TURN LINK":online.mode==="live"?"ROOM INVITATION / PASTE A LINK":suggested?"TURN LINK TO SEND / PASTE A LINK":"PASTE THE OPPONENT'S TURN LINK";
     }
+    syncLobby();
   }
   function openOnline(setup=false,input=""){
     onlineSetup=setup;setOnlineField(input);$("online-message").textContent="";
@@ -1296,7 +1331,7 @@
     $("online-message").textContent=copied?"Link copied.":"Select and copy this link.";
   }
   function installMatch(r){
-    rematchPending=remoteRematchPending=null;resetHistory();state=r.state;archive=r.archive;replay=r.replay;players=r.players.slice();neuralMoves=r.neuralMoves??[];
+    setPublicRoom(null);rematchPending=remoteRematchPending=null;resetHistory();state=r.state;archive=r.archive;replay=r.replay;players=r.players.slice();neuralMoves=r.neuralMoves??[];
     online=r.online??null;priorWins=Save.seriesScore(r.series);selected=r.selected;decisionSeed=r.decisionSeed;restoreIssue=false;
     viewer=0;viewerConfirmed=!localTwo();paused=true;stepPending=false;handover=false;
   }
@@ -1395,6 +1430,8 @@
       status:(message,ready)=>{
         if(transport!==channel)return;
         networkStatus=message;networkReady=ready;
+        if(ready&&meta.seat===0&&publicRoom===meta.room)setPublicRoom(null);
+        syncLobby();
         if(!ready)remoteRematchPending=null;
         if(ready&&rematchPending!==null)sendRematchRequest();
         render();schedule();
@@ -1402,11 +1439,11 @@
     });
     transport=channel;render();channel.start();
   }
-  function hostOnline(){
+  function hostOnline(isPublic){
     if(joining)return;
-    pauseActions();stopTransport();rematchPending=null;resetHistory();priorWins=[0,0];online={room:Online.newRoom(),seat:0,mode:"live"};
+    pauseActions();stopTransport();rematchPending=null;resetHistory();priorWins=[0,0];online={room:Online.newRoom(),seat:0,mode:"live"};setPublicRoom(isPublic?online.room:null);
     players=["local","remote"];viewer=0;viewerConfirmed=true;handover=false;paused=true;stepPending=false;state=E.newGame(Math.random,hostStarter);archive=[];neuralMoves=[];replay=globalThis.HanamikojiReplay.create();clearSelection();
-    onlineSetup=false;setOnlineField();clearLink();$("online-message").textContent="Share the invitation with one opponent.";
+    onlineSetup=false;setOnlineField();clearLink();$("online-message").textContent=isPublic?"Your opponent can join from the lobby or use the invitation.":"Share the invitation with one opponent.";
     startTransport(online);
   }
   function joinOnline(){
@@ -1427,7 +1464,9 @@
     startTransport(joining);
   }
   $("online-toggle").addEventListener("click",()=>openOnline(!online));
-  $("online-host").addEventListener("click",hostOnline);
+  $("online-host").addEventListener("click",()=>hostOnline(true));
+  $("online-private").addEventListener("click",()=>hostOnline(false));
+  $("online-browse").addEventListener("click",()=>openOnline(true));
   $("online-join").addEventListener("click",joinOnline);
   $("online-invite").addEventListener("click",()=>{if(online?.seat===0)copyOnlineLink(shareBase()+"#room="+online.room);});
   $("online-turn").addEventListener("click",()=>{if(online?.mode==="links"&&Online.nextActor(state)!==0)copyOnlineLink(shareBase()+Online.turn(online,state,archive));});
@@ -1436,11 +1475,11 @@
     if(!online||joining)return;
     setOnlineField();
     if(online.mode==="live"){
-      stopTransport();rematchPending=null;online.mode="links";networkStatus="";$("online-message").textContent="Play your turn and send the resulting link. Do not play the same game in multiple tabs.";render();schedule();
+      stopTransport();setPublicRoom(null);rematchPending=null;online.mode="links";networkStatus="";$("online-message").textContent="Play your turn and send the resulting link. Do not play the same game in multiple tabs.";render();schedule();
     }else{online.mode="live";$("online-message").textContent="Your opponent must also choose live connection.";startTransport(online);}
   });
   $("online-dialog").addEventListener("close",()=>{
-    if(!joining)return;
+    if(!joining){syncLobby();return;}
     joining=null;stopTransport();networkStatus="";
     if(online?.mode==="live"&&state.phase!=="gameOver")startTransport(online);else{render();schedule();}
   });
@@ -1458,7 +1497,7 @@
       const opt=x.querySelector?.('option[value="local"]');if(opt)opt.textContent=both?"Player "+(i+1)+" (local)":"You";
     }
     const remote=[a.value,b.value].includes("remote"),valid=!remote||[a.value,b.value].filter(x=>x==="local").length===1;
-    $("start-game").disabled=!valid;$("player-mode-hint").textContent=!valid?"An online opponent must play against you.":both?"Local two-player · pass the device between decisions.":remote?"Online match · invite or join a friend.":Object.hasOwn(bots,a.value)&&Object.hasOwn(bots,b.value)?"Spectator mode · starts paused.":"";$("player-mode-hint").hidden=!$("player-mode-hint").textContent;
+    $("start-game").disabled=!valid;$("player-mode-hint").textContent=!valid?"An online opponent must play against you.":both?"Local two-player · pass the device between decisions.":remote?"Online match · find a room or invite a friend.":Object.hasOwn(bots,a.value)&&Object.hasOwn(bots,b.value)?"Spectator mode · starts paused.":"";$("player-mode-hint").hidden=!$("player-mode-hint").textContent;
   }
   $("new-game").addEventListener("click",()=>{
     pauseSpectator();const p=orderedPlayers();
@@ -1474,7 +1513,7 @@
     try{localStorage.setItem(preferenceKey,JSON.stringify(order));}catch{}
     if(order.includes("remote")){hostStarter=c.starter;$("new-game-dialog").close();openOnline(true);return;}
     priorWins=seriesFor(c.players,c.starter);
-    pauseActions();stopTransport();rematchPending=null;joining=online=null;networkStatus="";
+    pauseActions();stopTransport();setPublicRoom(null);rematchPending=null;joining=online=null;networkStatus="";
     players=c.players;viewer=0;viewerConfirmed=!localTwo();paused=true;stepPending=false;handover=false;
     resetHistory();archive=[];neuralMoves=[];replay=globalThis.HanamikojiReplay.create();state=E.newGame(Math.random,c.starter);clearSelection();
     $("new-game-dialog").close();render();schedule();

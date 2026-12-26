@@ -1217,5 +1217,40 @@ module.exports=(async()=>{
   $("rules").close();
   check(staticRegions.every((id,i)=>$(id).children===beforeDialog[i]),"Playback toggles and dialogs preserve unchanged regions");
   stablePortraits();
-  console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural, migration, minimax variation/export, online rematch/series and stable rendering tests.");
+  // Discovery is active only while browsing or publicly waiting; paired rooms
+  // cannot be advertised again after the first successful join.
+  const lobbies=[],available="d".repeat(32);
+  globalThis.HanamikojiLobby={create(callback){
+    const l={callback,room:null,started:false,stopped:false,advertise(room){this.room=room;},start(){this.started=true;},stop(){this.stopped=true;}};
+    lobbies.push(l);return l;
+  }};
+  globalThis.HanamikojiPeer={create(meta,callbacks){
+    const c={meta,callbacks,stopped:false,start(){callbacks.status(meta.seat===0?"Waiting for opponent…":"Connecting to host…",false);},stop(){this.stopped=true;},publish(){},requestRematch(){}};
+    connections.push(c);return c;
+  }};
+  check(!$("online-toggle").hidden,"Online lobby accessible from bot and spectator boards");
+  clicks("online-toggle");let lobby=lobbies.at(-1);
+  check(lobby.started&&!lobby.stopped&&lobby.room===null,"Browsing connects without advertising a room");
+  lobby.callback({ready:true,rooms:[available],participants:2});
+  check($("online-rooms").children.length===1&&$("online-lobby-status").textContent.includes("2 players"),"Public room shown");
+  const row=$("online-rooms").children[0],beforeJoin=storage.get(S.key);
+  lobby.callback({ready:true,rooms:[available],participants:3});
+  check($("online-rooms").children[0]===row,"Presence updates preserve focused room buttons");
+  row.children[1].click();
+  let guestChannel=connections.at(-1);
+  check(guestChannel.meta.room===available&&guestChannel.meta.seat===1&&storage.get(S.key)===beforeJoin,"Lobby join uses the existing guest transport without discarding the current game");
+  $("online-dialog").close();
+  check(guestChannel.stopped&&lobby.stopped&&storage.get(S.key)===beforeJoin,"Canceling join closes discovery and retains the match");
+  clicks("online-toggle");lobby=lobbies.at(-1);
+  clicks("online-host");let publicChannel=connections.at(-1),publicId=current().online.room;
+  check(lobby.room===publicId&&!lobby.stopped,"Public host advertises only once its game peer is waiting");
+  $("online-dialog").close();check(!lobby.stopped&&lobby.room===publicId,"Public room stays advertised with dialog closed");
+  publicChannel.callbacks.status("Synchronizing…",false);check(lobby.room===null,"Initial handshake temporarily withdraws listing");
+  publicChannel.callbacks.status("Waiting for opponent…",false);check(lobby.room===publicId,"Failed initial handshake relists waiting room");
+  publicChannel.callbacks.status("Connected",true);check(lobby.stopped,"Pairing stops lobby discovery");
+  publicChannel.callbacks.status("Waiting for opponent…",false);check(lobbies.at(-1)===lobby&&lobby.stopped,"Paired room never relisted on disconnect");
+  clicks("online-toggle");clicks("online-browse");lobby=lobbies.at(-1);
+  clicks("online-private");check(lobby.stopped&&lobby.room===null&&current().online.room!==publicId,"Private hosting never advertises");
+  $("online-dialog").close();
+  console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural, migration, minimax variation/export, online lobby/rematch/series and stable rendering tests.");
 })();

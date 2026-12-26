@@ -108,5 +108,5 @@ globalThis.HanamikojiPeer=(function(){
     }
     return Object.freeze({start,stop,publish,requestRematch,ready:()=>ready});
   }
-  return Object.freeze({create});
+  return Object.freeze({create,loadPeer});
 })();
