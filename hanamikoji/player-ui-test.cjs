@@ -87,7 +87,7 @@ globalThis.Worker=class{
   constructor(){workers.push(this);this.terminated=false;}
   postMessage(msg){this.msg=msg;}
   terminate(){this.terminated=true;}
-  reply(){const {id,view}=this.msg;this.onmessage({data:{id,move:view.phase==="act"?E.legalMoves(view)[0]:0}});}
+  reply(){const {id,view,check}=this.msg;this.onmessage({data:check?{id,ready:true}:{id,move:view.phase==="act"?E.legalMoves(view)[0]:0}});}
 };
 const old=JSON.parse(S.encode("0.1",E.newGame(S.rng(18),0),[],null,[],6));old.schema=1;old.level="0.1";delete old.players;storage.set(S.legacyKey,JSON.stringify(old));
 require("./game-analysis.js");require("./move-display.js");require("./analysis-panel.js");
@@ -858,34 +858,62 @@ module.exports=(async()=>{
   check(positionIs(1,2)&&$("replay-live").hidden&&cardIds("bot-secret").length===0&&cardIds("spectator-hand").length===0&&storage.get(S.key)===hiddenReplaySave,"Replay animation preserves hidden opponent cards and autosave");
   if(!hiddenReplayWasAnimated)press("a");
   clicks("replay-live");check(positionIs(1,2)&&$("replay-live").hidden,"Latest restores current game");
-  // file: neural decisions must not construct a worker or commit a stale async result.
-  let release,decisions=0;
-  const localBot={decide(v){decisions++;return v.phase==="act"?E.legalMoves(v)[0]:0;}};
-  globalThis.HanamikojiNeural={loadBrowser:()=>new Promise(resolve=>{release=resolve;})};
+  // v0.6 requires a genuine readiness response before replacing the match.
+  const flushNeural=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
+  location.protocol="https:";
+  const preflightSave=storage.get(S.key);
   start("0.6","0.6");
+  const neuralWorker=workers.at(-1);
+  check(neuralWorker.msg.check===true&&$("new-game-dialog").open&&$("start-game").disabled&&storage.get(S.key)===preflightSave,"HTTP preflight checks model before committing new game");
+  neuralWorker.reply();await flushNeural();
+  check(!$("new-game-dialog").open&&current().state.events.length===0&&eq(current().players,["0.6","0.6"]),"Acknowledged preflight starts neural match");
+  clicks("playback-step");const canceled=runTimer(),canceledId=neuralWorker.msg.id;
+  clicks("playback-toggle");clicks("playback-toggle");await canceled;
+  check(!neuralWorker.terminated&&current().state.events.length===0&&timers.size===0,"Pause cancels neural decision logically without destroying initialized worker");
+  clicks("playback-step");const nextWorker=runTimer();
+  check(workers.at(-1)===neuralWorker&&!neuralWorker.msg.check,"Next decision reuses checked worker");
+  neuralWorker.onmessage({data:{id:canceledId,move:{action:1,cards:[999]}}});
+  neuralWorker.reply();await nextWorker;await remaining();
+  check(eq(current().neuralMoves,[[1,1,"0.6"]])&&current().state.events.length===1,"Stale worker response ignored; only genuine neural move recorded");
+  const workerSave=storage.get(S.key);
+  clicks("playback-step");const failedWorker=runTimer();
+  neuralWorker.onerror();await failedWorker;
+  check(storage.get(S.key)===workerSave&&$("status").textContent.includes("v0.6 unavailable")&&!$("neural-retry").hidden&&neuralWorker.terminated&&!timers.size,"Midgame worker failure pauses at exact saved position, without fallback");
+  // file: initialization failure keeps the old match and permits retry.
+  location.protocol="file:";
+  let release,decisions=0,checks=0,resets=0,failMove=false;
+  const localBot={decide(v){if(failMove)throw Error("inference failed");decisions++;return v.phase==="act"?E.legalMoves(v)[0]:0;}};
+  const localAPI={loadBrowser:async()=>{throw Error("missing local model");},checkReady(bot){check(bot===localBot,"Check uses real prepared bot");checks++;},resetBrowser(){resets++;}};
+  globalThis.HanamikojiNeural=localAPI;
+  start("0.6","0.6");await flushNeural();
+  check($("new-game-dialog").open&&!$("start-game").disabled&&$("new-game-neural-status").textContent.includes("missing local model")&&storage.get(S.key)===workerSave,"Failed file preflight keeps prior match and presents explicit error");
+  localAPI.loadBrowser=()=>new Promise(resolve=>{release=resolve;});
+  clicks("start-game");await flushNeural();
+  check(typeof release==="function"&&$("start-game").disabled,"Preflight can retry initialization");
+  $("new-game-dialog").close();release(localBot);await flushNeural();
+  check(storage.get(S.key)===workerSave&&checks===1&&decisions===0,"Canceled readiness check warms engine but cannot replace the previous match");
+  localAPI.loadBrowser=async()=>localBot;
   const beforeWorkers=workers.length;
-  clicks("playback-step");const pendingLocal=runTimer();
-  await Promise.resolve();check(typeof release==="function","Local neural loading began");
-  clicks("playback-toggle");clicks("playback-toggle");
-  await pendingLocal;release(localBot);await Promise.resolve();await Promise.resolve();
-  check(current().state.events.length===0&&decisions===0&&workers.length===beforeWorkers&&timers.size===0&&current().neuralMoves.length===0,"Local neural cancellation ignores late initialization and records no provenance");
-  globalThis.HanamikojiNeural={loadBrowser:async()=>localBot};
+  start("0.6","0.6");
+  check(!$("new-game-dialog").open&&current().state.events.length===0&&checks===1,"Previously checked main-thread engine can start a new match immediately");
   await oneStep();await remaining();
-  check(decisions===1&&current().state.events.length===1&&workers.length===beforeWorkers,"file: plays neural WASM directly");
-  check($("top-name").textContent==="v0.6"&&$("bottom-name").textContent==="v0.6"&&$("status").textContent.includes("v0.6 (P2)")&&eq(current().neuralMoves,[[1,1,"0.6"]]),"Equal bot versions are disambiguated in status and neural success is recorded correctly");
-  globalThis.HanamikojiNeural={loadBrowser:async()=>{throw Error("missing local model");}};
+  check(decisions===1&&current().state.events.length===1&&workers.length===beforeWorkers,"file: plays checked neural engine directly");
+  check($("top-name").textContent==="v0.6"&&$("bottom-name").textContent==="v0.6"&&$("status").textContent.includes("v0.6 (P2)")&&eq(current().neuralMoves,[[1,1,"0.6"]]),"Equal bot versions and actual provenance remain correct");
+  failMove=true;const beforeFailure=storage.get(S.key);await oneStep();
+  check(storage.get(S.key)===beforeFailure&&$("status").textContent==="v0.6 unavailable"&&$("status").title==="inference failed"&&!$("neural-retry").hidden&&resets>=2&&timers.size===0,"Inference failure does not substitute v0.5");
+  failMove=false;clicks("neural-retry");await flushNeural();
+  check(checks===2&&$("neural-retry").hidden&&storage.get(S.key)===beforeFailure&&timers.size===0,"Retry checks v0.6 again without advancing paused spectator");
   await oneStep();await remaining();
-  check($("top-name").textContent.includes("fallback")&&$("top-name").title.includes("fallback move")&&!$("bottom-name").textContent.includes("fallback")&&eq(current().neuralMoves,[[1,1,"0.6"],[1,2,"0.5"]]),"Local failure labels only the actual fallback seat and preserves tooltip");
-  const provenanceSave=current(),provenanceCode=I.exportGame(provenanceSave.players,provenanceSave.state,provenanceSave.archive,provenanceSave.selected,provenanceSave.decisionSeed,null,provenanceSave.neuralMoves);
-  check(provenanceCode.startsWith("3.")&&eq(I.restore(provenanceCode).neuralMoves,provenanceSave.neuralMoves),"Export preserves both neural and fallback decisions");
-  paste(provenanceCode);check(eq(current().neuralMoves,provenanceSave.neuralMoves)&&$("top-name").textContent.includes("fallback"),"Import restores provenance and fallback labels");
-  check(historyButton(1,2).title.includes("v0.5 (fallback)")&&!historyButton(1,1).title.includes("fallback"),"Timeline identifies exact fallback decision");
-  selectFrame(1,2);
-  check($("replay-event").textContent.includes("v0.5 (fallback)"),"Selected caption identifies fallback");
+  check(eq(current().neuralMoves,[[1,1,"0.6"],[1,2,"0.6"]]),"Resumed game records only v0.6 decisions");
+  // Legacy records with genuine historical fallback remain readable.
+  const provenanceSave=current(),legacyMoves=[[1,1,"0.6"],[1,2,"0.5"]],provenanceCode=I.exportGame(provenanceSave.players,provenanceSave.state,provenanceSave.archive,provenanceSave.selected,provenanceSave.decisionSeed,null,legacyMoves);
+  check(provenanceCode.startsWith("3.")&&eq(I.restore(provenanceCode).neuralMoves,legacyMoves),"Legacy fallback provenance remains portable");
+  paste(provenanceCode);check(eq(current().neuralMoves,legacyMoves)&&$("top-name").textContent.includes("fallback")&&$("top-name").title.includes("fallback move"),"Import still labels historic fallback");
+  check(historyButton(1,2).title.includes("v0.5 (fallback)")&&!historyButton(1,1).title.includes("fallback"),"Timeline identifies exact historic fallback decision");
+  selectFrame(1,2);check($("replay-event").textContent.includes("v0.5 (fallback)"),"Historical caption identifies fallback");
   clicks("replay-live");
-  start("0.6","0.6");check(current().neuralMoves.length===0&&!$("top-name").textContent.includes("fallback"),"A new match clears old provenance");
-  await oneStep();await remaining();
-  check(eq(current().neuralMoves,[[1,1,"0.5"]]),"Subsequent fallback is recorded for the new match only");
+  start("0.6","0.6");check(current().neuralMoves.length===0&&!$("top-name").textContent.includes("fallback"),"New neural match clears old provenance");
+  await oneStep();await remaining();check(eq(current().neuralMoves,[[1,1,"0.6"]]),"New game cannot generate fallback provenance");
 
   // Exact worker output for the recorded unique winning Competition. The
   // actual WASM is exercised separately in minimax-test.cjs.

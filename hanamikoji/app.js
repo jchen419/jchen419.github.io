@@ -165,67 +165,120 @@
   const moveDisplay=globalThis.HanamikojiMoveDisplay.create(counter);
   const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay,moveDisplay,onVariation:startVariation,activeVariation:()=>inVariation()?variation:null,onVariationExport:openVariationExport,onRankingOpen:()=>restoreReviewScroll("analysis-ranking-wrap"),onRankingScroll:()=>rememberReviewScroll("analysis-ranking-wrap"),onReportChange:paintFindings});
   let worker=null,workerJob=null,workerDisabled=false,requestId=0;
-  let mainJob=null,mainNeuralFailed=false;
+  let neuralBackend=null,mainNeuralBot=null,neuralPreparing=null,neuralGate=null,neuralProblem=null,newGameRequest=null;
+  const currentNeuralError=()=>neuralProblem?.state===state?neuralProblem.message:"";
+  const checkingNeural=()=>neuralGate?.state===state;
+  const needsNeural=()=>!watching&&!online&&players.includes("0.6")&&state.phase!=="gameOver";
+  const neuralBlocked=()=>checkingNeural()||!!currentNeuralError()||needsNeural()&&!neuralBackend;
+  const neuralStatus=()=>currentNeuralError()?"v0.6 unavailable":checkingNeural()||needsNeural()&&!neuralBackend?"Checking v0.6…":"";
+  function releaseJob(job){if(job?.timeout!==null&&job?.timeout!==undefined)clearTimeout(job.timeout);}
+  function dropWorker(){
+    const old=worker;worker=null;
+    if(neuralBackend==="worker")neuralBackend=null;
+    if(old)old.terminate();
+  }
   function stopSearch(){
-    const job=workerJob,local=mainJob;workerJob=mainJob=null;
-    if(worker){worker.terminate();worker=null;}
-    if(job)job.resolve(null);
-    if(local)local.resolve(null);
+    const job=workerJob;
+    // An idle neural worker retains its initialized model. In-flight neural
+    // results can be ignored by request ID; a preflight may safely finish.
+    if(!job){if(neuralBackend!=="worker")dropWorker();return;}
+    if(job.check)return;
+    workerJob=null;releaseJob(job);
+    if(job.version!=="0.6")dropWorker();
+    job.resolve(null);
   }
-  function workerFailure(){
-    workerDisabled=true;const job=workerJob;workerJob=null;
-    if(worker){worker.terminate();worker=null;}
-    if(job)job.reject(new Error("Search worker unavailable"));
+  function workerFailure(error=Error("Search worker unavailable")){
+    const wasNeural=neuralBackend==="worker";
+    workerDisabled=true;const job=workerJob;workerJob=null;releaseJob(job);dropWorker();
+    if(job)job.reject(error);
+    else if(wasNeural&&needsNeural())failNeural(error);
   }
-  function workerDecision(v,seed,version){
+  function workerDecision(v,seed,version,check=false){
     return new Promise((resolve,reject)=>{
       try{
+        if(workerJob)throw Error("Search worker is busy");
         if(!worker){
-          worker=new Worker("bot-worker.js?v=3.2.0");
-          worker.onmessage=e=>{
-            const job=workerJob;if(!job||e.data.id!==job.id)return;
-            workerJob=null;
-            if(e.data.error)job.reject(new Error(e.data.error));else{
-              job.resolve({move:e.data.move,actualController:e.data.fallback?"0.5":job.version});
-            }
+          const instance=new Worker("bot-worker.js?v=3.3.0");worker=instance;
+          instance.onmessage=e=>{
+            const job=workerJob;if(worker!==instance||!job||e.data.id!==job.id)return;
+            workerJob=null;releaseJob(job);
+            if(e.data.error)job.reject(Error(e.data.error));
+            else if(job.check){if(e.data.ready===true)job.resolve(true);else job.reject(Error("Neural readiness check was not acknowledged"));}
+            else if(job.version==="0.6"&&e.data.fallback)job.reject(Error("Outdated worker attempted a v0.5 fallback"));
+            else job.resolve({move:e.data.move,actualController:job.version});
           };
-          worker.onerror=workerFailure;
-          worker.onmessageerror=workerFailure;
+          instance.onerror=instance.onmessageerror=()=>{if(worker===instance)workerFailure();};
         }
         const id=++requestId;
-        workerJob={id,resolve,reject,version};
-        worker.postMessage({id,view:v,seed,version});
-      }catch(e){workerFailure();reject(e);}
+        workerJob={id,resolve,reject,version,check,timeout:null};
+        if(version==="0.6")workerJob.timeout=setTimeout(()=>{if(workerJob?.id===id)workerFailure(Error("v0.6 execution timed out"));},60000);
+        worker.postMessage({id,view:v,seed,version,check});
+      }catch(error){
+        if(workerJob?.resolve===resolve)workerFailure(error);else reject(error);
+      }
     });
   }
-  function mainNeuralDecision(v){
-    return new Promise((resolve,reject)=>{
-      const job={resolve,reject};mainJob=job;
-      Promise.resolve().then(()=>{
-        if(mainJob!==job)return null;
-        return globalThis.HanamikojiNeural.loadBrowser();
-      }).then(bot=>{
-        if(mainJob!==job)return;
-        const move=bot.decide(v);
-        mainJob=null;resolve({move,actualController:"0.6"});
-      }).catch(error=>{
-        if(mainJob!==job)return;
-        mainJob=null;mainNeuralFailed=true;reject(error);
-      });
+  function prepareNeural(){
+    if(neuralBackend)return Promise.resolve();
+    if(neuralPreparing)return neuralPreparing;
+    neuralPreparing=(async()=>{
+      if(globalThis.location?.protocol!=="file:"&&!workerDisabled&&typeof Worker==="function"){
+        try{await workerDecision(null,0,"0.6",true);neuralBackend="worker";return;}
+        catch(error){dropWorker();console.warn("Neural worker unavailable; checking v0.6 on the main thread:",error);}
+      }
+      // This is the same v0.6 network, not a substitute bot.
+      const api=globalThis.HanamikojiNeural;
+      if(!api)throw Error("Missing v0.6 neural adapter");
+      try{
+        const bot=await api.loadBrowser();api.checkReady(bot);
+        mainNeuralBot=bot;neuralBackend="main";
+      }catch(error){api.resetBrowser?.();throw error;}
+    })();
+    const task=neuralPreparing;
+    task.then(()=>{if(neuralPreparing===task)neuralPreparing=null;},()=>{if(neuralPreparing===task)neuralPreparing=null;});
+    return task;
+  }
+  function invalidateNeural(){
+    if(neuralBackend==="worker")dropWorker();
+    if(neuralBackend==="main")globalThis.HanamikojiNeural?.resetBrowser?.();
+    neuralBackend=null;mainNeuralBot=null;
+  }
+  function failNeural(error){
+    invalidateNeural();neuralProblem={state,message:error?.message||String(error||"Neural decision failed")};
+    paused=true;stepPending=false;render();
+  }
+  function checkCurrentNeural(onReady=null){
+    if(checkingNeural())return;
+    const gate={state};neuralGate=gate;neuralProblem=null;
+    render();
+    prepareNeural().then(()=>{
+      if(neuralGate!==gate)return;
+      neuralGate=null;
+      if(state!==gate.state){schedule();return;}
+      render();if(onReady)onReady();else schedule();
+    },error=>{
+      if(neuralGate!==gate)return;
+      neuralGate=null;
+      if(state!==gate.state){schedule();return;}
+      failNeural(error);
     });
   }
   async function decision(v,bot,acting,target,seed){
-    const neural=bot===bots["0.6"],local=neural&&globalThis.location?.protocol==="file:";
-    if(!local&&(neural||bot===bots["0.3"]||bot===bots["0.4"]||bot===bots["0.5"])&&!workerDisabled&&typeof Worker==="function"){
-      const version=neural?"0.6":bot===bots["0.5"]?"0.5":bot===bots["0.4"]?"0.4":"0.3";
-      try{return await workerDecision(v,seed,version);}catch(e){workerFailure();if(state!==target)return null;}
+    if(bot===bots["0.6"]){
+      // The match is gated until the real engine has passed preflight.
+      if(neuralBackend==="worker")return workerDecision(v,seed,"0.6");
+      if(neuralBackend==="main")return {move:mainNeuralBot.decide(v),actualController:"0.6"};
+      throw Error("v0.6 is not ready");
     }
-    if(neural&&!mainNeuralFailed){
-      try{return await mainNeuralDecision(v);}catch(e){console.warn("Neural v0.6 unavailable; using v0.5:",e);if(state!==target)return null;}
+    if((bot===bots["0.3"]||bot===bots["0.4"]||bot===bots["0.5"])&&!workerDisabled&&typeof Worker==="function"){
+      const version=bot===bots["0.5"]?"0.5":bot===bots["0.4"]?"0.4":"0.3";
+      try{return await workerDecision(v,seed,version);}catch(e){
+        workerDisabled=true;dropWorker();if(state!==target)return null;
+        if(needsNeural()&&!neuralBackend){schedule();return null;}
+      }
     }
-    if(neural)bot=bots["0.5"];
     const rng=Save.rng(seed);
-    return {move:acting?bot.move(v,rng):bot.choose(v,rng),actualController:neural?"0.5":null};
+    return {move:acting?bot.move(v,rng):bot.choose(v,rng),actualController:null};
   }
   const neuralSummary=()=>Save.neuralSummary(players,[...archive,state],neuralMoves);
   function shownBotVersion(p,summary=neuralSummary()){
@@ -505,6 +558,7 @@
     if(watching||replayAt||state.phase!=="gameOver")return;
     if(online){requestOnlineRematch();return;}
     if(!canPlay())return;
+    if(players.includes("0.6")&&!neuralBackend){checkCurrentNeural(()=>playAgain(continuous));return;}
     pauseActions();paused=!(continuous&&spectator());stepPending=false;
     const starter=firstStarter();priorWins=Save.matchScore(priorWins,state);resetHistory();archive=[];neuralMoves=[];replay.clear();state=E.newGame(Math.random,starter);if(localTwo())viewerConfirmed=false;
     afterMove();
@@ -909,6 +963,7 @@
   function renderPlayback(){
     const reviewing=!!replayAt&&!privacyLocked();
     show("turn-link-send",canSendTurnLink());
+    show("neural-retry",!reviewing&&!!currentNeuralError());
     show("spectator-controls",spectator()&&!watching||reviewing);
     setAttr($("animation-toggle"),"aria-pressed",animations);
     const motion=animations?"on":"off";
@@ -929,7 +984,7 @@
       return;
     }
     const nextRound=state.phase==="roundEnd"&&!animating,nextGame=state.phase==="gameOver"&&!animating;
-    const toggle=$("playback-toggle"),toggleDisabled=actor()===null&&(animating?paused:!(nextRound||nextGame));
+    const toggle=$("playback-toggle"),toggleDisabled=neuralBlocked()||actor()===null&&(animating?paused:!(nextRound||nextGame));
     if(toggle.disabled!==toggleDisabled)toggle.disabled=toggleDisabled;
     const playbackLabel=nextGame?"Play again":nextRound?"Play next round":paused?"Play":"Pause";
     setTitle(toggle,nextGame?playbackLabel:paused?"Autoplay (space)":"Pause autoplay (space)");
@@ -937,7 +992,7 @@
     setText($("playback-label"),paused?"Play":"Pause");
     setAttr(toggle,"aria-label",playbackLabel);
     showSvg("playback-play",paused);showSvg("playback-pause",!paused);
-    const step=$("playback-step"),stepDisabled=!paused||stepPending||animating||actor()===null&&!nextRound;
+    const step=$("playback-step"),stepDisabled=neuralBlocked()||!paused||stepPending||animating||actor()===null&&!nextRound;
     if(step.disabled!==stepDisabled)step.disabled=stepDisabled;
     setTitle(step,"Step forward one position");
     setAttr(step,"aria-label",nextRound?"Deal next round":"Step one decision");
@@ -993,16 +1048,17 @@
     if(online&&online.mode==="links"&&Online.nextActor(position)===1)status=opponentTurn();
     if(roomLeft()){const code=cleanCode(leftRoomCode)??savedRoomCode(online.room);status="Left room"+(code!==null?" "+code:"");}
     if(stage)status=stage.caption;
+    else if(neuralStatus())status=neuralStatus();
     if(watching)status=["left","error"].includes(watching.phase)?watching.status:"Watching · "+(watching.ready?status:watching.status||"Connecting…");
     show("replay-live",false);$("replay-live").textContent="Latest →";$("replay-live").title="Return to latest position (End)";
     const statusSuffix=!lastSaved?" · Not saved":restoreIssue?" · Previous save unavailable":"";
-    $("status").title=!lastSaved?"Browser storage unavailable; a reload may lose this match.":restoreIssue?"The previous match could not be restored.":v.phase==="roundEnd"?"Victory markers carry over to the next round.":"";
+    $("status").title=currentNeuralError()||(!lastSaved?"Browser storage unavailable; a reload may lose this match.":restoreIssue?"The previous match could not be restored.":v.phase==="roundEnd"?"Victory markers carry over to the next round.":"");
     restoreIssue=false;
     setPhase($("play-area"),v.phase);
     if(!stage)renderOnline();
     renderPlayback();
     renderBoard(v,position,stage?.draw,frame);renderAction(v,stage?.draw,!!watching);renderChoice(v,stage?.offerStage,stage?.caption,!!watching);renderResult(v);
-    if(!stage&&!locked&&!spectator()&&$("hint").textContent&&(status==="Your turn"||status===possessive(subject(0))+" turn"||localTwo())){
+    if(!stage&&!neuralStatus()&&!locked&&!spectator()&&$("hint").textContent&&(status==="Your turn"||status===possessive(subject(0))+" turn"||localTwo())){
       setText($("status"),(localTwo()?name(0)+" · ":"")+$("hint").textContent+(!lastSaved?" · Not saved":""));
     }else setText($("status"),status+statusSuffix);
     if(locked){resetHistory();$("export-text").value="";}
@@ -1014,10 +1070,12 @@
     }
     fitPortraits();
   }
-  function canPlay(){return !watching&&!joining&&!handover&&!animating&&!roomLeft()&&(!online||online.mode==="links"||networkReady);}
+  function canPlay(){return !newGameRequest&&!neuralBlocked()&&!watching&&!joining&&!handover&&!animating&&!roomLeft()&&(!online||online.mode==="links"||networkReady);}
   function schedule(){
     if(timer!==null){clearTimeout(timer);timer=null;}
-    if(!canPlay()||workerJob||mainJob)return;
+    if(newGameRequest||checkingNeural()||currentNeuralError())return;
+    if(needsNeural()&&!neuralBackend){checkCurrentNeural();return;}
+    if(!canPlay()||workerJob)return;
     const p=actor();if(p===null)return;
     const acting=state.phase==="act",target=state,step=state.events.length,run=epoch,seed=decisionSeed;
     const valid=()=>state===target&&state.events.length===step&&run===epoch&&canPlay()&&actor()===p&&(!localTwo()||!document.querySelector("dialog[open]"));
@@ -1031,7 +1089,14 @@
     const bot=bots[players[p]];
     timer=setTimeout(async()=>{
       timer=null;if(!valid())return;
-      const v=E.view(state,p),result=await decision(v,bot,acting,target,seed);
+      const v=E.view(state,p);let result;
+      try{
+        result=await decision(v,bot,acting,target,seed);
+        if(players[p]==="0.6"&&result!==null){
+          const m=result.move,legal=acting?Number.isInteger(m?.action)&&m.action>=1&&m.action<=4&&!v.used[p].includes(m.action)&&Array.isArray(m.cards)&&m.cards.length===m.action&&new Set(m.cards).size===m.cards.length&&m.cards.every(id=>v.hand.includes(id)):Number.isInteger(m)&&m>=0&&m<v.pending.groups.length;
+          if(!legal)throw Error("v0.6 returned an invalid decision");
+        }
+      }catch(error){if(state===target&&run===epoch&&state.events.length===step){if(players[p]==="0.6")failNeural(error);else throw error;}return;}
       if(!valid()||result===null||result.move===null||online||joining)return;
       const {move:m,actualController}=result;
       stepPending=false;
@@ -1039,6 +1104,7 @@
     },animations?(spectator()?80:150):0);
   }
   function renderSpectatorPlayback(){
+    if(neuralStatus()){render();return;}
     renderPlayback();
     if(!animating&&!replayAt&&actor()!==null){
       const status=subject(actor()^viewer)+(state.phase==="choose"?" to choose":" to play")+(paused?" · Paused":"");
@@ -1052,7 +1118,7 @@
     stopReplayPlayback();clearFireworks();
     if(watching){if(animating){finishAnimation();render();}return;}
     if(spectator()){
-      if(paused&&!stepPending&&!animating&&timer===null&&!workerJob&&!mainJob)return;
+      if(paused&&!stepPending&&!animating&&timer===null&&!workerJob)return;
       const wasAnimating=animating;
       paused=true;stepPending=false;pauseActions();
       if(wasAnimating)render();else renderSpectatorPlayback();
@@ -1884,22 +1950,21 @@
       const opt=x.querySelector?.('option[value="local"]');if(opt)opt.textContent=both?"Player "+(i+1)+" (local)":"You";
     }
     const remote=[a.value,b.value].includes("remote"),valid=!remote||[a.value,b.value].filter(x=>x==="local").length===1;
-    $("start-game").disabled=!valid;$("player-mode-hint").textContent=!valid?"A turn-link opponent must play against you.":both?"Local two-player · pass the device between decisions.":remote?"Exchange turn links after each turn. Open incoming links or use Import.":Object.hasOwn(bots,a.value)&&Object.hasOwn(bots,b.value)?"Spectator mode · starts paused.":"";$("player-mode-hint").hidden=!$("player-mode-hint").textContent;
+    a.disabled=b.disabled=$("swap-players").disabled=!!newGameRequest;
+    $("start-game").disabled=!valid||!!newGameRequest;$("player-mode-hint").textContent=!valid?"A turn-link opponent must play against you.":both?"Local two-player · pass the device between decisions.":remote?"Exchange turn links after each turn. Open incoming links or use Import.":Object.hasOwn(bots,a.value)&&Object.hasOwn(bots,b.value)?"Spectator mode · starts paused.":"";$("player-mode-hint").hidden=!$("player-mode-hint").textContent;
   }
   $("new-game").addEventListener("click",()=>{
     pauseSpectator();const p=watching&&watchBackup?watchBackup.players.slice():orderedPlayers();
-    $("player-1").value=p[0];$("player-2").value=p[1];updatePlayerMenus();
+    $("player-1").value=p[0];$("player-2").value=p[1];$("new-game-neural-status").textContent="";updatePlayerMenus();
     $("new-game-warning").hidden=state.phase==="gameOver";
     // Keep the mode-switch implementation, but do not expose it in New game.
     show("online-mode",false);$("online-mode").disabled=onlineBusy();
     if(online)$("online-mode").textContent=online.mode==="live"?"Continue current match via turn links":"Continue current match live";
     $("new-game-dialog").showModal();
   });
-  for(const id of ["player-1","player-2"])$(id).addEventListener("change",updatePlayerMenus);
+  for(const id of ["player-1","player-2"])$(id).addEventListener("change",()=>{$("new-game-neural-status").textContent="";updatePlayerMenus();});
   $("swap-players").addEventListener("click",()=>{const a=$("player-1"),b=$("player-2");[a.value,b.value]=[b.value,a.value];updatePlayerMenus();});
-  $("start-game").addEventListener("click",()=>{
-    const order=[$("player-1").value,$("player-2").value],c=config(order);
-    if(!Save.validPlayers(c.players))return;
+  function startConfiguredGame(order,c){
     try{localStorage.setItem(preferenceKey,JSON.stringify(order));}catch{}
     if(order.includes("remote")){newHumanGame("links",c.starter);$("new-game-dialog").close();return;}
     leaveWatch(true,false);priorWins=seriesFor(c.players,c.starter);
@@ -1907,7 +1972,24 @@
     players=c.players;viewer=0;viewerConfirmed=!localTwo();paused=true;stepPending=false;handover=false;
     resetHistory();archive=[];neuralMoves=[];replay=globalThis.HanamikojiReplay.create();state=E.newGame(Math.random,c.starter);clearSelection();
     $("new-game-dialog").close();render();schedule();
+  }
+  $("start-game").addEventListener("click",()=>{
+    if(newGameRequest)return;
+    const order=[$("player-1").value,$("player-2").value],c=config(order);
+    if(!Save.validPlayers(c.players))return;
+    if(!c.players.includes("0.6")||neuralBackend){startConfiguredGame(order,c);return;}
+    const request={};newGameRequest=request;pauseActions();updatePlayerMenus();
+    $("new-game-neural-status").textContent="Checking v0.6…";
+    prepareNeural().then(()=>{
+      if(newGameRequest!==request||!$("new-game-dialog").open){if(!$("new-game-dialog").open)schedule();return;}
+      newGameRequest=null;updatePlayerMenus();startConfiguredGame(order,c);
+    },error=>{
+      if(newGameRequest!==request||!$("new-game-dialog").open){if(!$("new-game-dialog").open)schedule();return;}
+      newGameRequest=null;updatePlayerMenus();$("new-game-neural-status").textContent="v0.6 unavailable. Retry or select another version. ("+(error.message||String(error))+")";
+    });
   });
+  $("neural-retry").addEventListener("click",()=>{if(!currentNeuralError()||replayAt)return;checkCurrentNeural();});
+  $("new-game-dialog").addEventListener("close",()=>{if(newGameRequest){newGameRequest=null;updatePlayerMenus();}});
   $("handover-dialog").addEventListener("cancel",e=>e.preventDefault());
   $("handover-continue").addEventListener("click",()=>{
     if(!handover||actor()===null)return;

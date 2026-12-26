@@ -13,6 +13,7 @@ async function main(){
   })();
   const bot=await A.create(factory,weights);
   assert.equal(typeof bot.analyze,"function","Rebuild solver.js with neural/build.sh for detailed analysis");
+  assert.equal(A.checkReady(bot),true,"Actual WASM passes gameplay preflight");
   // Check real C++ parsing, inference and concrete card IDs, including final decisions.
   const rng=S.rng(923871);let s=E.newGame(rng,0),rounds=0,decisions=0,finals=0,candidates=0;
   while(rounds<25){

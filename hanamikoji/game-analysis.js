@@ -207,7 +207,7 @@
   }
   async function browserJudge(version){
     if(version==="0.6"){
-      // Deliberately do not use gameplay's v0.5 fallback as a neural judge.
+      // Never substitute another bot for the neural judge.
       const b=await root.HanamikojiNeural.loadBrowser();
       return neuralJudge(b);
     }

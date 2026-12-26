@@ -72,21 +72,33 @@ async function main(){
   for(const invalid of ["{",JSON.stringify({...data,rank:[]}),JSON.stringify({...data,rank:data.rank.slice().reverse()}),JSON.stringify({...data,rank:[{...data.rank[0],score:1.1}]}),JSON.stringify({mode:"exact-final",rank:[{...data.rank[0],win:.8,loss:.8,worlds:4}]})]){
     assert.throws(()=>A.decodeAnalysis(v,invalid),/Invalid neural/);
   }
+  let checkedActs=0,checkedChoices=0,checkedFinals=0;
+  assert.equal(A.checkReady({decide(v){
+    if(v.used[0].length+v.used[1].length===(v.phase==="choose"?8:7))checkedFinals++;
+    if(v.phase==="choose"){checkedChoices++;return 0;}
+    checkedActs++;return E.legalMoves(v)[0];
+  }}),true);
+  assert(checkedActs>=2&&checkedChoices>=2&&checkedFinals>=1,"Preflight checks actions, responses and final solver path");
+  assert.throws(()=>A.checkReady({decide:()=>({action:0,cards:[]})}),/Action unavailable/);
   const code=fs.readFileSync(path.join(__dirname,"../bot-worker.js"),"utf8"),view={phase:"act"};
   const messages=[];let loads=0;
   const box={console:{warn(){}},HanamikojiSave:{rng:()=>()=>0},HanamikojiBotV05:{move:()=>({action:1,cards:[1]}),choose:()=>0},
     importScripts(name){if(name.includes("neural/"))loads++;},postMessage:m=>messages.push(m)};
   box.self=box;vm.createContext(box);vm.runInContext(code,box);
-  box.HanamikojiNeural={loadBrowser:async()=>({decide:()=>({action:2,cards:[2,3]})})};
+  let checks=0;
+  box.HanamikojiNeural={loadBrowser:async()=>({decide:()=>({action:2,cards:[2,3]})}),checkReady(){checks++;}};
+  await box.onmessage({data:{id:0,check:true,version:"0.6"}});
+  assert.equal(messages.at(-1).ready,true);assert.equal(checks,1);
   await box.onmessage({data:{id:1,view,seed:0,version:"0.6"}});
   assert.equal(messages.at(-1).move.action,2);assert(!messages.at(-1).fallback);
   box.HanamikojiNeural={loadBrowser:async()=>{loads++;throw Error("missing weights");}};
-  await box.onmessage({data:{id:2,view,seed:0,version:"0.6"}});
-  assert.equal(messages.at(-1).move.action,1);assert.equal(messages.at(-1).fallback,true);
+  await box.onmessage({data:{id:2,check:true,version:"0.6"}});
+  assert.match(messages.at(-1).error,/missing weights/);assert(!messages.at(-1).ready);
   await box.onmessage({data:{id:3,view,seed:0,version:"0.6"}});
-  assert.equal(loads,1,"Don't retry failed initialization each turn");assert.equal(messages.at(-1).fallback,true);
+  assert.match(messages.at(-1).error,/missing weights/);assert(!messages.at(-1).move&&!messages.at(-1).fallback);
+  assert.equal(loads,2,"Neural failure returns errors, not fallback decisions");
   await box.onmessage({data:{id:4,view,seed:0,version:"0.5"}});
-  assert(!messages.at(-1).fallback);
-  console.log("PASS:",decisions,"observation/ID conversions; file/HTTPS loading, worker success, fallback and failure caching");
+  assert.equal(messages.at(-1).move.action,1);assert(!messages.at(-1).fallback);
+  console.log("PASS:",decisions,"observation/ID conversions; file/HTTPS loading, neural preflight, worker success and explicit failure");
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

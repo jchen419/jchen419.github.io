@@ -75,6 +75,35 @@
     }:undefined;
     return Object.freeze({answer,decide:v=>decode(v,answer(v)),...(analyze?{analyze}:{})});
   }
+  // Exercise the real gameplay entry point, not merely WASM initialization.
+  // Fixed synthetic deals never consume or inspect the player's actual game.
+  function checkReady(bot){
+    const E=engine();
+    if(typeof bot?.decide!=="function")throw Error("Missing neural decision engine");
+    let seed=0x6f6b616e;
+    const rng=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+    function act(s){
+      const p=s.turn,m=bot.decide(E.view(s,p));
+      E.play(s,p,m?.action,m?.cards);
+    }
+    function choose(s){
+      const p=1-s.pending.actor;
+      E.choose(s,p,bot.decide(E.view(s,p)));
+    }
+    act(E.newGame(rng,0));
+    for(const action of [3,4]){
+      const s=E.newGame(rng,1);E.play(s,1,action,s.hands[1].slice(0,action));choose(s);
+    }
+    const late=E.newGame(rng,0);
+    // Leave the final decision to v0.6, after all earlier actions resolve.
+    for(let i=0;i<7;i++){
+      const p=late.turn,m=E.legalMoves(E.view(late,p))[0];
+      E.play(late,p,m.action,m.cards);
+      if(late.phase==="choose")E.choose(late,1-p,0);
+    }
+    act(late);if(late.phase==="choose")choose(late);
+    return true;
+  }
   function decodeWeights(base64){
     if(typeof base64!=="string"||!base64.length)throw Error("Missing neural weights");
     return Uint8Array.from(root.atob(base64),c=>c.charCodeAt(0));
@@ -99,7 +128,7 @@
   }
   let loading;
   function loadBrowser(){
-    // One initialization (including failures) per worker or page.
+    // Cache a successful initialization per worker or page; explicit retry may reset it.
     if(!loading)loading=(async()=>{
       if(typeof root.WebAssembly!=="object")throw Error("WebAssembly unavailable");
       const base=new URL("neural/",root.location.href),local=base.protocol==="file:";
@@ -117,10 +146,11 @@
       }
       await loadScript(new URL(local?"solver.js":"solver.js?v=4",base));
       return create(root.createHanamikojiNeural,weights);
-    })();
+    })().catch(error=>{loading=undefined;throw error;});
     return loading;
   }
-  const api=Object.freeze({position,decode,decodeAnalysis,create,loadBrowser,readWeightsScript});
+  function resetBrowser(){loading=undefined;}
+  const api=Object.freeze({position,decode,decodeAnalysis,create,loadBrowser,checkReady,resetBrowser,readWeightsScript});
   root.HanamikojiNeural=api;
   if(typeof module==="object"&&module.exports)module.exports=api;
 })(globalThis);
