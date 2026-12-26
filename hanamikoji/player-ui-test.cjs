@@ -1230,11 +1230,11 @@ module.exports=(async()=>{
     }
   };
   globalThis.HanamikojiLobby={create(callback){
-    const l={callback,room:null,code:null,started:false,stopped:false,advertise(room,code,occupied,count,allowed){this.room=room;this.code=room===null?null:code;this.occupied=occupied;this.count=count;this.allowSpectating=allowed;},start(){this.started=true;},stop(){this.stopped=true;}};
+    const l={callback,room:null,code:null,started:false,stopped:false,advertise(room,code,occupied,count,allowed,names){this.room=room;this.code=room===null?null:code;this.occupied=occupied;this.count=count;this.allowSpectating=allowed;this.names=names;},start(){this.started=true;},stop(){this.stopped=true;}};
     lobbies.push(l);return l;
   }};
   globalThis.HanamikojiPeer={create(meta,callbacks){
-    const c={meta,callbacks,stopped:false,count:0,watchPublishes:0,start(){callbacks.status(meta.seat===0?"Waiting for opponent…":"Connecting to host…",false,meta.seat===0?"waiting":"connecting");},stop(){this.stopped=true;},leave(){this.left=this.stopped=true;},publish(){},publishSpectators(){this.watchPublishes++;},updateSpectating(){this.spectatingUpdates=(this.spectatingUpdates??0)+1;if(!callbacks.allowSpectating()){this.count=0;callbacks.watchers(0);}},watcherCount(){return this.count;},requestRematch(){}};
+    const c={meta,callbacks,stopped:false,count:0,watchPublishes:0,start(){callbacks.status(meta.seat===0?"Waiting for opponent…":"Connecting to host…",false,meta.seat===0?"waiting":"connecting");},stop(){this.stopped=true;},leave(){this.left=this.stopped=true;},publish(){this.publishes=(this.publishes??0)+1;},publishSpectators(){this.watchPublishes++;},updateSpectating(){this.spectatingUpdates=(this.spectatingUpdates??0)+1;if(!callbacks.allowSpectating()){this.count=0;callbacks.watchers(0);}},watcherCount(){return this.count;},requestRematch(){}};
     connections.push(c);return c;
   },probe(room,callback){
     const p={room,callback,started:false,stopped:false,start(){this.started=true;},stop(){this.stopped=true;}};probes.push(p);return p;
@@ -1245,8 +1245,12 @@ module.exports=(async()=>{
   check(!$("online-toggle").hidden,"Online lobby accessible from bot and spectator boards");
   clicks("online-toggle");let lobby=lobbies.at(-1);
   check(lobby.started&&!lobby.stopped&&lobby.room===null,"Browsing connects without advertising a room");
+  const nameField=$("online-player-name");nameField.value="  Sakura   ";nameField.fire("change");
+  check(nameField.value==="Sakura"&&storage.get("hanamikoji.playerName")==="Sakura","Optional player name is normalized and saved");
   lobby.callback({ready:true,rooms:[available],participants:2,codes:{[available]:"007"}});
   check($("online-rooms").children.length===1&&$("online-rooms").children[0].textContent.includes("007")&&$("online-lobby-status").textContent.includes("2 players"),"Public room shown with short code");
+  lobby.callback({ready:true,rooms:[available],participants:2,codes:{[available]:"007"},names:{[available]:["Hana",""]}});
+  check($("online-rooms").children[0].textContent.includes("Hana"),"Named host appears in room list");
   const roomNoWatch="c".repeat(32);
   lobby.callback({ready:true,rooms:[roomNoWatch],participants:3,codes:{[roomNoWatch]:"006"},playing:{[roomNoWatch]:true},spectating:{[roomNoWatch]:false}});
   check($("online-rooms").children.length===1&&$("online-rooms").children[0].children.length===1&&$("online-rooms").children[0].textContent.includes("No spectating"),"Occupied non-spectatable room has no Watch button");
@@ -1274,6 +1278,7 @@ module.exports=(async()=>{
   $("online-dialog").close();clicks("online-toggle");lobby=lobbies.at(-1);
   clicks("online-host");let publicChannel=connections.at(-1),publicId=current().online.room;
   check(lobby.room===publicId&&!lobby.stopped&&lobby.allowSpectating===true&&publicChannel.callbacks.allowSpectating(),"Default host allows spectating and advertises when waiting");
+  check(nameField.value==="Sakura"&&lobby.names[0]==="Sakura"&&publicChannel.callbacks.playerName()==="Sakura"&&$("bottom-name").textContent==="Sakura","Saved local name is used for live board and host advertisement");
   lobby.callback({ready:true,rooms:[available,publicId],participants:3});
   check($("online-rooms").children.length===2,"Hosting keeps current room and all lobby listings together");
   const ownRow=$("online-rooms").children[0];
@@ -1291,8 +1296,16 @@ module.exports=(async()=>{
   clicks("online-toggle");
   publicChannel.callbacks.status("Connected",true,"connected");check(!$("online-dialog").open&&!lobby.stopped&&lobby.room===publicId&&lobby.occupied,"Pairing closes host dialog and changes listing to Watch");
   publicChannel.count=2;publicChannel.callbacks.watchers(2);check(lobby.count===2,"Lobby gets updated spectator count");
+  const namedHost=current(),namedHostSave=storage.get(S.key);
+  publicChannel.callbacks.receive(O.canonical(namedHost.online,namedHost.state,namedHost.archive),0,[0,0],undefined,"Ren");
+  check($("top-name").textContent==="Ren"&&eq(lobby.names,["Sakura","Ren"])&&eq(publicChannel.callbacks.playerNames(),["Sakura","Ren"])&&storage.get(S.key)===namedHostSave,"Peer name propagates to host and lobby without altering the match");
   check($("online-rooms").children[0].querySelector(".online-room-reconnect")&&$("online-rooms").children[0].querySelector(".online-room-leave"),"Paired host retains Reconnect and Leave");
   clicks("online-toggle");
+  const previousPublishes=publicChannel.publishes??0;
+  nameField.value="Yuki";nameField.fire("change");
+  check(publicChannel.publishes===previousPublishes+1&&lobby.names[0]==="Yuki"&&$("bottom-name").textContent==="Yuki"&&storage.get(S.key)===namedHostSave,"Renaming publishes metadata without a move");
+  nameField.value="";nameField.fire("change");check($("bottom-name").textContent==="You"&&lobby.names[0]==="","Clearing name restores default label");
+  nameField.value="Sakura";nameField.fire("change");
   publicChannel.callbacks.status("Waiting for opponent…",false,"waiting");check(lobbies.at(-1)===lobby&&!lobby.stopped&&lobby.room===null,"Paired room never relisted on disconnect");
   publicChannel.callbacks.status("Connected",true,"connected");check($("online-dialog").open&&lobby.occupied,"Reconnection does not close open controls and restores watch listing");
   lobby.callback({ready:true,rooms:[available,publicId],participants:3});
@@ -1341,10 +1354,11 @@ module.exports=(async()=>{
   const resolvedChannel=connections.at(-1);
   check(resolvedChannel.meta.room===available&&resolvedChannel.meta.seat===1&&privateCode.stopped&&storage.get(S.key)===oldSave,"Short invitation resolves to full game identity; match preserved until handshake");
   const guestRounds=O.canonical(host,E.newGame(S.rng(9),0),[]);
-  resolvedChannel.callbacks.receive(guestRounds,0,[0,0],"007");
+  resolvedChannel.callbacks.receive(guestRounds,0,[0,0],"007","Hana");
   check(storage.get(S.key)===oldSave&&$("online-dialog").open&&eq(resolvedChannel.callbacks.snapshot(),guestRounds),"Validated provisional snapshot is acknowledged without overwriting prior match");
   resolvedChannel.callbacks.status("Connected",true,"connected");
   check(current().online.room===available&&current().online.seat===1&&!$("online-dialog").open&&!lobby.stopped,"Only completed synchronization commits a joined game");
+  check($("top-name").textContent==="Hana"&&$("bottom-name").textContent==="Sakura","Guest sees host and local names in the correct orientation");
   clicks("online-toggle");
   check($("online-rooms").children[0].textContent.includes("007")&&$("online-rooms").children[0].children[1].textContent==="Guest","Guest displays host's short code");
   $("online-rooms").children[0].querySelector(".online-room-link").click();await Promise.resolve();
@@ -1387,7 +1401,10 @@ module.exports=(async()=>{
   probes.at(-1).callback({availability:"watch",code:"123"},null);watcher=watchConnections.at(-1);
   check(watcher.started&&connections.length===beforeWatchProbe,"Authoritative occupancy opens spectator without claiming seat");
   lobby.callback({ready:true,rooms:[watchedRoom],participants:4,codes:{[watchedRoom]:"123"},playing:{[watchedRoom]:true},spectators:{[watchedRoom]:1}});
-  watcher.callbacks.receive(watchRounds(),0,[0,0],"123");watcher.callbacks.status("Watching",true,"watching");
+  watcher.callbacks.receive(watchRounds(),0,[0,0],"123",["Aki","Mika"]);watcher.callbacks.status("Watching",true,"watching");
+  check($("bottom-name").textContent==="Aki"&&$("top-name").textContent==="Mika","Spectator displays host/guest names in seat order");
+  watcher.callbacks.receive(watchRounds(),0,[0,0],"123",["Aki","Miki"]);
+  check($("top-name").textContent==="Miki","Spectator rename updates without a move");
   check(!$("online-dialog").open&&originalGuest.stopped&&document.title==="Hanamikoji · Watching online","Watching starts only after a valid snapshot");
   check(eq(cardIds("hand"),watchState.hands[0].slice().sort((a,b)=>a-b))&&eq(cardIds("spectator-hand"),watchState.hands[1].slice().sort((a,b)=>a-b)),"Both hands visible to spectator");
   check($("hand").children.every(n=>n.tag!=="button")&&$("spectator-controls").hidden&&storage.get(S.key)===savedBeforeWatch,"Live watch is read-only and does not autosave watched game");

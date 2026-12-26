@@ -13,11 +13,11 @@ globalThis.HanamikojiLobby=(function(){
       delay=options.setTimeout||globalThis.setTimeout,clear=options.clearTimeout||globalThis.clearTimeout,
       now=options.now||Date.now,random=options.random||Math.random,
       clientId=options.clientId||(()=>ID+"-"+globalThis.HanamikojiOnline.newRoom());
-    let active=false,epoch=0,peer=null,channel=null,role=null,room=null,code=null,occupied=false,watchers=0,allowSpectating=true,deadline=null,pulse=null,retry=null,lastSeen=0;
+    let active=false,epoch=0,peer=null,channel=null,role=null,room=null,code=null,occupied=false,watchers=0,allowSpectating=true,playerNames=["",""],deadline=null,pulse=null,retry=null,lastSeen=0;
     let previous=null;
     const clients=new Map();
-    function emit(status,ready=false,rooms=[],participants=0,codes={},playing={},spectators={},spectating={}){
-      const next={status,ready,rooms,participants,codes,playing,spectators,spectating},stamp=JSON.stringify(next);
+    function emit(status,ready=false,rooms=[],participants=0,codes={},playing={},spectators={},spectating={},names={}){
+      const next={status,ready,rooms,participants,codes,playing,spectators,spectating,names},stamp=JSON.stringify(next);
       if(stamp===previous)return;previous=stamp;onChange(next);
     }
     function dispose(){
@@ -40,13 +40,13 @@ globalThis.HanamikojiLobby=(function(){
     }
     function clearDeadline(){if(deadline!==null)clear(deadline);deadline=null;}
     function snapshot(){
-      const rooms=new Set(),codes={},playing={},spectators={},spectating={};let participants=1;
-      function add(r,c,o,w,allowed){if(r!==null){rooms.add(r);if(c!==null)codes[r]=c;spectating[r]=allowed;if(o){playing[r]=true;spectators[r]=allowed?w:0;}}}
-      add(room,code,occupied,watchers,allowSpectating);
+      const rooms=new Set(),codes={},playing={},spectators={},spectating={},names={};let participants=1;
+      function add(r,c,o,w,allowed,n){if(r!==null){rooms.add(r);if(c!==null)codes[r]=c;spectating[r]=allowed;names[r]=o?n:[n[0],""];if(o){playing[r]=true;spectators[r]=allowed?w:0;}}}
+      add(room,code,occupied,watchers,allowSpectating,playerNames);
       for(const entry of clients.values())if(entry.registered){
-        participants++;add(entry.room,entry.code,entry.occupied,entry.watchers,entry.allowSpectating);
+        participants++;add(entry.room,entry.code,entry.occupied,entry.watchers,entry.allowSpectating,entry.playerNames);
       }
-      return {version,kind:"rooms",rooms:[...rooms].sort(),participants,codes,playing,spectators,spectating};
+      return {version,kind:"rooms",rooms:[...rooms].sort(),participants,codes,playing,spectators,spectating,names};
     }
     function broadcast(){
       if(role!=="coordinator")return;
@@ -55,18 +55,19 @@ globalThis.HanamikojiLobby=(function(){
         try{c.send(m);}catch{clients.delete(c);removed=true;try{c.close();}catch{}}
       }
       if(removed){broadcast();return;}
-      emit("Lobby connected",true,m.rooms,m.participants,m.codes,m.playing,m.spectators,m.spectating);
+      emit("Lobby connected",true,m.rooms,m.participants,m.codes,m.playing,m.spectators,m.spectating,m.names);
     }
     function addClient(c,tag){
       if(!current(tag)||role!=="coordinator"||c.metadata?.lobby!==version||clients.size>=128){c.close();return;}
-      const entry={registered:false,room:null,code:null,occupied:false,watchers:0,allowSpectating:true,last:now()};clients.set(c,entry);
+      const entry={registered:false,room:null,code:null,occupied:false,watchers:0,allowSpectating:true,playerNames:["",""],last:now()};clients.set(c,entry);
       const remove=()=>{if(current(tag)&&clients.delete(c))broadcast();};
       c.on("data",m=>{
         if(!current(tag)||clients.get(c)!==entry)return;
         if(!m||m.version!==version||m.kind!=="register"||!validRoom(m.room)){remove();c.close();return;}
         const nextCode=m.room===null?null:cleanCode(m.code),nextOccupied=m.room!==null&&m.occupied===true,nextAllow=m.room===null||m.allowSpectating!==false,nextWatchers=nextOccupied&&nextAllow?cleanWatchers(m.watchers):0;
-        const changed=!entry.registered||entry.room!==m.room||entry.code!==nextCode||entry.occupied!==nextOccupied||entry.watchers!==nextWatchers||entry.allowSpectating!==nextAllow;
-        entry.registered=true;entry.room=m.room;entry.code=nextCode;entry.occupied=nextOccupied;entry.watchers=nextWatchers;entry.allowSpectating=nextAllow;entry.last=now();
+        const nextNames=globalThis.HanamikojiOnline.cleanNames(m.playerNames);if(!nextOccupied)nextNames[1]="";
+        const changed=!entry.registered||entry.room!==m.room||entry.code!==nextCode||entry.occupied!==nextOccupied||entry.watchers!==nextWatchers||entry.allowSpectating!==nextAllow||nextNames.some((n,i)=>n!==entry.playerNames[i]);
+        entry.registered=true;entry.room=m.room;entry.code=nextCode;entry.occupied=nextOccupied;entry.watchers=nextWatchers;entry.allowSpectating=nextAllow;entry.playerNames=nextNames;entry.last=now();
         if(changed)broadcast();
         else try{c.send(snapshot());}catch{remove();c.close();}
       });
@@ -74,7 +75,7 @@ globalThis.HanamikojiLobby=(function(){
     }
     function announce(tag){
       if(!current(tag)||!channel?.open)return;
-      try{channel.send({version,kind:"register",room,code,occupied,watchers,allowSpectating});}catch{again(tag);}
+      try{channel.send({version,kind:"register",room,code,occupied,watchers,allowSpectating,playerNames});}catch{again(tag);}
     }
     function tick(tag){
       if(!current(tag))return;
@@ -97,9 +98,9 @@ globalThis.HanamikojiLobby=(function(){
         if(!current(tag)||channel!==c)return;
         if(!m||m.version!==version||m.kind!=="rooms"||!Array.isArray(m.rooms)||m.rooms.length>129||
           !m.rooms.every(r=>r!==null&&validRoom(r))||!Number.isInteger(m.participants)||m.participants<1||m.participants>129){again(tag);return;}
-        const codes={},playing={},spectators={},spectating={};
-        for(const r of m.rooms){const c=cleanCode(m.codes?.[r]);if(c!==null)codes[r]=c;spectating[r]=m.spectating?.[r]!==false;if(m.playing?.[r]===true){playing[r]=true;spectators[r]=spectating[r]?cleanWatchers(m.spectators?.[r]):0;}}
-        lastSeen=now();clearDeadline();emit("Lobby connected",true,[...new Set(m.rooms)].sort(),m.participants,codes,playing,spectators,spectating);
+        const codes={},playing={},spectators={},spectating={},names={};
+        for(const r of m.rooms){const c=cleanCode(m.codes?.[r]);if(c!==null)codes[r]=c;spectating[r]=m.spectating?.[r]!==false;names[r]=globalThis.HanamikojiOnline.cleanNames(m.names?.[r]);if(m.playing?.[r]!==true)names[r][1]="";if(m.playing?.[r]===true){playing[r]=true;spectators[r]=spectating[r]?cleanWatchers(m.spectators?.[r]):0;}}
+        lastSeen=now();clearDeadline();emit("Lobby connected",true,[...new Set(m.rooms)].sort(),m.participants,codes,playing,spectators,spectating,names);
       });
       c.on("close",()=>again(tag));c.on("error",()=>again(tag));
       pulse=delay(()=>tick(tag),interval);
@@ -128,11 +129,12 @@ globalThis.HanamikojiLobby=(function(){
     }
     function start(){if(!active){active=true;previous=null;attempt(true);}}
     function stop(){active=false;dispose();previous=null;}
-    function advertise(next,nextCode=null,nextOccupied=false,nextWatchers=0,nextAllow=true){
+    function advertise(next,nextCode=null,nextOccupied=false,nextWatchers=0,nextAllow=true,names=null){
       if(!validRoom(next))throw Error("Invalid lobby room.");
       nextCode=next===null?null:cleanCode(nextCode);nextOccupied=next!==null&&nextOccupied===true;nextAllow=next===null||nextAllow!==false;nextWatchers=nextOccupied&&nextAllow?cleanWatchers(nextWatchers):0;
-      if(room===next&&code===nextCode&&occupied===nextOccupied&&watchers===nextWatchers&&allowSpectating===nextAllow)return;
-      room=next;code=nextCode;occupied=nextOccupied;watchers=nextWatchers;allowSpectating=nextAllow;
+      const nextNames=next===null?["",""]:globalThis.HanamikojiOnline.cleanNames(names);if(!nextOccupied)nextNames[1]="";
+      if(room===next&&code===nextCode&&occupied===nextOccupied&&watchers===nextWatchers&&allowSpectating===nextAllow&&nextNames.every((n,i)=>n===playerNames[i]))return;
+      room=next;code=nextCode;occupied=nextOccupied;watchers=nextWatchers;allowSpectating=nextAllow;playerNames=nextNames;
       if(role==="coordinator")broadcast();else if(role==="client")announce(epoch);
     }
     return Object.freeze({start,stop,advertise});

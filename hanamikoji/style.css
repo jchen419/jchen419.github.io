@@ -311,6 +311,14 @@ html,body{overflow-x:hidden;overflow-y:auto}
 
 /* Online rooms and invitation controls. */
 #online-dialog{width:min(470px,calc(100% - 24px))}
+.online-name{display:flex;align-items:center;gap:10px;margin:0 0 12px;font-size:.85rem}
+.online-name label{flex:none;font-weight:650}
+#online-player-name{flex:1;min-width:0;width:100%;font:inherit;font-size:1rem;color:var(--ink);background:#24344b;border:1px solid #697b94;border-radius:6px;padding:6px 8px}
+#online-player-name:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.player-id{min-width:0;max-width:100%}
+.player-name-score{min-width:0;max-width:100%}
+.player-name-score .match-score{flex:none}
+.player-name-score .player-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .top-actions{flex-wrap:wrap;min-width:0}
 .online-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:9px 0}
 #online-connection{font-weight:750;color:var(--accent)}

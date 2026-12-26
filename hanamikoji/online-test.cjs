@@ -132,14 +132,15 @@ async function connectionTests(){
   }
   let hostState=base,guestState=null,hs="",gs="",hostReceived=0,guestReceived=0,hostGeneration=0,guestGeneration=0,hostSeries=[0,0],guestSeries=[0,0],rematches=0;
   let hostConsent=false,guestConsent=false,hostSawConsent=false,guestSawConsent=false,hostCode="042",guestCode,watchCount=0;
-  const acceptHost=(r,g,series)=>{hostReceived++;if(O.compare(hostState,r,{generation:hostGeneration,series:hostSeries},{generation:g,series})>0){hostState=r;hostGeneration=g;hostSeries=series;A.publishSpectators();}};
-  const acceptGuest=(r,g,series,code)=>{if(code!==undefined)guestCode=code;guestReceived++;if(!guestState||O.compare(guestState,r,{generation:guestGeneration,series:guestSeries},{generation:g,series})>0){guestState=r;if(g!==guestGeneration){guestConsent=false;guestSawConsent=false;}guestGeneration=g;guestSeries=series;}};
+  let hostName="Hana",guestName="  Ren  ",knownHost="",knownGuest="";
+  const acceptHost=(r,g,series,code,name)=>{const renamed=name!==undefined&&name!==knownGuest;if(name!==undefined)knownGuest=name;if(renamed)A.publishSpectators();hostReceived++;if(O.compare(hostState,r,{generation:hostGeneration,series:hostSeries},{generation:g,series})>0){hostState=r;hostGeneration=g;hostSeries=series;A.publishSpectators();}};
+  const acceptGuest=(r,g,series,code,name)=>{if(name!==undefined)knownHost=name;if(code!==undefined)guestCode=code;guestReceived++;if(!guestState||O.compare(guestState,r,{generation:guestGeneration,series:guestSeries},{generation:g,series})>0){guestState=r;if(g!==guestGeneration){guestConsent=false;guestSawConsent=false;}guestGeneration=g;guestSeries=series;}};
   let allowWatching=true;
-  const A=P.create(host,{allowSpectating:()=>allowWatching,watchers:n=>watchCount=n,roomCode:()=>hostCode,snapshot:()=>hostState,generation:()=>hostGeneration,series:()=>hostSeries,rematchRequested:()=>hostConsent,receive:acceptHost,rematch:(g,yes)=>{
+  const A=P.create(host,{playerName:()=>hostName,playerNames:()=>[hostName,knownGuest],allowSpectating:()=>allowWatching,watchers:n=>watchCount=n,roomCode:()=>hostCode,snapshot:()=>hostState,generation:()=>hostGeneration,series:()=>hostSeries,rematchRequested:()=>hostConsent,receive:acceptHost,rematch:(g,yes)=>{
     if(g!==hostGeneration)return;hostSawConsent=yes;
     if(hostConsent&&yes){hostGeneration++;hostSeries=[0,hostSeries[1]+1];hostState=O.canonical(host,E.newGame(rng,0),[]);hostConsent=hostSawConsent=false;rematches++;A.publish();}
   },status:(s,ready)=>{hs=s;if(!ready)hostSawConsent=false;}},opts);
-  const guestCallbacks={snapshot:()=>guestState,generation:()=>guestGeneration,series:()=>guestSeries,rematchRequested:()=>guestConsent,receive:acceptGuest,rematch:(g,yes)=>{if(g===guestGeneration)guestSawConsent=yes;},status:(s,ready)=>{gs=s;if(!ready)guestSawConsent=false;}};
+  const guestCallbacks={playerName:()=>guestName,snapshot:()=>guestState,generation:()=>guestGeneration,series:()=>guestSeries,rematchRequested:()=>guestConsent,receive:acceptGuest,rematch:(g,yes)=>{if(g===guestGeneration)guestSawConsent=yes;},status:(s,ready)=>{gs=s;if(!ready)guestSawConsent=false;}};
   const B=P.create(guest,guestCallbacks,opts);
   await A.start();await flush();check(!A.ready()&&hs.includes("Waiting"),"Host waits");
   check((await probeRoom()).availability==="join","Waiting host confirms availability directly");
@@ -154,6 +155,8 @@ async function connectionTests(){
   drop=()=>false;A.publish();await flush();
   check(A.ready()&&B.ready()&&eq(hostState,guestState)&&hs==="Connected"&&gs==="Connected"&&guestCode==="042","Acknowledged join handshake includes room code");
   check((await probeRoom()).availability==="watch","Occupied room confirms spectator route without lobby discovery");
+  check(knownHost==="Hana"&&knownGuest==="Ren","Both player names travel with the acknowledged snapshot");
+  check(O.cleanName(" \u202eA\n  B ")==="A B"&&Array.from(O.cleanName("x".repeat(50))).length===24&&O.cleanName({})==="","Name normalization removes controls and bounds metadata");
   allowWatching=false;
   check((await probeRoom()).availability==="occupied","Host probe refuses spectating when disabled");
   let refused="",refusedReady=false,refusedSnapshots=0;
@@ -163,12 +166,17 @@ async function connectionTests(){
   check(!peers.has("hanamikoji-watch-refused"),"Rejected viewer releases its peer without retry");
   refusedViewer.stop();allowWatching=true;
   hostCode="007";A.publish();await flush();check(guestCode==="007"&&eq(hostState,guestState),"Room code changes without a game move");
-  let watched=null,wg=-1,ws=null,wcode=null,watchReady=false;
+  let watched=null,wg=-1,ws=null,wcode=null,watchReady=false,watchedNames=null;
   const watchOpts={...opts,clientId:()=>"hanamikoji-watch-test"};
   let watchStatus="";
-  let W=P.watch(room,{receive:(r,g,s,code)=>{watched=r;wg=g;ws=s;wcode=code;},status:(s,ready)=>{watchStatus=s;watchReady=ready;}},watchOpts);
+  let W=P.watch(room,{receive:(r,g,s,code,names)=>{watched=r;wg=g;ws=s;wcode=code;watchedNames=names;},status:(s,ready)=>{watchStatus=s;watchReady=ready;}},watchOpts);
   await W.start();await flush();
   check(watchReady&&watchCount===1&&A.watcherCount()===1&&eq(watched,hostState)&&wcode==="007","Read-only spectator connects to host without using player seat");
+  check(eq(watchedNames,["Hana","Ren"]),"Spectator receives both names in host order");
+  const unchangedGame=hostState;hostName="Mika";A.publish();await flush();
+  check(knownHost==="Mika"&&eq(watchedNames,["Mika","Ren"])&&eq(hostState,unchangedGame),"Host rename reaches guest and spectator without a move");
+  guestName="";B.publish();await flush();
+  check(knownGuest===""&&eq(watchedNames,["Mika",""])&&A.ready()&&B.ready(),"Guest can clear name without disconnecting");
   const previouslyWatched=watched;
   allowWatching=false;A.updateSpectating();
   hostState=O.canonical(host,b,[]);A.publish();await flush();

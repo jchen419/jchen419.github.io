@@ -490,3 +490,8 @@ Remember the last known short room code when leaving a paired game, and display 
 ## App v3.8.2
 
 Replace the hosting checkbox with a host-only eye toggle beside Reconnect and Copy invitation link. New rooms allow spectating by default; the setting can be changed while waiting or playing, is persisted per room, and is propagated immediately to the lobby. Turning it off ends all active and pending watch channels without disturbing the player channel; former viewers retain only the last received position until leaving. Re-enabling permits new watch connections. No wire-format changes.
+
+
+## App v3.8.3
+
+Add an optional player name above Rooms in Lobby. Save the name locally, normalize it to at most 24 characters, and transmit it as display-only metadata to live opponents and spectators. Room rows list named hosts and paired players; board headings use the supplied names while instructions and history retain the existing role labels. Name changes are published without a game move. Recent opponent names are cached separately for reload/offline review. Empty names retain the existing role labels. Existing room IDs, game codes, saves and protocol versions are unchanged; older peers/coordinators may omit name metadata.

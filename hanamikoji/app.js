@@ -39,6 +39,33 @@
     try{localStorage.setItem(spectatingKey,JSON.stringify([...noSpectatingRooms]));}catch{}
   }
   const roomSeat=m=>m?m.room+":"+m.seat:null;
+  const playerNameKey="hanamikoji.playerName",opponentNamesKey="hanamikoji.opponentNames";
+  let playerName="";
+  const opponentNames=new Map();
+  try{
+    playerName=Online.cleanName(localStorage.getItem(playerNameKey));
+    const entries=JSON.parse(localStorage.getItem(opponentNamesKey));
+    if(Array.isArray(entries))for(const pair of entries.slice(-16))if(Array.isArray(pair)&&/^[0-9a-f]{32}:[01]$/.test(pair[0]))opponentNames.set(pair[0],Online.cleanName(pair[1]));
+  }catch{}
+  const opponentName=(meta=online)=>opponentNames.get(roomSeat(meta))??"";
+  function rememberOpponentName(meta,value){
+    if(value===undefined)return false;
+    const name=Online.cleanName(value),id=roomSeat(meta);
+    if(!id||opponentName(meta)===name)return false;
+    opponentNames.delete(id);opponentNames.set(id,name);
+    while(opponentNames.size>16)opponentNames.delete(opponentNames.keys().next().value);
+    try{localStorage.setItem(opponentNamesKey,JSON.stringify([...opponentNames]));}catch{}
+    return true;
+  }
+  function canonicalNames(meta=online){
+    if(!meta)return ["",""];
+    return meta.seat===0?[playerName,opponentName(meta)]:[opponentName(meta),playerName];
+  }
+  function roomNameSummary(value,paired){
+    const [host,guest]=Online.cleanNames(value);
+    if(!paired)return host;
+    return host||guest?(host||"Host")+" vs. "+(guest||"Guest"):"";
+  }
   const roomLeft=()=>online?.mode==="live"&&leftRoom===roomSeat(online);
   const liveRoom=()=>online?.mode==="live"&&!roomLeft();
   function setRoomLeft(meta,left){
@@ -217,6 +244,7 @@
   function paint(node,index){node.style.setProperty("--suit",palette[index]);node.style.setProperty("--art-position",(index*100/6)+"%");}
   const seatName=p=>localTwo()||spectator()?"Player "+playerNumber(p):p===0?"You":"Opponent";
   const name=p=>seatName(p^viewer);
+  const boardName=p=>{const seat=p^viewer;return (watching?watching.playerNames?.[seat]:online?.mode==="live"?(seat===0?playerName:opponentName()):"")||name(p);};
   const names=()=>[name(0),name(1)];
   function el(tag,cls,txt){const node=document.createElement(tag);if(cls)node.className=cls;if(txt!==undefined)node.textContent=txt;return node;}
   function card(id,opts={}){
@@ -317,7 +345,8 @@
     // remain available until the scoring animation reaches its reveal.
     setPhase($("board-panel"),v.phase);
     setTitle(document,"Hanamikoji · "+(watching?"Watching online":roomLeft()?"Offline review":online?(online.mode==="live"?"Online (live)":"Online (turn links)"):localTwo()?"Local 2-player":spectator()?"v"+players[0]+" vs. v"+players[1]:"Bot v"+players[1]));
-    setText($("bottom-name"),name(0));setText($("top-name"),name(1));
+    setText($("bottom-name"),boardName(0));setTitle($("bottom-name"),boardName(0));
+    setText($("top-name"),boardName(1));setTitle($("top-name"),boardName(1));
     const provenance=neuralSummary();
     setText($("bot-version"),isBot(1^viewer)?"· v"+shownBotVersion(1^viewer,provenance):online||watching?"· Human":"");
     setTitle($("bot-version"),botVersionTitle(1^viewer,provenance));
@@ -1363,6 +1392,8 @@
     const rooms=(view?.rooms??[]).filter(room=>room!==own&&room!==withdrawnRoom);
     const labels=rooms.map(room=>cleanCode(view?.codes?.[room])??room.slice(0,6));
     const playing=rooms.map(room=>view?.playing?.[room]===true),watchable=rooms.map(room=>view?.spectating?.[room]!==false),counts=rooms.map((room,i)=>watchable[i]?view?.spectators?.[room]??0:0);
+    const roomNames=rooms.map((room,i)=>roomNameSummary(view?.names?.[room],playing[i]));
+    const ownNames=own===null?"":roomNameSummary(watching?watching.playerNames:canonicalNames(),watching?true:online.seat===1||awaitingHost!==own);
     const ownCount=own===null?0:online?.seat===0?transport?.watcherCount?.()??0:view?.spectators?.[own]??0;
     const ownCode=own===null?null:(watching?watching.code:online.seat===0?roomCode:guestRoomCode)??cleanCode(view?.codes?.[own]);
     const ownRole=own===null?"":watching?"Watching":online.seat===0?"Host":"Guest";
@@ -1371,11 +1402,11 @@
     const ownStatus=own===null?"":(watching?(watching.ready?occupied:watching.status||"Connecting…"):joining?"Previous match":networkReady?occupied:connectionText())+(ownWatchable||ownRole==="Host"?"":" · No spectating");
     const status=view?.ready?view.participants+" "+(view.participants===1?"player":"players")+" in lobby"+(!rooms.length&&own===null?" · No rooms":""):view?.status??"Lobby unavailable. You can still use an invitation.";
     if($("online-lobby-status").textContent!==status)$("online-lobby-status").textContent=status;
-    renderChildren($("online-rooms"),[onlineBusy(),own,ownCode,ownRole,ownStatus,ownWatchable,...rooms,...labels,...playing,...watchable,...counts],()=>{
+    renderChildren($("online-rooms"),[onlineBusy(),own,ownCode,ownRole,ownStatus,ownWatchable,ownNames,...rooms,...labels,...playing,...watchable,...counts,...roomNames],()=>{
       const rows=[];
       if(own!==null){
         const row=el("div","online-room own-room");
-        row.append(el("span","","Room"+(ownCode!==null?" "+ownCode:"")+" · "+ownStatus),el("span","online-room-role",ownRole));
+        row.append(el("span","","Room"+(ownCode!==null?" "+ownCode:"")+(ownNames?" · "+ownNames:"")+" · "+ownStatus),el("span","online-room-role",ownRole));
         if(!watching){
           const reconnect=el("button","secondary online-room-reconnect","↻");reconnect.type="button";
           reconnect.title="Reconnect";reconnect.setAttribute("aria-label","Reconnect");reconnect.disabled=onlineBusy();
@@ -1410,7 +1441,7 @@
       for(const [i,room] of rooms.entries()){
         const action=playing[i]?(watchable[i]?"Watch":null):"Join";
         const status=(playing[i]?"2/2 players"+(counts[i]?" · "+counts[i]+" watching":""):"Waiting for opponent")+(watchable[i]?"":" · No spectating");
-        const row=el("div","online-room"),label=el("span","","Room "+labels[i]+" · "+status);
+        const row=el("div","online-room"),label=el("span","","Room "+labels[i]+(roomNames[i]?" · "+roomNames[i]:"")+" · "+status);
         row.append(label);
         if(action){
           const button=el("button","secondary",action);button.type="button";button.disabled=onlineBusy();
@@ -1430,9 +1461,9 @@
     const occupied=advertised!==null&&networkReady,count=occupied?(transport?.watcherCount?.()??0):0;
     if(lobbyEntered&&!lobbySuspended&&!lobby&&globalThis.HanamikojiLobby){
       const next=globalThis.HanamikojiLobby.create(view=>{if(lobby===next){lobbyView=view;if(view.ready&&withdrawnRoom&&!view.rooms.includes(withdrawnRoom))withdrawnRoom=null;paintLobby();}});
-      lobby=next;lobby.advertise(advertised,roomCode,occupied,count,allowsSpectating(advertised));lobby.start();
+      lobby=next;lobby.advertise(advertised,roomCode,occupied,count,allowsSpectating(advertised),advertised?canonicalNames():["",""]);lobby.start();
     }
-    lobby?.advertise(advertised,roomCode,occupied,count,allowsSpectating(advertised));
+    lobby?.advertise(advertised,roomCode,occupied,count,allowsSpectating(advertised),advertised?canonicalNames():["",""]);
     paintLobby();
   }
   function renderOnline(){
@@ -1442,7 +1473,15 @@
     $("online-host").disabled=busy;$("online-starter").disabled=busy;
     syncLobby();
   }
+  function commitPlayerName(){
+    const field=$("online-player-name"),next=Online.cleanName(field.value);
+    field.value=next;if(next===playerName)return;
+    playerName=next;try{localStorage.setItem(playerNameKey,next);}catch{}
+    if(liveRoom()||joining)transport?.publish();
+    syncLobby();render();
+  }
   function openOnline(){
+    $("online-player-name").value=playerName;
     $("online-starter").value=String(hostStarter);
     $("online-message").textContent="";
     pauseSpectator();const d=$("online-dialog");if(!d.open)d.showModal();
@@ -1529,11 +1568,13 @@
       pending:()=>joining?.room===meta.room,
       paired:()=>meta.seat===0&&awaitingHost!==meta.room,
       allowSpectating:()=>allowsSpectating(meta.room),
+      playerName:()=>playerName,
+      playerNames:()=>canonicalNames(meta),
       snapshot:()=>joining?.room===meta.room?(joining.provisional?Online.canonical(joining.provisional.online,joining.provisional.state,joining.provisional.archive):null):online&&online.room===meta.room&&online.seat===meta.seat?Online.canonical(online,state,archive):null,
       generation:()=>joining?.room===meta.room?Online.generation(joining.provisional?.online):online&&online.room===meta.room?Online.generation(online):0,
       series:()=>joining?.room===meta.room?Save.seriesScore(joining.provisional?.online?.series):online&&online.room===meta.room?Save.seriesScore(online.series):[0,0],
       rematchRequested:()=>!!(online&&online.room===meta.room&&online.seat===meta.seat&&state.phase==="gameOver"&&rematchPending===Online.generation(online)),
-      receive:(rounds,generation=0,series=[0,0],code)=>{
+      receive:(rounds,generation=0,series=[0,0],code,remoteName)=>{
         if(transport!==channel)return;
         const r=Online.fromCanonical({...meta,generation,series},rounds),canonical=Online.canonical(r.online,r.state,r.archive);
         if(joining){
@@ -1541,10 +1582,13 @@
           const previous=joining.provisional;
           if(!previous||Online.compare(Online.canonical(previous.online,previous.state,previous.archive),canonical,previous.online,r.online)>0)joining.provisional=r;
           if(code!==undefined)joining.code=code;
+          if(remoteName!==undefined)joining.remoteName=remoteName;
           return;
         }
         if(!online||online.room!==meta.room||online.seat!==meta.seat)throw Error("Wrong game.");
         const order=Online.compare(Online.canonical(online,state,archive),canonical,online,r.online);
+        const renamed=rememberOpponentName(meta,remoteName);
+        if(renamed){syncLobby();if(order===0){render();channel.publishSpectators?.();}}
         if(order>0&&Online.generation(r.online)>Online.generation(online)){
           pauseActions();installMatch(r);if(meta.seat===1&&code!==undefined)rememberGuestCode(code);clearLink();render();channel.publishSpectators?.();schedule();return;
         }
@@ -1581,10 +1625,10 @@
           return;
         }
         if(ready&&joining){
-          const r=joining.provisional,hint=joining.code;
+          const r=joining.provisional,hint=joining.code,remoteName=joining.remoteName;
           if(!r)throw Error("Missing synchronized game.");
           setRoomLeft(r.online,false);markOpponentLeft(r.online,false);
-          installMatch(r);joining=null;rememberGuestCode(hint??null);clearLink();
+          installMatch(r);joining=null;rememberGuestCode(hint??null);rememberOpponentName(r.online,remoteName);clearLink();
           $("online-message").textContent="";
           if($("online-dialog").open)$("online-dialog").close();
         }
@@ -1625,14 +1669,15 @@
   function startWatch(room,code=null){
     if(onlineBusy()||watching?.room===room||online?.room===room)return;
     if(!globalThis.HanamikojiPeer?.watch){$("online-message").textContent="Watching is unavailable in this version.";return;}
-    const entry={room,code:cleanCode(code),status:"Connecting to room…",ready:false,task:null,rounds:null,meta:null};
+    const entry={room,code:cleanCode(code),status:"Connecting to room…",ready:false,task:null,rounds:null,meta:null,playerNames:["",""]};
     entry.task=globalThis.HanamikojiPeer.watch(room,{
-      receive:(rounds,generation,series,code)=>{
+      receive:(rounds,generation,series,code,playerNames)=>{
         if(watchPending!==entry&&watching!==entry)return;
         const meta={room,seat:0,mode:"live",generation,series},r=Online.fromCanonical(meta,rounds);
         const order=entry.meta?Online.compare(entry.rounds,rounds,entry.meta,meta):1;
         if(order<0)return;
         entry.code=cleanCode(code);
+        const nextNames=playerNames===undefined?entry.playerNames:Online.cleanNames(playerNames),renamed=nextNames.some((n,i)=>n!==entry.playerNames[i]);entry.playerNames=nextNames;
         if(watchPending===entry){
           if(!watching){
             persist();
@@ -1645,7 +1690,7 @@
         }
         const newer=entry.meta.generation!==generation;
         entry.meta=meta;entry.rounds=rounds;
-        if(order===0){renderOnline();return;}
+        if(order===0){renderOnline();if(renamed)render();return;}
         if(newer){
           pauseActions();installMatch({...r,online:null,players:["local","local"],series});render();return;
         }
@@ -1736,7 +1781,7 @@
     if(mode==="live")startTransport(online);else{render();schedule();}
   }
   function hostOnline(){
-    if(onlineBusy())return;
+    if(onlineBusy())return;commitPlayerName();
     hostStarter=$("online-starter").value==="1"?1:0;
     $("online-message").textContent="";
     newHumanGame("live",hostStarter);
@@ -1785,6 +1830,8 @@
     joining={room,seat:1,mode:"live",code};$("online-message").textContent="Your current game is kept until the host connects.";
     startTransport(joining);
   }
+  $("online-player-name").addEventListener("change",commitPlayerName);
+  $("online-player-name").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();commitPlayerName();}});
   $("online-toggle").addEventListener("click",()=>openOnline());
   $("online-host").addEventListener("click",hostOnline);
   $("turn-link-send").addEventListener("click",copyTurnLink);
@@ -1799,7 +1846,7 @@
     }
   });
   $("online-dialog").addEventListener("close",()=>{
-    cancelCodeLookup();cancelRoomProbe();cancelPendingWatch();if(!joining){renderOnline();syncHandover();schedule();return;}
+    commitPlayerName();cancelCodeLookup();cancelRoomProbe();cancelPendingWatch();if(!joining){renderOnline();syncHandover();schedule();return;}
     joining=null;stopTransport();networkStatus="";
     if(liveRoom()&&!opponentLeft()&&state.phase!=="gameOver")startTransport(online);else{render();schedule();}
   });

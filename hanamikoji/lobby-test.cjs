@@ -1,5 +1,5 @@
 "use strict";
-require("./online-lobby.js");
+require("./online-game.js");require("./online-lobby.js");
 const L=globalThis.HanamikojiLobby,check=(ok,msg)=>{if(!ok)throw Error(msg);};
 const messages=[],timers=new Map(),peers=new Map();let clock=0,seq=0,ids=0;
 const later=f=>messages.push(f);
@@ -53,12 +53,13 @@ function client(){
 const a="a".repeat(32),b="b".repeat(32),fixed="hanamikoji-jchen419-lobby-v3";
 async function run(){
   const A=client(),B=client(),C=client();
-  A.lobby.start();B.lobby.advertise(a,"042");B.lobby.start();await flush();
+  A.lobby.start();B.lobby.advertise(a,"042",false,0,true,["  Hana  ","Ignored"]);B.lobby.start();await flush();
   check(A.view.ready&&B.view.ready&&A.view.participants===2&&B.view.participants===2,"Simultaneous visitors elect one coordinator");
-  check(A.view.rooms.join()===a&&B.view.rooms.join()===a,"Waiting room visible to both visitors");
+  check(A.view.rooms.join()===a&&B.view.rooms.join()===a&&A.view.names[a][0]==="Hana"&&A.view.names[a][1]==="","Waiting room includes only normalized host name");
   C.lobby.start();await flush();check(C.view.rooms.join()===a&&C.view.participants===3&&C.view.codes[a]==="042","New visitor discovers room and short code");
   B.lobby.advertise(a,"007");await flush();check(A.view.codes[a]==="007"&&C.view.codes[a]==="007","Alias changes propagate without changing room ID");
-  B.lobby.advertise(a,"007",true,2);await flush();check(A.view.rooms.join()===a&&C.view.playing[a]===true&&C.view.spectators[a]===2,"Paired room remains listed with spectator count");
+  B.lobby.advertise(a,"007",true,2,true,["Hana","Ren"]);await flush();check(A.view.rooms.join()===a&&C.view.playing[a]===true&&C.view.spectators[a]===2&&C.view.names[a].join() ==="Hana,Ren","Paired room remains listed with names and spectator count");
+  B.lobby.advertise(a,"007",true,2,true,["Mika","Ren"]);await flush();check(C.view.names[a].join()==="Mika,Ren","Name-only changes broadcast to other lobby clients");
   B.lobby.advertise(a,"007",true,2,false);await flush();check(A.view.playing[a]===true&&C.view.spectating[a]===false&&C.view.spectators[a]===0,"Occupied room remains listed but disallows spectators");
   B.lobby.advertise(a,"007",false,0,false);await flush();check(A.view.playing[a]!==true&&A.view.spectating[a]===false,"Waiting room propagates its spectator preference");
   B.lobby.advertise(null);await flush();check(!A.view.rooms.length&&!C.view.rooms.length,"Departing room withdrawn");

@@ -40,7 +40,7 @@ globalThis.HanamikojiPeer=(function(){
     function watchPacket(kind,extra={}){return {watchProtocol,room:meta.room,kind,...extra};}
     function snapshot(){
       const rounds=callbacks.snapshot();
-      return {generation:callbacks.generation?.()??0,series:callbacks.series?.()??[0,0],rounds,rematch:rounds!==null&&callbacks.rematchRequested?.()===true,...(meta.seat===0?{roomCode:callbacks.roomCode?.()??null}:{})};
+      return {generation:callbacks.generation?.()??0,series:callbacks.series?.()??[0,0],rounds,playerName:globalThis.HanamikojiOnline.cleanName(callbacks.playerName?.()),rematch:rounds!==null&&callbacks.rematchRequested?.()===true,...(meta.seat===0?{roomCode:callbacks.roomCode?.()??null}:{})};
     }
     function countWatchers(){return [...watchers.values()].filter(w=>w.confirmed&&!w.ending).length;}
     function watchersChanged(){callbacks.watchers?.(countWatchers());}
@@ -54,7 +54,7 @@ globalThis.HanamikojiPeer=(function(){
     }
     function publishSpectators(){
       if(meta.seat!==0||!ready||!allowsSpectating()||!watchers.size)return;
-      let message;try{const data=snapshot();if(!data.rounds)return;message=watchPacket("snapshot",data);}catch{return;}
+      let message;try{const data=snapshot();if(!data.rounds)return;message=watchPacket("snapshot",{...data,playerNames:globalThis.HanamikojiOnline.cleanNames(callbacks.playerNames?.())});}catch{return;}
       for(const [c,w] of [...watchers])if(c.open&&!w.ending)try{c.send(message);}catch{removeWatcher(c);}
     }
     function attachWatcher(c,tag){
@@ -235,7 +235,7 @@ globalThis.HanamikojiPeer=(function(){
             sendSnapshot(false);return;
           }
           if(!Array.isArray(m.rounds)||!m.rounds.length)throw Error("Invalid multiplayer state.");
-          callbacks.receive(m.rounds,m.generation,m.series,meta.seat===1?cleanCode(m.roomCode):undefined);
+          callbacks.receive(m.rounds,m.generation,m.series,meta.seat===1?cleanCode(m.roomCode):undefined,Object.hasOwn(m,"playerName")?globalThis.HanamikojiOnline.cleanName(m.playerName):undefined);
           if(!current(tag)||channel!==c||leaving)return;
           if(ready){
             // The other seat may still be waiting on a newer synchronization
@@ -368,7 +368,7 @@ globalThis.HanamikojiPeer=(function(){
                 if(m.kind==="left"){try{c.send({watchProtocol,room,kind:"left-ack"});}catch{}closed=true;dispose();report("left","Room ended");return;}
                 if(m.kind==="heartbeat"){if(ready)arm(tag);return;}
                 if(m.kind!=="snapshot"||!validVersion(m)||!Array.isArray(m.rounds)||!m.rounds.length)throw Error("Invalid spectator snapshot.");
-                callbacks.receive(m.rounds,m.generation,m.series,cleanCode(m.roomCode));
+                callbacks.receive(m.rounds,m.generation,m.series,cleanCode(m.roomCode),Object.hasOwn(m,"playerNames")?globalThis.HanamikojiOnline.cleanNames(m.playerNames):undefined);
                 if(closed||tag!==epoch)return;
                 c.send({watchProtocol,room,kind:"ack"});
                 if(!ready){ready=true;clear(deadline);deadline=null;pulse=delay(()=>tick(tag),heartbeat);report("watching");}
