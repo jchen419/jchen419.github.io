@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
-<link rel="stylesheet" href="style.css?v=3.7.1">
+<link rel="stylesheet" href="style.css?v=3.7.2">
 <script defer src="engine.js?v=2.0.0"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -29,13 +29,13 @@
 <script defer src="minimax.js?v=3"></script>
 <script defer src="move-display.js?v=3.5.6"></script>
 <script defer src="analysis-panel.js?v=3.5.11"></script>
-<script defer src="app.js?v=3.7.1"></script>
+<script defer src="app.js?v=3.7.2"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v3.7.1">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v3.7.2">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="online-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="online-dialog">Lobby</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -48,7 +48,7 @@
     <option value="0.4">Information-set · v0.4</option>
     <option value="0.5">Adaptive search · v0.5</option>
     <option value="0.6">Neural · v0.6</option>
-    <option value="remote">Online opponent</option></select>
+    <option value="remote">Turn-link opponent</option></select>
   <div class="swap-row"><button id="swap-players" class="secondary" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" ><path d="M8 4v16m-4-4 4 4 4-4M16 20V4m-4 4 4-4 4 4"/></svg> Swap players</button></div>
   <label for="player-2">Player 2</label>
   <select id="player-2"><option value="local">You</option>
@@ -58,11 +58,11 @@
     <option value="0.4">Information-set · v0.4</option>
     <option value="0.5">Adaptive search · v0.5</option>
     <option value="0.6">Neural · v0.6</option>
-    <option value="remote">Online opponent</option></select>
+    <option value="remote">Turn-link opponent</option></select>
   <p id="player-mode-hint" class="muted small" aria-live="polite"></p>
   <p class="muted small">Classic evaluates individual suits. Action-aware considers remaining actions and victory conditions. Search simulates future play. Information-set also models decisions under uncertainty. Adaptive search uses a faster tactical simulator and allocates more samples to close decisions. Neural uses a compact neural network trained through self-play to evaluate moves.</p>
   <p id="new-game-warning" class="muted small">Starting a new game discards the current match and its history.</p>
-  <button id="start-game" class="primary" type="button">Start game</button>
+  <div class="new-game-actions"><button id="online-mode" class="secondary" type="button" hidden>Continue current match via turn links</button><button id="start-game" class="primary" type="button">Start game</button></div>
 </dialog>
 <dialog id="online-dialog" class="overlay" aria-labelledby="online-title">
   <div class="dialog-title"><h2 id="online-title">Lobby</h2><button class="secondary close" data-close="online-dialog" aria-label="Close lobby"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
@@ -72,10 +72,13 @@
     <div id="online-rooms" aria-label="Available rooms"></div>
     <div class="online-buttons">
       <button id="online-host" class="primary" type="button">Host game</button>
+      <select id="online-starter" aria-label="Starting player"><option value="0">You start</option><option value="1">Opponent starts</option></select>
+      <button id="online-stop-watch" class="secondary" type="button" hidden>Stop watching</button>
     </div>
     <p class="muted small">Join waiting rooms or watch ongoing games.</p>
   </section>
   <p id="online-connection" role="status"></p>
+  <details id="online-details"><summary>Connection &amp; invitations</summary>
   <section id="online-session" hidden aria-labelledby="online-session-title">
     <h3 id="online-session-title">Current room</h3>
     <p id="online-seat" class="muted"></p>
@@ -83,22 +86,16 @@
     <p id="online-code-note" class="muted small"></p>
     <div class="online-buttons">
       <button id="online-reconnect" class="secondary" type="button">Reconnect</button>
-      <button id="online-mode" class="secondary" type="button">Use turn links</button>
     </div>
-    <p class="muted small">Live play uses peer-to-peer connections. Turn links work without one.</p>
   </section>
-  <section id="online-watch-session" hidden>
-    <p id="online-watch-room"></p>
-    <button id="online-stop-watch" class="secondary" type="button">Stop watching</button>
-  </section>
-  <label id="online-link-label" for="online-input" class="label">ROOM CODE, INVITATION OR TURN LINK</label>
+  <label id="online-link-label" for="online-input" class="label">ROOM CODE OR INVITATION LINK</label>
   <textarea id="online-input" rows="2" autocomplete="off" spellcheck="false" placeholder="Enter 3-digit code or paste link"></textarea>
   <div class="online-buttons">
-    <button id="online-join" class="primary" type="button">Join / load game</button>
+    <button id="online-join" class="primary" type="button">Join room</button>
     <button id="online-copy-code" class="secondary" type="button" hidden>Copy code</button>
     <button id="online-invite" class="secondary" type="button" hidden>Copy full link</button>
-    <button id="online-turn" class="primary" type="button" hidden>Copy turn link</button>
   </div>
+  </details>
   <p id="online-message" role="status"></p>
 </dialog>
 <dialog id="rules" class="overlay rules" aria-labelledby="rules-title">
@@ -130,7 +127,7 @@
   <div><span class="label">ROUND</span><strong id="round">1</strong></div>
   <div class="deck-status"><span class="label">DECK</span><span class="deck-value"><strong id="deck">8</strong><span id="unused" class="deck-unused history-cards move-group" hidden></span></span></div>
   <div class="status-controls"><button id="music-toggle" type="button" class="secondary music-toggle" title="Play music (M)" aria-label="Background music" aria-keyshortcuts="M" aria-pressed="false"><svg class="music-note" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M10 4v12a4 4 0 1 0 2 3.46V8c2 .4 4 .1 6-1.5V3c-2.4 2-4.5 2-8 1Z"/><path class="music-slash" d="M3 3l18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span class="status-control-label">Music</span></button><button id="animation-toggle" class="secondary icon-toggle" type="button" title="Disable animations (A)" aria-label="Move animations" aria-keyshortcuts="A" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" ><path d="M3 8h7M2 12h5M5 16h4"/><rect x="12" y="4" width="8" height="14" rx="1.5" transform="rotate(12 16 11)"/><path id="animation-slash" d="M3 3l18 18" hidden/></svg><span class="status-control-label">Animation</span></button><span id="spectator-controls" hidden><button id="playback-toggle" class="secondary icon-toggle" type="button" title="Autoplay (space)" aria-label="Play" aria-keyshortcuts="Space"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" id="playback-play"><path fill="currentColor" stroke="none" d="M8 5v14l11-7z"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" id="playback-pause" hidden><path d="M8 5v14m8-14v14" stroke-width="3"/></svg><span class="status-control-label" id="playback-label">Play</span></button><button id="playback-step" class="secondary icon-toggle" type="button" title="Step forward one position" aria-label="Step one decision"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" ><path fill="currentColor" stroke="none" d="M5 5v14l10-7z"/><path d="M18 5v14" stroke-width="2.4"/></svg><span class="status-control-label">Step</span></button></span></div>
-  <div class="status-text" id="status" role="status" aria-live="polite"></div><span id="result-panel" class="status-result" hidden></span><button id="replay-live" class="secondary" type="button" title="Return to latest position (End)" hidden>Latest →</button>
+  <div class="status-text" id="status" role="status" aria-live="polite"></div><span id="result-panel" class="status-result" hidden></span><button id="turn-link-send" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog" hidden>Send turn link</button><button id="replay-live" class="secondary" type="button" title="Return to latest position (End)" hidden>Latest →</button>
 </section>
 <section id="board-panel" class="panel board-panel" data-phase="act" tabindex="-1" aria-label="Game board">
   <div id="upper-area" class="player-area upper-area" aria-label="Top player area">
@@ -162,7 +159,7 @@
 </dialog>
 <dialog id="export-dialog" class="overlay" aria-labelledby="export-title">
   <div class="dialog-title"><h2 id="export-title">Export game</h2><button class="secondary close" data-close="export-dialog" aria-label="Close export"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-  <label for="export-text" class="label">GAME CODE</label>
+  <label id="export-label" for="export-text" class="label">GAME CODE</label>
   <textarea id="export-text" rows="3" readonly spellcheck="false"></textarea>
   <p id="export-note" class="muted small">Unfinished game data contains hidden cards.</p>
   <p id="export-provenance" class="muted small" hidden></p>

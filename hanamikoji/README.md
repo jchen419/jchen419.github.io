@@ -450,3 +450,8 @@ Spectators open a separate read-only WebRTC data channel to the host with a rand
 ## App v3.7.1
 
 Move the fixed Lobby command to the main toolbar, including during turn-link play and online spectating. Use a single highlighted room row for the current live room, with its code, availability or occupancy and a Host, Guest or Watching indicator instead of Join/Watch. Keep the current room visible even if its lobby listing is temporarily missing, without duplicating it when the registry returns. Simplify the lobby text. No transport or saved-game changes.
+
+
+## App v3.7.2
+
+Lobby is the entry point for live play. Show room status and host/join/watch controls up front (including Stop watching and a starting-player selector); keep connection and invitation controls in a collapsed disclosure that opens automatically for supplied invitations. New game now offers Turn-link opponent rather than Online opponent, starting an asynchronous human match directly with either starting player. The Send turn link command appears on the live board when a link is due and uses the existing copy dialog; incoming turn links open Import. The New game dialog also offers a separate, non-destructive connection-mode switch for an existing human match. Live and turn-link save formats, invitation links and peer protocols are unchanged.

@@ -63,10 +63,10 @@ location.hash="#"+fixture.fragment;location.href="file:///hanamikoji/index.html"
 check(importDialog.open&&!visible(),"Game URL asks for confirmation");$("import-submit").fire("click");checkStart(finished);live();
 const meta={room:"a".repeat(32),seat:0,mode:"live"},humanCode=I.exportGame("human",finished.state,finished.archive,[],0,meta);
 paste(humanCode);checkStart(finished);check(document.title==="Hanamikoji · Online (live)","Live match title");live();
-$("online-mode").fire("click");check(document.title==="Hanamikoji · Online (turn links)","Mode switch updates title");
+$("new-game").fire("click");$("online-mode").fire("click");check(document.title==="Hanamikoji · Online (turn links)"&&!$("new-game-dialog").open,"Mode switch updates title");
 const link=O.turn({room:"b".repeat(32),seat:0,mode:"links"},finished.state,finished.archive);
 location.hash=link;location.href="file:///hanamikoji/index.html"+link;windowEvents.hashchange();
-check($("online-dialog").open,"Turn URL opens join dialog");
-$("online-join").fire("click");check(!$("online-dialog").open&&visible()&&selected(1,0),"Completed turn link opens inline replay");check(document.title==="Hanamikoji · Online (turn links)","Turn-link match title");live();
+check(importDialog.open&&$("import-text").value===location.href,"Turn URL opens standard Import dialog");
+$("import-submit").fire("click");check(!importDialog.open&&visible()&&selected(1,0),"Completed turn link opens inline replay");check(document.title==="Hanamikoji · Online (turn links)","Turn-link match title");live();
 $("import-toggle").fire("click");$("import-text").value="invalid";$("import-submit").fire("click");check(importDialog.open&&!visible()&&$("import-status").textContent,"Invalid import stays open");
 console.log("Passed import UI handler tests.");
