@@ -27,7 +27,13 @@ globalThis.window={addEventListener(k,f){windowEvents[k]=f;},history:{replaceSta
 Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)}});
 globalThis.setTimeout=()=>1;globalThis.clearTimeout=()=>{};
 globalThis.HanamikojiPeer={create(){throw Error("Completed game must not reconnect");}};
+const leftMeta={room:"e".repeat(32),seat:0,mode:"live"};
+storage.set(S.key,I.exportGame("human",E.newGame(S.rng(17),0),[],[],0,leftMeta));
+storage.set("hanamikoji.leftRoom",leftMeta.room+":0");
 require("./game-analysis.js");require("./move-display.js");require("./analysis-panel.js");require("./app.js");
+check(document.title==="Hanamikoji · Offline review"&&$("status").textContent.includes("Room left"),"Reloading a left room does not reconnect or discard the match");
+$("online-toggle").fire("click");check(!$("online-rooms").children.length,"Left room absent from current membership");$("online-dialog").close();
+$("new-game").fire("click");$("player-1").value="local";$("player-2").value="0.5";$("start-game").fire("click");
 check(document.title==="Hanamikoji · Bot v0.5","Default bot title");
 check(E.actions[2].name==="Trade-off","Trade-off action name");
 check(I.scoreText({scores:[{favors:1,points:3}]},0)==="3 pts, 1 suit"&&I.scoreText({scores:[{favors:2,points:4}]},0)==="4 pts, 2 suits","Suit terminology");

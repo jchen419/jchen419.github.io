@@ -465,3 +465,8 @@ Put Reconnect directly on the host's or guest's highlighted lobby row, using a c
 ## App v3.7.4
 
 Move Lobby after New game. Put a copy-invitation icon on the host and guest room row beside Reconnect; copy the canonical full room URL, with a standard copy-dialog fallback if clipboard access fails. Remove Connection & invitations and its duplicate room information. Import accepts room codes and full invitations, opening Lobby and connecting after confirmation. Incoming invitation URLs open Import for confirmation. Hide the optional current-match connection-mode switch, retaining its implementation. No wire or saved-game format changes.
+
+
+## App v3.7.5
+
+Use Leave for every current lobby room, including waiting hosts and spectators. Leaving a waiting host restores its previous match; leaving a spectator restores the match it was watching from. Leaving a paired player room stops its connections (and releases a host's code and advertisement), keeps the last saved position and replay available offline, and prevents automatic reconnect on reload using a separate local-storage marker. Explicitly importing a room invitation or game code can reopen the match. This is not a turn-link mode switch. Center all shared dialog headers against their close button and increase the right-edge crop of the five-point portrait using the existing sprite clipping scheme. No wire or portable save format changes.
