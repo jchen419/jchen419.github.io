@@ -312,17 +312,21 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #online-dialog{width:min(470px,calc(100% - 24px))}
 #online-dialog .label{display:block;margin:12px 0 4px}
  #online-input{display:block;width:100%;padding:8px;margin:5px 0 9px;color:var(--ink);background:#17253b;border:1px solid #697b94;border-radius:6px;font:inherit;font-size:1rem}
-#online-input{font-size:1rem;min-height:90px;resize:vertical;overflow-wrap:anywhere}
+#online-input{font-size:1rem;min-height:58px;resize:vertical;overflow-wrap:anywhere}
 .top-actions{flex-wrap:wrap;min-width:0}
 .online-buttons{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
 #online-connection{font-weight:750;color:var(--accent)}
 #online-connection:empty,#online-message:empty{display:none}
 #online-message{overflow-wrap:anywhere}
-#online-lobby-host-status:empty{display:none}
-#online-setup h3{margin:10px 0 4px}
+#online-lobby h3,#online-session h3{margin:0 0 5px}
+#online-lobby{padding-bottom:8px;border-bottom:1px solid #40546e;margin-bottom:9px}
+#online-lobby>p:last-child{margin-bottom:0}
+#online-session .online-buttons{margin:5px 0}
 #online-rooms{display:grid;gap:4px;max-height:150px;overflow:auto}
 .online-room{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid #40546e;border-radius:6px;padding:4px 7px;background:#24344b;font-size:.8rem}
 .online-room .secondary{flex:none;padding:4px 9px}
+.online-room.own-room{border-color:#829e92;background:#2a3d43}
+.online-room.own-room>.small{text-align:right}
 
 /* Import and export use the same portable game notation. */
 #export-text{display:block;width:100%;margin:5px 0 8px;padding:8px;color:var(--ink);background:#17253b;border:1px solid #697b94;border-radius:6px;font:inherit;font-size:1rem;resize:vertical;overflow-wrap:anywhere}

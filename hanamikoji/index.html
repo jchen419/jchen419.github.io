@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
-<link rel="stylesheet" href="style.css?v=3.6.0">
+<link rel="stylesheet" href="style.css?v=3.6.1">
 <script defer src="engine.js?v=2.0.0"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -28,13 +28,13 @@
 <script defer src="minimax.js?v=3"></script>
 <script defer src="move-display.js?v=3.5.6"></script>
 <script defer src="analysis-panel.js?v=3.5.11"></script>
-<script defer src="app.js?v=3.6.0"></script>
+<script defer src="app.js?v=3.6.1"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v3.6.0">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v3.6.1">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -64,31 +64,29 @@
   <button id="start-game" class="primary" type="button">Start game</button>
 </dialog>
 <dialog id="online-dialog" class="overlay" aria-labelledby="online-title">
-  <div class="dialog-title"><h2 id="online-title">Online game</h2><button class="secondary close" data-close="online-dialog" aria-label="Close online game controls"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-  <p id="online-connection" role="status"></p>
-  <section id="online-setup">
-    <p class="muted">Join an available room or host a new game. Starting or joining replaces your current match.</p>
-    <h3>Public lobby</h3>
+  <div class="dialog-title"><h2 id="online-title">Online</h2><button class="secondary close" data-close="online-dialog" aria-label="Close online game controls"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <section id="online-lobby" aria-labelledby="online-lobby-title">
+    <h3 id="online-lobby-title">Public lobby</h3>
     <p id="online-lobby-status" class="muted small" role="status"></p>
     <div id="online-rooms" aria-label="Available rooms"></div>
     <div class="online-buttons">
       <button id="online-host" class="primary" type="button">Host public game</button>
       <button id="online-private" class="secondary" type="button">Host private game</button>
     </div>
-
+    <p class="muted small">Hosting a new game or joining another room replaces your current match.</p>
   </section>
-  <section id="online-session" hidden>
-    <p><span id="online-seat"></span> · Live play uses a peer-to-peer connection. Turn links work without it.</p>
-    <p id="online-lobby-host-status" class="muted small" role="status"></p>
+  <p id="online-connection" role="status"></p>
+  <section id="online-session" hidden aria-labelledby="online-session-title">
+    <h3 id="online-session-title">Current room</h3>
+    <p id="online-seat" class="muted"></p>
     <div class="online-buttons">
       <button id="online-reconnect" class="secondary" type="button">Reconnect</button>
       <button id="online-mode" class="secondary" type="button">Use turn links</button>
-      <button id="online-browse" class="secondary" type="button">Find a room</button>
     </div>
-    <p class="muted small">Game data contains hidden cards. Only share links and saves with trusted players; the game is not cheat-proof.</p>
+    <p class="muted small">Live play uses peer-to-peer connections. Turn links work without one. Only play with trusted opponents; game data contains hidden cards.</p>
   </section>
   <label id="online-link-label" for="online-input" class="label">INVITATION OR TURN LINK</label>
-  <textarea id="online-input" rows="4" autocomplete="off" spellcheck="false" placeholder="Paste link or room code"></textarea>
+  <textarea id="online-input" rows="2" autocomplete="off" spellcheck="false" placeholder="Paste link or room code"></textarea>
   <div class="online-buttons">
     <button id="online-join" class="primary" type="button">Join / load game</button>
     <button id="online-invite" class="secondary" type="button" hidden>Copy invitation</button>
