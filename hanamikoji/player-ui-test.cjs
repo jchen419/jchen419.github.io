@@ -1234,7 +1234,7 @@ module.exports=(async()=>{
     lobbies.push(l);return l;
   }};
   globalThis.HanamikojiPeer={create(meta,callbacks){
-    const c={meta,callbacks,stopped:false,count:0,watchPublishes:0,start(){callbacks.status(meta.seat===0?"Waiting for opponent…":"Connecting to host…",false,meta.seat===0?"waiting":"connecting");},stop(){this.stopped=true;},leave(){this.left=this.stopped=true;},publish(){},publishSpectators(){this.watchPublishes++;},watcherCount(){return this.count;},requestRematch(){}};
+    const c={meta,callbacks,stopped:false,count:0,watchPublishes:0,start(){callbacks.status(meta.seat===0?"Waiting for opponent…":"Connecting to host…",false,meta.seat===0?"waiting":"connecting");},stop(){this.stopped=true;},leave(){this.left=this.stopped=true;},publish(){},publishSpectators(){this.watchPublishes++;},updateSpectating(){this.spectatingUpdates=(this.spectatingUpdates??0)+1;if(!callbacks.allowSpectating()){this.count=0;callbacks.watchers(0);}},watcherCount(){return this.count;},requestRematch(){}};
     connections.push(c);return c;
   },probe(room,callback){
     const p={room,callback,started:false,stopped:false,start(){this.started=true;},stop(){this.stopped=true;}};probes.push(p);return p;
@@ -1242,7 +1242,6 @@ module.exports=(async()=>{
     const c={room,callbacks,started:false,stopped:false,start(){this.started=true;callbacks.status("Connecting to room…",false,"connecting");},stop(){this.stopped=true;}};
     watchConnections.push(c);return c;
   }};
-  $("online-allow-spectating").checked=true;
   check(!$("online-toggle").hidden,"Online lobby accessible from bot and spectator boards");
   clicks("online-toggle");let lobby=lobbies.at(-1);
   check(lobby.started&&!lobby.stopped&&lobby.room===null,"Browsing connects without advertising a room");
@@ -1279,6 +1278,12 @@ module.exports=(async()=>{
   check($("online-rooms").children.length===2,"Hosting keeps current room and all lobby listings together");
   const ownRow=$("online-rooms").children[0];
   check(ownRow.className.includes("own-room")&&ownRow.children[1].textContent==="Host"&&ownRow.textContent.includes("Waiting for opponent")&&ownRow.querySelector(".online-room-reconnect")&&ownRow.querySelector(".online-room-leave")&&ownRow.children.every(n=>n.textContent!=="Join"),"Waiting host has reconnect and leave, not join");
+  const eye=()=>$("online-rooms").children[0].querySelector(".online-room-spectating");
+  check(eye().getAttribute("aria-pressed")==="true"&&eye().title==="Disable spectating","Host row exposes enabled eye control");
+  eye().click();
+  check(eye().getAttribute("aria-pressed")==="false"&&eye().title==="Enable spectating"&&lobby.allowSpectating===false&&lobby.room===publicId&&!publicChannel.stopped&&publicChannel.spectatingUpdates===1,"Waiting host can disable spectating without canceling");
+  eye().click();
+  check(eye().getAttribute("aria-pressed")==="true"&&lobby.allowSpectating===true&&publicChannel.spectatingUpdates===2,"Waiting host can re-enable spectating");
   check($("online-rooms").children[1].children[1].tag==="button"&&!publicChannel.stopped,"Other room remains joinable without canceling host");
   $("online-dialog").close();check(!lobby.stopped&&lobby.room===publicId,"Public room stays advertised with dialog closed");
   publicChannel.callbacks.status("Synchronizing…",false,"synchronizing");check(lobby.room===null,"Initial handshake temporarily withdraws listing");
@@ -1347,7 +1352,7 @@ module.exports=(async()=>{
   resolvedChannel.callbacks.status("Connected",true,"connected");
   lobby.callback({ready:true,rooms:[available],participants:3,codes:{[available]:"007"},playing:{[available]:true},spectators:{[available]:1}});
   let currentRoomRow=$("online-rooms").children[0];
-  check($("online-rooms").children.length===1&&currentRoomRow.className.includes("own-room")&&currentRoomRow.children[1].textContent==="Guest"&&currentRoomRow.textContent.includes("007")&&currentRoomRow.textContent.includes("1 watching")&&currentRoomRow.querySelector(".online-room-reconnect")&&currentRoomRow.querySelector(".online-room-leave"),"Guest has a single highlighted row with reconnect and leave");
+  check($("online-rooms").children.length===1&&currentRoomRow.className.includes("own-room")&&currentRoomRow.children[1].textContent==="Guest"&&currentRoomRow.textContent.includes("007")&&currentRoomRow.textContent.includes("1 watching")&&currentRoomRow.querySelector(".online-room-reconnect")&&currentRoomRow.querySelector(".online-room-leave")&&!currentRoomRow.querySelector(".online-room-spectating"),"Guest has a single highlighted row with reconnect and leave");
   lobby.callback({ready:true,rooms:[],participants:2});
   check($("online-rooms").children.length===1&&$("online-rooms").children[0].children[1].textContent==="Guest","Guest's current room remains visible during registry gaps");
   resolvedChannel.callbacks.receive(guestRounds,0,[0,0],"008");
@@ -1450,11 +1455,17 @@ module.exports=(async()=>{
   check(reconnectedHost.stopped&&cancelledCode.stopped&&lobby.room===null&&!sessionData.has("hanamikoji.hostBackup")&&!sessionData.has("hanamikoji.awaitingHost"),"Leaving a waiting room releases game and code peers, listing and backup");
   check(storage.get(S.key)===beforeHost&&current().online.mode==="links"&&$("online-dialog").open&&$("online-rooms").children.length===0,"Leaving a waiting room restores previous match and immediately removes stale own row");
   reconnectedHost.callbacks.status("Connected",true,"connected");check(storage.get(S.key)===beforeHost,"Late status from canceled host ignored");
-  $("online-allow-spectating").checked=false;
   clicks("online-host");
+  check(eye().getAttribute("aria-pressed")==="true","New room defaults to allowing spectating");
+  eye().click();
   let pairedHost=connections.at(-1);const pairedRoom=current().online.room,pairedCode=codeHosts.at(-1);
   pairedCode.callback("098");pairedHost.callbacks.status("Connected",true,"connected");
   check(lobby.occupied&&lobby.allowSpectating===false&&!pairedHost.callbacks.allowSpectating()&&JSON.parse(storage.get("hanamikoji.noSpectatingRooms")).includes(pairedRoom),"Host setting applies to occupied room and is persisted by ID");
+  clicks("online-toggle");eye().click();
+  check(lobby.occupied&&lobby.allowSpectating===true&&pairedHost.callbacks.allowSpectating(),"Paired host can enable spectating");
+  pairedHost.count=2;pairedHost.callbacks.watchers(2);eye().click();
+  check(lobby.occupied&&lobby.allowSpectating===false&&lobby.count===0&&!pairedHost.stopped&&pairedHost.callbacks.allowSpectating()===false,"Disabling spectating removes viewers without disconnecting players");
+  $("online-dialog").close();
   pairedHost.callbacks.status("Opponent left",false,"left");
   check(lobby.room===null&&storage.get("hanamikoji.opponentLeft")===pairedRoom+":0"&&$("status").textContent.includes("Opponent left"),"Explicit remote leave withdraws listing, pauses board and persists its status");
   clicks("online-toggle");check($("online-rooms").children[0].textContent.includes("Opponent left"),"Lobby and board agree on departure");

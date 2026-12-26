@@ -313,8 +313,6 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #online-dialog{width:min(470px,calc(100% - 24px))}
 .top-actions{flex-wrap:wrap;min-width:0}
 .online-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:9px 0}
-.online-spectating-option{display:inline-flex;align-items:center;gap:4px;font-size:.79rem;white-space:nowrap;cursor:pointer}
-.online-spectating-option input{margin:0;accent-color:var(--accent)}
 #online-connection{font-weight:750;color:var(--accent)}
 #online-connection:empty,#online-message:empty{display:none}
 #online-message{overflow-wrap:anywhere}
@@ -329,8 +327,8 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .online-room.own-room{border-color:#829e92;background:#2a3d43}
 .online-room-role{flex:none;color:#c8e4d5;font-weight:750;font-size:.75rem;text-align:right}
 .online-room>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
-.online-room .online-room-reconnect,.online-room .online-room-link{display:grid;place-items:center;width:28px;height:28px;padding:0;font-size:1.1rem;line-height:1}
-.online-room-link svg{width:17px;height:17px;pointer-events:none}
+.online-room .online-room-reconnect,.online-room .online-room-link,.online-room .online-room-spectating{display:grid;place-items:center;width:28px;height:28px;padding:0;font-size:1.1rem;line-height:1}
+.online-room-link svg,.online-room-spectating svg{width:17px;height:17px;pointer-events:none}
 .online-room .online-room-leave{padding:4px 6px;font-size:.75rem}
 
 /* Import and export use the same portable game notation. */

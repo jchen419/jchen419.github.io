@@ -485,3 +485,8 @@ Use explicit connection phases for live players and spectators. Player gameplay 
 ## App v3.8.1
 
 Remember the last known short room code when leaving a paired game, and display “Left room NNN” (or “Left room” if no alias was assigned). Keep the departure label across reloads. Host game has an Allow spectating checkbox, checked by default, with the selection applying to the newly created room and all its rematches/reconnections. Remember rooms with spectating disabled in local storage on the host device; portable game formats are unchanged. Such rooms remain joinable and visible when occupied, but have no Watch action. The host's direct probe reports occupied, and its spectator transport refuses unauthorized connections before sending any game data. Add an optional permission to lobby announcements; older clients may omit the display flag, but the host still enforces it.
+
+
+## App v3.8.2
+
+Replace the hosting checkbox with a host-only eye toggle beside Reconnect and Copy invitation link. New rooms allow spectating by default; the setting can be changed while waiting or playing, is persisted per room, and is propagated immediately to the lobby. Turning it off ends all active and pending watch channels without disturbing the player channel; former viewers retain only the last received position until leaving. Re-enabling permits new watch connections. No wire-format changes.

@@ -165,10 +165,21 @@ async function connectionTests(){
   hostCode="007";A.publish();await flush();check(guestCode==="007"&&eq(hostState,guestState),"Room code changes without a game move");
   let watched=null,wg=-1,ws=null,wcode=null,watchReady=false;
   const watchOpts={...opts,clientId:()=>"hanamikoji-watch-test"};
-  const W=P.watch(room,{receive:(r,g,s,code)=>{watched=r;wg=g;ws=s;wcode=code;},status:(_,ready)=>watchReady=ready},watchOpts);
+  let watchStatus="";
+  let W=P.watch(room,{receive:(r,g,s,code)=>{watched=r;wg=g;ws=s;wcode=code;},status:(s,ready)=>{watchStatus=s;watchReady=ready;}},watchOpts);
   await W.start();await flush();
   check(watchReady&&watchCount===1&&A.watcherCount()===1&&eq(watched,hostState)&&wcode==="007","Read-only spectator connects to host without using player seat");
-  hostState=O.canonical(host,b,[]);A.publish();await flush();check(eq(hostState,guestState)&&eq(watched,hostState),"Host move delivered to guest and spectator");
+  const previouslyWatched=watched;
+  allowWatching=false;A.updateSpectating();
+  hostState=O.canonical(host,b,[]);A.publish();await flush();
+  check(A.ready()&&B.ready()&&eq(hostState,guestState)&&eq(watched,previouslyWatched)&&!watchReady&&watchStatus.includes("does not allow spectating")&&A.watcherCount()===0,"Disabling spectating terminates active viewers before the next snapshot, keeping players connected");
+  check((await probeRoom()).availability==="occupied","Live toggle changes authoritative occupancy");
+  await advance(2000);
+  check(!peers.has("hanamikoji-watch-test"),"Revoked watcher stops retrying");
+  allowWatching=true;A.updateSpectating();
+  W=P.watch(room,{receive:(r,g,s,code)=>{watched=r;wg=g;ws=s;wcode=code;},status:(s,ready)=>{watchStatus=s;watchReady=ready;}},watchOpts);
+  await W.start();await flush();
+  check(watchReady&&A.watcherCount()===1&&eq(watched,hostState),"Re-enabled room accepts a new spectator with current snapshot");
   const next=O.fromCanonical(host,hostState).state;const actor=O.nextActor(next);
   if(next.phase==="choose")E.choose(next,actor,0);else{const m=E.legalMoves(E.view(next,actor))[0];E.play(next,actor,m.action,m.cards);}
   guestState=O.canonical(host,next,[]);B.publish();await flush();check(eq(hostState,guestState)&&eq(watched,hostState),"Guest move relayed to spectator");

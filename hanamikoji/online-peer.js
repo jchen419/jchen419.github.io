@@ -117,9 +117,12 @@ globalThis.HanamikojiPeer=(function(){
         if(w.ending)continue;
         w.ending=true;clear(w.deadline);clear(w.pulse);
         w.deadline=delay(()=>removeWatcher(c),1500);
-        try{if(c.open)c.send(watchPacket("left",{reason}));else removeWatcher(c);}catch{removeWatcher(c);}
+        try{if(c.open)c.send(watchPacket(reason==="spectating-disabled"?"denied":"left",{reason}));else removeWatcher(c);}catch{removeWatcher(c);}
       }
       watchersChanged();
+    }
+    function updateSpectating(){
+      if(meta.seat===0&&!allowsSpectating())endWatchers("spectating-disabled");
     }
     function dispose(){
       epoch++;ready=false;clearGameTimers();if(retry!==null)clear(retry);retry=null;
@@ -291,7 +294,7 @@ globalThis.HanamikojiPeer=(function(){
         peer.on("close",()=>retryLater("Connection closed.",tag));
       }catch(err){retryLater(err.message||"Unable to start WebRTC.",tag);}
     }
-    return Object.freeze({start,stop,leave,publish,publishSpectators,requestRematch,ready:()=>ready,watcherCount:countWatchers});
+    return Object.freeze({start,stop,leave,publish,publishSpectators,updateSpectating,requestRematch,ready:()=>ready,watcherCount:countWatchers});
   }
   // A separate short-lived, read-only probe asks the host rather than the
   // lobby registry whether a new visitor should join or spectate.
