@@ -34,6 +34,7 @@ globalThis.HanamikojiPeer=(function(){
     let sequence=0,sent=null,remoteKey=null,acked=null,consent=null,leaveAcked=false;
     const watchers=new Map(),probes=new Map();
     const current=tag=>!closed&&tag===epoch;
+    const allowsSpectating=()=>callbacks.allowSpectating?.()!==false;
     function report(next,detail=""){phase=next;callbacks.status(detail||phases[next],ready,next);}
     function packet(kind,extra={}){return {protocol,room:meta.room,seat:meta.seat,kind,...extra};}
     function watchPacket(kind,extra={}){return {watchProtocol,room:meta.room,kind,...extra};}
@@ -52,11 +53,21 @@ globalThis.HanamikojiPeer=(function(){
       clear(w.deadline);w.deadline=delay(()=>removeWatcher(c),lease);
     }
     function publishSpectators(){
-      if(meta.seat!==0||!ready||!watchers.size)return;
+      if(meta.seat!==0||!ready||!allowsSpectating()||!watchers.size)return;
       let message;try{const data=snapshot();if(!data.rounds)return;message=watchPacket("snapshot",data);}catch{return;}
       for(const [c,w] of [...watchers])if(c.open&&!w.ending)try{c.send(message);}catch{removeWatcher(c);}
     }
     function attachWatcher(c,tag){
+      if(!allowsSpectating()){
+        // Send a terminal refusal without registering a viewer or sending a snapshot.
+        if(probes.size>=16){c.close();return;}
+        probes.set(c,delay(()=>removeProbe(c),timeout));
+        c.on("open",()=>{
+          if(current(tag)&&probes.has(c))try{c.send(watchPacket("denied"));}catch{removeProbe(c);}
+        });
+        c.on("close",()=>removeProbe(c));c.on("error",()=>removeProbe(c));
+        return;
+      }
       if(!ready||watchers.size>=16){c.close();return;}
       const w={deadline:delay(()=>removeWatcher(c),timeout),pulse:null,confirmed:false};watchers.set(c,w);
       function tick(){
@@ -84,7 +95,7 @@ globalThis.HanamikojiPeer=(function(){
       c.on("open",()=>{
         if(!current(tag)||!probes.has(c))return;
         // A paired room reserves the original player seat even when reconnecting.
-        const availability=ready?"watch":channel||remoteLeft||callbacks.paired?.()?"reserved":phase==="waiting"?"join":"reserved";
+        const availability=ready?(allowsSpectating()?"watch":"occupied"):channel||remoteLeft||callbacks.paired?.()?"reserved":phase==="waiting"?"join":"reserved";
         try{c.send({probeProtocol,room:meta.room,availability,code:callbacks.roomCode?.()??null});}catch{removeProbe(c);}
       });
       c.on("close",()=>removeProbe(c));c.on("error",()=>removeProbe(c));
@@ -302,7 +313,7 @@ globalThis.HanamikojiPeer=(function(){
             channel=peer.connect("hanamikoji-"+room+"-0",{reliable:true,serialization:"binary",metadata:{probeProtocol,room}});
             if(!channel){finish(null,"Unable to check room.");return;}
             channel.on("data",m=>{
-              if(!m||m.probeProtocol!==probeProtocol||m.room!==room||!["join","watch","reserved"].includes(m.availability)){finish(null,"Invalid room response.");return;}
+              if(!m||m.probeProtocol!==probeProtocol||m.room!==room||!["join","watch","reserved","occupied"].includes(m.availability)){finish(null,"Invalid room response.");return;}
               finish({availability:m.availability,code:cleanCode(m.code)},null);
             });
             channel.on("close",()=>finish(null,"Room is unavailable. Refresh both browsers and try again."));
@@ -350,6 +361,7 @@ globalThis.HanamikojiPeer=(function(){
               if(closed||tag!==epoch||channel!==c)return;
               try{
                 if(!m||m.watchProtocol!==watchProtocol||m.room!==room)throw Error("Invalid spectator message.");
+                if(m.kind==="denied"){closed=true;dispose();report("error","This room does not allow spectating.");return;}
                 if(m.kind==="left"){try{c.send({watchProtocol,room,kind:"left-ack"});}catch{}closed=true;dispose();report("left","Room ended");return;}
                 if(m.kind==="heartbeat"){if(ready)arm(tag);return;}
                 if(m.kind!=="snapshot"||!validVersion(m)||!Array.isArray(m.rounds)||!m.rounds.length)throw Error("Invalid spectator snapshot.");

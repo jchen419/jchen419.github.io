@@ -28,16 +28,28 @@
   let watching=null,watchPending=null,watchBackup=null;
   const roomCodeKey="hanamikoji.roomCode",awaitingHostKey="hanamikoji.awaitingHost",hostBackupKey="hanamikoji.hostBackup";
   let codeHost=null,roomCode=null,codeLookup=null,roomProbe=null,guestRoomCode=null,awaitingHost=null,hostBackup=null;
-  const leftRoomKey="hanamikoji.leftRoom";
-  let leftRoom=null;
-  try{leftRoom=localStorage.getItem(leftRoomKey);}catch{}
+  const leftRoomKey="hanamikoji.leftRoom",leftRoomCodeKey="hanamikoji.leftRoomCode";
+  let leftRoom=null,leftRoomCode=null;
+  try{leftRoom=localStorage.getItem(leftRoomKey);leftRoomCode=localStorage.getItem(leftRoomCodeKey);}catch{}
+  const spectatingKey="hanamikoji.noSpectatingRooms",noSpectatingRooms=new Set();
+  try{const saved=JSON.parse(localStorage.getItem(spectatingKey));if(Array.isArray(saved))for(const room of saved)if(typeof room==="string"&&/^[0-9a-f]{32}$/.test(room))noSpectatingRooms.add(room);}catch{}
+  const allowsSpectating=room=>!noSpectatingRooms.has(room);
+  function setSpectating(room,allowed){
+    if(allowed)noSpectatingRooms.delete(room);else noSpectatingRooms.add(room);
+    try{localStorage.setItem(spectatingKey,JSON.stringify([...noSpectatingRooms]));}catch{}
+  }
   const roomSeat=m=>m?m.room+":"+m.seat:null;
   const roomLeft=()=>online?.mode==="live"&&leftRoom===roomSeat(online);
   const liveRoom=()=>online?.mode==="live"&&!roomLeft();
   function setRoomLeft(meta,left){
     if(!meta||!left&&leftRoom!==roomSeat(meta))return;
     leftRoom=left?roomSeat(meta):null;
-    try{if(left)localStorage.setItem(leftRoomKey,leftRoom);else localStorage.removeItem(leftRoomKey);}catch{}
+    // Capture the alias before stopping/releasing the host's code peer.
+    leftRoomCode=left?(cleanCode(meta.seat===0?roomCode:guestRoomCode)??savedRoomCode(meta.room)??cleanCode(lobbyView?.codes?.[meta.room])):null;
+    try{
+      if(left){localStorage.setItem(leftRoomKey,leftRoom);if(leftRoomCode!==null)localStorage.setItem(leftRoomCodeKey,leftRoomCode);else localStorage.removeItem(leftRoomCodeKey);}
+      else{localStorage.removeItem(leftRoomKey);localStorage.removeItem(leftRoomCodeKey);}
+    }catch{}
   }
   const opponentLeftKey="hanamikoji.opponentLeft";
   let opponentLeftRoom=null;
@@ -934,7 +946,7 @@
     else status=v.turn===0?(forcedFinal(v)&&canPlay()?"Playing final action…":"Your turn"):online?"Opponent’s turn":"Opponent is thinking…";
     if(liveRoom()&&!networkReady&&(v.phase!=="gameOver"||rematchPending!==null||networkPhase==="left"||opponentLeft()))status=connectionText();
     if(online&&online.mode==="links"&&Online.nextActor(position)===1)status="Opponent’s turn";
-    if(roomLeft())status="Room left";
+    if(roomLeft()){const code=cleanCode(leftRoomCode)??savedRoomCode(online.room);status="Left room"+(code!==null?" "+code:"");}
     if(stage)status=stage.caption;
     if(watching)status=watching.phase==="left"?watching.status:"Watching · "+(watching.ready?status:watching.status||"Connecting…");
     show("replay-live",false);$("replay-live").textContent="Latest →";$("replay-live").title="Return to latest position (End)";
@@ -1350,15 +1362,16 @@
     const view=lobbyView,own=watching?.room??(liveRoom()?online.room:null);
     const rooms=(view?.rooms??[]).filter(room=>room!==own&&room!==withdrawnRoom);
     const labels=rooms.map(room=>cleanCode(view?.codes?.[room])??room.slice(0,6));
-    const playing=rooms.map(room=>view?.playing?.[room]===true),counts=rooms.map(room=>view?.spectators?.[room]??0);
+    const playing=rooms.map(room=>view?.playing?.[room]===true),watchable=rooms.map(room=>view?.spectating?.[room]!==false),counts=rooms.map((room,i)=>watchable[i]?view?.spectators?.[room]??0:0);
     const ownCount=own===null?0:online?.seat===0?transport?.watcherCount?.()??0:view?.spectators?.[own]??0;
     const ownCode=own===null?null:(watching?watching.code:online.seat===0?roomCode:guestRoomCode)??cleanCode(view?.codes?.[own]);
     const ownRole=own===null?"":watching?"Watching":online.seat===0?"Host":"Guest";
     const occupied="2/2 players"+(ownCount?" · "+ownCount+" watching":"");
-    const ownStatus=own===null?"":watching?(watching.ready?occupied:watching.status||"Connecting…"):joining?"Previous match":networkReady?occupied:connectionText();
+    const ownWatchable=own===null||watching|| (online?.seat===0?allowsSpectating(own):view?.spectating?.[own]!==false);
+    const ownStatus=own===null?"":(watching?(watching.ready?occupied:watching.status||"Connecting…"):joining?"Previous match":networkReady?occupied:connectionText())+(ownWatchable?"":" · No spectating");
     const status=view?.ready?view.participants+" "+(view.participants===1?"player":"players")+" in lobby"+(!rooms.length&&own===null?" · No rooms":""):view?.status??"Lobby unavailable. You can still use an invitation.";
     if($("online-lobby-status").textContent!==status)$("online-lobby-status").textContent=status;
-    renderChildren($("online-rooms"),[onlineBusy(),own,ownCode,ownRole,ownStatus,...rooms,...labels,...playing,...counts],()=>{
+    renderChildren($("online-rooms"),[onlineBusy(),own,ownCode,ownRole,ownStatus,...rooms,...labels,...playing,...watchable,...counts],()=>{
       const rows=[];
       if(own!==null){
         const row=el("div","online-room own-room");
@@ -1380,12 +1393,17 @@
         row.append(leave);rows.push(row);
       }
       for(const [i,room] of rooms.entries()){
-        const action=playing[i]?"Watch":"Join",status=playing[i]?"2/2 players"+(counts[i]?" · "+counts[i]+" watching":""):"Waiting for opponent";
+        const action=playing[i]?(watchable[i]?"Watch":null):"Join";
+        const status=(playing[i]?"2/2 players"+(counts[i]?" · "+counts[i]+" watching":""):"Waiting for opponent")+(watchable[i]?"":" · No spectating");
         const row=el("div","online-room"),label=el("span","","Room "+labels[i]+" · "+status);
-        const button=el("button","secondary",action);button.type="button";button.disabled=onlineBusy();
-        button.setAttribute("aria-label",action+" room "+labels[i]);
-        button.addEventListener("click",()=>{if(!onlineBusy()){checkRoom(room,cleanCode(view?.codes?.[room]));}});
-        row.append(label,button);rows.push(row);
+        row.append(label);
+        if(action){
+          const button=el("button","secondary",action);button.type="button";button.disabled=onlineBusy();
+          button.setAttribute("aria-label",action+" room "+labels[i]);
+          button.addEventListener("click",()=>{if(!onlineBusy()){checkRoom(room,cleanCode(view?.codes?.[room]));}});
+          row.append(button);
+        }
+        rows.push(row);
       }
       return rows;
     });
@@ -1397,16 +1415,16 @@
     const occupied=advertised!==null&&networkReady,count=occupied?(transport?.watcherCount?.()??0):0;
     if(lobbyEntered&&!lobbySuspended&&!lobby&&globalThis.HanamikojiLobby){
       const next=globalThis.HanamikojiLobby.create(view=>{if(lobby===next){lobbyView=view;if(view.ready&&withdrawnRoom&&!view.rooms.includes(withdrawnRoom))withdrawnRoom=null;paintLobby();}});
-      lobby=next;lobby.advertise(advertised,roomCode,occupied,count);lobby.start();
+      lobby=next;lobby.advertise(advertised,roomCode,occupied,count,allowsSpectating(advertised));lobby.start();
     }
-    lobby?.advertise(advertised,roomCode,occupied,count);
+    lobby?.advertise(advertised,roomCode,occupied,count,allowsSpectating(advertised));
     paintLobby();
   }
   function renderOnline(){
     syncRoomCode();
     const busy=onlineBusy();
     $("online-connection").textContent=roomProbe?"Checking room…":watchPending?watchPending.status||"Connecting to room…":joining?networkStatus||"Connecting…":"";
-    $("online-host").disabled=busy;$("online-starter").disabled=busy;
+    $("online-host").disabled=busy;$("online-starter").disabled=busy;$("online-allow-spectating").disabled=busy;
     syncLobby();
   }
   function openOnline(){
@@ -1495,6 +1513,7 @@
       watchers:()=>{if(transport===channel)syncLobby();},
       pending:()=>joining?.room===meta.room,
       paired:()=>meta.seat===0&&awaitingHost!==meta.room,
+      allowSpectating:()=>allowsSpectating(meta.room),
       snapshot:()=>joining?.room===meta.room?(joining.provisional?Online.canonical(joining.provisional.online,joining.provisional.state,joining.provisional.archive):null):online&&online.room===meta.room&&online.seat===meta.seat?Online.canonical(online,state,archive):null,
       generation:()=>joining?.room===meta.room?Online.generation(joining.provisional?.online):online&&online.room===meta.room?Online.generation(online):0,
       series:()=>joining?.room===meta.room?Save.seriesScore(joining.provisional?.online?.series):online&&online.room===meta.room?Save.seriesScore(online.series):[0,0],
@@ -1692,10 +1711,10 @@
     }else return;
     if($("online-dialog").open)$("online-host").focus({preventScroll:true});
   }
-  function newHumanGame(mode,starter){
+  function newHumanGame(mode,starter,allowWatching=true){
     const backup=mode==="live"?captureHostBackup():null;
     leaveWatch(false);pauseActions();stopTransport();rematchPending=null;resetHistory();priorWins=[0,0];
-    online={room:Online.newRoom(),seat:0,mode};guestRoomCode=null;setAwaitingHost(mode==="live"?online.room:null,backup);
+    online={room:Online.newRoom(),seat:0,mode};if(mode==="live")setSpectating(online.room,allowWatching);guestRoomCode=null;setAwaitingHost(mode==="live"?online.room:null,backup);
     players=["local","remote"];viewer=0;viewerConfirmed=true;handover=false;paused=true;stepPending=false;
     state=E.newGame(Math.random,starter);archive=[];neuralMoves=[];replay=Review.create();clearSelection();
     clearLink();networkStatus="";
@@ -1705,7 +1724,7 @@
     if(onlineBusy())return;
     hostStarter=$("online-starter").value==="1"?1:0;
     $("online-message").textContent="";
-    newHumanGame("live",hostStarter);
+    newHumanGame("live",hostStarter,$("online-allow-spectating").checked);
   }
   function joinOnline(input){
     if(onlineBusy())return;
@@ -1737,7 +1756,7 @@
       const hint=result.code??code;
       if(result.availability==="watch"){startWatch(room,hint);return;}
       if(result.availability==="join"){joinRoom(room,hint);return;}
-      $("online-message").textContent="Room is reserved for its players while reconnecting.";renderOnline();
+      $("online-message").textContent=result.availability==="occupied"?"This room does not allow spectating.":"Room is reserved for its players while reconnecting.";renderOnline();
     });
     roomProbe=pending;$("online-message").textContent="";renderOnline();pending.task.start();
   }

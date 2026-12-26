@@ -134,7 +134,8 @@ async function connectionTests(){
   let hostConsent=false,guestConsent=false,hostSawConsent=false,guestSawConsent=false,hostCode="042",guestCode,watchCount=0;
   const acceptHost=(r,g,series)=>{hostReceived++;if(O.compare(hostState,r,{generation:hostGeneration,series:hostSeries},{generation:g,series})>0){hostState=r;hostGeneration=g;hostSeries=series;A.publishSpectators();}};
   const acceptGuest=(r,g,series,code)=>{if(code!==undefined)guestCode=code;guestReceived++;if(!guestState||O.compare(guestState,r,{generation:guestGeneration,series:guestSeries},{generation:g,series})>0){guestState=r;if(g!==guestGeneration){guestConsent=false;guestSawConsent=false;}guestGeneration=g;guestSeries=series;}};
-  const A=P.create(host,{watchers:n=>watchCount=n,roomCode:()=>hostCode,snapshot:()=>hostState,generation:()=>hostGeneration,series:()=>hostSeries,rematchRequested:()=>hostConsent,receive:acceptHost,rematch:(g,yes)=>{
+  let allowWatching=true;
+  const A=P.create(host,{allowSpectating:()=>allowWatching,watchers:n=>watchCount=n,roomCode:()=>hostCode,snapshot:()=>hostState,generation:()=>hostGeneration,series:()=>hostSeries,rematchRequested:()=>hostConsent,receive:acceptHost,rematch:(g,yes)=>{
     if(g!==hostGeneration)return;hostSawConsent=yes;
     if(hostConsent&&yes){hostGeneration++;hostSeries=[0,hostSeries[1]+1];hostState=O.canonical(host,E.newGame(rng,0),[]);hostConsent=hostSawConsent=false;rematches++;A.publish();}
   },status:(s,ready)=>{hs=s;if(!ready)hostSawConsent=false;}},opts);
@@ -153,6 +154,14 @@ async function connectionTests(){
   drop=()=>false;A.publish();await flush();
   check(A.ready()&&B.ready()&&eq(hostState,guestState)&&hs==="Connected"&&gs==="Connected"&&guestCode==="042","Acknowledged join handshake includes room code");
   check((await probeRoom()).availability==="watch","Occupied room confirms spectator route without lobby discovery");
+  allowWatching=false;
+  check((await probeRoom()).availability==="occupied","Host probe refuses spectating when disabled");
+  let refused="",refusedReady=false,refusedSnapshots=0;
+  const refusedViewer=P.watch(room,{receive:()=>refusedSnapshots++,status:(s,ready,phase)=>{refused=s;refusedReady=ready;check(phase!=="watching","Prohibited viewer never enters watching state");}},{...opts,clientId:()=>"hanamikoji-watch-refused"});
+  await refusedViewer.start();await flush();
+  check(refused.includes("does not allow spectating")&&!refusedReady&&refusedSnapshots===0&&A.watcherCount()===0&&A.ready()&&B.ready(),"Direct spectator bypass denied before any game snapshot; players stay connected");
+  check(!peers.has("hanamikoji-watch-refused"),"Rejected viewer releases its peer without retry");
+  refusedViewer.stop();allowWatching=true;
   hostCode="007";A.publish();await flush();check(guestCode==="007"&&eq(hostState,guestState),"Room code changes without a game move");
   let watched=null,wg=-1,ws=null,wcode=null,watchReady=false;
   const watchOpts={...opts,clientId:()=>"hanamikoji-watch-test"};

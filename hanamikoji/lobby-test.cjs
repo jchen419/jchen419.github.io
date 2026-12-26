@@ -59,11 +59,13 @@ async function run(){
   C.lobby.start();await flush();check(C.view.rooms.join()===a&&C.view.participants===3&&C.view.codes[a]==="042","New visitor discovers room and short code");
   B.lobby.advertise(a,"007");await flush();check(A.view.codes[a]==="007"&&C.view.codes[a]==="007","Alias changes propagate without changing room ID");
   B.lobby.advertise(a,"007",true,2);await flush();check(A.view.rooms.join()===a&&C.view.playing[a]===true&&C.view.spectators[a]===2,"Paired room remains listed with spectator count");
+  B.lobby.advertise(a,"007",true,2,false);await flush();check(A.view.playing[a]===true&&C.view.spectating[a]===false&&C.view.spectators[a]===0,"Occupied room remains listed but disallows spectators");
+  B.lobby.advertise(a,"007",false,0,false);await flush();check(A.view.playing[a]!==true&&A.view.spectating[a]===false,"Waiting room propagates its spectator preference");
   B.lobby.advertise(null);await flush();check(!A.view.rooms.length&&!C.view.rooms.length,"Departing room withdrawn");
-  B.lobby.advertise(b,"001");await flush();
+  B.lobby.advertise(b,"001",true,0,false);await flush();
   A.lobby.stop();await flush();check(!B.view.ready&&!C.view.ready,"Coordinator departure detected");
   await advance(3000);
-  check(B.view.ready&&C.view.ready&&B.view.participants===2&&C.view.rooms.join()===b&&C.view.codes[b]==="001"&&peers.has(fixed),"Failover rebuilds registry from surviving hosts");
+  check(B.view.ready&&C.view.ready&&B.view.participants===2&&C.view.rooms.join()===b&&C.view.codes[b]==="001"&&C.view.spectating[b]===false&&peers.has(fixed),"Failover rebuilds registry from surviving hosts");
   B.lobby.stop();await flush();await advance(3000);
   check(C.view.ready&&C.view.participants===1&&!C.view.rooms.length,"Departed host removed after failover or disconnect");
   const D=client();D.lobby.advertise(a);D.lobby.start();await flush();
