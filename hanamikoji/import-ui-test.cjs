@@ -63,7 +63,7 @@ location.hash="#"+fixture.fragment;location.href="file:///hanamikoji/index.html"
 check(importDialog.open&&!visible(),"Game URL asks for confirmation");$("import-submit").fire("click");checkStart(finished);live();
 const meta={room:"a".repeat(32),seat:0,mode:"live"},humanCode=I.exportGame("human",finished.state,finished.archive,[],0,meta);
 paste(humanCode);checkStart(finished);check(document.title==="Hanamikoji · Online (live)","Live match title");live();
-$("new-game").fire("click");$("online-mode").fire("click");check(document.title==="Hanamikoji · Online (turn links)"&&!$("new-game-dialog").open,"Mode switch updates title");
+$("new-game").fire("click");check($("online-mode").hidden,"Mode switch hidden");$("online-mode").fire("click");check(document.title==="Hanamikoji · Online (turn links)"&&!$("new-game-dialog").open,"Retained mode switch updates title");
 const link=O.turn({room:"b".repeat(32),seat:0,mode:"links"},finished.state,finished.archive);
 location.hash=link;location.href="file:///hanamikoji/index.html"+link;windowEvents.hashchange();
 check(importDialog.open&&$("import-text").value===location.href,"Turn URL opens standard Import dialog");

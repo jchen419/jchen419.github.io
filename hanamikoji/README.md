@@ -460,3 +460,8 @@ Lobby is the entry point for live play. Show room status and host/join/watch con
 ## App v3.7.3
 
 Put Reconnect directly on the host's or guest's highlighted lobby row, using a compact labeled icon. Before the first opponent connects, the host also has a Cancel action. Cancel releases the room's gameplay and code peers, withdraws its listing and restores the preceding match; a same-tab refresh retains the backup when session storage is available. Older waiting-room saves without a backup fall back to a new local game. Once paired, Cancel is removed (including after later disconnections). Reconnecting never changes the room or deal. No wire or portable save format changes.
+
+
+## App v3.7.4
+
+Move Lobby after New game. Put a copy-invitation icon on the host and guest room row beside Reconnect; copy the canonical full room URL, with a standard copy-dialog fallback if clipboard access fails. Remove Connection & invitations and its duplicate room information. Import accepts room codes and full invitations, opening Lobby and connecting after confirmation. Incoming invitation URLs open Import for confirmation. Hide the optional current-match connection-mode switch, retaining its implementation. No wire or saved-game format changes.

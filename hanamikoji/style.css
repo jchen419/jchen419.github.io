@@ -309,31 +309,24 @@ html,body{overflow-x:hidden;overflow-y:auto}
 
 /* Online rooms and invitation controls. */
 #online-dialog{width:min(470px,calc(100% - 24px))}
-#online-dialog .label{display:block;margin:12px 0 4px}
- #online-input{display:block;width:100%;padding:8px;margin:5px 0 9px;color:var(--ink);background:#17253b;border:1px solid #697b94;border-radius:6px;font:inherit;font-size:1rem}
-#online-input{font-size:1rem;min-height:58px;resize:vertical;overflow-wrap:anywhere}
 .top-actions{flex-wrap:wrap;min-width:0}
 .online-buttons{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
 #online-connection{font-weight:750;color:var(--accent)}
 #online-connection:empty,#online-message:empty{display:none}
 #online-message{overflow-wrap:anywhere}
-#online-lobby h3,#online-session h3{margin:0 0 5px}
-#online-lobby{padding-bottom:8px;border-bottom:1px solid #40546e;margin-bottom:9px}
+#online-lobby h3{margin:0 0 5px}
 #online-lobby>p:last-child{margin-bottom:0}
-#online-details>summary{cursor:pointer;color:var(--accent);font-size:.8rem;font-weight:650}
-#online-details[open]>summary{margin-bottom:9px}
 #online-starter{font:inherit;font-size:.79rem;color:var(--ink);background:#24344b;border:1px solid #697b94;border-radius:6px;padding:5px 7px}
 #online-starter:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #turn-link-send{flex:none;padding:3px 7px;font-size:.72rem}
-#online-session .online-buttons{margin:5px 0}
-#online-code-note:empty{display:none}
 #online-rooms{display:grid;gap:4px;max-height:150px;overflow:auto}
 .online-room{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid #40546e;border-radius:6px;padding:4px 7px;background:#24344b;font-size:.8rem}
 .online-room .secondary{flex:none;padding:4px 9px}
 .online-room.own-room{border-color:#829e92;background:#2a3d43}
 .online-room-role{flex:none;color:#c8e4d5;font-weight:750;font-size:.75rem;text-align:right}
 .online-room>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
-.online-room .online-room-reconnect{display:grid;place-items:center;width:28px;height:28px;padding:0;font-size:1.1rem;line-height:1}
+.online-room .online-room-reconnect,.online-room .online-room-link{display:grid;place-items:center;width:28px;height:28px;padding:0;font-size:1.1rem;line-height:1}
+.online-room-link svg{width:17px;height:17px;pointer-events:none}
 .online-room .online-room-cancel{padding:4px 6px;font-size:.75rem}
 
 /* Import and export use the same portable game notation. */

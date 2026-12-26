@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
-<link rel="stylesheet" href="style.css?v=3.7.3">
+<link rel="stylesheet" href="style.css?v=3.7.4">
 <script defer src="engine.js?v=2.0.0"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -29,14 +29,14 @@
 <script defer src="minimax.js?v=3"></script>
 <script defer src="move-display.js?v=3.5.6"></script>
 <script defer src="analysis-panel.js?v=3.5.11"></script>
-<script defer src="app.js?v=3.7.3"></script>
+<script defer src="app.js?v=3.7.4"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v3.7.3">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
-  <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="online-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="online-dialog">Lobby</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button></div>
+  <div class="brand"><h1 title="v3.7.4">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button><button id="online-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="online-dialog">Lobby</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
   <div class="dialog-title"><h2 id="new-game-title">New game</h2><button class="secondary close" data-close="new-game-dialog" aria-label="Cancel new game"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
@@ -78,21 +78,6 @@
     <p class="muted small">Join waiting rooms or watch ongoing games.</p>
   </section>
   <p id="online-connection" role="status"></p>
-  <details id="online-details"><summary>Connection &amp; invitations</summary>
-  <section id="online-session" hidden aria-labelledby="online-session-title">
-    <h3 id="online-session-title">Current room</h3>
-    <p id="online-seat" class="muted"></p>
-    <p id="online-watch-count" class="muted small" hidden></p>
-    <p id="online-code-note" class="muted small"></p>
-  </section>
-  <label id="online-link-label" for="online-input" class="label">ROOM CODE OR INVITATION LINK</label>
-  <textarea id="online-input" rows="2" autocomplete="off" spellcheck="false" placeholder="Enter 3-digit code or paste link"></textarea>
-  <div class="online-buttons">
-    <button id="online-join" class="primary" type="button">Join room</button>
-    <button id="online-copy-code" class="secondary" type="button" hidden>Copy code</button>
-    <button id="online-invite" class="secondary" type="button" hidden>Copy full link</button>
-  </div>
-  </details>
   <p id="online-message" role="status"></p>
 </dialog>
 <dialog id="rules" class="overlay rules" aria-labelledby="rules-title">
@@ -148,7 +133,7 @@
 </section>
 <dialog id="import-dialog" class="overlay" aria-labelledby="import-title">
   <div class="dialog-title"><h2 id="import-title">Import game</h2><button class="secondary close" data-close="import-dialog" aria-label="Cancel import"><svg class="x-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-  <p class="muted">Paste an exported game code, turn link, or room invitation. Import replaces the current match; use Export first to keep a copy.</p>
+  <p class="muted">Paste an exported game code, turn link, room code, or invitation link. Import replaces the current match; use Export first to keep a copy.</p>
   <label for="import-text" class="label">GAME CODE</label>
   <textarea id="import-text" rows="9" spellcheck="false" autocomplete="off" placeholder="Paste game code or link…"></textarea>
   <p id="import-status" role="alert"></p>

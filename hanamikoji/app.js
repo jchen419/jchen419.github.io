@@ -23,7 +23,7 @@
   }
   const defaultConfig=config(preferred.includes("remote")?["local","0.5"]:preferred);
   let players=restored?.players??defaultConfig.players;
-  let online=restored?.online??null,joining=null,transport=null,networkStatus="",networkReady=false,onlineFieldAuto="",hostStarter=preferred.includes("remote")?config(preferred).starter:0,rematchPending=null,remoteRematchPending=null;
+  let online=restored?.online??null,joining=null,transport=null,networkStatus="",networkReady=false,hostStarter=preferred.includes("remote")?config(preferred).starter:0,rematchPending=null,remoteRematchPending=null;
   let lobby=null,lobbyView=null,lobbyEntered=false,lobbySuspended=false,withdrawnRoom=null;
   let watching=null,watchPending=null,watchBackup=null;
   const roomCodeKey="hanamikoji.roomCode",awaitingHostKey="hanamikoji.awaitingHost",hostBackupKey="hanamikoji.hostBackup";
@@ -1277,13 +1277,6 @@
     if(location.protocol==="file:")return "https://jchen419.github.io/hanamikoji/";
     return location.href.split("#")[0];
   }
-  function outgoingLink(){
-    // The lobby only handles live rooms. Turn links use the board and Import.
-    return !joining&&online?.mode==="live"&&online.seat===0?roomCode??"":"";
-  }
-  function setOnlineField(value=""){
-    $("online-input").value=value;onlineFieldAuto=value;
-  }
   function setAwaitingHost(room,backup=null){
     awaitingHost=room;
     hostBackup=room===null?null:backup?{...backup,room}:hostBackup?.room===room?hostBackup:null;
@@ -1338,9 +1331,6 @@
     const ownStatus=own===null?"":watching?(watching.ready?occupied:watching.status||"Connecting…"):networkReady?occupied:online.seat===0&&networkStatus==="Waiting for opponent…"?(awaitingHost===own?"Waiting for opponent":"Waiting for reconnection"):networkStatus||"Connecting…";
     const status=view?.ready?view.participants+" "+(view.participants===1?"player":"players")+" in lobby"+(!rooms.length&&own===null?" · No rooms":""):view?.status??"Lobby unavailable. You can still use an invitation.";
     if($("online-lobby-status").textContent!==status)$("online-lobby-status").textContent=status;
-    const viewerCount=online?.mode==="live"?(online.seat===0?ownCount:view?.spectators?.[online.room]??0):0;
-    setText($("online-watch-count"),viewerCount?viewerCount+" "+(viewerCount===1?"spectator":"spectators")+" watching":"");
-    show("online-watch-count",viewerCount>0);
     const canCancel=canCancelHost();
     renderChildren($("online-rooms"),[onlineBusy(),own,ownCode,ownRole,ownStatus,canCancel,...rooms,...labels,...playing,...counts],()=>{
       const rows=[];
@@ -1351,7 +1341,12 @@
           const reconnect=el("button","secondary online-room-reconnect","↻");reconnect.type="button";
           reconnect.title="Reconnect";reconnect.setAttribute("aria-label","Reconnect");reconnect.disabled=onlineBusy();
           reconnect.addEventListener("click",()=>{if(!onlineBusy()&&online?.room===own&&online.mode==="live")startTransport(online);});
-          row.append(reconnect);
+          const link=el("button","secondary online-room-link");link.type="button";
+          link.title="Copy invitation link";link.setAttribute("aria-label","Copy invitation link");link.disabled=onlineBusy();
+          // A fixed vector icon avoids platform-dependent emoji artwork.
+          link.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 13.5a4 4 0 0 0 5.7 0l4-4A4 4 0 0 0 14 3.8l-2.3 2.3M14 10.5a4 4 0 0 0-5.7 0l-4 4A4 4 0 0 0 10 20.2l2.3-2.3"/></svg>';
+          link.addEventListener("click",()=>{if(!onlineBusy()&&online?.room===own&&online.mode==="live")copyRoomLink(own);});
+          row.append(reconnect,link);
           if(canCancel){
             const cancel=el("button","secondary online-room-cancel","Cancel");cancel.type="button";
             cancel.title="Cancel hosting";cancel.setAttribute("aria-label","Cancel hosting");
@@ -1386,44 +1381,28 @@
   }
   function renderOnline(){
     syncRoomCode();
-    const busy=onlineBusy(),session=online?.mode==="live"&&!joining;
+    const busy=onlineBusy();
     show("online-stop-watch",!!watching);$("online-stop-watch").disabled=busy;
-    show("online-session",session);
     $("online-connection").textContent=watchPending?watchPending.status||"Connecting to room…":joining?networkStatus||"Connecting…":"";
-    $("online-host").disabled=busy;$("online-starter").disabled=busy;$("online-join").disabled=busy;
-    $("online-copy-code").hidden=!session||online.seat!==0||online.mode!=="live"||roomCode===null;
-    $("online-copy-code").disabled=busy;
-    $("online-invite").disabled=busy;
-    $("online-invite").hidden=!session||online.seat!==0;
-    if(session){
-      const displayCode=online.seat===0?roomCode:guestRoomCode;
-      $("online-seat").textContent=(online.seat===0?"Host":"Guest")+(displayCode!==null?" · Room code "+displayCode:"");
-      const hostCode=online.seat===0&&online.mode==="live";
-      const note=hostCode?(roomCode!==null?"Share the three-digit code to join.":"Obtaining room code… You can also copy the full link."):"";
-      if($("online-code-note").textContent!==note)$("online-code-note").textContent=note;
-    }
-    if($("online-dialog").open){
-      const field=$("online-input"),suggested=outgoingLink();
-      // Never erase a pasted incoming link as the network status updates.
-      if(field.value===onlineFieldAuto&&session&&!busy)setOnlineField(suggested);
-      $("online-link-label").textContent="ROOM CODE OR INVITATION LINK";
-    }
+    $("online-host").disabled=busy;$("online-starter").disabled=busy;
     syncLobby();
   }
-  function openOnline(input=""){
-    // A supplied invitation is user input, not an automatically generated link.
-    setOnlineField();if(input)$("online-input").value=input;
-    $("online-details").open=!!input;$("online-starter").value=String(hostStarter);
+  function openOnline(){
+    $("online-starter").value=String(hostStarter);
     $("online-message").textContent="";
     pauseSpectator();const d=$("online-dialog");if(!d.open)d.showModal();
-    renderOnline();if(input)$("online-input").focus();
+    renderOnline();
   }
-  async function copyOnlineLink(url,isCode=false){
-    setOnlineField(url);const out=$("online-input");out.focus();out.select();
+  async function copyRoomLink(room){
+    const url=shareBase()+"#room="+room;
     let copied=false;
     try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url);copied=true;}}catch{}
-    if(!copied)try{copied=document.execCommand("copy");}catch{}
-    $("online-message").textContent=copied?(isCode?"Code copied.":"Link copied."):(isCode?"Select and copy this code.":"Select and copy this link.");
+    if(!$("online-dialog").open||online?.room!==room||online.mode!=="live")return;
+    if(copied){$("online-message").textContent="Link copied.";return;}
+    // Clipboard access can be denied (including file://). Reuse the standard
+    // copy dialog with a selected, read-only URL as a manual fallback.
+    $("online-dialog").close();
+    showExport("Copy invitation link","Share this link to open the room.","",()=>url,"INVITATION LINK");
   }
   function installMatch(r){
     setAwaitingHost(null);rematchPending=remoteRematchPending=null;resetHistory();state=r.state;archive=r.archive;replay=r.replay;players=r.players.slice();neuralMoves=r.neuralMoves??[];
@@ -1470,7 +1449,7 @@
     const starter=firstStarter(),series=Save.matchScore(online.series,state);
     pauseActions();resetHistory();archive=[];neuralMoves=[];replay=Review.create();
     state=E.newGame(Math.random,starter);online={...online,generation:generation+1,series};rematchPending=remoteRematchPending=null;
-    paused=true;stepPending=false;clearSelection();setOnlineField();clearLink();afterMove();
+    paused=true;stepPending=false;clearSelection();clearLink();afterMove();
   }
   function sendRematchRequest(){
     if(!online||state.phase!=="gameOver"||rematchPending!==Online.generation(online))return;
@@ -1505,7 +1484,7 @@
         if(!online||online.room!==meta.room||online.seat!==meta.seat)throw Error("Wrong game.");
         const order=Online.compare(Online.canonical(online,state,archive),canonical,online,r.online);
         if(order>0&&Online.generation(r.online)>Online.generation(online)){
-          pauseActions();installMatch(r);if(meta.seat===1&&code!==undefined)rememberGuestCode(code);setOnlineField();clearLink();render();channel.publishSpectators?.();schedule();return;
+          pauseActions();installMatch(r);if(meta.seat===1&&code!==undefined)rememberGuestCode(code);clearLink();render();channel.publishSpectators?.();schedule();return;
         }
         if(meta.seat===1&&code!==undefined&&guestRoomCode!==cleanCode(code)){rememberGuestCode(code);renderOnline();}
         if(order<0){channel.publish();return;}
@@ -1637,7 +1616,7 @@
       if(typeof backup.viewerConfirmed==="boolean")viewerConfirmed=backup.viewerConfirmed;
       if(online?.seat===1)guestRoomCode=cleanCode(backup.guestRoomCode);
     }
-    networkStatus="";setOnlineField();clearLink();
+    networkStatus="";clearLink();
     $("online-message").textContent="";
     if(online?.mode==="live"&&state.phase!=="gameOver")startTransport(online);else{render();schedule();}
     if($("online-dialog").open)$("online-host").focus({preventScroll:true});
@@ -1648,7 +1627,7 @@
     online={room:Online.newRoom(),seat:0,mode};guestRoomCode=null;setAwaitingHost(mode==="live"?online.room:null,backup);
     players=["local","remote"];viewer=0;viewerConfirmed=true;handover=false;paused=true;stepPending=false;
     state=E.newGame(Math.random,starter);archive=[];neuralMoves=[];replay=Review.create();clearSelection();
-    setOnlineField();clearLink();networkStatus="";
+    clearLink();networkStatus="";
     if(mode==="live")startTransport(online);else{render();schedule();}
   }
   function hostOnline(){
@@ -1657,9 +1636,9 @@
     $("online-message").textContent="";
     newHumanGame("live",hostStarter);
   }
-  function joinOnline(){
+  function joinOnline(input){
     if(onlineBusy())return;
-    const text=$("online-input").value.trim(),code=Online.shortCode(text),room=Online.invitation(text);
+    const text=input.trim(),code=Online.shortCode(text),room=Online.invitation(text);
     if(code!==null){
       if(code===roomCode){$("online-message").textContent="This is your room code. Send it to your opponent.";return;}
       if(!globalThis.HanamikojiRoomCode){$("online-message").textContent="Room code lookup unavailable. Use the full invitation link.";return;}
@@ -1673,14 +1652,7 @@
       codeLookup=pending;$("online-message").textContent="Looking up room "+code+"…";renderOnline();pending.task.start();
       return;
     }
-    if(!room){
-      // Portable games and turn links belong to the standard Import workflow.
-      if(/(?:^|#)turn=/.test(text)||/^(?:[2345]\.|\{)/.test(text)){
-        $("online-dialog").close();openImport(text);
-      }else $("online-message").textContent="Enter a room code or invitation link. Use Import for game codes and turn links.";
-      return;
-    }
-    joinRoom(room);
+    if(room)joinRoom(room);
   }
   function joinRoom(room,code=null){
     if(onlineBusy())return;
@@ -1688,7 +1660,7 @@
     leaveWatch(true,false);
     if(online?.room===room){
       if(online.seat===0){$("online-message").textContent="This is your host invitation. Send it to your opponent.";renderOnline();return;}
-      if(code!==null)rememberGuestCode(code);online.mode="live";setOnlineField();clearLink();startTransport(online);return;
+      if(code!==null)rememberGuestCode(code);online.mode="live";clearLink();startTransport(online);return;
     }
     joining={room,seat:1,mode:"live",code};$("online-message").textContent="Your current game is kept until the host connects.";
     startTransport(joining);
@@ -1696,13 +1668,10 @@
   $("online-toggle").addEventListener("click",()=>openOnline());
   $("online-host").addEventListener("click",hostOnline);
   $("online-stop-watch").addEventListener("click",()=>{leaveWatch(true,true);$("online-dialog").close();render();schedule();});
-  $("online-join").addEventListener("click",joinOnline);
-  $("online-copy-code").addEventListener("click",()=>{if(!onlineBusy()&&roomCode!==null)copyOnlineLink(roomCode,true);});
-  $("online-invite").addEventListener("click",()=>{if(!onlineBusy()&&online?.seat===0)copyOnlineLink(shareBase()+"#room="+online.room);});
   $("turn-link-send").addEventListener("click",copyTurnLink);
   $("online-mode").addEventListener("click",()=>{
     if(!online||onlineBusy()||!$("new-game-dialog").open)return;
-    pauseActions();setOnlineField();$("new-game-dialog").close();
+    pauseActions();$("new-game-dialog").close();
     if(online.mode==="live"){
       stopTransport();setAwaitingHost(null);rematchPending=null;online.mode="links";networkStatus="";render();schedule();
     }else{
@@ -1719,7 +1688,7 @@
     const hash=location.hash;
     if(!/^#(?:(?:room|turn|game)=|[2345]\.)/.test(hash))return;
     if(document.querySelector("dialog[open]"))return;
-    if(/^#(?:game=|turn=|[2345]\.)/.test(hash))openImport(location.href);else openOnline(location.href);
+    openImport(location.href);
   }
   window.addEventListener("hashchange",handleGameLink);
   window.addEventListener("pagehide",()=>{
@@ -1739,7 +1708,8 @@
     pauseSpectator();const p=watching&&watchBackup?watchBackup.players.slice():orderedPlayers();
     $("player-1").value=p[0];$("player-2").value=p[1];updatePlayerMenus();
     $("new-game-warning").hidden=state.phase==="gameOver";
-    show("online-mode",!!online&&!watching);$("online-mode").disabled=onlineBusy();
+    // Keep the mode-switch implementation, but do not expose it in New game.
+    show("online-mode",false);$("online-mode").disabled=onlineBusy();
     if(online)$("online-mode").textContent=online.mode==="live"?"Continue current match via turn links":"Continue current match live";
     $("new-game-dialog").showModal();
   });
@@ -1828,7 +1798,10 @@
   $("import-toggle").addEventListener("click",()=>openImport());
   $("import-submit").addEventListener("click",()=>{
     const text=$("import-text").value.trim();
-    if(Online.invitation(text)||Online.shortCode(text)!==null){$("import-dialog").close();openOnline(text);return;}
+    if(Online.invitation(text)||Online.shortCode(text)!==null){
+      if(onlineBusy()){$("import-status").textContent="Another room connection is in progress.";return;}
+      $("import-dialog").close();openOnline();joinOnline(text);return;
+    }
     let freshResult;
     try{freshResult=acceptImport(IO.restore(text),/(?:^|#)turn=/.test(text));}
     catch(e){$("import-status").textContent=e.message||"Unable to import this match.";return;}
