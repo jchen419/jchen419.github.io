@@ -495,3 +495,8 @@ Replace the hosting checkbox with a host-only eye toggle beside Reconnect and Co
 ## App v3.8.3
 
 Add an optional player name above Rooms in Lobby. Save the name locally, normalize it to at most 24 characters, and transmit it as display-only metadata to live opponents and spectators. Room rows list named hosts and paired players; board headings use the supplied names while instructions and history retain the existing role labels. Name changes are published without a game move. Recent opponent names are cached separately for reload/offline review. Empty names retain the existing role labels. Existing room IDs, game codes, saves and protocol versions are unchanged; older peers/coordinators may omit name metadata.
+
+
+## App v3.8.4
+
+Use version names for bots in the player headings instead of a separate version label after the match score. Retain actual neural/fallback/unverified version indicators in the heading and detailed provenance in its tooltip. Use configured bot identities and optional human names in live and replay status, offer captions and recorded history; disambiguate equal names with P1/P2 in prose. Analysis, variation tooltips, privacy handoffs, generic controls and hand/pile tooltips retain role labels. The saved local name is also used for a single human playing a bot or a turn-link game; local two-player names remain Player 1/2, and opponent names are not transmitted in turn links. Name-only changes invalidate history presentation stamps without modifying game data. Remove the redundant Human/version metadata elements. No game format or protocol changes.

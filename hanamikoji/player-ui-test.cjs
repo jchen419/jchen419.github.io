@@ -204,7 +204,7 @@ module.exports=(async()=>{
   check($("actions").children[0].title===$("bot-actions").children[0].title,"Both seats show identical latest Secret tooltip");
   paste(I.exportGame(["local","0.1"],openingOffer(4),[],[],17));
   check(!highlighted()&&tutorial.textContent==="Choose one pair","Completed tutorial does not highlight subsequent offers");
-  selectFrame(1,0);check($("status").textContent==="Replay · Start · Opponent starts","Third-person replay start agrees with subject");clicks("replay-live");
+  selectFrame(1,0);check($("status").textContent==="Replay · Start · v0.1 starts","Third-person replay start agrees with subject");clicks("replay-live");
   start("local","local");
   check(eq(current().players,["local","local"])&&$("handover-dialog").open&&cardIds("hand").length===0,"First local hand hidden");
   check($("handover-title").textContent==="Player 1 — play an action"&&$("handover-instructions").textContent==="Player 2: pass the device to Player 1."&&$("handover-continue").textContent.includes("Player 1"),"Handoff identifies recipient, task and privacy instructions");
@@ -377,6 +377,7 @@ module.exports=(async()=>{
   if($("handover-dialog").open)clicks("handover-continue");
   start("0.1","0.2");r=current();
   check(eq(r.players,["0.1","0.2"])&&r.state.starter===0&&timers.size===0,"Spectator starts paused");
+  check($("bottom-name").textContent==="v0.1"&&$("top-name").textContent==="v0.2"&&$("status").textContent.includes("v0.1 to play"),"Bot spectator headings and turn status identify versions");
   press(" ");check(timers.size===1,"Spectator playback begins");
   document.body.focus();
   check(!press("H").defaultPrevented&&!press("h").defaultPrevented&&document.activeElement===document.body&&timers.size===1&&$("replay-live").hidden,"H does not focus history or pause playback");
@@ -871,18 +872,18 @@ module.exports=(async()=>{
   globalThis.HanamikojiNeural={loadBrowser:async()=>localBot};
   await oneStep();await remaining();
   check(decisions===1&&current().state.events.length===1&&workers.length===beforeWorkers,"file: plays neural WASM directly");
-  check(!$("bot-version").textContent.includes("fallback")&&!$("human-version").textContent.includes("fallback")&&eq(current().neuralMoves,[[1,1,"0.6"]]),"Neural success is labeled and recorded correctly");
+  check($("top-name").textContent==="v0.6"&&$("bottom-name").textContent==="v0.6"&&$("status").textContent.includes("v0.6 (P2)")&&eq(current().neuralMoves,[[1,1,"0.6"]]),"Equal bot versions are disambiguated in status and neural success is recorded correctly");
   globalThis.HanamikojiNeural={loadBrowser:async()=>{throw Error("missing local model");}};
   await oneStep();await remaining();
-  check($("bot-version").textContent.includes("fallback")&&!$("human-version").textContent.includes("fallback")&&eq(current().neuralMoves,[[1,1,"0.6"],[1,2,"0.5"]]),"Local failure labels only the actual fallback seat");
+  check($("top-name").textContent.includes("fallback")&&$("top-name").title.includes("fallback move")&&!$("bottom-name").textContent.includes("fallback")&&eq(current().neuralMoves,[[1,1,"0.6"],[1,2,"0.5"]]),"Local failure labels only the actual fallback seat and preserves tooltip");
   const provenanceSave=current(),provenanceCode=I.exportGame(provenanceSave.players,provenanceSave.state,provenanceSave.archive,provenanceSave.selected,provenanceSave.decisionSeed,null,provenanceSave.neuralMoves);
   check(provenanceCode.startsWith("3.")&&eq(I.restore(provenanceCode).neuralMoves,provenanceSave.neuralMoves),"Export preserves both neural and fallback decisions");
-  paste(provenanceCode);check(eq(current().neuralMoves,provenanceSave.neuralMoves)&&$("bot-version").textContent.includes("fallback"),"Import restores provenance and fallback labels");
+  paste(provenanceCode);check(eq(current().neuralMoves,provenanceSave.neuralMoves)&&$("top-name").textContent.includes("fallback"),"Import restores provenance and fallback labels");
   check(historyButton(1,2).title.includes("v0.5 (fallback)")&&!historyButton(1,1).title.includes("fallback"),"Timeline identifies exact fallback decision");
   selectFrame(1,2);
   check($("replay-event").textContent.includes("v0.5 (fallback)"),"Selected caption identifies fallback");
   clicks("replay-live");
-  start("0.6","0.6");check(current().neuralMoves.length===0&&!$("bot-version").textContent.includes("fallback"),"A new match clears old provenance");
+  start("0.6","0.6");check(current().neuralMoves.length===0&&!$("top-name").textContent.includes("fallback"),"A new match clears old provenance");
   await oneStep();await remaining();
   check(eq(current().neuralMoves,[[1,1,"0.5"]]),"Subsequent fallback is recorded for the new match only");
 
@@ -1299,11 +1300,12 @@ module.exports=(async()=>{
   const namedHost=current(),namedHostSave=storage.get(S.key);
   publicChannel.callbacks.receive(O.canonical(namedHost.online,namedHost.state,namedHost.archive),0,[0,0],undefined,"Ren");
   check($("top-name").textContent==="Ren"&&eq(lobby.names,["Sakura","Ren"])&&eq(publicChannel.callbacks.playerNames(),["Sakura","Ren"])&&storage.get(S.key)===namedHostSave,"Peer name propagates to host and lobby without altering the match");
+  const namedStart=historyButton(1,0).title;check(namedStart.includes("Sakura started"),"Host history uses local name");
   check($("online-rooms").children[0].querySelector(".online-room-reconnect")&&$("online-rooms").children[0].querySelector(".online-room-leave"),"Paired host retains Reconnect and Leave");
   clicks("online-toggle");
   const previousPublishes=publicChannel.publishes??0;
   nameField.value="Yuki";nameField.fire("change");
-  check(publicChannel.publishes===previousPublishes+1&&lobby.names[0]==="Yuki"&&$("bottom-name").textContent==="Yuki"&&storage.get(S.key)===namedHostSave,"Renaming publishes metadata without a move");
+  check(publicChannel.publishes===previousPublishes+1&&lobby.names[0]==="Yuki"&&$("bottom-name").textContent==="Yuki"&&historyButton(1,0).title.includes("Yuki started")&&storage.get(S.key)===namedHostSave,"Renaming refreshes history and publishes metadata without a move");
   nameField.value="";nameField.fire("change");check($("bottom-name").textContent==="You"&&lobby.names[0]==="","Clearing name restores default label");
   nameField.value="Sakura";nameField.fire("change");
   publicChannel.callbacks.status("Waiting for opponent…",false,"waiting");check(lobbies.at(-1)===lobby&&!lobby.stopped&&lobby.room===null,"Paired room never relisted on disconnect");
@@ -1358,7 +1360,9 @@ module.exports=(async()=>{
   check(storage.get(S.key)===oldSave&&$("online-dialog").open&&eq(resolvedChannel.callbacks.snapshot(),guestRounds),"Validated provisional snapshot is acknowledged without overwriting prior match");
   resolvedChannel.callbacks.status("Connected",true,"connected");
   check(current().online.room===available&&current().online.seat===1&&!$("online-dialog").open&&!lobby.stopped,"Only completed synchronization commits a joined game");
-  check($("top-name").textContent==="Hana"&&$("bottom-name").textContent==="Sakura","Guest sees host and local names in the correct orientation");
+  check($("top-name").textContent==="Hana"&&$("bottom-name").textContent==="Sakura"&&$("status").textContent.includes("Hana’s turn"),"Guest sees host and local names in the correct orientation and status");
+  check($("hand-name").textContent==="Your hand"&&$("bot-secret-label").title==="Opponent · Secret","Generic instructions and pile tooltips retain role labels");
+  check(historyButton(1,0).title.includes("Hana started"),"Recorded timeline attributes actions to named players");
   clicks("online-toggle");
   check($("online-rooms").children[0].textContent.includes("007")&&$("online-rooms").children[0].children[1].textContent==="Guest","Guest displays host's short code");
   $("online-rooms").children[0].querySelector(".online-room-link").click();await Promise.resolve();
@@ -1404,7 +1408,7 @@ module.exports=(async()=>{
   watcher.callbacks.receive(watchRounds(),0,[0,0],"123",["Aki","Mika"]);watcher.callbacks.status("Watching",true,"watching");
   check($("bottom-name").textContent==="Aki"&&$("top-name").textContent==="Mika","Spectator displays host/guest names in seat order");
   watcher.callbacks.receive(watchRounds(),0,[0,0],"123",["Aki","Miki"]);
-  check($("top-name").textContent==="Miki","Spectator rename updates without a move");
+  check($("top-name").textContent==="Miki"&&$("status").textContent.includes("Aki to play"),"Spectator names update headings and live turn status");
   check(!$("online-dialog").open&&originalGuest.stopped&&document.title==="Hanamikoji · Watching online","Watching starts only after a valid snapshot");
   check(eq(cardIds("hand"),watchState.hands[0].slice().sort((a,b)=>a-b))&&eq(cardIds("spectator-hand"),watchState.hands[1].slice().sort((a,b)=>a-b)),"Both hands visible to spectator");
   check($("hand").children.every(n=>n.tag!=="button")&&$("spectator-controls").hidden&&storage.get(S.key)===savedBeforeWatch,"Live watch is read-only and does not autosave watched game");
@@ -1412,7 +1416,7 @@ module.exports=(async()=>{
   const watchedMove=E.legalMoves(E.view(watchState,0)).find(m=>m.action===1);
   E.play(watchState,0,watchedMove.action,watchedMove.cards);watcher.callbacks.receive(watchRounds(),0,[0,0],"123");
   check(eq(cardIds("secret"),watchedMove.cards)&&$("status").textContent.includes("Watching"),"Watcher receives hidden move in real time");
-  clicks("replay-prev");check(!$("replay-live").hidden&&$("status").textContent.includes("Replay"),"Watcher can review recorded moves");
+  clicks("replay-prev");check(!$("replay-live").hidden&&$("status").textContent==="Replay · Start · Aki starts","Watcher can review named players in recorded moves");
   const watchedNext=E.legalMoves(E.view(watchState,1)).find(m=>m.action===1);
   E.play(watchState,1,watchedNext.action,watchedNext.cards);watcher.callbacks.receive(watchRounds(),0,[0,0],"123");
   check(!$("replay-live").hidden&&$("status").textContent.includes("Replay"),"Incoming move preserves historical selection");

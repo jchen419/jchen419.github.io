@@ -89,7 +89,7 @@
   }
   const onlineBusy=()=>!!joining||!!codeLookup||!!roomProbe||!!watchPending;
   function connectionText(){
-    if(opponentLeft()&&networkPhase==="idle")return "Opponent left";
+    if(opponentLeft()&&(networkPhase==="idle"||networkPhase==="left"))return otherSubject()+" left";
     if(networkPhase==="waiting"&&online?.seat===0&&awaitingHost!==online.room)return "Waiting for reconnection…";
     return networkStatus||"Connecting…";
   }
@@ -160,7 +160,7 @@
   function restoreReviewScroll(id){
     const n=$(id),saved=reviewScroll.get(id);if(n&&saved&&saved.node===n){n.scrollTop=saved.top;n.scrollLeft=saved.left;}
   }
-  const reviewStamp=()=>[state,state.events.length,archive,viewer,players,neuralMoves.length];
+  const reviewStamp=()=>[state,state.events.length,archive,viewer,players,neuralMoves.length,...subjectNames()];
   const sameStamp=(a,b)=>!!a&&a.length===b.length&&a.every((x,i)=>x===b[i]);
   const moveDisplay=globalThis.HanamikojiMoveDisplay.create(counter);
   const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay,moveDisplay,onVariation:startVariation,activeVariation:()=>inVariation()?variation:null,onVariationExport:openVariationExport,onRankingOpen:()=>restoreReviewScroll("analysis-ranking-wrap"),onRankingScroll:()=>rememberReviewScroll("analysis-ranking-wrap"),onReportChange:paintFindings});
@@ -244,8 +244,25 @@
   function paint(node,index){node.style.setProperty("--suit",palette[index]);node.style.setProperty("--art-position",(index*100/6)+"%");}
   const seatName=p=>localTwo()||spectator()?"Player "+playerNumber(p):p===0?"You":"Opponent";
   const name=p=>seatName(p^viewer);
-  const boardName=p=>{const seat=p^viewer;return (watching?watching.playerNames?.[seat]:online?.mode==="live"?(seat===0?playerName:opponentName()):"")||name(p);};
-  const names=()=>[name(0),name(1)];
+  function displaySeatName(p){
+    if(watching)return watching.playerNames?.[p]||seatName(p);
+    if(isBot(p))return "v"+players[p];
+    if(!localTwo()&&p===0)return playerName||seatName(p);
+    if(online?.mode==="live"&&p===1)return opponentName()||seatName(p);
+    return seatName(p);
+  }
+  const boardName=(p,summary)=>isBot(p^viewer)&&!watching?"v"+shownBotVersion(p^viewer,summary):displaySeatName(p^viewer);
+  function subject(p){
+    const seat=p^viewer,label=displaySeatName(seat);
+    // Equal names or versions still need an unambiguous actor in prose.
+    return label===displaySeatName(1-seat)?label+" (P"+playerNumber(seat)+")":label;
+  }
+  const subjectNames=()=>[subject(0),subject(1)];
+  const genericNames=()=>[name(0),name(1)];
+  const isSelfLabel=p=>!watching&&!localTwo()&&!isBot(p^viewer)&&(p^viewer)===0&&!playerName;
+  const possessive=label=>label+"’s";
+  const otherSubject=()=>subject(1);
+  const opponentTurn=()=>possessive(otherSubject())+" turn";
   function el(tag,cls,txt){const node=document.createElement(tag);if(cls)node.className=cls;if(txt!==undefined)node.textContent=txt;return node;}
   function card(id,opts={}){
     const s=E.suits[E.suitOf(id)],n=el(opts.click?"button":"span","card"+(opts.mini?" mini":"")+(opts.selected?" selected":"")+(opts.badge?" pair-"+opts.badge.toLowerCase():""));
@@ -345,13 +362,12 @@
     // remain available until the scoring animation reaches its reveal.
     setPhase($("board-panel"),v.phase);
     setTitle(document,"Hanamikoji · "+(watching?"Watching online":roomLeft()?"Offline review":online?(online.mode==="live"?"Online (live)":"Online (turn links)"):localTwo()?"Local 2-player":spectator()?"v"+players[0]+" vs. v"+players[1]:"Bot v"+players[1]));
-    setText($("bottom-name"),boardName(0));setTitle($("bottom-name"),boardName(0));
-    setText($("top-name"),boardName(1));setTitle($("top-name"),boardName(1));
     const provenance=neuralSummary();
-    setText($("bot-version"),isBot(1^viewer)?"· v"+shownBotVersion(1^viewer,provenance):online||watching?"· Human":"");
-    setTitle($("bot-version"),botVersionTitle(1^viewer,provenance));
-    setText($("human-version"),isBot(viewer)?"· v"+shownBotVersion(viewer,provenance):watching?"· Human":"");
-    setTitle($("human-version"),isBot(viewer)?botVersionTitle(viewer,provenance):"");
+    for(const [id,p] of [["bottom-name",0],["top-name",1]]){
+      const n=$(id),label=boardName(p,provenance),seat=p^viewer;
+      setText(n,label);
+      setTitle(n,isBot(seat)&&!watching?label+" · "+botVersionTitle(seat,provenance):label);
+    }
     setText($("round"),v.round);renderDeck(v);
     const score=Save.matchScore(seriesBefore(),review||v.phase==="gameOver"?state:null);
     for(const [id,p] of [["bot-match-score",1],["human-match-score",0]]){
@@ -466,9 +482,9 @@
     setAttr(box,"role","group");setAttr(box,"aria-label",name(side)+" offered "+E.actions[v.pending.action].name);
     const enabled=human&&canPlay();
     // Public choices only; masked animation stages retain their placeholders.
-    renderChildren(box,[side,review,human,enabled,offerStage,maskOffer?caption:"",name(side),name(1-side),v.pending.action,...v.pending.groups.flat()],()=>{
-    const heading=el("h2","offer-caption",maskOffer?caption:human?(gift?"Choose one card":"Choose one pair"):name(side)+" offered");
-    const detail=el("p","offer-caption",maskOffer?"":human?"Keep your choice; opponent gets the rest.":name(1-side)+" to choose.");
+    renderChildren(box,[side,review,human,enabled,offerStage,maskOffer?caption:"",subject(side),subject(1-side),v.pending.action,...v.pending.groups.flat()],()=>{
+    const heading=el("h2","offer-caption",maskOffer?caption:human?(gift?"Choose one card":"Choose one pair"):subject(side)+" offered");
+    const detail=el("p","offer-caption",maskOffer?"":human?"Keep your choice; opponent gets the rest.":subject(1-side)+" to choose.");
     const grid=el("div","offer-grid");
     grid.dataset.action=String(v.pending.action);
     v.pending.groups.forEach((g,i)=>{
@@ -500,8 +516,8 @@
     const over=v.phase==="gameOver";
     const waiting=online&&!over&&Online.nextActor(state)!==0,manualGuest=over&&online?.mode==="links"&&online.seat===1;
     const liveRematch=over&&online?.mode==="live",requested=liveRematch&&rematchPending!==null,invited=liveRematch&&remoteRematchPending!==null;
-    const rematchLabel=opponentLeft()?"Opponent left":manualGuest?"Waiting for host":requested?(invited?"Starting rematch…":"Waiting for opponent…"):invited?"Accept rematch":"Play again";
-    const label=over?rematchLabel:waiting?"Waiting for opponent":localTwo()&&viewerConfirmed&&viewer===1-state.starter?seatName(viewer)+" — start next round":"Next round";
+    const rematchLabel=opponentLeft()?otherSubject()+" left":manualGuest?"Waiting for host":requested?(invited?"Starting rematch…":"Waiting for "+(opponentName()||"opponent")+"…"):invited?"Accept rematch":"Play again";
+    const label=over?rematchLabel:waiting?"Waiting for "+(opponentName()||"opponent"):localTwo()&&viewerConfirmed&&viewer===1-state.starter?seatName(viewer)+" — start next round":"Next round";
     const disabled=over&&online?!!joining||animating||manualGuest||opponentLeft()||rematchPending!==null:!canPlay()||!!waiting;
     renderChildren(s,[over,label,disabled,manualGuest],()=>{
     const b=el("button","primary",label);b.type="button";b.disabled=disabled;
@@ -520,7 +536,7 @@
       const suits=ids.map(E.suitOf).sort((a,b)=>a-b);
       if(plain)line.append(document.createTextNode(plainNames(suits)));
       else line.append(moveDisplay.suitGroup(suits,{boxed:true}));
-    },names(),other,e=>{
+    },recorded?subjectNames():genericNames(),other,e=>{
       const display=globalThis.HanamikojiAnalysis.moveDisplay(v,{action:e.action,cards:e.groups.flat()});
       if(plain){
         const groups=display.groups.map(plainNames);
@@ -644,7 +660,7 @@
     const focusAt=focused?{round:Number(focused.dataset.round),step:Number(focused.dataset.step)}:null;
     const oldLeft=list.scrollLeft||0;
     const recorded=el("div","timeline-recorded");recorded.append(...rounds.map(r=>{
-      const block=el("div","timeline-round"),start=historyButton(r,0,"Round "+r.round+" · Start · "+name(r.starter)+" started");
+      const block=el("div","timeline-round"),start=historyButton(r,0,"Round "+r.round+" · Start · "+subject(r.starter)+" started");
       start.classList.add("timeline-start");start.textContent="R"+r.round+" start";block.append(start);
       const other=spectator()&&r.round===state.round?E.view(state,1):null;
       let group=null;
@@ -652,7 +668,7 @@
         const info=Review.turnInfo(r.events,i+1),full="Round "+r.round+" · "+info.label+": "+historyEntry(e,r,true,other).textContent;
         const b=historyButton(r,i+1,full);
         if(e.kind==="score"){
-          b.classList.add("timeline-reveal");b.textContent="Reveal";b.dataset.label+=" · "+name(0)+": "+scoreText(r,0)+" · "+name(1)+": "+scoreText(r,1);
+          b.classList.add("timeline-reveal");b.textContent="Reveal";b.dataset.label+=" · "+subject(0)+": "+scoreText(r,0)+" · "+subject(1)+": "+scoreText(r,1);
           block.append(b);continue;
         }
         const p="P"+playerNumber(e.player^viewer);
@@ -714,7 +730,7 @@
     const v=orient(frame.human,viewer),event=v.events.at(-1),caption=$("replay-event");
     caption.replaceChildren();
     if(event)caption.append(...Array.from(historyEntry(event,v,false,frame.bot).childNodes));
-    else caption.textContent=name(v.starter)+" started.";
+    else caption.textContent=subject(v.starter)+" started.";
     analysisPanel.update({players,state,archive,replay,decisionSeed,neuralMoves,seatName},at,frame.canReveal);
     analysisPanel.markCandidates();
   }
@@ -723,9 +739,9 @@
     return branch?{human:E.view(branch,viewer),bot:E.view(branch,1-viewer),canReveal:true,unused:branch.removed}:replay.get(at.round,at.step,viewer,spectator());
   }
   function renderReplayStatus(frame,index=inVariation()?variation.index:null,moving=false){
-    const v=orient(frame.human,viewer),event=v.events.at(-1),info=Review.turnInfo(v.events),starter=name(v.starter);
+    const v=orient(frame.human,viewer),event=v.events.at(-1),info=Review.turnInfo(v.events),starter=subject(v.starter);
     // Do not announce the round result before its reveal animation settles.
-    const phase=event?.kind==="hidden"||event?.kind==="offer"?name(event.player)+" · "+E.actions[event.action].name:event?.kind==="choice"?name(event.player)+" chose":event?.kind==="score"?(moving?"Scoring":v.phase==="gameOver"?name(v.winner)+(name(v.winner)==="You"?" won":" wins"):"Round complete"):starter+(starter==="You"?" start":" starts");
+    const phase=event?.kind==="hidden"||event?.kind==="offer"?subject(event.player)+" · "+E.actions[event.action].name:event?.kind==="choice"?subject(event.player)+" chose":event?.kind==="score"?(moving?"Scoring":v.phase==="gameOver"?subject(v.winner)+(isSelfLabel(v.winner)?" won":" wins"):"Round complete"):starter+(isSelfLabel(v.starter)?" start":" starts");
     setText($("status"),index===null?"Replay · "+info.label+" · "+phase:"Variation · "+index+" / "+(variation.states.length-1)+" · "+(index===0?"Before candidate":phase));
   }
   function renderReplay(stage=null){
@@ -963,18 +979,18 @@
     const locked=privacyLocked(),frame=stage?.frame??liveFrame(position),
       raw=orient(frame.human,viewer),v=locked?{...raw,hand:[],secret:[],discard:[]}:raw;
     let status;
-    if(v.phase==="gameOver")status=name(v.winner)+(name(v.winner)==="You"?" won the game":" wins");
+    if(v.phase==="gameOver")status=subject(v.winner)+(isSelfLabel(v.winner)?" won the game":" wins");
     else if(v.phase==="roundEnd")status="Round complete";
     else if(handover)status="Pass to "+seatName(actor());
-    else if(spectator())status=name(v.phase==="choose"?1-v.pending.actor:v.turn)+(v.phase==="choose"?" to choose":" to play")+(paused&&!watching?" · Paused":"");
+    else if(spectator())status=subject(v.phase==="choose"?1-v.pending.actor:v.turn)+(v.phase==="choose"?" to choose":" to play")+(paused&&!watching?" · Paused":"");
     else if(localTwo()){
       const p=actor(),forced=forcedFor(p);
       status=forced?seatName(p)+" · automatic "+E.actions[forced.action].name:name(0)+(v.phase==="choose"?" to choose":" to play");
     }
-    else if(v.phase==="choose")status=v.pending.actor===1?(v.pending.action===3?"Choose one card":"Choose one pair"):"Opponent is choosing…";
-    else status=v.turn===0?(forcedFinal(v)&&canPlay()?"Playing final action…":"Your turn"):online?"Opponent’s turn":"Opponent is thinking…";
+    else if(v.phase==="choose")status=v.pending.actor===1?(v.pending.action===3?"Choose one card":"Choose one pair"):otherSubject()+" is choosing…";
+    else status=v.turn===0?(forcedFinal(v)&&canPlay()?"Playing final action…":isSelfLabel(0)?"Your turn":possessive(subject(0))+" turn"):online?opponentTurn():otherSubject()+" is thinking…";
     if(liveRoom()&&!networkReady&&(v.phase!=="gameOver"||rematchPending!==null||networkPhase==="left"||opponentLeft()))status=connectionText();
-    if(online&&online.mode==="links"&&Online.nextActor(position)===1)status="Opponent’s turn";
+    if(online&&online.mode==="links"&&Online.nextActor(position)===1)status=opponentTurn();
     if(roomLeft()){const code=cleanCode(leftRoomCode)??savedRoomCode(online.room);status="Left room"+(code!==null?" "+code:"");}
     if(stage)status=stage.caption;
     if(watching)status=["left","error"].includes(watching.phase)?watching.status:"Watching · "+(watching.ready?status:watching.status||"Connecting…");
@@ -986,7 +1002,7 @@
     if(!stage)renderOnline();
     renderPlayback();
     renderBoard(v,position,stage?.draw,frame);renderAction(v,stage?.draw,!!watching);renderChoice(v,stage?.offerStage,stage?.caption,!!watching);renderResult(v);
-    if(!stage&&!locked&&!spectator()&&$("hint").textContent&&(status==="Your turn"||localTwo())){
+    if(!stage&&!locked&&!spectator()&&$("hint").textContent&&(status==="Your turn"||status===possessive(subject(0))+" turn"||localTwo())){
       setText($("status"),(localTwo()?name(0)+" · ":"")+$("hint").textContent+(!lastSaved?" · Not saved":""));
     }else setText($("status"),status+statusSuffix);
     if(locked){resetHistory();$("export-text").value="";}
@@ -1025,7 +1041,7 @@
   function renderSpectatorPlayback(){
     renderPlayback();
     if(!animating&&!replayAt&&actor()!==null){
-      const status=name(actor()^viewer)+(state.phase==="choose"?" to choose":" to play")+(paused?" · Paused":"");
+      const status=subject(actor()^viewer)+(state.phase==="choose"?" to choose":" to play")+(paused?" · Paused":"");
       setText($("status"),status+(!lastSaved?" · Not saved":""));
       setTitle($("status"),lastSaved?"":"Browser storage unavailable; a reload may lose this match.");
     }
@@ -1230,7 +1246,7 @@
     const p=event.player,kind=event.action,hidden=event.kind==="hidden",choice=event.kind==="choice";
     // One caption for the move, rather than a succession of captions
     // for its draw, allocation, reveal and award stages.
-    const caption=event.kind==="score"?"Scoring":choice?name(p^viewer)+" chose":name(p^viewer)+" · "+E.actions[kind].name;
+    const caption=event.kind==="score"?"Scoring":choice?subject(p^viewer)+" chose":subject(p^viewer)+" · "+E.actions[kind].name;
     const showStage=(frame,extra={})=>m.render(frame,{caption,...extra});
     const views=f=>[f.human,f.bot].filter(Boolean);
     const forSeat=(f,p)=>p===viewer?f.human:f.bot;
