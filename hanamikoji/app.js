@@ -1314,26 +1314,25 @@
     codeHost=entry;entry.task.start();
   }
   function paintLobby(){
-    const view=lobbyView,own=!joining&&online?.seat===0&&online.mode==="live"?online.room:null;
-    const rooms=(view?.rooms??[]).filter(room=>room!==online?.room&&room!==watching?.room);
+    const view=lobbyView,own=watching?.room??(online?.mode==="live"?online.room:null);
+    const rooms=(view?.rooms??[]).filter(room=>room!==own);
     const labels=rooms.map(room=>cleanCode(view?.codes?.[room])??room.slice(0,6));
     const playing=rooms.map(room=>view?.playing?.[room]===true),counts=rooms.map(room=>view?.spectators?.[room]??0);
-    const ownCount=transport?.watcherCount?.()??0;
-    const ownStatus=own===null?"":networkReady?"2/2 players"+(ownCount?" · "+ownCount+" watching":""):awaitingHost===own&&networkStatus==="Waiting for opponent…"?"Waiting for opponent":networkStatus==="Waiting for opponent…"?"Waiting for reconnection":networkStatus||"Connecting…";
-    const status=view?.ready?view.participants+" "+(view.participants===1?"player":"players")+" in lobby"+(!rooms.length&&own===null&&!watching?" · No rooms":""):view?.status??"Lobby unavailable. You can still use an invitation.";
+    const ownCount=own===null?0:online?.seat===0?transport?.watcherCount?.()??0:view?.spectators?.[own]??0;
+    const ownCode=own===null?null:(watching?watching.code:online.seat===0?roomCode:guestRoomCode)??cleanCode(view?.codes?.[own]);
+    const ownRole=own===null?"":watching?"Watching":online.seat===0?"Host":"Guest";
+    const occupied="2/2 players"+(ownCount?" · "+ownCount+" watching":"");
+    const ownStatus=own===null?"":watching?(watching.ready?occupied:watching.status||"Connecting…"):networkReady?occupied:online.seat===0&&networkStatus==="Waiting for opponent…"?(awaitingHost===own?"Waiting for opponent":"Waiting for reconnection"):networkStatus||"Connecting…";
+    const status=view?.ready?view.participants+" "+(view.participants===1?"player":"players")+" in lobby"+(!rooms.length&&own===null?" · No rooms":""):view?.status??"Lobby unavailable. You can still use an invitation.";
     if($("online-lobby-status").textContent!==status)$("online-lobby-status").textContent=status;
     const viewerCount=online?.mode==="live"?(online.seat===0?ownCount:view?.spectators?.[online.room]??0):0;
     setText($("online-watch-count"),viewerCount?viewerCount+" "+(viewerCount===1?"spectator":"spectators")+" watching":"");
     show("online-watch-count",viewerCount>0);
-    renderChildren($("online-rooms"),[onlineBusy(),own,ownStatus,roomCode,watching?.room,watching?.code,...rooms,...labels,...playing,...counts],()=>{
+    renderChildren($("online-rooms"),[onlineBusy(),own,ownCode,ownRole,ownStatus,...rooms,...labels,...playing,...counts],()=>{
       const rows=[];
       if(own!==null){
         const row=el("div","online-room own-room");
-        row.append(el("span","","Your room"+(roomCode!==null?" · "+roomCode:"")),el("span","muted small",ownStatus));rows.push(row);
-      }
-      if(watching){
-        const row=el("div","online-room own-room");
-        row.append(el("span","","Room"+(watching.code!==null?" "+watching.code:"")),el("span","muted small","Watching"));rows.push(row);
+        row.append(el("span","","Room"+(ownCode!==null?" "+ownCode:"")+" · "+ownStatus),el("span","online-room-role",ownRole));rows.push(row);
       }
       for(const [i,room] of rooms.entries()){
         const action=playing[i]?"Watch":"Join",status=playing[i]?"2/2 players"+(counts[i]?" · "+counts[i]+" watching":""):"Waiting for opponent";
@@ -1359,9 +1358,7 @@
     paintLobby();
   }
   function renderOnline(){
-    syncRoomCode();show("online-toggle",true);
-    if(online)$("online-toggle").textContent=online.mode==="links"&&Online.nextActor(state)!==0?"Send link":"Online";
-    else $("online-toggle").textContent=watching?"Watching":"Online";
+    syncRoomCode();
     const busy=onlineBusy(),session=!!online&&!joining;
     show("online-watch-session",!!watching);show("online-stop-watch",!!watching);
     $("online-stop-watch").disabled=busy;

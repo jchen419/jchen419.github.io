@@ -308,7 +308,6 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #history-dialog .history-tools{flex:none;flex-wrap:nowrap;white-space:nowrap;align-self:flex-start}
 
 /* Online rooms and invitation controls. */
-#online-toggle{flex:none;padding:4px 7px;font-size:.72rem}
 #online-dialog{width:min(470px,calc(100% - 24px))}
 #online-dialog .label{display:block;margin:12px 0 4px}
  #online-input{display:block;width:100%;padding:8px;margin:5px 0 9px;color:var(--ink);background:#17253b;border:1px solid #697b94;border-radius:6px;font:inherit;font-size:1rem}
@@ -327,7 +326,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .online-room{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid #40546e;border-radius:6px;padding:4px 7px;background:#24344b;font-size:.8rem}
 .online-room .secondary{flex:none;padding:4px 9px}
 .online-room.own-room{border-color:#829e92;background:#2a3d43}
-.online-room.own-room>.small{text-align:right}
+.online-room-role{flex:none;color:#c8e4d5;font-weight:750;font-size:.75rem;text-align:right}
 
 /* Import and export use the same portable game notation. */
 #export-text{display:block;width:100%;margin:5px 0 8px;padding:8px;color:var(--ink);background:#17253b;border:1px solid #697b94;border-radius:6px;font:inherit;font-size:1rem;resize:vertical;overflow-wrap:anywhere}
