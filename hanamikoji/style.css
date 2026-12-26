@@ -332,6 +332,9 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .online-room .secondary{flex:none;padding:4px 9px}
 .online-room.own-room{border-color:#829e92;background:#2a3d43}
 .online-room-role{flex:none;color:#c8e4d5;font-weight:750;font-size:.75rem;text-align:right}
+.online-room>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.online-room .online-room-reconnect{display:grid;place-items:center;width:28px;height:28px;padding:0;font-size:1.1rem;line-height:1}
+.online-room .online-room-cancel{padding:4px 6px;font-size:.75rem}
 
 /* Import and export use the same portable game notation. */
 #export-text{display:block;width:100%;margin:5px 0 8px;padding:8px;color:var(--ink);background:#17253b;border:1px solid #697b94;border-radius:6px;font:inherit;font-size:1rem;resize:vertical;overflow-wrap:anywhere}

@@ -455,3 +455,8 @@ Move the fixed Lobby command to the main toolbar, including during turn-link pla
 ## App v3.7.2
 
 Lobby is the entry point for live play. Show room status and host/join/watch controls up front (including Stop watching and a starting-player selector); keep connection and invitation controls in a collapsed disclosure that opens automatically for supplied invitations. New game now offers Turn-link opponent rather than Online opponent, starting an asynchronous human match directly with either starting player. The Send turn link command appears on the live board when a link is due and uses the existing copy dialog; incoming turn links open Import. The New game dialog also offers a separate, non-destructive connection-mode switch for an existing human match. Live and turn-link save formats, invitation links and peer protocols are unchanged.
+
+
+## App v3.7.3
+
+Put Reconnect directly on the host's or guest's highlighted lobby row, using a compact labeled icon. Before the first opponent connects, the host also has a Cancel action. Cancel releases the room's gameplay and code peers, withdraws its listing and restores the preceding match; a same-tab refresh retains the backup when session storage is available. Older waiting-room saves without a backup fall back to a new local game. Once paired, Cancel is removed (including after later disconnections). Reconnecting never changes the room or deal. No wire or portable save format changes.

@@ -93,7 +93,7 @@ const old=JSON.parse(S.encode("0.1",E.newGame(S.rng(18),0),[],null,[],6));old.sc
 require("./game-analysis.js");require("./move-display.js");require("./analysis-panel.js");
 require("./app.js");
 const current=()=>I.restore(storage.get(S.key));
-const clicks=id=>$(id).fire("click"),cardIds=id=>$(id).children.filter(n=>n.dataset?.cardId!==undefined).map(n=>Number(n.dataset.cardId)).sort((a,b)=>a-b);
+const clicks=id=>$(id).fire("click"),reconnectRoom=()=>$("online-rooms").querySelector(".online-room-reconnect").click(),cardIds=id=>$(id).children.filter(n=>n.dataset?.cardId!==undefined).map(n=>Number(n.dataset.cardId)).sort((a,b)=>a-b);
 function pointerClick(node){
   node.focus();
   const event={target:node,detail:1,preventDefault(){this.defaultPrevented=true;}};
@@ -1110,7 +1110,7 @@ module.exports=(async()=>{
   channel.callbacks.rematch(0);channel.callbacks.receive(originalRounds,0);
   check(storage.get(S.key)===freshSaved&&channel.published.length===2&&channel.published.at(-1).generation===1,"Stale request and snapshot cannot replace rematch");
   paste(branchCode); // Separate browser/session fixture.
-  paste(onlineCode({...host,generation:1,series:[1,0]}));clicks("replay-live");clicks("online-reconnect");
+  paste(onlineCode({...host,generation:1,series:[1,0]}));clicks("replay-live");reconnectRoom();
   channel=connections.at(-1);const count=connections.length;
   channel.callbacks.rematch(1,true);channel.callbacks.rematch(1,true);
   check(current().state.phase==="gameOver"&&playAgain().textContent==="Accept rematch"&&!playAgain().disabled&&channel.published.length===0,"Guest invitation waits for host consent");
@@ -1122,7 +1122,7 @@ module.exports=(async()=>{
   check(connections.length===count&&!channel.stopped&&current().online.generation===2&&eq(current().online.series,[2,0])&&channel.published.length===1,"Both consents create exactly one new host deal without reconnecting");
   const guestOriginal=O.fromCanonical(guest,originalRounds);
   paste(branchCode); // Separate browser/session fixture.
-  paste(onlineCode(guest,guestOriginal));clicks("replay-live");clicks("online-reconnect");
+  paste(onlineCode(guest,guestOriginal));clicks("replay-live");reconnectRoom();
   channel=connections.at(-1);
   check(press("n").defaultPrevented,"N requests online rematch");
   press("n");
@@ -1263,7 +1263,7 @@ module.exports=(async()=>{
   lobby.callback({ready:true,rooms:[available,publicId],participants:3});
   check(!$("online-session").hidden&&$("online-rooms").children.length===2,"Hosting keeps current room and all lobby listings together");
   const ownRow=$("online-rooms").children[0];
-  check(ownRow.className.includes("own-room")&&ownRow.children[1].textContent==="Host"&&ownRow.textContent.includes("Waiting for opponent")&&ownRow.children.every(n=>n.tag!=="button"),"Own public room is identified without a join button");
+  check(ownRow.className.includes("own-room")&&ownRow.children[1].textContent==="Host"&&ownRow.textContent.includes("Waiting for opponent")&&ownRow.querySelector(".online-room-reconnect")&&ownRow.querySelector(".online-room-cancel")&&ownRow.children.every(n=>n.textContent!=="Join"),"Waiting host has reconnect and cancel, not join");
   check($("online-rooms").children[1].children[1].tag==="button"&&!publicChannel.stopped,"Other room remains joinable without canceling host");
   $("online-dialog").close();check(!lobby.stopped&&lobby.room===publicId,"Public room stays advertised with dialog closed");
   publicChannel.callbacks.status("Synchronizing…",false);check(lobby.room===null,"Initial handshake temporarily withdraws listing");
@@ -1271,6 +1271,7 @@ module.exports=(async()=>{
   clicks("online-toggle");
   publicChannel.callbacks.status("Connected",true);check(!$("online-dialog").open&&!lobby.stopped&&lobby.room===publicId&&lobby.occupied,"Pairing closes host dialog and changes listing to Watch");
   publicChannel.count=2;publicChannel.callbacks.watchers(2);check(lobby.count===2,"Lobby gets updated spectator count");
+  check($("online-rooms").children[0].querySelector(".online-room-reconnect")&&!$("online-rooms").children[0].querySelector(".online-room-cancel"),"Pairing removes Cancel but retains Reconnect");
   clicks("online-toggle");
   publicChannel.callbacks.status("Waiting for opponent…",false);check(lobbies.at(-1)===lobby&&!lobby.stopped&&lobby.room===null,"Paired room never relisted on disconnect");
   publicChannel.callbacks.status("Connected",true);check($("online-dialog").open&&lobby.occupied,"Reconnection does not close open controls and restores watch listing");
@@ -1313,7 +1314,7 @@ module.exports=(async()=>{
   resolvedChannel.callbacks.status("Connected",true);
   lobby.callback({ready:true,rooms:[available],participants:3,codes:{[available]:"007"},playing:{[available]:true},spectators:{[available]:1}});
   let currentRoomRow=$("online-rooms").children[0];
-  check($("online-rooms").children.length===1&&currentRoomRow.className.includes("own-room")&&currentRoomRow.children[1].textContent==="Guest"&&currentRoomRow.textContent.includes("007")&&currentRoomRow.textContent.includes("1 watching")&&currentRoomRow.children.every(n=>n.tag!=="button"),"Guest's current room has one highlighted, non-actionable row");
+  check($("online-rooms").children.length===1&&currentRoomRow.className.includes("own-room")&&currentRoomRow.children[1].textContent==="Guest"&&currentRoomRow.textContent.includes("007")&&currentRoomRow.textContent.includes("1 watching")&&currentRoomRow.querySelector(".online-room-reconnect")&&!currentRoomRow.querySelector(".online-room-cancel"),"Guest has a single highlighted row with reconnect but no cancel");
   lobby.callback({ready:true,rooms:[],participants:2});
   check($("online-rooms").children.length===1&&$("online-rooms").children[0].children[1].textContent==="Guest","Guest's current room remains visible during registry gaps");
   resolvedChannel.callbacks.receive(guestRounds,0,[0,0],"008");
@@ -1378,7 +1379,24 @@ module.exports=(async()=>{
   $("online-dialog").close();clicks("new-game");clicks("online-mode");
   check(current().online.mode==="links"&&current().online.room===manual.online.room&&eq(current().state,I.restore(savedManual).state),"Switching back preserves current position");
   clicks("online-toggle");check(!$("online-details").open&&$("online-session").hidden,"Turn-link match does not populate live room details");$("online-dialog").close();
-  const beforeStarter=connections.length;clicks("online-toggle");$("online-starter").value="1";clicks("online-host");
-  check(connections.length===beforeStarter+1&&current().online.mode==="live"&&current().state.starter===1,"Lobby host can select the opponent to start");$("online-dialog").close();
+  const sessionData=new Map();
+  Object.defineProperty(globalThis,"sessionStorage",{configurable:true,value:{getItem:k=>sessionData.get(k)??null,setItem:(k,v)=>sessionData.set(k,v),removeItem:k=>sessionData.delete(k)}});
+  const beforeHost=storage.get(S.key),beforeStarter=connections.length;
+  clicks("online-toggle");$("online-starter").value="1";clicks("online-host");
+  check(connections.length===beforeStarter+1&&current().online.mode==="live"&&current().state.starter===1,"Lobby host can select the opponent to start");
+  const cancelledId=current().online.room,firstHost=connections.at(-1),cancelledCode=codeHosts.at(-1);
+  cancelledCode.callback("099");
+  const pendingSave=storage.get(S.key);
+  check(JSON.parse(sessionData.get("hanamikoji.hostBackup")).room===cancelledId,"Waiting host keeps previous match backup for refresh");
+  check(!$("online-details").open&&$("online-rooms").children[0].querySelector(".online-room-reconnect").getAttribute("aria-label")==="Reconnect","Reconnect is accessible in collapsed lobby");
+  reconnectRoom();
+  const reconnectedHost=connections.at(-1);
+  check(firstHost.stopped&&!reconnectedHost.stopped&&reconnectedHost.meta.room===cancelledId&&storage.get(S.key)===pendingSave&&!cancelledCode.stopped,"Reconnect keeps the pending deal and alias");
+  lobby=lobbies.at(-1);lobby.callback({ready:true,rooms:[cancelledId],participants:1,codes:{[cancelledId]:"099"}});
+  $("online-rooms").children[0].querySelector(".online-room-cancel").click();
+  check(reconnectedHost.stopped&&cancelledCode.stopped&&lobby.room===null&&!sessionData.has("hanamikoji.hostBackup")&&!sessionData.has("hanamikoji.awaitingHost"),"Cancel releases game and code peers, listing and backup");
+  check(storage.get(S.key)===beforeHost&&current().online.mode==="links"&&$("online-dialog").open&&$("online-rooms").children.length===0,"Cancel restores previous match and immediately removes stale own row");
+  reconnectedHost.callbacks.status("Connected",true);check(storage.get(S.key)===beforeHost,"Late status from canceled host ignored");
+  $("online-dialog").close();
   console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural, migration, minimax variation/export, online lobby/rematch/series/watch, turn links and stable rendering tests.");
 })();
