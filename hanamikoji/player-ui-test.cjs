@@ -1217,8 +1217,8 @@ module.exports=(async()=>{
   $("rules").close();
   check(staticRegions.every((id,i)=>$(id).children===beforeDialog[i]),"Playback toggles and dialogs preserve unchanged regions");
   stablePortraits();
-  // Lobby presence outlives its dialog; paired rooms are not advertised.
-  const lobbies=[],available="d".repeat(32),codeHosts=[],lookups=[];
+  // Lobby presence outlives its dialog; paired rooms are watchable.
+  const lobbies=[],available="d".repeat(32),codeHosts=[],lookups=[],watchConnections=[];
   globalThis.HanamikojiRoomCode={
     host(room,hint,callback){
       const h={room,callback,started:false,stopped:false,start(){this.started=true;},stop(){this.stopped=true;}};
@@ -1230,12 +1230,15 @@ module.exports=(async()=>{
     }
   };
   globalThis.HanamikojiLobby={create(callback){
-    const l={callback,room:null,code:null,started:false,stopped:false,advertise(room,code){this.room=room;this.code=room===null?null:code;},start(){this.started=true;},stop(){this.stopped=true;}};
+    const l={callback,room:null,code:null,started:false,stopped:false,advertise(room,code,occupied,count){this.room=room;this.code=room===null?null:code;this.occupied=occupied;this.count=count;},start(){this.started=true;},stop(){this.stopped=true;}};
     lobbies.push(l);return l;
   }};
   globalThis.HanamikojiPeer={create(meta,callbacks){
-    const c={meta,callbacks,stopped:false,start(){callbacks.status(meta.seat===0?"Waiting for opponent…":"Connecting to host…",false);},stop(){this.stopped=true;},publish(){},requestRematch(){}};
+    const c={meta,callbacks,stopped:false,count:0,watchPublishes:0,start(){callbacks.status(meta.seat===0?"Waiting for opponent…":"Connecting to host…",false);},stop(){this.stopped=true;},publish(){},publishSpectators(){this.watchPublishes++;},watcherCount(){return this.count;},requestRematch(){}};
     connections.push(c);return c;
+  },watch(room,callbacks){
+    const c={room,callbacks,started:false,stopped:false,start(){this.started=true;callbacks.status("Connecting to room…",false);},stop(){this.stopped=true;}};
+    watchConnections.push(c);return c;
   }};
   check(!$("online-toggle").hidden,"Online lobby accessible from bot and spectator boards");
   clicks("online-toggle");let lobby=lobbies.at(-1);
@@ -1262,22 +1265,23 @@ module.exports=(async()=>{
   publicChannel.callbacks.status("Synchronizing…",false);check(lobby.room===null,"Initial handshake temporarily withdraws listing");
   publicChannel.callbacks.status("Waiting for opponent…",false);check(lobby.room===publicId,"Failed initial handshake relists waiting room");
   clicks("online-toggle");
-  publicChannel.callbacks.status("Connected",true);check(!$("online-dialog").open&&!lobby.stopped&&lobby.room===null,"Pairing closes host dialog and withdraws listing, not presence");
+  publicChannel.callbacks.status("Connected",true);check(!$("online-dialog").open&&!lobby.stopped&&lobby.room===publicId&&lobby.occupied,"Pairing closes host dialog and changes listing to Watch");
+  publicChannel.count=2;publicChannel.callbacks.watchers(2);check(lobby.count===2,"Lobby gets updated spectator count");
   clicks("online-toggle");
   publicChannel.callbacks.status("Waiting for opponent…",false);check(lobbies.at(-1)===lobby&&!lobby.stopped&&lobby.room===null,"Paired room never relisted on disconnect");
-  publicChannel.callbacks.status("Connected",true);check($("online-dialog").open,"Reconnection does not close open controls");
+  publicChannel.callbacks.status("Connected",true);check($("online-dialog").open&&lobby.occupied,"Reconnection does not close open controls and restores watch listing");
   lobby.callback({ready:true,rooms:[available,publicId],participants:3});
-  check($("online-rooms").children.length===1&&$("online-rooms").children[0].textContent.includes(available.slice(0,6))&&!$("online-session").hidden,"Paired room controls and lobby coexist; stale own listing is excluded");
-  clicks("online-private");check(!lobby.stopped&&lobby.room===null&&current().online.room!==publicId,"Private hosting never advertises but keeps lobby open");
+  check($("online-rooms").children.length===2&&$("online-rooms").children[0].textContent.includes("Your room")&&$("online-rooms").children[1].textContent.includes(available.slice(0,6))&&!$("online-session").hidden,"Paired room controls and lobby coexist");
+  clicks("online-host");check(!lobby.stopped&&lobby.room===current().online.room&&current().online.room!==publicId,"New hosted room is discoverable");
   const privateChannel=connections.at(-1),privateCode=codeHosts.at(-1);
   check(privateCode.started&&privateCode.room===current().online.room&&codeHosts[0].stopped,"Host code reservation follows room changes");
   privateCode.callback("042");
   check($("online-seat").textContent.includes("042")&&$("online-input").value==="042"&&!$("online-copy-code").hidden&&privateChannel.callbacks.roomCode()==="042","Host shows and publishes three digits including leading zero");
   lobby.callback({ready:true,rooms:[available],participants:2});
-  check($("online-rooms").children.length===1&&!privateChannel.stopped&&!$("online-session").hidden,"Private host can still see other public rooms");
+  check($("online-rooms").children.length===2&&!privateChannel.stopped&&!$("online-session").hidden,"Host can still see other rooms");
   $("online-dialog").close();check(!lobby.stopped&&!privateChannel.stopped,"Closing private host dialog keeps presence and transport");
   clicks("online-toggle");lobby=lobbies.at(-1);check(lobby.started&&!lobby.stopped&&!privateChannel.stopped,"Reopening active session retains discovery and game");
-  privateChannel.callbacks.status("Connected",true);check(!$("online-dialog").open,"First private pairing closes host dialog");
+  privateChannel.callbacks.status("Connected",true);check(!$("online-dialog").open&&lobby.occupied,"First pairing closes host dialog");
   clicks("online-toggle");
   const invite="https://example.test/#room="+available;
   location.hash="#room="+available;location.href=invite;$("online-dialog").close();windowEvents.hashchange();
@@ -1309,5 +1313,39 @@ module.exports=(async()=>{
   $("online-dialog").close();check(!lobby.stopped,"Guest remains in lobby with dialog closed");
   windowEvents.pagehide();check(lobby.stopped,"Page exit releases discovery");windowEvents.pageshow();
   check(lobbies.at(-1)!==lobby&&lobbies.at(-1).started,"Cached-page restore rejoins lobby");
-  console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural, migration, minimax variation/export, online lobby/rematch/series and stable rendering tests.");
+  // Watch a third room without overwriting the current guest match.
+  lobby=lobbies.at(-1);
+  const watchedRoom="e".repeat(32),watchMeta={room:watchedRoom,seat:0,mode:"live"};
+  const savedBeforeWatch=storage.get(S.key),originalGuest=connections.at(-1);
+  const watchState=E.newGame(S.rng(304),0),watchRounds=()=>O.canonical(watchMeta,watchState,[]);
+  clicks("online-toggle");
+  lobby.callback({ready:true,rooms:[watchedRoom],participants:4,codes:{[watchedRoom]:"123"},playing:{[watchedRoom]:true},spectators:{[watchedRoom]:1}});
+  let watchRow=$("online-rooms").children[0];
+  check(watchRow.children[1].textContent==="Watch"&&watchRow.textContent.includes("1 watching"),"Occupied room offers Watch, not Join");
+  watchRow.children[1].click();let watcher=watchConnections.at(-1);
+  check(watcher.started&&!originalGuest.stopped&&storage.get(S.key)===savedBeforeWatch,"Pending watch does not interrupt the current game");
+  $("online-dialog").close();check(watcher.stopped&&!originalGuest.stopped,"Canceling watch preserves gameplay");
+  watcher.callbacks.receive(watchRounds(),0,[0,0],"123");
+  check(storage.get(S.key)===savedBeforeWatch,"Canceled watch cannot install late snapshot");
+  clicks("online-toggle");$("online-rooms").children[0].children[1].click();watcher=watchConnections.at(-1);
+  watcher.callbacks.receive(watchRounds(),0,[0,0],"123");watcher.callbacks.status("Watching",true);
+  check(!$("online-dialog").open&&originalGuest.stopped&&document.title==="Hanamikoji · Watching online","Watching starts only after a valid snapshot");
+  check(eq(cardIds("hand"),watchState.hands[0].slice().sort((a,b)=>a-b))&&eq(cardIds("spectator-hand"),watchState.hands[1].slice().sort((a,b)=>a-b)),"Both hands visible to spectator");
+  check($("hand").children.every(n=>n.tag!=="button")&&$("spectator-controls").hidden&&storage.get(S.key)===savedBeforeWatch,"Live watch is read-only and does not autosave watched game");
+  if($("animation-toggle").getAttribute("aria-pressed")==="true")clicks("animation-toggle");
+  const watchedMove=E.legalMoves(E.view(watchState,0)).find(m=>m.action===1);
+  E.play(watchState,0,watchedMove.action,watchedMove.cards);watcher.callbacks.receive(watchRounds(),0,[0,0],"123");
+  check(eq(cardIds("secret"),watchedMove.cards)&&$("status").textContent.includes("Watching"),"Watcher receives hidden move in real time");
+  clicks("replay-prev");check(!$("replay-live").hidden&&$("status").textContent.includes("Replay"),"Watcher can review recorded moves");
+  const watchedNext=E.legalMoves(E.view(watchState,1)).find(m=>m.action===1);
+  E.play(watchState,1,watchedNext.action,watchedNext.cards);watcher.callbacks.receive(watchRounds(),0,[0,0],"123");
+  check(!$("replay-live").hidden&&$("status").textContent.includes("Replay"),"Incoming move preserves historical selection");
+  clicks("replay-live");check(eq(cardIds("bot-secret"),watchedNext.cards),"Return to latest reveals opponent secret");
+  const watchedRematch=E.newGame(S.rng(305),0);
+  watcher.callbacks.receive(O.canonical({...watchMeta,generation:1},watchedRematch,[]),1,[1,0],"123");
+  check($("human-match-score").textContent==="(1)"&&eq(cardIds("hand"),watchedRematch.hands[0].slice().sort((a,b)=>a-b)),"Watcher follows rematch generation and series");
+  clicks("online-toggle");check(!$("online-watch-session").hidden&&$("online-watch-room").textContent.includes("123"),"Watching controls are visible");
+  clicks("online-stop-watch");check(watcher.stopped&&current().online.room===available&&current().online.seat===1&&storage.get(S.key)===savedBeforeWatch,"Stopping watch restores prior match");
+  check(document.title==="Hanamikoji · Online (live)"&&connections.at(-1).meta.room===available,"Prior live match reconnects after watching");
+  console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural, migration, minimax variation/export, online lobby/rematch/series/watch and stable rendering tests.");
 })();

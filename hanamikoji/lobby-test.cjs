@@ -50,7 +50,7 @@ async function advance(ms){
 function client(){
   const c={view:null,history:[]};c.lobby=L.create(v=>{c.view=v;c.history.push(v);},options);return c;
 }
-const a="a".repeat(32),b="b".repeat(32),fixed="hanamikoji-jchen419-lobby-v1";
+const a="a".repeat(32),b="b".repeat(32),fixed="hanamikoji-jchen419-lobby-v2";
 async function run(){
   const A=client(),B=client(),C=client();
   A.lobby.start();B.lobby.advertise(a,"042");B.lobby.start();await flush();
@@ -58,7 +58,8 @@ async function run(){
   check(A.view.rooms.join()===a&&B.view.rooms.join()===a,"Waiting room visible to both visitors");
   C.lobby.start();await flush();check(C.view.rooms.join()===a&&C.view.participants===3&&C.view.codes[a]==="042","New visitor discovers room and short code");
   B.lobby.advertise(a,"007");await flush();check(A.view.codes[a]==="007"&&C.view.codes[a]==="007","Alias changes propagate without changing room ID");
-  B.lobby.advertise(null);await flush();check(!A.view.rooms.length&&!C.view.rooms.length,"Paired room withdrawn");
+  B.lobby.advertise(a,"007",true,2);await flush();check(A.view.rooms.join()===a&&C.view.playing[a]===true&&C.view.spectators[a]===2,"Paired room remains listed with spectator count");
+  B.lobby.advertise(null);await flush();check(!A.view.rooms.length&&!C.view.rooms.length,"Departing room withdrawn");
   B.lobby.advertise(b,"001");await flush();
   A.lobby.stop();await flush();check(!B.view.ready&&!C.view.ready,"Coordinator departure detected");
   await advance(3000);

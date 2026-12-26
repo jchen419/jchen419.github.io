@@ -117,10 +117,10 @@ async function connectionTests(){
   function retry(){const due=[...timers].filter(([,t])=>t.ms===4000);for(const [id,t] of due){if(timers.delete(id))t.fn();}return due.length;}
   const opts={load:async()=>FakePeer,setTimeout:setTimer,clearTimeout:clearTimer};
   let hostState=base,guestState=null,hs="",gs="",hostReceived=0,guestReceived=0,hostGeneration=0,guestGeneration=0,hostSeries=[0,0],guestSeries=[0,0],rematches=0;
-  let hostConsent=false,guestConsent=false,hostSawConsent=false,guestSawConsent=false,hostCode="042",guestCode;
-  const acceptHost=(r,g,series)=>{hostReceived++;if(O.compare(hostState,r,{generation:hostGeneration,series:hostSeries},{generation:g,series})>0){hostState=r;hostGeneration=g;hostSeries=series;}};
+  let hostConsent=false,guestConsent=false,hostSawConsent=false,guestSawConsent=false,hostCode="042",guestCode,watchCount=0;
+  const acceptHost=(r,g,series)=>{hostReceived++;if(O.compare(hostState,r,{generation:hostGeneration,series:hostSeries},{generation:g,series})>0){hostState=r;hostGeneration=g;hostSeries=series;A.publishSpectators();}};
   const acceptGuest=(r,g,series,code)=>{if(code!==undefined)guestCode=code;guestReceived++;if(!guestState||O.compare(guestState,r,{generation:guestGeneration,series:guestSeries},{generation:g,series})>0){guestState=r;if(g!==guestGeneration){guestConsent=false;guestSawConsent=false;}guestGeneration=g;guestSeries=series;}};
-  const A=P.create(host,{roomCode:()=>hostCode,snapshot:()=>hostState,generation:()=>hostGeneration,series:()=>hostSeries,rematchRequested:()=>hostConsent,receive:acceptHost,rematch:(g,yes)=>{
+  const A=P.create(host,{watchers:n=>watchCount=n,roomCode:()=>hostCode,snapshot:()=>hostState,generation:()=>hostGeneration,series:()=>hostSeries,rematchRequested:()=>hostConsent,receive:acceptHost,rematch:(g,yes)=>{
     if(g!==hostGeneration)return;hostSawConsent=yes;
     if(hostConsent&&yes){hostGeneration++;hostSeries=[0,hostSeries[1]+1];hostState=O.canonical(host,E.newGame(rng,0),[]);hostConsent=hostSawConsent=false;rematches++;A.publish();}
   },status:(s,ready)=>{hs=s;if(!ready)hostSawConsent=false;}},opts);
@@ -129,10 +129,17 @@ async function connectionTests(){
   await A.start();await flush();check(!A.ready()&&hs.includes("Waiting"),"Host waits");
   await B.start();await flush();check(A.ready()&&B.ready()&&eq(hostState,guestState)&&hs==="Connected"&&gs==="Connected"&&guestCode==="042","Join handshake includes room code");
   hostCode="007";A.publish();await flush();check(guestCode==="007"&&eq(hostState,guestState),"Room code changes without a game move");
-  hostState=O.canonical(host,b,[]);A.publish();await flush();check(eq(hostState,guestState),"Host move delivered");
+  let watched=null,wg=-1,ws=null,wcode=null,watchReady=false;
+  const watchOpts={...opts,clientId:()=>"hanamikoji-watch-test"};
+  const W=P.watch(room,{receive:(r,g,s,code)=>{watched=r;wg=g;ws=s;wcode=code;},status:(_,ready)=>watchReady=ready},watchOpts);
+  await W.start();await flush();
+  check(watchReady&&watchCount===1&&A.watcherCount()===1&&eq(watched,hostState)&&wcode==="007","Read-only spectator connects to host without using player seat");
+  hostState=O.canonical(host,b,[]);A.publish();await flush();check(eq(hostState,guestState)&&eq(watched,hostState),"Host move delivered to guest and spectator");
   const next=O.fromCanonical(host,hostState).state;const actor=O.nextActor(next);
   if(next.phase==="choose")E.choose(next,actor,0);else{const m=E.legalMoves(E.view(next,actor))[0];E.play(next,actor,m.action,m.cards);}
-  guestState=O.canonical(host,next,[]);B.publish();await flush();check(eq(hostState,guestState),"Guest move delivered");
+  guestState=O.canonical(host,next,[]);B.publish();await flush();check(eq(hostState,guestState)&&eq(watched,hostState),"Guest move relayed to spectator");
+  peers.get("hanamikoji-watch-test").channels[0].send({rematch:true});await flush();check(A.ready()&&B.ready()&&!watchReady&&watchCount===0,"Spectator input is rejected without affecting players");
+  W.stop();await flush();
   const beforeReconnect=connects,guestPeer=peers.get("hanamikoji-"+room+"-1");guestPeer.channels[0].close();await flush();
   check(!A.ready()&&!B.ready()&&retry()===2,"Disconnect pauses both and schedules retry");
   await flush();check(A.ready()&&B.ready()&&eq(hostState,guestState)&&connects>beforeReconnect&&guestCode==="007","Reconnect synchronizes");
@@ -142,12 +149,23 @@ async function connectionTests(){
   guestState=base;const C=P.create(guest,guestCallbacks,opts);
   check(retry()===1,"Host schedules reconnect");await flush();await C.start();await flush();
   check(A.ready()&&C.ready()&&eq(hostState,guestState),"Stale saved guest catches up");
+  const W2=P.watch(room,{receive:(r,g,s,code)=>{watched=r;wg=g;ws=s;wcode=code;},status:(_,ready)=>watchReady=ready},watchOpts);
+  await W2.start();await flush();check(watchReady&&watchCount===1,"Spectator joins again after reconnect");
   hostConsent=true;A.requestRematch();await flush();
   check(guestSawConsent&&rematches===0&&!hostSawConsent,"Host invitation reaches guest without starting a game");
   const beforeRematch=connects;
   guestConsent=true;C.requestRematch();C.requestRematch();await flush();
   check(rematches===1&&hostGeneration===1&&guestGeneration===1&&eq(hostSeries,[0,1])&&eq(guestSeries,hostSeries)&&eq(hostState,guestState)&&connects===beforeRematch&&A.ready()&&C.ready(),"Mutual consent creates one same-channel rematch");
   check(!hostConsent&&!guestConsent&&!hostSawConsent&&!guestSawConsent,"Next generation clears both consents");
+  check(wg===1&&eq(ws,[0,1])&&eq(watched,hostState)&&watchReady&&watchCount===1,"Spectator follows same-channel rematch and score");
+  peers.get("hanamikoji-"+room+"-1").channels[0].close();await flush();
+  check(!A.ready()&&!C.ready()&&!watchReady&&A.watcherCount()===0,"Player connection loss closes spectator channel independently");
+  check(retry()===3,"Both players and spectator schedule reconnect");
+  await flush();
+  // If the spectator reaches the host before the player handshake, it retries.
+  if(!watchReady){check(retry()===1,"Viewer retries after room becomes occupied");await flush();}
+  check(A.ready()&&C.ready()&&watchReady&&watchCount===1&&wg===1&&eq(watched,hostState),"Viewer automatically reconnects to the same rematch");
+  W2.stop();await flush();check(watchCount===0&&A.ready()&&C.ready(),"Spectator departure does not disconnect players");
   const newest=hostState;guestState=base;guestGeneration=0;guestSeries=[0,0];C.publish();await flush();
   check(eq(hostState,newest)&&hostGeneration===1&&eq(hostSeries,[0,1])&&A.ready(),"Stale generation cannot roll back a rematch");
   // Restore the guest to the synchronized match, then test a true fork.
