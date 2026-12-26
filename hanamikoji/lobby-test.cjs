@@ -53,15 +53,16 @@ function client(){
 const a="a".repeat(32),b="b".repeat(32),fixed="hanamikoji-jchen419-lobby-v1";
 async function run(){
   const A=client(),B=client(),C=client();
-  A.lobby.start();B.lobby.advertise(a);B.lobby.start();await flush();
+  A.lobby.start();B.lobby.advertise(a,"042");B.lobby.start();await flush();
   check(A.view.ready&&B.view.ready&&A.view.participants===2&&B.view.participants===2,"Simultaneous visitors elect one coordinator");
   check(A.view.rooms.join()===a&&B.view.rooms.join()===a,"Waiting room visible to both visitors");
-  C.lobby.start();await flush();check(C.view.rooms.join()===a&&C.view.participants===3,"New visitor discovers room");
+  C.lobby.start();await flush();check(C.view.rooms.join()===a&&C.view.participants===3&&C.view.codes[a]==="042","New visitor discovers room and short code");
+  B.lobby.advertise(a,"007");await flush();check(A.view.codes[a]==="007"&&C.view.codes[a]==="007","Alias changes propagate without changing room ID");
   B.lobby.advertise(null);await flush();check(!A.view.rooms.length&&!C.view.rooms.length,"Paired room withdrawn");
-  B.lobby.advertise(b);await flush();
+  B.lobby.advertise(b,"001");await flush();
   A.lobby.stop();await flush();check(!B.view.ready&&!C.view.ready,"Coordinator departure detected");
   await advance(3000);
-  check(B.view.ready&&C.view.ready&&B.view.participants===2&&C.view.rooms.join()===b&&peers.has(fixed),"Failover rebuilds registry from surviving hosts");
+  check(B.view.ready&&C.view.ready&&B.view.participants===2&&C.view.rooms.join()===b&&C.view.codes[b]==="001"&&peers.has(fixed),"Failover rebuilds registry from surviving hosts");
   B.lobby.stop();await flush();await advance(3000);
   check(C.view.ready&&C.view.participants===1&&!C.view.rooms.length,"Departed host removed after failover or disconnect");
   const D=client();D.lobby.advertise(a);D.lobby.start();await flush();

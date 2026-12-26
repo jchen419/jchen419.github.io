@@ -46,7 +46,7 @@ globalThis.HanamikojiPeer=(function(){
         const rounds=callbacks.snapshot();
         // Send current generation consent with every snapshot, including
         // reconnects. Both seats can invite; a false value clears old consent.
-        channel.send({protocol,room:meta.room,seat:meta.seat,generation:callbacks.generation?.()??0,series:callbacks.series?.()??[0,0],rounds,rematch:rounds!==null&&callbacks.rematchRequested?.()===true});
+        channel.send({protocol,room:meta.room,seat:meta.seat,...(meta.seat===0?{roomCode:callbacks.roomCode?.()??null}:{}),generation:callbacks.generation?.()??0,series:callbacks.series?.()??[0,0],rounds,rematch:rounds!==null&&callbacks.rematchRequested?.()===true});
       }catch(e){retryLater("Connection interrupted.",epoch);}
     }
     function requestRematch(){if(ready)publish();}
@@ -67,7 +67,11 @@ globalThis.HanamikojiPeer=(function(){
             if(ready||meta.seat!==0||callbacks.snapshot()===null)throw Error("Opponent has no match to synchronize.");
           }else{
             if(!Array.isArray(message.rounds))throw Error("Invalid multiplayer state.");
-            callbacks.receive(message.rounds,g,series);
+            // Optional host-only presentation metadata; older protocol-4 peers
+            // ignore the field and remain compatible. It never identifies a match.
+            const code=meta.seat===1&&Object.hasOwn(message,"roomCode")?
+              (typeof message.roomCode==="string"&&/^\d{3}$/.test(message.roomCode)?message.roomCode:null):undefined;
+            callbacks.receive(message.rounds,g,series,code);
             callbacks.rematch?.(g,message.rematch);
           }
           if(deadline!==null)clear(deadline);deadline=null;

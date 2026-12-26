@@ -117,24 +117,25 @@ async function connectionTests(){
   function retry(){const due=[...timers].filter(([,t])=>t.ms===4000);for(const [id,t] of due){if(timers.delete(id))t.fn();}return due.length;}
   const opts={load:async()=>FakePeer,setTimeout:setTimer,clearTimeout:clearTimer};
   let hostState=base,guestState=null,hs="",gs="",hostReceived=0,guestReceived=0,hostGeneration=0,guestGeneration=0,hostSeries=[0,0],guestSeries=[0,0],rematches=0;
-  let hostConsent=false,guestConsent=false,hostSawConsent=false,guestSawConsent=false;
+  let hostConsent=false,guestConsent=false,hostSawConsent=false,guestSawConsent=false,hostCode="042",guestCode;
   const acceptHost=(r,g,series)=>{hostReceived++;if(O.compare(hostState,r,{generation:hostGeneration,series:hostSeries},{generation:g,series})>0){hostState=r;hostGeneration=g;hostSeries=series;}};
-  const acceptGuest=(r,g,series)=>{guestReceived++;if(!guestState||O.compare(guestState,r,{generation:guestGeneration,series:guestSeries},{generation:g,series})>0){guestState=r;if(g!==guestGeneration){guestConsent=false;guestSawConsent=false;}guestGeneration=g;guestSeries=series;}};
-  const A=P.create(host,{snapshot:()=>hostState,generation:()=>hostGeneration,series:()=>hostSeries,rematchRequested:()=>hostConsent,receive:acceptHost,rematch:(g,yes)=>{
+  const acceptGuest=(r,g,series,code)=>{if(code!==undefined)guestCode=code;guestReceived++;if(!guestState||O.compare(guestState,r,{generation:guestGeneration,series:guestSeries},{generation:g,series})>0){guestState=r;if(g!==guestGeneration){guestConsent=false;guestSawConsent=false;}guestGeneration=g;guestSeries=series;}};
+  const A=P.create(host,{roomCode:()=>hostCode,snapshot:()=>hostState,generation:()=>hostGeneration,series:()=>hostSeries,rematchRequested:()=>hostConsent,receive:acceptHost,rematch:(g,yes)=>{
     if(g!==hostGeneration)return;hostSawConsent=yes;
     if(hostConsent&&yes){hostGeneration++;hostSeries=[0,hostSeries[1]+1];hostState=O.canonical(host,E.newGame(rng,0),[]);hostConsent=hostSawConsent=false;rematches++;A.publish();}
   },status:(s,ready)=>{hs=s;if(!ready)hostSawConsent=false;}},opts);
   const guestCallbacks={snapshot:()=>guestState,generation:()=>guestGeneration,series:()=>guestSeries,rematchRequested:()=>guestConsent,receive:acceptGuest,rematch:(g,yes)=>{if(g===guestGeneration)guestSawConsent=yes;},status:(s,ready)=>{gs=s;if(!ready)guestSawConsent=false;}};
   const B=P.create(guest,guestCallbacks,opts);
   await A.start();await flush();check(!A.ready()&&hs.includes("Waiting"),"Host waits");
-  await B.start();await flush();check(A.ready()&&B.ready()&&eq(hostState,guestState)&&hs==="Connected"&&gs==="Connected","Join handshake");
+  await B.start();await flush();check(A.ready()&&B.ready()&&eq(hostState,guestState)&&hs==="Connected"&&gs==="Connected"&&guestCode==="042","Join handshake includes room code");
+  hostCode="007";A.publish();await flush();check(guestCode==="007"&&eq(hostState,guestState),"Room code changes without a game move");
   hostState=O.canonical(host,b,[]);A.publish();await flush();check(eq(hostState,guestState),"Host move delivered");
   const next=O.fromCanonical(host,hostState).state;const actor=O.nextActor(next);
   if(next.phase==="choose")E.choose(next,actor,0);else{const m=E.legalMoves(E.view(next,actor))[0];E.play(next,actor,m.action,m.cards);}
   guestState=O.canonical(host,next,[]);B.publish();await flush();check(eq(hostState,guestState),"Guest move delivered");
   const beforeReconnect=connects,guestPeer=peers.get("hanamikoji-"+room+"-1");guestPeer.channels[0].close();await flush();
   check(!A.ready()&&!B.ready()&&retry()===2,"Disconnect pauses both and schedules retry");
-  await flush();check(A.ready()&&B.ready()&&eq(hostState,guestState)&&connects>beforeReconnect,"Reconnect synchronizes");
+  await flush();check(A.ready()&&B.ready()&&eq(hostState,guestState)&&connects>beforeReconnect&&guestCode==="007","Reconnect synchronizes");
   // A reconnecting peer may have an older saved position; the newer valid
   // history wins, with no rollback of the current peer.
   B.stop();await flush();check(!A.ready(),"Host detects guest closure");

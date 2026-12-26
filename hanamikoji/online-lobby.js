@@ -1,21 +1,22 @@
 "use strict";
 // Ephemeral public room discovery. The first interested browser claims a
 // fixed PeerJS ID; other browsers register over independent data channels.
-// The registry contains only room IDs and is rebuilt after coordinator loss.
+// The registry contains room IDs and optional display codes, and is rebuilt after coordinator loss.
 globalThis.HanamikojiLobby=(function(){
   const ID="hanamikoji-jchen419-lobby-v1",version=1,roomPattern=/^[0-9a-f]{32}$/;
   const interval=10000,expiry=35000,timeout=18000;
   const validRoom=r=>r===null||typeof r==="string"&&roomPattern.test(r);
+  const cleanCode=x=>typeof x==="string"&&/^\d{3}$/.test(x)?x:null;
   function create(onChange,options={}){
     const load=options.load||(()=>globalThis.HanamikojiPeer.loadPeer()),
       delay=options.setTimeout||globalThis.setTimeout,clear=options.clearTimeout||globalThis.clearTimeout,
       now=options.now||Date.now,random=options.random||Math.random,
       clientId=options.clientId||(()=>ID+"-"+globalThis.HanamikojiOnline.newRoom());
-    let active=false,epoch=0,peer=null,channel=null,role=null,room=null,deadline=null,pulse=null,retry=null,lastSeen=0;
+    let active=false,epoch=0,peer=null,channel=null,role=null,room=null,code=null,deadline=null,pulse=null,retry=null,lastSeen=0;
     let previous=null;
     const clients=new Map();
-    function emit(status,ready=false,rooms=[],participants=0){
-      const next={status,ready,rooms,participants},stamp=JSON.stringify(next);
+    function emit(status,ready=false,rooms=[],participants=0,codes={}){
+      const next={status,ready,rooms,participants,codes},stamp=JSON.stringify(next);
       if(stamp===previous)return;previous=stamp;onChange(next);
     }
     function dispose(){
@@ -38,11 +39,13 @@ globalThis.HanamikojiLobby=(function(){
     }
     function clearDeadline(){if(deadline!==null)clear(deadline);deadline=null;}
     function snapshot(){
-      const rooms=new Set(room===null?[]:[room]);let participants=1;
+      const rooms=new Set(),codes={};let participants=1;
+      function add(r,c){if(r!==null){rooms.add(r);if(c!==null)codes[r]=c;}}
+      add(room,code);
       for(const entry of clients.values())if(entry.registered){
-        participants++;if(entry.room!==null)rooms.add(entry.room);
+        participants++;add(entry.room,entry.code);
       }
-      return {version,kind:"rooms",rooms:[...rooms].sort(),participants};
+      return {version,kind:"rooms",rooms:[...rooms].sort(),participants,codes};
     }
     function broadcast(){
       if(role!=="coordinator")return;
@@ -51,17 +54,17 @@ globalThis.HanamikojiLobby=(function(){
         try{c.send(m);}catch{clients.delete(c);removed=true;try{c.close();}catch{}}
       }
       if(removed){broadcast();return;}
-      emit("Lobby connected",true,m.rooms,m.participants);
+      emit("Lobby connected",true,m.rooms,m.participants,m.codes);
     }
     function addClient(c,tag){
       if(!current(tag)||role!=="coordinator"||c.metadata?.lobby!==version||clients.size>=128){c.close();return;}
-      const entry={registered:false,room:null,last:now()};clients.set(c,entry);
+      const entry={registered:false,room:null,code:null,last:now()};clients.set(c,entry);
       const remove=()=>{if(current(tag)&&clients.delete(c))broadcast();};
       c.on("data",m=>{
         if(!current(tag)||clients.get(c)!==entry)return;
         if(!m||m.version!==version||m.kind!=="register"||!validRoom(m.room)){remove();c.close();return;}
-        const changed=!entry.registered||entry.room!==m.room;
-        entry.registered=true;entry.room=m.room;entry.last=now();
+        const nextCode=m.room===null?null:cleanCode(m.code),changed=!entry.registered||entry.room!==m.room||entry.code!==nextCode;
+        entry.registered=true;entry.room=m.room;entry.code=nextCode;entry.last=now();
         if(changed)broadcast();
         else try{c.send(snapshot());}catch{remove();c.close();}
       });
@@ -69,7 +72,7 @@ globalThis.HanamikojiLobby=(function(){
     }
     function announce(tag){
       if(!current(tag)||!channel?.open)return;
-      try{channel.send({version,kind:"register",room});}catch{again(tag);}
+      try{channel.send({version,kind:"register",room,code});}catch{again(tag);}
     }
     function tick(tag){
       if(!current(tag))return;
@@ -92,7 +95,8 @@ globalThis.HanamikojiLobby=(function(){
         if(!current(tag)||channel!==c)return;
         if(!m||m.version!==version||m.kind!=="rooms"||!Array.isArray(m.rooms)||m.rooms.length>129||
           !m.rooms.every(r=>r!==null&&validRoom(r))||!Number.isInteger(m.participants)||m.participants<1||m.participants>129){again(tag);return;}
-        lastSeen=now();clearDeadline();emit("Lobby connected",true,[...new Set(m.rooms)].sort(),m.participants);
+        const codes={};for(const r of m.rooms){const c=cleanCode(m.codes?.[r]);if(c!==null)codes[r]=c;}
+        lastSeen=now();clearDeadline();emit("Lobby connected",true,[...new Set(m.rooms)].sort(),m.participants,codes);
       });
       c.on("close",()=>again(tag));c.on("error",()=>again(tag));
       pulse=delay(()=>tick(tag),interval);
@@ -121,10 +125,11 @@ globalThis.HanamikojiLobby=(function(){
     }
     function start(){if(!active){active=true;previous=null;attempt(true);}}
     function stop(){active=false;dispose();previous=null;}
-    function advertise(next){
+    function advertise(next,nextCode=null){
       if(!validRoom(next))throw Error("Invalid lobby room.");
-      if(room===next)return;
-      room=next;
+      nextCode=next===null?null:cleanCode(nextCode);
+      if(room===next&&code===nextCode)return;
+      room=next;code=nextCode;
       if(role==="coordinator")broadcast();else if(role==="client")announce(epoch);
     }
     return Object.freeze({start,stop,advertise});
