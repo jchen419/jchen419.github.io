@@ -3,7 +3,7 @@
 // fixed PeerJS ID; other browsers register over independent data channels.
 // The registry contains room IDs and optional display codes, and is rebuilt after coordinator loss.
 globalThis.HanamikojiLobby=(function(){
-  const ID="hanamikoji-jchen419-lobby-v2",version=2,roomPattern=/^[0-9a-f]{32}$/;
+  const ID="hanamikoji-jchen419-lobby-v3",version=3,roomPattern=/^[0-9a-f]{32}$/;
   const interval=10000,expiry=35000,timeout=18000;
   const validRoom=r=>r===null||typeof r==="string"&&roomPattern.test(r);
   const cleanCode=x=>typeof x==="string"&&/^\d{3}$/.test(x)?x:null;

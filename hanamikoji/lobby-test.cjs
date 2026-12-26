@@ -50,7 +50,7 @@ async function advance(ms){
 function client(){
   const c={view:null,history:[]};c.lobby=L.create(v=>{c.view=v;c.history.push(v);},options);return c;
 }
-const a="a".repeat(32),b="b".repeat(32),fixed="hanamikoji-jchen419-lobby-v2";
+const a="a".repeat(32),b="b".repeat(32),fixed="hanamikoji-jchen419-lobby-v3";
 async function run(){
   const A=client(),B=client(),C=client();
   A.lobby.start();B.lobby.advertise(a,"042");B.lobby.start();await flush();

@@ -84,9 +84,9 @@ console.log("Passed online state tests",{states,rounds,offers,links,roundTrips,o
 async function connectionTests(){
   // In-memory PeerJS-style event emitters with separate message and timeout
   // queues: no network, CDN, browser globals, or real timers are needed.
-  const messages=[],timers=new Map(),peers=new Map();let timerId=0,connects=0;
+  const messages=[],timers=new Map(),peers=new Map();let timerId=0,connects=0,clock=0,drop=()=>false;
   const later=fn=>messages.push(fn);
-  const setTimer=(fn,ms)=>{const id=++timerId;timers.set(id,{fn,ms});return id;};
+  const setTimer=(fn,ms)=>{const id=++timerId;timers.set(id,{fn,ms,due:clock+ms});return id;};
   const clearTimer=id=>timers.delete(id);
   class Emitter{
     constructor(){this.handlers={};}
@@ -95,7 +95,7 @@ async function connectionTests(){
   }
   class Channel extends Emitter{
     constructor(peer,metadata){super();this.peer=peer;this.metadata=metadata;this.open=false;this.closed=false;}
-    send(data){if(!this.open)throw Error("Channel closed");const remote=this.remote;later(()=>{if(remote.open)remote.emit("data",JSON.parse(JSON.stringify(data)));});}
+    send(data){if(!this.open)throw Error("Channel closed");const remote=this.remote;later(()=>{if(remote.open&&!drop(data))remote.emit("data",JSON.parse(JSON.stringify(data)));});}
     close(){if(this.closed)return;this.closed=true;this.open=false;const remote=this.remote;later(()=>this.emit("close"));if(remote&&!remote.closed){remote.closed=true;remote.open=false;later(()=>remote.emit("close"));}}
   }
   class FakePeer extends Emitter{
@@ -115,7 +115,21 @@ async function connectionTests(){
   }
   async function flush(){for(let i=0;i<20;i++){await Promise.resolve();while(messages.length)messages.shift()();}}
   function retry(){const due=[...timers].filter(([,t])=>t.ms===4000);for(const [id,t] of due){if(timers.delete(id))t.fn();}return due.length;}
+  async function advance(ms){
+    const end=clock+ms;
+    for(;;){
+      const due=[...timers].filter(([,t])=>t.due<=end).sort((a,b)=>a[1].due-b[1].due)[0];
+      if(!due)break;
+      const [id,t]=due;clock=t.due;timers.delete(id);t.fn();await flush();
+    }
+    clock=end;await flush();
+  }
   const opts={load:async()=>FakePeer,setTimeout:setTimer,clearTimeout:clearTimer};
+  async function probeRoom(){
+    let result,error;
+    const p=P.probe(room,(r,e)=>{result=r;error=e;},{...opts,clientId:()=>"hanamikoji-probe-test"});
+    await p.start();await flush();check(!error&&result,"Direct host query succeeded");return result;
+  }
   let hostState=base,guestState=null,hs="",gs="",hostReceived=0,guestReceived=0,hostGeneration=0,guestGeneration=0,hostSeries=[0,0],guestSeries=[0,0],rematches=0;
   let hostConsent=false,guestConsent=false,hostSawConsent=false,guestSawConsent=false,hostCode="042",guestCode,watchCount=0;
   const acceptHost=(r,g,series)=>{hostReceived++;if(O.compare(hostState,r,{generation:hostGeneration,series:hostSeries},{generation:g,series})>0){hostState=r;hostGeneration=g;hostSeries=series;A.publishSpectators();}};
@@ -127,7 +141,18 @@ async function connectionTests(){
   const guestCallbacks={snapshot:()=>guestState,generation:()=>guestGeneration,series:()=>guestSeries,rematchRequested:()=>guestConsent,receive:acceptGuest,rematch:(g,yes)=>{if(g===guestGeneration)guestSawConsent=yes;},status:(s,ready)=>{gs=s;if(!ready)guestSawConsent=false;}};
   const B=P.create(guest,guestCallbacks,opts);
   await A.start();await flush();check(!A.ready()&&hs.includes("Waiting"),"Host waits");
-  await B.start();await flush();check(A.ready()&&B.ready()&&eq(hostState,guestState)&&hs==="Connected"&&gs==="Connected"&&guestCode==="042","Join handshake includes room code");
+  check((await probeRoom()).availability==="join","Waiting host confirms availability directly");
+  drop=m=>m.protocol===5&&m.seat===0&&m.kind==="snapshot";
+  await B.start();await flush();
+  check(!A.ready()&&!B.ready()&&guestState===null,"No premature Connected before host snapshot arrives");
+  check((await probeRoom()).availability==="reserved","A synchronizing seat cannot be claimed by another newcomer");
+  drop=m=>m.protocol===5&&m.seat===1&&m.kind==="ack";
+  A.publish();await flush();
+  check(!A.ready()&&B.ready()&&eq(hostState,guestState),"Host waits for actual guest acknowledgment even after guest validates snapshot");
+  // A new snapshot while the guest is already ready must still receive an ACK.
+  drop=()=>false;A.publish();await flush();
+  check(A.ready()&&B.ready()&&eq(hostState,guestState)&&hs==="Connected"&&gs==="Connected"&&guestCode==="042","Acknowledged join handshake includes room code");
+  check((await probeRoom()).availability==="watch","Occupied room confirms spectator route without lobby discovery");
   hostCode="007";A.publish();await flush();check(guestCode==="007"&&eq(hostState,guestState),"Room code changes without a game move");
   let watched=null,wg=-1,ws=null,wcode=null,watchReady=false;
   const watchOpts={...opts,clientId:()=>"hanamikoji-watch-test"};
@@ -165,12 +190,45 @@ async function connectionTests(){
   // If the spectator reaches the host before the player handshake, it retries.
   if(!watchReady){check(retry()===1,"Viewer retries after room becomes occupied");await flush();}
   check(A.ready()&&C.ready()&&watchReady&&watchCount===1&&wg===1&&eq(watched,hostState),"Viewer automatically reconnects to the same rematch");
-  W2.stop();await flush();check(watchCount===0&&A.ready()&&C.ready(),"Spectator departure does not disconnect players");
-  const newest=hostState;guestState=base;guestGeneration=0;guestSeries=[0,0];C.publish();await flush();
+  // A silent spectator channel must expire without interrupting gameplay.
+  drop=m=>m.watchProtocol===2;await advance(36000);
+  check(A.ready()&&C.ready()&&!watchReady&&A.watcherCount()===0,"Silent spectator heartbeat lease expires independently");
+  drop=()=>false;await advance(4000);
+  check(A.ready()&&C.ready()&&watchReady&&A.watcherCount()===1,"Spectator resumes after the silent outage");
+  // A channel can remain nominally open while both directions lose data.
+  drop=m=>m.protocol===5;await advance(36000);
+  check(!A.ready()&&!C.ready()&&!watchReady&&hs.includes("Reconnecting")&&gs.includes("Reconnecting"),"Silent player outage detected by receive leases");
+  drop=()=>false;await advance(12000);
+  check(A.ready()&&C.ready()&&watchReady&&eq(hostState,guestState)&&eq(watched,hostState),"Players and watcher resynchronize after heartbeat loss");
+  // Explicit guest departure must not trigger retries. The host remains
+  // reachable for the saved seat, but not available to strangers.
+  C.leave();await flush();
+  check(!A.ready()&&!C.ready()&&hs==="Opponent left"&&!watchReady&&A.watcherCount()===0,"Guest departure reaches host and terminates spectator session");
+  check((await probeRoom()).availability==="reserved","Departed guest seat remains reserved");
+  await advance(40000);
+  check(hs==="Opponent left"&&peers.has("hanamikoji-"+room+"-0")&&!peers.has("hanamikoji-"+room+"-1"),"Explicit departure stops retries");
+  const D=P.create(guest,guestCallbacks,opts);await D.start();await flush();
+  check(A.ready()&&D.ready()&&eq(hostState,guestState),"Original guest can intentionally return after leaving");
+  W2.stop();await flush();check(A.watcherCount()===0&&A.ready()&&D.ready(),"Spectator departure does not disconnect players");
+  const newest=hostState;guestState=base;guestGeneration=0;guestSeries=[0,0];D.publish();await flush();
   check(eq(hostState,newest)&&hostGeneration===1&&eq(hostSeries,[0,1])&&A.ready(),"Stale generation cannot roll back a rematch");
   // Restore the guest to the synchronized match, then test a true fork.
-  guestState=hostState;guestGeneration=1;guestSeries=hostSeries;guestState=O.canonical(host,c,[]);C.publish();await flush();check(!A.ready()&&hs.includes("Conflicting"),"Conflicting incoming state rejected");
-  A.stop();C.stop();await flush();check(!peers.size&&!timers.size,"Connections and timers cleaned up");
+  guestState=hostState;guestGeneration=1;guestSeries=hostSeries;guestState=O.canonical(host,c,[]);D.publish();await flush();check(!A.ready()&&hs.includes("Conflicting"),"Conflicting incoming state rejected");
+  A.stop();D.stop();await flush();check(!peers.size&&!timers.size,"Connections and timers cleaned up");
+  // The other direction is terminal as well: host leave releases the
+  // signaling identity and the guest retains its saved game without retries.
+  guestState=hostState;guestGeneration=hostGeneration;guestSeries=hostSeries;
+  const EHost=P.create(host,{snapshot:()=>hostState,generation:()=>hostGeneration,series:()=>hostSeries,receive:()=>{},status:(s)=>{hs=s;}},opts);
+  const EGuest=P.create(guest,guestCallbacks,opts);
+  await EHost.start();await flush();await EGuest.start();await flush();
+  check(EHost.ready()&&EGuest.ready(),"Reconnect test room synchronized");
+  let terminalWatch="";
+  const W3=P.watch(room,{receive:()=>{},status:s=>{terminalWatch=s;}},watchOpts);
+  await W3.start();await flush();check(EHost.watcherCount()===1,"Final watcher confirmed");
+  EHost.leave();await flush();await advance(2000);
+  check(!EHost.ready()&&!EGuest.ready()&&gs==="Opponent left"&&terminalWatch==="Room ended","Host departure reaches guest and spectator");
+  await advance(40000);check(!peers.size&&!timers.size,"Explicit host departure leaves no signaling peers or retry timers");
+  EGuest.stop();W3.stop();
   console.log("Passed simulated live connection tests",{connects,hostReceived,guestReceived});
 }
 module.exports=connectionTests().catch(e=>{throw e;});

@@ -20,145 +20,324 @@ globalThis.HanamikojiPeer=(function(){
     }).catch(err=>{loading=null;throw err;});
     return loading;
   }
+  // Live wire protocol is independent of the portable game format.
+  const protocol=5,watchProtocol=2,probeProtocol=1,heartbeat=10000,lease=35000,timeout=18000;
+  const phases=Object.freeze({connecting:"Connecting…",waiting:"Waiting for opponent…",synchronizing:"Synchronizing…",connected:"Connected",reconnecting:"Reconnecting…",left:"Opponent left",error:"Connection failed",watching:"Watching"});
+  const validRoom=r=>typeof r==="string"&&/^[0-9a-f]{32}$/.test(r);
+  const cleanCode=x=>typeof x==="string"&&/^\d{3}$/.test(x)?x:null;
+  const validVersion=m=>Number.isInteger(m.generation)&&m.generation>=0&&m.generation<=0xffffffff&&Array.isArray(m.series)&&m.series.length===2&&m.series.every(x=>Number.isInteger(x)&&x>=0&&x<=0xffffffff)&&m.series[0]+m.series[1]<=m.generation;
+  const key=m=>JSON.stringify([m.generation,m.series,m.rounds]);
+  const env=o=>({load:o.load||loadPeer,delay:o.setTimeout||globalThis.setTimeout,clear:o.clearTimeout||globalThis.clearTimeout});
   function create(meta,callbacks,options={}){
-    const getPeer=options.load||loadPeer,delay=options.setTimeout||globalThis.setTimeout,clear=options.clearTimeout||globalThis.clearTimeout;
-    const protocol=4,own="hanamikoji-"+meta.room+"-"+meta.seat,other="hanamikoji-"+meta.room+"-"+(1-meta.seat);
-    let peer=null,channel=null,retry=null,deadline=null,closed=false,ready=false,epoch=0;
-    const watchers=new Map(),watchProtocol=1;
-    const countWatchers=()=>[...watchers.keys()].filter(c=>c.open).length;
+    const {load,delay,clear}=env(options),own="hanamikoji-"+meta.room+"-"+meta.seat,other="hanamikoji-"+meta.room+"-"+(1-meta.seat);
+    let peer=null,channel=null,retry=null,deadline=null,pulse=null,expiry=null,departure=null,closed=false,leaving=false,ready=false,epoch=0,phase="connecting",remoteLeft=false;
+    let sequence=0,sent=null,remoteKey=null,acked=null,consent=null,leaveAcked=false;
+    const watchers=new Map(),probes=new Map();
+    const current=tag=>!closed&&tag===epoch;
+    function report(next,detail=""){phase=next;callbacks.status(detail||phases[next],ready,next);}
+    function packet(kind,extra={}){return {protocol,room:meta.room,seat:meta.seat,kind,...extra};}
+    function watchPacket(kind,extra={}){return {watchProtocol,room:meta.room,kind,...extra};}
+    function snapshot(){
+      const rounds=callbacks.snapshot();
+      return {generation:callbacks.generation?.()??0,series:callbacks.series?.()??[0,0],rounds,rematch:rounds!==null&&callbacks.rematchRequested?.()===true,...(meta.seat===0?{roomCode:callbacks.roomCode?.()??null}:{})};
+    }
+    function countWatchers(){return [...watchers.values()].filter(w=>w.confirmed&&!w.ending).length;}
     function watchersChanged(){callbacks.watchers?.(countWatchers());}
     function removeWatcher(c){
-      if(!watchers.has(c))return;
-      clear(watchers.get(c));watchers.delete(c);try{c.close();}catch{}watchersChanged();
+      const w=watchers.get(c);if(!w)return;
+      watchers.delete(c);clear(w.deadline);clear(w.pulse);try{c.close();}catch{}if(w.confirmed&&!w.ending)watchersChanged();
+      maybeFinishLeave();
+    }
+    function armWatcher(c,w){
+      clear(w.deadline);w.deadline=delay(()=>removeWatcher(c),lease);
     }
     function publishSpectators(){
-      if(meta.seat!==0||!watchers.size)return;
-      let message;
-      try{
-        const rounds=callbacks.snapshot();if(!rounds)return;
-        message={watchProtocol,room:meta.room,rounds,generation:callbacks.generation?.()??0,series:callbacks.series?.()??[0,0],roomCode:callbacks.roomCode?.()??null};
-      }catch{return;}
-      for(const c of [...watchers.keys()])if(c.open)try{c.send(message);}catch{removeWatcher(c);}
+      if(meta.seat!==0||!ready||!watchers.size)return;
+      let message;try{const data=snapshot();if(!data.rounds)return;message=watchPacket("snapshot",data);}catch{return;}
+      for(const [c,w] of [...watchers])if(c.open&&!w.ending)try{c.send(message);}catch{removeWatcher(c);}
     }
     function attachWatcher(c,tag){
       if(!ready||watchers.size>=16){c.close();return;}
-      watchers.set(c,delay(()=>removeWatcher(c),18000));
+      const w={deadline:delay(()=>removeWatcher(c),timeout),pulse:null,confirmed:false};watchers.set(c,w);
+      function tick(){
+        if(!current(tag)||watchers.get(c)!==w)return;
+        try{c.send(watchPacket("heartbeat"));w.pulse=delay(tick,heartbeat);}catch{removeWatcher(c);}
+      }
       c.on("open",()=>{
-        if(closed||tag!==epoch||!watchers.has(c))return;
-        clear(watchers.get(c));watchers.set(c,null);publishSpectators();watchersChanged();
+        if(!current(tag)||watchers.get(c)!==w)return;
+        publishSpectators();w.pulse=delay(tick,heartbeat);
       });
-      // A watch channel accepts no game input, including rematch requests.
-      c.on("data",()=>removeWatcher(c));c.on("close",()=>removeWatcher(c));c.on("error",()=>removeWatcher(c));
+      c.on("data",m=>{
+        if(!current(tag)||watchers.get(c)!==w)return;
+        if(w.ending){if(m?.watchProtocol===watchProtocol&&m.room===meta.room&&m.kind==="left-ack")removeWatcher(c);return;}
+        // Only presence messages are accepted on read-only channels.
+        if(!m||m.watchProtocol!==watchProtocol||m.room!==meta.room||!["ack","heartbeat"].includes(m.kind)){removeWatcher(c);return;}
+        if(m.kind==="ack"&&!w.confirmed){w.confirmed=true;watchersChanged();}
+        if(w.confirmed)armWatcher(c,w);
+      });
+      c.on("close",()=>removeWatcher(c));c.on("error",()=>removeWatcher(c));
     }
-    function cancelTimers(){if(retry!==null)clear(retry);if(deadline!==null)clear(deadline);retry=deadline=null;}
+    function removeProbe(c){const t=probes.get(c);if(t===undefined)return;probes.delete(c);clear(t);try{c.close();}catch{}}
+    function attachProbe(c,tag){
+      if(probes.size>=16){c.close();return;}
+      probes.set(c,delay(()=>removeProbe(c),timeout));
+      c.on("open",()=>{
+        if(!current(tag)||!probes.has(c))return;
+        // A paired room reserves the original player seat even when reconnecting.
+        const availability=ready?"watch":channel||remoteLeft||callbacks.paired?.()?"reserved":phase==="waiting"?"join":"reserved";
+        try{c.send({probeProtocol,room:meta.room,availability,code:callbacks.roomCode?.()??null});}catch{removeProbe(c);}
+      });
+      c.on("close",()=>removeProbe(c));c.on("error",()=>removeProbe(c));
+    }
+    function clearGameTimers(){
+      for(const t of [deadline,pulse,expiry,departure])if(t!==null)clear(t);
+      deadline=pulse=expiry=departure=null;
+    }
+    function closeWatchers(){
+      const old=[...watchers];watchers.clear();
+      for(const [w,t] of old){
+        clear(t.deadline);clear(t.pulse);try{w.close();}catch{}
+      }
+    }
+    function endWatchers(reason){
+      // Keep each terminal notice's channel open until acknowledged or until
+      // its short grace period expires, independently of the player channel.
+      for(const [c,w] of [...watchers]){
+        if(w.ending)continue;
+        w.ending=true;clear(w.deadline);clear(w.pulse);
+        w.deadline=delay(()=>removeWatcher(c),1500);
+        try{if(c.open)c.send(watchPacket("left",{reason}));else removeWatcher(c);}catch{removeWatcher(c);}
+      }
+      watchersChanged();
+    }
     function dispose(){
-      epoch++;ready=false;cancelTimers();const c=channel,p=peer;channel=peer=null;
-      const oldWatchers=[...watchers];watchers.clear();for(const [w,t] of oldWatchers){clear(t);try{w.close();}catch{}}
+      epoch++;ready=false;clearGameTimers();if(retry!==null)clear(retry);retry=null;
+      const c=channel,p=peer;channel=peer=null;sent=null;remoteKey=null;acked=null;consent=null;
+      closeWatchers();
+      for(const c of [...probes.keys()])removeProbe(c);
       try{c?.close();}catch{}try{p?.destroy();}catch{}
     }
-    function report(text){callbacks.status(text,ready);}
-    function stop(){closed=true;dispose();}
+    function stop(){
+      // An explicit leave already owns its short acknowledgement window.
+      if(leaving)return;
+      closed=true;dispose();
+    }
+    function finishLeave(){leaving=false;closed=true;dispose();}
+    function maybeFinishLeave(){if(leaving&&leaveAcked&&!watchers.size)finishLeave();}
+    function leave(){
+      if(closed||leaving)return;
+      // Keep channels alive briefly for the departure acknowledgements.
+      leaving=true;ready=false;leaveAcked=false;clearGameTimers();
+      if(retry!==null)clear(retry);retry=null;
+      departure=delay(finishLeave,1500);
+      endWatchers("host");
+      if(channel?.open)try{channel.send(packet("leave"));}catch{leaveAcked=true;}
+      else leaveAcked=true;
+      maybeFinishLeave();
+    }
     function retryLater(message,tag){
-      if(closed||tag!==epoch)return;
-      dispose();report(message+" Retrying…");
-      retry=delay(()=>{retry=null;start();},4000);
+      if(!current(tag))return;
+      if(leaving){leaveAcked=true;maybeFinishLeave();return;}
+      if(remoteLeft)return;
+      // A new invitation is a bounded attempt, not a permanent reservation.
+      // The app retains the prior match and can offer a fresh room check.
+      const pending=callbacks.pending?.()===true;
+      dispose();
+      if(pending){report("error",message||"Unable to join room.");return;}
+      report("reconnecting",message?phases.reconnecting+" "+message:phases.reconnecting);
+      if(!closed)retry=delay(()=>{retry=null;start();},4000);
     }
     function conflict(err,tag){
-      if(closed||tag!==epoch)return;
-      dispose();report(err.message||"Invalid multiplayer message. Reconnect or use turn links.");
+      if(!current(tag)||leaving)return;
+      dispose();report("error",err.message||"Invalid multiplayer message. Reconnect to try again.");
+    }
+    function sendSnapshot(force=true){
+      if(!channel?.open||leaving||remoteLeft)return;
+      const data=snapshot(),stamp=key(data);
+      if(!force&&sent?.key===stamp)return;
+      const id=++sequence;sent={id,key:stamp};acked=null;
+      channel.send(packet("snapshot",{...data,id}));
     }
     function publish(){
-      publishSpectators();if(!channel?.open)return;
-      try{
-        const rounds=callbacks.snapshot();
-        // Send current generation consent with every snapshot, including
-        // reconnects. Both seats can invite; a false value clears old consent.
-        channel.send({protocol,room:meta.room,seat:meta.seat,...(meta.seat===0?{roomCode:callbacks.roomCode?.()??null}:{}),generation:callbacks.generation?.()??0,series:callbacks.series?.()??[0,0],rounds,rematch:rounds!==null&&callbacks.rematchRequested?.()===true});
-      }catch(e){retryLater("Connection interrupted.",epoch);}
+      if(leaving||remoteLeft)return;
+      try{sendSnapshot();if(ready)publishSpectators();}catch{retryLater("Connection interrupted.",epoch);}
     }
     function requestRematch(){if(ready)publish();}
+    function armExpiry(tag){
+      if(expiry!==null)clear(expiry);
+      expiry=delay(()=>retryLater("Connection timed out.",tag),lease);
+    }
+    function heartbeatTick(tag){
+      if(!current(tag)||!ready||leaving)return;
+      try{channel.send(packet("heartbeat"));pulse=delay(()=>heartbeatTick(tag),heartbeat);}catch{retryLater("Connection interrupted.",tag);}
+    }
+    function synchronized(tag){
+      if(ready||!current(tag)||leaving||!sent||acked!==sent.id||remoteKey!==sent.key||key(snapshot())!==sent.key||snapshot().rounds===null)return;
+      ready=true;remoteLeft=false;clear(deadline);deadline=null;armExpiry(tag);pulse=delay(()=>heartbeatTick(tag),heartbeat);
+      // Deliver consent before the ready callback so the app can complete a
+      // mutually requested rematch as soon as the synchronized channel opens.
+      if(consent)callbacks.rematch?.(consent.g,consent.requested);
+      report("connected");
+    }
+    function opponentLeft(c,tag){
+      if(!current(tag))return;
+      remoteLeft=true;ready=false;clearGameTimers();
+      endWatchers("opponent");
+      // ACK first; let the sender close the connection. Keep the host's
+      // signaling identity reserved for an intentional return by that seat.
+      try{c.send(packet("leave-ack"));}catch{}
+      report("left");
+      departure=delay(()=>finishRemoteLeave(c,tag),2000);
+    }
+    function finishRemoteLeave(c,tag){
+      if(!current(tag)||channel!==c||!remoteLeft)return;
+      clearGameTimers();channel=null;
+      try{c.close();}catch{}
+      if(meta.seat===1){const p=peer;peer=null;epoch++;try{p?.destroy();}catch{}}
+    }
     function attach(c,tag){
-      if(closed||tag!==epoch||channel){c?.close();return;}
-      channel=c;
-      if(deadline!==null)clear(deadline);
-      deadline=delay(()=>retryLater("Connection timed out.",tag),18000);
-      c.on("open",()=>{if(closed||tag!==epoch||channel!==c)return;report("Synchronizing…");publish();});
-      c.on("data",message=>{
-        if(closed||tag!==epoch||channel!==c)return;
+      if(!current(tag)||leaving||channel){c?.close();return;}
+      channel=c;remoteLeft=false;sent=null;remoteKey=null;acked=null;consent=null;
+      clear(deadline);deadline=delay(()=>retryLater("Synchronization timed out.",tag),timeout);
+      report("synchronizing");
+      c.on("open",()=>{if(!current(tag)||channel!==c)return;try{sendSnapshot();}catch{retryLater("Connection interrupted.",tag);}});
+      c.on("data",m=>{
+        if(!current(tag)||channel!==c)return;
         try{
-          if(!message||message.protocol!==protocol||message.room!==meta.room||message.seat!==1-meta.seat)throw Error("Incompatible game connection.");
-          const g=message.generation; if(!Number.isInteger(g)||g<0||g>0xffffffff||typeof message.rematch!=="boolean"||message.rematch&&message.rounds===null)throw Error("Invalid match generation or rematch request.");
-          const series=message.series;
-          if(!Array.isArray(series)||series.length!==2||!series.every(x=>Number.isInteger(x)&&x>=0&&x<=0xffffffff)||series[0]+series[1]>g)throw Error("Invalid room series score.");
-          if(message.rounds===null){
-            if(ready||meta.seat!==0||callbacks.snapshot()===null)throw Error("Opponent has no match to synchronize.");
-          }else{
-            if(!Array.isArray(message.rounds))throw Error("Invalid multiplayer state.");
-            // Optional host-only presentation metadata; older protocol-4 peers
-            // ignore the field and remain compatible. It never identifies a match.
-            const code=meta.seat===1&&Object.hasOwn(message,"roomCode")?
-              (typeof message.roomCode==="string"&&/^\d{3}$/.test(message.roomCode)?message.roomCode:null):undefined;
-            callbacks.receive(message.rounds,g,series,code);
-            callbacks.rematch?.(g,message.rematch);
+          if(!m||m.protocol!==protocol||m.room!==meta.room||m.seat!==1-meta.seat)throw Error("Incompatible game connection. Refresh both browsers.");
+          if(leaving){if(m.kind==="leave-ack"){leaveAcked=true;maybeFinishLeave();}else if(m.kind==="leave"){try{c.send(packet("leave-ack"));}catch{}leaveAcked=true;maybeFinishLeave();}return;}
+          if(m.kind==="leave"){opponentLeft(c,tag);return;}
+          if(remoteLeft)return;
+          if(m.kind==="heartbeat"){if(ready)armExpiry(tag);return;}
+          if(m.kind==="ack"){
+            if(!Number.isSafeInteger(m.id)||m.id<1)throw Error("Invalid synchronization acknowledgement.");
+            if(ready){armExpiry(tag);return;}
+            if(sent?.id===m.id){acked=m.id;synchronized(tag);}
+            return;
           }
-          if(deadline!==null)clear(deadline);deadline=null;
-          if(!ready){ready=true;report("Connected");}
+          if(m.kind!=="snapshot"||!validVersion(m)||!Number.isSafeInteger(m.id)||m.id<1||typeof m.rematch!=="boolean"||m.rematch&&m.rounds===null)throw Error("Invalid multiplayer state.");
+          if(m.rounds===null){
+            if(ready||meta.seat!==0||callbacks.snapshot()===null||callbacks.paired?.())throw Error("This room is reserved for its original players.");
+            sendSnapshot(false);return;
+          }
+          if(!Array.isArray(m.rounds)||!m.rounds.length)throw Error("Invalid multiplayer state.");
+          callbacks.receive(m.rounds,m.generation,m.series,meta.seat===1?cleanCode(m.roomCode):undefined);
+          if(!current(tag)||channel!==c||leaving)return;
+          if(ready){
+            // The other seat may still be waiting on a newer synchronization
+            // snapshot, e.g. after an invitation-code update during handshake.
+            if(key(snapshot())===key(m))c.send(packet("ack",{id:m.id}));
+            armExpiry(tag);callbacks.rematch?.(m.generation,m.rematch);return;
+          }
+          remoteKey=key(m);consent={g:m.generation,requested:m.rematch};
+          // A new guest first installs a provisional copy; a returning seat
+          // may carry a newer history. Both must confirm the same snapshot.
+          sendSnapshot(false);
+          if(key(snapshot())===remoteKey)c.send(packet("ack",{id:m.id}));
+          synchronized(tag);
         }catch(err){conflict(err,tag);}
       });
-      c.on("close",()=>retryLater("Opponent disconnected.",tag));
-      c.on("error",()=>retryLater("Data connection failed.",tag));
+      const disconnected=message=>{
+        if(!current(tag)||channel!==c)return;
+        if(leaving){leaveAcked=true;maybeFinishLeave();return;}
+        if(remoteLeft){finishRemoteLeave(c,tag);return;}
+        retryLater(message,tag);
+      };
+      c.on("close",()=>disconnected("Opponent disconnected."));
+      c.on("error",()=>disconnected("Data connection failed."));
     }
     async function start(){
-      if(closed)return;
-      dispose();const tag=epoch;report("Connecting…");
-      deadline=delay(()=>retryLater("Signaling timed out.",tag),18000);
+      if(closed||leaving)return;
+      const reconnecting=phase==="reconnecting";
+      dispose();remoteLeft=false;const tag=epoch;report(reconnecting?"reconnecting":"connecting");
+      deadline=delay(()=>retryLater("Signaling timed out.",tag),timeout);
       try{
-        const Peer=await getPeer();
-        if(closed||tag!==epoch)return;
+        const Peer=await load();if(!current(tag))return;
         peer=new Peer(own,{secure:true,debug:0});
         peer.on("open",()=>{
-          if(closed||tag!==epoch)return;
-          if(deadline!==null)clear(deadline);deadline=null;
-          if(meta.seat===0){report("Waiting for opponent…");return;}
-          report("Connecting to host…");
+          if(!current(tag))return;
+          clear(deadline);deadline=null;
+          if(meta.seat===0){report("waiting");return;}
+          report(reconnecting?"reconnecting":"connecting",reconnecting?"Reconnecting to host…":"Connecting to host…");
           const c=peer.connect(other,{reliable:true,serialization:"binary",metadata:{protocol,room:meta.room,seat:meta.seat}});
           if(c)attach(c,tag);else retryLater("Unable to connect to host.",tag);
         });
         peer.on("connection",c=>{
-          if(closed||tag!==epoch||meta.seat!==0||c.metadata?.room!==meta.room){c.close();return;}
+          if(!current(tag)||leaving||meta.seat!==0||c.metadata?.room!==meta.room){c.close();return;}
+          if(c.metadata?.probeProtocol===probeProtocol&&typeof c.peer==="string"&&c.peer.startsWith("hanamikoji-probe-")){attachProbe(c,tag);return;}
           if(c.metadata?.watchProtocol===watchProtocol&&typeof c.peer==="string"&&c.peer.startsWith("hanamikoji-watch-")){attachWatcher(c,tag);return;}
           if(c.peer!==other||c.metadata?.protocol!==protocol||c.metadata?.seat!==1){c.close();return;}
           attach(c,tag);
         });
         peer.on("error",err=>{
-          if(closed||tag!==epoch)return;
-          if(ready&&channel?.open&&["network","disconnected","socket-error","socket-closed","unavailable-id"].includes(err.type))return;
-          retryLater(err.type==="unavailable-id"?"This seat is already connected. Close its other tab.":err.type==="peer-unavailable"?"Host is not online.":"Signaling or connection failed.",tag);
+          if(!current(tag))return;
+          if(ready&&channel?.open)return; // A signaling failure does not invalidate a working data channel.
+          if(err.type==="unavailable-id"){retryLater("This seat is already connected. Close its other tab.",tag);return;}
+          if(meta.seat===0&&err.type==="peer-unavailable")return;
+          retryLater(err.type==="peer-unavailable"?"Host is not online.":"Signaling or connection failed.",tag);
         });
         peer.on("disconnected",()=>{if(!ready||!channel?.open)retryLater("Signaling disconnected.",tag);});
         peer.on("close",()=>retryLater("Connection closed.",tag));
       }catch(err){retryLater(err.message||"Unable to start WebRTC.",tag);}
     }
-    return Object.freeze({start,stop,publish,publishSpectators,requestRematch,ready:()=>ready,watcherCount:countWatchers});
+    return Object.freeze({start,stop,leave,publish,publishSpectators,requestRematch,ready:()=>ready,watcherCount:countWatchers});
   }
-  // A viewer has its own random PeerJS ID and receives snapshots only.
+  // A separate short-lived, read-only probe asks the host rather than the
+  // lobby registry whether a new visitor should join or spectate.
+  function probe(room,onResult,options={}){
+    if(!validRoom(room))throw Error("Invalid room.");
+    const {load,delay,clear}=env(options),clientId=options.clientId||(()=> "hanamikoji-probe-"+globalThis.HanamikojiOnline.newRoom());
+    let peer=null,channel=null,deadline=null,active=false,done=false;
+    function stop(){active=false;done=true;clear(deadline);deadline=null;try{channel?.close();}catch{}try{peer?.destroy();}catch{}channel=peer=null;}
+    function finish(result,error){if(!active)return;stop();onResult(result,error);}
+    async function start(){
+      if(active||done)return;active=true;
+      deadline=delay(()=>finish(null,"Room check timed out. Try again."),timeout);
+      try{
+        const Peer=await load();if(!active)return;
+        peer=new Peer(clientId(),{secure:true,debug:0});
+        peer.on("open",()=>{
+          if(!active)return;
+          try{
+            channel=peer.connect("hanamikoji-"+room+"-0",{reliable:true,serialization:"binary",metadata:{probeProtocol,room}});
+            if(!channel){finish(null,"Unable to check room.");return;}
+            channel.on("data",m=>{
+              if(!m||m.probeProtocol!==probeProtocol||m.room!==room||!["join","watch","reserved"].includes(m.availability)){finish(null,"Invalid room response.");return;}
+              finish({availability:m.availability,code:cleanCode(m.code)},null);
+            });
+            channel.on("close",()=>finish(null,"Room is unavailable. Refresh both browsers and try again."));
+            channel.on("error",()=>finish(null,"Unable to check room."));
+          }catch{finish(null,"Unable to check room.");}
+        });
+        peer.on("error",e=>finish(null,e.type==="peer-unavailable"?"Host is not online.":"Unable to check room."));
+        peer.on("close",()=>finish(null,"Room check disconnected."));
+        peer.on("disconnected",()=>finish(null,"Room check disconnected."));
+      }catch{finish(null,"Unable to check room.");}
+    }
+    return Object.freeze({start,stop});
+  }
   function watch(room,callbacks,options={}){
-    if(typeof room!=="string"||!/^[0-9a-f]{32}$/.test(room))throw Error("Invalid room.");
-    const load=options.load||loadPeer,delay=options.setTimeout||globalThis.setTimeout,clear=options.clearTimeout||globalThis.clearTimeout,
-      clientId=options.clientId||(()=> "hanamikoji-watch-"+globalThis.HanamikojiOnline.newRoom()),watchProtocol=1;
-    let peer=null,channel=null,deadline=null,retry=null,epoch=0,closed=false,received=false;
+    if(!validRoom(room))throw Error("Invalid room.");
+    const {load,delay,clear}=env(options),clientId=options.clientId||(()=> "hanamikoji-watch-"+globalThis.HanamikojiOnline.newRoom());
+    let peer=null,channel=null,deadline=null,retry=null,pulse=null,expiry=null,epoch=0,closed=false,ready=false;
     function dispose(){
-      epoch++;if(deadline!==null)clear(deadline);if(retry!==null)clear(retry);deadline=retry=null;
+      epoch++;ready=false;for(const t of [deadline,retry,pulse,expiry])clear(t);deadline=retry=pulse=expiry=null;
       const p=peer,c=channel;peer=channel=null;try{c?.close();}catch{}try{p?.destroy();}catch{}
     }
+    function report(phase,message=phases[phase]){callbacks.status(message,ready,phase);}
     function again(tag,message){
       if(closed||tag!==epoch)return;
-      dispose();callbacks.status(message+" Retrying…",false);
+      dispose();report("reconnecting",phases.reconnecting+" "+message);
       if(!closed)retry=delay(()=>{retry=null;start();},4000);
     }
+    function arm(tag){clear(expiry);expiry=delay(()=>again(tag,"Watch connection timed out."),lease);}
+    function tick(tag){
+      if(closed||tag!==epoch||!ready)return;
+      try{channel.send({watchProtocol,room,kind:"heartbeat"});pulse=delay(()=>tick(tag),heartbeat);}catch{again(tag,"Watch connection failed.");}
+    }
     async function start(){
-      if(closed)return;dispose();const tag=epoch;callbacks.status("Connecting to room…",false);
-      deadline=delay(()=>again(tag,"Watch connection timed out."),18000);
+      if(closed)return;dispose();const tag=epoch;report("connecting","Connecting to room…");
+      deadline=delay(()=>again(tag,"Watch connection timed out."),timeout);
       try{
         const Peer=await load();if(closed||tag!==epoch)return;
         peer=new Peer(clientId(),{secure:true,debug:0});
@@ -170,21 +349,22 @@ globalThis.HanamikojiPeer=(function(){
             c.on("data",m=>{
               if(closed||tag!==epoch||channel!==c)return;
               try{
-                if(!m||m.watchProtocol!==watchProtocol||m.room!==room||!Array.isArray(m.rounds)||!m.rounds.length||
-                  !Number.isInteger(m.generation)||m.generation<0||m.generation>0xffffffff||!Array.isArray(m.series)||m.series.length!==2||
-                  !m.series.every(x=>Number.isInteger(x)&&x>=0&&x<=0xffffffff)||m.series[0]+m.series[1]>m.generation)throw Error("Invalid spectator snapshot.");
-                const code=typeof m.roomCode==="string"&&/^\d{3}$/.test(m.roomCode)?m.roomCode:null;
-                callbacks.receive(m.rounds,m.generation,m.series,code);
+                if(!m||m.watchProtocol!==watchProtocol||m.room!==room)throw Error("Invalid spectator message.");
+                if(m.kind==="left"){try{c.send({watchProtocol,room,kind:"left-ack"});}catch{}closed=true;dispose();report("left","Room ended");return;}
+                if(m.kind==="heartbeat"){if(ready)arm(tag);return;}
+                if(m.kind!=="snapshot"||!validVersion(m)||!Array.isArray(m.rounds)||!m.rounds.length)throw Error("Invalid spectator snapshot.");
+                callbacks.receive(m.rounds,m.generation,m.series,cleanCode(m.roomCode));
                 if(closed||tag!==epoch)return;
-                if(deadline!==null){clear(deadline);deadline=null;callbacks.status("Watching",true);}
-                received=true;
+                c.send({watchProtocol,room,kind:"ack"});
+                if(!ready){ready=true;clear(deadline);deadline=null;pulse=delay(()=>tick(tag),heartbeat);report("watching");}
+                arm(tag);
               }catch(err){again(tag,err.message||"Invalid spectator snapshot.");}
             });
-            c.on("close",()=>again(tag,received?"Room disconnected.":"Room is not available to watch."));
+            c.on("close",()=>again(tag,ready?"Room disconnected.":"Room is not available to watch."));
             c.on("error",()=>again(tag,"Watch connection failed."));
           }catch{again(tag,"Unable to watch room.");}
         });
-        peer.on("error",()=>again(tag,"Room is not available to watch."));
+        peer.on("error",()=>{if(!ready)again(tag,"Room is not available to watch.");});
         peer.on("disconnected",()=>{if(!channel?.open)again(tag,"Signaling disconnected.");});
         peer.on("close",()=>again(tag,"Watch connection closed."));
       }catch{again(tag,"Unable to connect to room.");}
@@ -192,5 +372,5 @@ globalThis.HanamikojiPeer=(function(){
     function stop(){closed=true;dispose();}
     return Object.freeze({start,stop});
   }
-  return Object.freeze({create,watch,loadPeer});
+  return Object.freeze({create,watch,probe,loadPeer,phases});
 })();

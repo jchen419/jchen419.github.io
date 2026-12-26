@@ -475,3 +475,8 @@ Use Leave for every current lobby room, including waiting hosts and spectators. 
 ## App v3.7.6
 
 Balance the shared dialog header's vertical spacing: 11px top dialog padding plus the 1px outer border, and 12px padding below the centered 32px close control before the divider. The header moves upward by 8px and the divider by 5px. The handoff dialog retains its own padding. This is a style-only change; multiplayer transport and save formats are unchanged.
+
+
+## App v3.8.0
+
+Use explicit connection phases for live players and spectators. Player gameplay and public occupancy begin only after both peers validate and acknowledge matching canonical snapshots; an incoming guest keeps the prior match until synchronization completes. Player and spectator data channels exchange small heartbeats every 10 seconds with a 35-second receive lease. Explicit Leave sends a departure notice and waits briefly for its acknowledgement; the other player stops automatic retries and can reconnect intentionally (the host reserves the seat for the returning opponent). Watchers receive a terminal room-ended notice when a player leaves. If the network is already unavailable, delivery of an explicit departure cannot be guaranteed. Before claiming a seat, newcomers probe the actual host for join/watch/reserved status, independently of the lobby registry. Failed initial joins are bounded and preserve the previous game. Room-row buttons use the toolbar's hover and focus treatment. Live wire protocol 5, watch protocol 2 and lobby namespace v3 require all browsers to refresh; room IDs, invitation URLs and portable saves/turn-link formats are unchanged.
