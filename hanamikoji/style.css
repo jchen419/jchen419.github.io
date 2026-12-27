@@ -343,8 +343,8 @@ html,body{overflow-x:hidden;overflow-y:auto}
   .online-room.own-room{flex-wrap:wrap;justify-content:flex-end;align-content:center;gap:2px 6px}
   .online-room.own-room>span:first-child{flex:0 0 100%;-webkit-line-clamp:1}
 }
-.online-room .online-room-reconnect,.online-room .online-room-spectating{display:grid;place-items:center;width:28px;height:28px;padding:0;font-size:1.1rem;line-height:1}
-.online-room-spectating svg{width:17px;height:17px;pointer-events:none}
+.online-room .online-room-reconnect,.online-room .online-room-link,.online-room .online-room-spectating{display:grid;place-items:center;width:28px;height:28px;padding:0;font-size:1.1rem;line-height:1}
+.online-room-link svg,.online-room-spectating svg{width:17px;height:17px;pointer-events:none}
 .online-room .online-room-leave{padding:4px 6px;font-size:.75rem}
 
 /* Import and export use the same portable game notation. */

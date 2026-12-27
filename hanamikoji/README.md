@@ -545,3 +545,8 @@ Rename `bot.js` to `bot-v0.4.js` to match the other versioned bot filenames, and
 ## App v3.8.13
 
 Limit active live-player and spectator reconnection attempts to two minutes per outage, then pause without discarding the room or saved match. Successful synchronization resets the budget; an online host passively listening for its original guest does not need a retry timer and remains reachable. Returning to the visible page, restoring it from the back-forward cache, regaining network access, or manually reconnecting can begin a new attempt. Initial player joins remain bounded; a pending spectator attempt releases the dialog at the limit. Explicit Leave remains terminal. Paused host connections release their short-code reservation; the original internal room ID remains intact. The lobby displays only three-digit aliases (or Room (no code)), removes the copy-invitation control, and retains import of room codes and existing invitation links, including legacy full IDs. No game, save, or wire format changes.
+
+
+## App v3.8.14
+
+Restore the host and guest Copy invitation link control, generating only `#room=NNN` URLs from the currently confirmed three-digit alias. Disable copying while the alias is unavailable or the guest is disconnected; never fall back to a saved, registry-cached or full room ID. Clipboard-denied fallback also shows the short URL. Existing full invitation imports remain compatible; the internal room ID and reconnection behavior are unchanged.
