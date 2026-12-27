@@ -288,7 +288,7 @@
       for(const d of report.decisions){
         if(filter==="disagree"&&!d.judges.some(j=>!j.agrees)||filter==="minimax"&&!minimaxFinding(d))continue;
         const frame=match.replay.get(d.round,d.step+1,d.seat,false),info=root.HanamikojiReplay?.turnInfo(frame?.human.events??[],d.step+1);
-        const tr=el("tr"),when=el("td"),go=el("button","R"+d.round+" · "+(info?info.turn+(info.kind==="choice"?" ↳":""):d.step+1),"analysis-jump");
+        const tr=el("tr"),when=el("td"),go=el("button","R"+d.round+" · "+(info?info.turn+(info.kind==="choice"?" ↪":""):d.step+1),"analysis-jump");
         go.type="button";go.title=info?"Replay round "+d.round+" · "+info.label:"Replay this decision";
         go.addEventListener("click",()=>select?.(d.round,d.step+1));
         rowRefs.push({d,tr,go});

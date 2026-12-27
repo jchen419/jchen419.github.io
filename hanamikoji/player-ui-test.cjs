@@ -1080,7 +1080,7 @@ module.exports=(async()=>{
   clicks("replay-next");check(selectedHistory()===winningBranchRow(2),"Arrow navigation marks branch step");
   const winningGroup=()=>$("history").querySelectorAll(".timeline-variation").find(g=>g.contains(winningBranchRow(0)));
   winningGroup().querySelector(".history-branch-hook").fire("click");
-  check(winningGroup().querySelector(".history-branch-hook").getAttribute("aria-expanded")==="false"&&selectedHistory()===winningBranchRow(0)&&!allHistoryRows(true).includes(winningBranchRow(2)),"Hook collapses descendants, retaining the branch head and a visible selection");
+  check(winningGroup().querySelector(".history-branch-hook").textContent==="↳"&&winningGroup().querySelector(".history-branch-hook").getAttribute("aria-expanded")==="false"&&selectedHistory()===winningBranchRow(0)&&!allHistoryRows(true).includes(winningBranchRow(2)),"Hook collapses descendants, retaining the branch head and a visible selection");
   const nextVisible=allHistoryRows(true)[allHistoryRows(true).indexOf(winningBranchRow(0))+1];
   press("ArrowDown");check(selectedHistory()===nextVisible,"Down follows the next visible row, not the active line");
   press("ArrowUp");check(selectedHistory()===winningBranchRow(0),"Up can re-enter the collapsed branch");
@@ -1096,7 +1096,10 @@ module.exports=(async()=>{
   check(continuing.state.phase==="roundEnd"&&continuing.state.winner===null&&continuing.state.events.length===13,"Continuing branch exports the scored nonterminal round");
   check(press("End").defaultPrevented&&line().at(-1).getAttribute("aria-current")==="step"&&$("board-panel").dataset.phase==="roundEnd"&&$("replay-live").textContent==="Original →","End respects a nonterminal continuation endpoint");
   check(storage.get(S.key)===savedBeforeExport,"Exporting multiple alternatives never changes saved game");
+  check($("result-panel").hidden&&$("status").textContent.includes("No further recorded deal"),"A draw beyond the recorded match cannot invent another deal");
   // Direct board play: create a new manual branch, then nested alternatives.
+  const interactiveWasAnimated=$("animation-toggle").getAttribute("aria-pressed")==="true";
+  if(interactiveWasAnimated)press("a");
   const analysisAPI=globalThis.HanamikojiAnalysis,playActor=s=>s.phase==="act"?s.turn:1-s.pending.actor;
   function playOnBoard(s,m){
     const p=playActor(s);
@@ -1174,6 +1177,7 @@ module.exports=(async()=>{
   check(positionIs(1,7)&&!branch().some(b=>[manualId,replacementChild].includes(b.dataset.variationId)),"Deleting a root removes its entire selected subtree and returns to the original parent");
   check(storage.get(S.key)===savedBeforeExport,"Deleting the subtree does not mutate the game");
   $("variation-opponent").value="0.6";$("analysis-judge1").value="none";selectFrame(1,8);
+  if(interactiveWasAnimated)press("a");
   // Add a rich neural judge with values in a different order from minimax.
   // Return the recorded legal set in reverse enumeration order, with both tied and distinct scores.
   const neuralScore=(i,n)=>1-Math.floor(i/2)/Math.max(1,Math.floor((n-1)/2));
@@ -1230,6 +1234,80 @@ module.exports=(async()=>{
   header[2].children[0].fire("click");assertCandidate(winningRow,body.children);
   check(exportLine(winningRow)===branchCode,"Review/export follows the original candidate after sorting");
   globalThis.HanamikojiNeural=actualNeural;
+
+  // A genuine multi-round variation, including automatically forced actions.
+  // Generate a deterministic legal alternative that draws with different
+  // victory markers; the original deal and recorded moves are untouched.
+  const multiCode=I.exportGame(["local","0.1"],finished.state,finished.archive,[],17);
+  const multi=I.restore(multiCode),multiRecords=analysisAPI.completed(multi).records;
+  const cloneBranch=s=>JSON.parse(JSON.stringify(s)),initial=M.capture(multi,multiRecords[0],0).state;
+  const originalEvent=multiRecords[0].events[0],originalMove={action:originalEvent.action,cards:originalEvent.kind==="hidden"?(originalEvent.action===1?multiRecords[0].secret:multiRecords[0].discard)[originalEvent.player]:originalEvent.groups.flat()};
+  const originalKey=analysisAPI.key(E.view(initial,initial.turn),originalMove),rng=SaveRng();
+  function SaveRng(){return S.rng(7483);}
+  function forcedBranch(s){
+    if(s.phase!=="act")return null;
+    const p=s.turn,k=[1,2,3,4].find(k=>!s.used[p].includes(k));
+    return s.used[p].length===3&&k<4&&s.hands[p].length===k?{action:k,cards:s.hands[p].slice()}:null;
+  }
+  function applyBranch(s,m){const p=playActor(s);if(typeof m==="number")E.choose(s,p,m);else E.play(s,p,m.action,m.cards);}
+  let branchPlan=null;
+  for(let attempt=0;attempt<800&&!branchPlan;attempt++){
+    const s=cloneBranch(initial),moves=[];
+    while(s.phase==="act"||s.phase==="choose"){
+      const forced=forcedBranch(s),v=E.view(s,playActor(s));
+      const options=analysisAPI.legal(v).filter(m=>moves.length||analysisAPI.key(v,m)!==originalKey);
+      if(!options.length)break;
+      const move=forced??options[Math.floor(rng()*options.length)];
+      moves.push({before:cloneBranch(s),move,forced:!!forced});applyBranch(s,move);
+    }
+    if(s.phase==="roundEnd"&&moves.some(x=>x.forced)&&!eq(s.owners,multi.archive[0].owners))branchPlan={moves,end:s};
+  }
+  check(branchPlan,"Fixture has a nonterminal alternative with forced actions and different ownership");
+  paste(multiCode);const multiSave=storage.get(S.key);
+  $("variation-opponent").value="manual";selectFrame(1,0);
+  const multiWasAnimated=$("animation-toggle").getAttribute("aria-pressed")==="true";
+  if(!multiWasAnimated)press("a");
+  const animationStart=motionTrace.length,firstAlternative=branchPlan.moves[0];
+  playOnBoard(firstAlternative.before,firstAlternative.move);
+  check(timers.size>0&&document.body.children.length>0&&motionTrace.length>animationStart&&$("variation-opponent").disabled&&positionIs(1,0),"Interactive move uses shared animation, with input locked until settlement");
+  selectFrame(1,0);
+  check(timers.size===0&&document.body.children.length===0&&positionIs(1,0)&&!$("variation-opponent").disabled,"Navigating away cancels interactive animation safely");
+  playOnBoard(firstAlternative.before,firstAlternative.move);
+  await remainingReplay();
+  check(Number(selectedHistory().dataset.variationRound)===1&&$("game-mode").textContent==="Variation"&&document.body.children.length===0,"Interactive animation settles at its own tree node");
+  const multiRootId=selectedHistory().dataset.variationId;
+  press("a");
+  let forcedCount=0;
+  for(const x of branchPlan.moves.slice(1)){
+    if(x.forced){forcedCount++;continue;}
+    playOnBoard(x.before,x.move);
+  }
+  check(forcedCount>0&&branch().length===branchPlan.moves.length,"Forced actions are inserted automatically exactly once in manual play");
+  check($("board-panel").dataset.phase==="roundEnd"&&eq(tableCounts(),E.view(branchPlan.end,0).table.map(E.counts)),"Automatic final actions reach the expected scored result");
+  const endId=selectedHistory().dataset.variationId;
+  check(!$("result-panel").hidden&&$("result-panel").children[0].textContent==="Next round","Nonterminal variation offers the next recorded deal");
+  const nextDeal=M.capture(multi,multiRecords[1],0).state;
+  nextDeal.owners=branchPlan.end.owners.slice();
+  $("result-panel").children[0].fire("click");
+  check($("round").textContent==="2"&&$("board-panel").dataset.phase==="act"&&selectedHistory().textContent==="R2 start","Next round inserts a selectable variation round-start node");
+  check(eq(cardIds("hand"),sorted(nextDeal.hands[0]))&&eq(cardIds("spectator-hand"),sorted(nextDeal.hands[1]))&&Number($("deck").textContent)===nextDeal.deck.length+1,"Continuation preserves recorded initial hands and deck");
+  check($("board").children.every((col,i)=>col.children[1].children[0].className==="favor"+(nextDeal.owners[i]===0?" you":nextDeal.owners[i]===1?" bot":"")),"Next deal inherits hypothetical rather than recorded victory markers");
+  const nextStartId=selectedHistory().dataset.variationId;
+  const nextMove=analysisAPI.legal(E.view(nextDeal,nextDeal.turn)).find(m=>m.action===1),nextAfter=cloneBranch(nextDeal);
+  applyBranch(nextAfter,nextMove);playOnBoard(nextDeal,nextMove);
+  check(eq(cardIds("hand"),sorted(nextAfter.hands[0]))&&eq(cardIds("spectator-hand"),sorted(nextAfter.hands[1])),"Next round draws the actual next card of the recorded deal");
+  const nextMoveId=selectedHistory().dataset.variationId;
+  press("PageUp");check(selectedHistory().dataset.variationId===nextStartId,"PgUp reaches the current hypothetical round start");
+  press("PageUp");check(positionIs(1,0),"Repeated PgUp reaches previous round start");
+  press("PageDown");check(selectedHistory().dataset.variationId===endId,"PgDn reaches the first hypothetical round result");
+  press("PageDown");check(selectedHistory().dataset.variationId===nextMoveId,"Repeated PgDn reaches the next round's explored endpoint");
+  press("ArrowLeft");check(selectedHistory().dataset.variationId===nextStartId,"Left revisits the hypothetical next round start");
+  press("ArrowLeft");check(selectedHistory().dataset.variationId===endId,"Left crosses to the previous hypothetical result");
+  const savedNodeCount=branch().length;press("ArrowRight");check(selectedHistory().dataset.variationId===nextStartId&&branch().length===savedNodeCount,"Right reuses the same next deal");
+  // Deleting the first divergent move also removes its later-round children.
+  $("history").querySelectorAll(".history-delete-move").find(b=>b.dataset.deleteVariationId===multiRootId&&Number(b.dataset.deleteVariationTree)===1).fire("click");
+  check(positionIs(1,0)&&branch().length===0&&storage.get(S.key)===multiSave,"Subtree deletion crosses round boundaries without modifying the original match");
+  if(multiWasAnimated)press("a");
   paste(branchCode);check(eq(current().state.events,exported.state.events)&&current().state.winner===exported.state.winner,"Exported continuation can be imported through the normal UI");
   check($("variation-opponent").value==="0.6","Human versus human games default to v0.6");
   const winsShown=()=>["human-match-score","bot-match-score"].map(id=>Number($(id).textContent.slice(1,-1)));

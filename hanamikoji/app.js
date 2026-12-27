@@ -715,10 +715,11 @@
   }
   function branchButton(node){
     const frame=nodeFrame(node),v=orient(frame.human,viewer),step=node.eventStep,e=v.events[step-1],info=Review.turnInfo(v.events,step);
-    const label="Variation · "+info.label+": "+historyEntry(e,v,true,frame.bot,false).textContent;
+    const label=node.source==="deal"?"Variation · Round "+node.round+" start · "+subject(v.starter)+" starts (recorded deal)":"Variation · "+info.label+": "+historyEntry(e,v,true,frame.bot,false).textContent;
     const b=el("button","timeline-item timeline-variation-step");
-    b.type="button";b.dataset.variationId=node.id;b.dataset.variationRound=node.round;b.title=label;b.setAttribute("aria-label",label);
+    b.type="button";b.dataset.variationId=node.id;b.dataset.variationRound=node.round;b.dataset.variationTree=node.treeRound;b.title=label;b.setAttribute("aria-label",label);
     b.addEventListener("click",()=>{selectTreeNode(node);closeHistoryDrawer();});
+    if(node.source==="deal"){b.classList.add("timeline-start");b.textContent="R"+node.round+" start";return b;}
     const l=node.line,p="P"+playerNumber(l.seat);
     if(l.action===0){
       b.classList.add("timeline-response");
@@ -730,14 +731,15 @@
     return b;
   }
   function deleteBranchMove(node){
-    const tree=variationTrees.get(node.round);
+    const tree=variationTrees.get(node.treeRound);
     if(!tree||node.recorded||tree.nodes.get(node.id)!==node||privacyLocked())return;
     const selected=activeNode(),oldLine=variation;
+    clearBranchInput();
     const parent=tree.remove(node);
     if(!parent)return;
     treeRevision++;
     const exists=n=>tree.nodes.get(n.id)===n;
-    const affected=line=>line?.d.round===node.round&&line.nodes.some(n=>!exists(n));
+    const affected=line=>line?.d.round===node.treeRound&&line.nodes.some(n=>!exists(n));
     stopReplayPlayback(false);
     if(affected(oldLine)){
       const removedSelection=!exists(selected),survivor=removedSelection?parent:selected;
@@ -752,7 +754,7 @@
   }
   function branchDeleteButton(node){
     const b=el("button","history-delete-move","×");
-    b.type="button";b.dataset.deleteVariationId=node.id;b.dataset.deleteVariationRound=node.round;
+    b.type="button";b.dataset.deleteVariationId=node.id;b.dataset.deleteVariationRound=node.round;b.dataset.deleteVariationTree=node.treeRound;
     b.title="Delete this move and all its descendants";
     b.setAttribute("aria-label",b.title);
     b.addEventListener("click",()=>deleteBranchMove(node));
@@ -765,14 +767,14 @@
   function toggleTreeBranch(node){
     node.collapsed=!node.collapsed;treeRevision++;
     const selected=activeNode();
-    if(node.collapsed&&selected&&selected!==node&&variationTrees.get(node.round).ancestors(selected).includes(node))selectTreeNode(node);
+    if(node.collapsed&&selected&&selected!==node&&variationTrees.get(node.treeRound).ancestors(selected).includes(node))selectTreeNode(node);
     else{renderHistory(ownView());markReplay(false);}
     focusBoard();
   }
   function variationTimeline(first){
     const row=el("div","timeline-variation");
     row.setAttribute("role","group");row.setAttribute("aria-label","Variation");row.dataset.branchId=first.id;
-    const head=el("div","history-branch-head"),hook=el("button","history-branch-hook",first.collapsed?"↪":"↳");
+    const head=el("div","history-branch-head"),hook=el("button","history-branch-hook","↳");
     hook.type="button";hook.setAttribute("aria-expanded",String(!first.collapsed));hook.title=(first.collapsed?"Expand":"Collapse")+" variation";hook.setAttribute("aria-label",hook.title);
     hook.addEventListener("click",()=>toggleTreeBranch(first));
     const firstButton=branchButton(first);firstButton.dataset.branchHead="true";
@@ -864,15 +866,15 @@
       if(selected){active=b;b.setAttribute("aria-current","step");}else b.removeAttribute("aria-current");
     }
     for(const b of list.querySelectorAll(".timeline-variation-step")){
-      const matches=n=>!n.recorded&&Number(b.dataset.variationId)===n.id&&Number(b.dataset.variationRound)===n.round;
+      const matches=n=>!n.recorded&&Number(b.dataset.variationId)===n.id&&Number(b.dataset.variationTree)===n.treeRound;
       const selected=!!node&&matches(node),lineIndex=inVariation()?variation.nodes.findIndex(matches):-1;
       if(lineIndex>=0)b.dataset.lineIndex=lineIndex;else delete b.dataset.lineIndex;
       b.classList.toggle("replay-selected",selected);
       if(selected){active=b;b.setAttribute("aria-current","step");}else b.removeAttribute("aria-current");
     }
-    const roundChanged=at?.round!==historySelectedRound;
-    historySelectedRound=at?.round??null;
-    const block=Array.from(list.children[0]?.children??[]).find(n=>Number(n.dataset.round)===at?.round);
+    const historyRound=node?.treeRound??at?.round,roundChanged=historyRound!==historySelectedRound;
+    historySelectedRound=historyRound??null;
+    const block=Array.from(list.children[0]?.children??[]).find(n=>Number(n.dataset.round)===historyRound);
     if(active&&block&&(scroll||roundChanged)&&block.children[0].getAttribute("aria-expanded")!=="true")setHistoryRoundOpen(block,true);
     if(scroll&&active&&!$("timeline").hidden){
       const a=active.getBoundingClientRect(),r=list.getBoundingClientRect();
@@ -966,6 +968,7 @@
     renderActions(v,side,actions.includes(branchSelection.length)?branchSelection.length:null,false,true);
   }
   function releaseBranchJob(job){
+    job?.finishMotion?.();
     if(job?.timer!=null)clearTimeout(job.timer);
     if(job?.worker)job.worker.terminate();
     if(job?.cancel)job.cancel(null);
@@ -976,9 +979,40 @@
     if(!keepJob&&branchJob){const job=branchJob;branchJob=null;releaseBranchJob(job);}
   }
   function branchMoveContext(parent,move){
-    const v=E.view(parent.state,branchActor(parent.state)),display=globalThis.HanamikojiAnalysis.moveDisplay(v,move);
-    if(inVariation()&&parent!==variation.origin)return {d:variation.d,c:variation.c,origin:variation.origin,manual:true};
-    return {d:{round:parent.round,step:parent.step},c:{display},origin:parent,manual:true};
+    const human=branchActor(parent.state),v=E.view(parent.state,human),display=globalThis.HanamikojiAnalysis.moveDisplay(v,move);
+    if(inVariation()&&parent!==variation.origin)return {d:variation.d,c:variation.c,origin:variation.origin,manual:true,human};
+    return {d:{round:parent.round,step:parent.step},c:{display},origin:parent,manual:true,human};
+  }
+  function branchForced(node){
+    const p=branchActor(node.state);
+    return p===null?null:forcedFinal(orient(E.view(node.state,p),p));
+  }
+  function recordedNextDeal(node){
+    if(!node||node.recorded||node.state?.phase!=="roundEnd"||node.round>=state.round)return null;
+    const match={players,state,archive,replay,decisionSeed,neuralMoves};
+    const r=globalThis.HanamikojiAnalysis.completed(match).records.find(r=>r.round===node.round+1);
+    return r?rootMinimax().capture(match,r,0).state:null;
+  }
+  function continueBranchRound(){
+    const parent=activeNode(),deal=recordedNextDeal(parent);
+    if(!deal||branchJob||replayPlaying||replayMotion||privacyLocked())return;
+    const tree=variationTrees.get(parent.treeRound),human=variation.human??deal.starter;
+    const context={d:variation.d,c:variation.c,origin:variation.origin,manual:true,human};
+    const result=tree.nextRound(parent,deal,context);if(result.created)treeRevision++;
+    playBranchSequence(tree,parent,result.node,context,human,branchVersion(),false);
+    focusBoard();
+  }
+  function renderBranchRoundResult(stage){
+    const node=activeNode();
+    if(stage||branchJob||!node||node.recorded||node.state?.phase!=="roundEnd")return;
+    const deal=recordedNextDeal(node);
+    if(!deal)return;
+    show("result-panel",true);
+    renderChildren($("result-panel"),["variation-next-round",node.treeRound,node.id,replayPlaying],()=>{
+      const b=el("button","primary","Next round");b.type="button";b.disabled=replayPlaying||!!replayMotion;
+      b.title="Continue the variation using the next recorded deal";
+      b.dataset.variationInput="true";b.addEventListener("click",continueBranchRound);return [b];
+    });
   }
   function selectExploredNode(tree,node,context,keepJob=false){
     const nodes=tree.path(context.origin,node);
@@ -986,28 +1020,21 @@
   }
   function commitBranchMove(move){
     const frame=branchInputFrame();if(!canExplore(frame))return;
-    const at=visiblePosition(),tree=treeFor(at.round),parent=activeNode()??tree?.recorded.get(at.step);
+    const at=visiblePosition(),currentNode=activeNode(),tree=treeFor(currentNode?.treeRound??at.round),parent=currentNode??tree?.recorded.get(at.step);
     if(!parent?.state)return;
-    const actor=branchActor(parent.state),context=branchMoveContext(parent,move);
+    const human=branchActor(parent.state),context=branchMoveContext(parent,move);
     let result;
     try{result=tree.append(parent,move,context,"manual");}catch(error){branchError=error.message||String(error);renderReplay();return;}
     const {node,created}=result;
-    if(!created){
-      if(node.recorded&&!inVariation()){openReplay(node.round,node.step);focusBoard();return;}
-      if(!node.recorded&&!inVariation())selectTreeNode(node);
-      else selectExploredNode(tree,node,parent===variation.origin?(node.context??context):context);
-    }else{
-      treeRevision++;
-      selectExploredNode(tree,node,context);
-    }
+    if(!created&&node.recorded&&!inVariation()){openReplay(node.round,node.step);focusBoard();return;}
+    if(created)treeRevision++;
+    // Preserve the existing origin when deliberately re-entering a branch.
+    // The actor of the explicit move is the human for this continuation.
+    const previous=node.context;
+    const replyContext=!created&&previous&&(!inVariation()||parent===variation.origin)?
+      {...previous,manual:true,human}:context;
+    playBranchSequence(tree,parent,node,replyContext,human,branchVersion(),true);
     focusBoard();
-    // A deliberate play of an existing alternative is not merely browsing:
-    // reuse any stored replies, or compute one if the branch stops here.
-    const version=branchVersion();
-    if(version&&activeNode()===node&&branchActor(node.state)!==null&&branchActor(node.state)!==actor){
-      const replyContext={d:variation.d,c:variation.c,origin:variation.origin,manual:true};
-      playBranchBot(tree,node,replyContext,actor,version);
-    }
   }
   async function branchDecision(job,v,seed){
     // Keep expensive search off the UI thread on HTTP origins. This worker
@@ -1039,27 +1066,63 @@
     const rng=Save.rng(seed);
     return typeof judge.decide==="function"?await judge.decide(v,rng):await (v.phase==="choose"?judge.choose(v,rng):judge.move(v,rng));
   }
-  async function playBranchBot(tree,node,context,human,version){
-    const job={version,serial:0,timer:null,worker:null,cancel:null};branchJob=job;
+  // Use exactly the live/replay choreography, with its own cancellation
+  // token. The previous node remains selected until the transition settles.
+  function animateBranchStep(job,parent,node){
+    if(!shouldAnimate()||parent.round!==node.round)return null;
+    const before=nodeFrame(parent),after=nodeFrame(node);
+    let settle;
+    const done=new Promise(resolve=>{settle=resolve;});
+    const finish=()=>{
+      if(job.motion){cancelMotion(job.motion);job.motion=null;}
+      job.finishMotion=null;settle();
+    };
+    const motion=createMotion((frame,stage)=>renderReplay({frame,...stage}),
+      m=>branchJob===job&&job.motion===m,finish,
+      ()=>{if(privacyLocked()||document.hidden){clearBranchInput();render();return false;}return true;});
+    job.motion=motion;job.finishMotion=finish;
     try{
-      renderReplay();
-      while(branchJob===job&&activeNode()===node&&branchActor(node.state)!==null&&branchActor(node.state)!==human){
-        if(node.preferred)node=node.preferred;
+      renderPlayback();renderReplayStatus(after,null,true);
+      if(animateTransition(before,after,motion))return done;
+    }catch{}
+    finish();return null;
+  }
+  // Only explicit board play or Next round starts this sequence. Browsing
+  // saved nodes never computes a bot move or inserts a forced action.
+  async function playBranchSequence(tree,parent,node,context,human,version,animate){
+    const job={version,serial:0,timer:null,worker:null,cancel:null,motion:null,finishMotion:null,phase:"playing"};
+    branchJob=job;
+    try{
+      while(branchJob===job){
+        const flight=animate?animateBranchStep(job,parent,node):null;
+        if(flight)await flight;
+        if(branchJob!==job)return;
+        const p=branchActor(node.state),forced=branchForced(node),bot=p!==null&&version&&p!==human;
+        if(!forced&&!bot){
+          branchJob=null;releaseBranchJob(job);
+          selectExploredNode(tree,node,context,true);return;
+        }
+        job.phase=forced?"forced":"thinking";
+        selectExploredNode(tree,node,context,true);
+        if(branchJob!==job||activeNode()!==node)return;
+        parent=node;
+        if(forced){
+          const result=tree.append(parent,forced,context,"forced");
+          if(result.created)treeRevision++;
+          node=result.node;
+        }else if(parent.preferred)node=parent.preferred;
         else{
-          const p=branchActor(node.state),v=E.view(node.state,p),seed=(decisionSeed^Math.imul(node.round,0x9e3779b9)^Math.imul(node.step+1,0x85ebca6b)^p)>>>0;
+          const v=E.view(parent.state,p),seed=(decisionSeed^Math.imul(parent.round,0x9e3779b9)^Math.imul(parent.step+1,0x85ebca6b)^p)>>>0;
           const m=await branchDecision(job,v,seed);
-          if(branchJob!==job||activeNode()!==node)return;
+          if(branchJob!==job||activeNode()!==parent)return;
           if(m==null)throw Error("Judge returned no move");
-          const result=tree.append(node,m,context,"bot");if(result.created)treeRevision++;
+          const result=tree.append(parent,m,context,"bot");if(result.created)treeRevision++;
           node=result.node;
         }
-        const finished=branchActor(node.state)===null||branchActor(node.state)===human;
-        if(finished){branchJob=null;releaseBranchJob(job);}
-        selectExploredNode(tree,node,context,true);
-        if(finished)return;
+        job.phase="playing";animate=true;
       }
     }catch(error){
-      if(branchJob===job){branchJob=null;releaseBranchJob(job);branchError="v"+version+": "+(error?.message||String(error));renderReplay();}
+      if(branchJob===job){branchJob=null;releaseBranchJob(job);branchError=(version?"v"+version+": ":"")+(error?.message||String(error));renderReplay();}
     }finally{if(branchJob===job){branchJob=null;releaseBranchJob(job);renderReplay();}}
   }
   function renderReplayStatus(frame,index=inVariation()?variation.index:null,moving=false){
@@ -1068,7 +1131,7 @@
     const phase=event?.kind==="hidden"||event?.kind==="offer"?subject(event.player)+" · "+E.actions[event.action].name:event?.kind==="choice"?subject(event.player)+" chose":event?.kind==="score"?(moving?"Scoring":v.phase==="gameOver"?subject(v.winner)+(isSelfLabel(v.winner)?" won":" wins"):"Round complete"):starter+(isSelfLabel(v.starter)?" start":" starts");
     const text=index===null?info.label+" · "+phase:index+" / "+(variation.nodes.length-1)+" · "+(index===0?"Before candidate":phase);
     const actor=branchActor(frame.human),version=branchVersion();
-    const extra=moving?"":branchJob?" · v"+branchJob.version+" thinking…":branchError?" · "+branchError:inVariation()&&variation.manual&&actor!==null?" · P"+playerNumber(actor)+" "+(frame.human.phase==="choose"?"to choose":"to play")+(version?"":" (manual)"):"";
+    const extra=moving?"":branchJob?branchJob.phase==="thinking"?" · v"+branchJob.version+" thinking…":branchJob.phase==="forced"?" · Forced action…":"":branchError?" · "+branchError:inVariation()&&variation.manual&&actor!==null?" · P"+playerNumber(actor)+" "+(frame.human.phase==="choose"?"to choose":"to play")+(version?"":" (manual)"):inVariation()&&!activeNode()?.recorded&&frame.human.phase==="roundEnd"&&frame.human.round>=state.round?" · No further recorded deal":"";
     setText($("status"),text+extra);
   }
   function renderReplay(stage=null){
@@ -1083,7 +1146,7 @@
     show("replay-live",true);renderPlayback();
     setPhase($("play-area"),v.phase);
     renderBoard(v,null,stage?.draw,frame,true);renderAction(v,stage?.draw,true);renderChoice(v,stage?.offerStage,stage?.caption,true,!stage&&canExplore(frame));renderResult(v,true);
-    if(!stage)renderBranchCards(frame,v);
+    if(!stage){renderBranchCards(frame,v);renderBranchRoundResult(stage);}
     renderPiles(v,b,stage);
     if(!stage){renderHistory(ownView());updateAnalysis(replayAt,inVariation()?replay.get(round,step,viewer,spectator()):frame);}
     fitPortraits();
@@ -1112,7 +1175,7 @@
     if(privacyLocked()||state.phase!=="gameOver")return;
     if(node.recorded){openReplay(node.round,node.step);return;}
     if(inVariation()&&variation.nodes.includes(node)){selectVariation(variation.nodes.indexOf(node),focusHistory);return;}
-    const tree=variationTrees.get(node.round),context=branchContext(node);
+    const tree=variationTrees.get(node.treeRound),context=branchContext(node);
     if(!tree||!context)return;
     const nodes=tree.path(context.origin,node);
     activateLine(context,nodes,nodes.indexOf(node),focusHistory);
@@ -1125,7 +1188,7 @@
     variation.index=Math.max(0,Math.min(variation.nodes.length-1,index));
     preferredLine=variation;
     expandAncestors(activeNode());
-    if(variation.index===variation.nodes.length-1)stopReplayPlayback(false);
+    if(variation.index===variation.nodes.length-1||["roundEnd","gameOver"].includes(nodeFrame(activeNode()).human.phase))stopReplayPlayback(false);
     render();
     const active=markReplay(true);if(focusHistory)active?.focus({preventScroll:true});
   }
@@ -1192,7 +1255,7 @@
     for(let j=i+delta;j>=0&&j<rows.length;j+=delta){
       const {node:b,hidden}=rows[j];if(hidden)continue;
       if(b.dataset.variationId!==undefined){
-        const node=variationTrees.get(Number(b.dataset.variationRound))?.nodes.get(Number(b.dataset.variationId));
+        const node=variationTrees.get(Number(b.dataset.variationTree))?.nodes.get(Number(b.dataset.variationId));
         if(node)selectTreeNode(node,focusHistory);
       }else{
         openReplay(Number(b.dataset.round),Number(b.dataset.step));
@@ -1249,7 +1312,7 @@
       const locs=replay.locations(),index=locs.findIndex(p=>atSame(p,replayAt));
       const enteringBranch=!inVariation()&&preferredLine&&atSame(visiblePosition(),preferredLine.origin);
       const next=inVariation()?replayFrame(replayAt,variation.index+1):!enteringBranch&&locs[index+1]&&locs[index+1].round===replayAt.round?replayFrame(locs[index+1],null):null;
-      if(next){
+      if(next&&next.human.round===replayFrame().human.round){
         try{
           const before=replayFrame();
           replayMotion=createMotion(
@@ -1313,7 +1376,7 @@
     if(reviewing){
       const canStep=replayCanStep(),nextRound=canStep&&replayFrame().human.phase==="roundEnd",
         toggle=$("playback-toggle"),step=$("playback-step"),label=replayPlaying?"Pause replay":nextRound?"Play next round":"Play replay";
-      toggle.disabled=(!canStep||!!replayMotion)&&!replayPlaying;step.disabled=!canStep||replayPlaying||!!replayMotion;
+      toggle.disabled=!!branchJob||(!canStep||!!replayMotion)&&!replayPlaying;step.disabled=!!branchJob||!canStep||replayPlaying||!!replayMotion;
       setTitle(toggle,replayPlaying?"Pause autoplay (space)":"Autoplay (space)");setAttr(toggle,"aria-label",label);setAttr(toggle,"aria-keyshortcuts","Space");
       setText($("playback-label"),replayPlaying?"Pause":"Play");
       showSvg("playback-play",!replayPlaying);showSvg("playback-pause",replayPlaying);
@@ -1343,7 +1406,7 @@
   function render(){
     updateHandover();savePosition();
     if(privacyLocked()&&replayMotion)stopReplayPlayback(false);
-    if(animating||replayMotion){renderPlayback();return;}
+    if(animating||replayMotion||branchJob?.motion){renderPlayback();return;}
     if(replayAt&&!privacyLocked()){renderReplay();syncHandover();}
     else renderPosition(state);
   }
@@ -1454,6 +1517,7 @@
     }
   }
   function pauseSpectator(){
+    if(branchJob){clearBranchInput();render();}
     // Opening a dialog pauses historical playback. Only spectators pause
     // live automatic play; normal opponents can still move during a dialog.
     stopReplayPlayback();clearFireworks();
@@ -2366,7 +2430,8 @@
   $("animation-toggle").addEventListener("click",()=>{
     animations=!animations;try{localStorage.setItem("hanamikoji.animations",animations?"on":"off");}catch{}
     if(!animations)clearFireworks();
-    if(!animations&&replayMotion)finishReplayMotion();
+    if(!animations&&branchJob?.motion)branchJob.finishMotion();
+    else if(!animations&&replayMotion)finishReplayMotion();
     else if(!animations&&animating){finishAnimation();render();schedule();}else renderPlayback();
   });
   $("playback-toggle").addEventListener("click",()=>{
@@ -2398,7 +2463,7 @@
     const control=e.target?.closest?.("button,summary");
     if(control&&!control.closest("dialog"))focusBoard();
   });
-  document.addEventListener("visibilitychange",()=>{if(document.hidden){stopReplayPlayback();clearFireworks();}else resumeConnections();});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden){stopReplayPlayback();if(branchJob){clearBranchInput();render();}clearFireworks();}else resumeConnections();});
   document.addEventListener("keydown",e=>{
     if(e.key==="Escape"&&fireworks){clearFireworks();return;}
     if(e.key==="Escape"&&!document.querySelector("dialog[open]")&&closeHistoryDrawer()){e.preventDefault();return;}
@@ -2479,7 +2544,13 @@
     }else if(endpoint||page){
       e.preventDefault();
       if(inVariation()){
-        selectVariation(key==="Home"||key==="PageUp"?0:variation.nodes.length-1,onTimeline);return;
+        let i=key==="Home"?0:variation.nodes.length-1;
+        if(page){
+          const round=activeNode().round,ns=variation.nodes,first=ns.findIndex(n=>n.round===round),last=ns.findLastIndex(n=>n.round===round);
+          if(key==="PageUp")i=variation.index===first&&first>0?ns.findIndex(n=>n.round===ns[first-1].round):first;
+          else i=variation.index===last&&last<ns.length-1?ns.findLastIndex(n=>n.round===ns[last+1].round):last;
+        }
+        selectVariation(i,onTimeline);return;
       }
       const at=Review.jump(replay.locations(),visiblePosition(),key);
       if(at){openReplay(at.round,at.step);if(onTimeline)markReplay(true)?.focus({preventScroll:true});}

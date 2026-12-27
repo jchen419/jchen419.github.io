@@ -28,15 +28,15 @@
 <script defer src="game-analysis.js?v=3.2.5"></script>
 <script defer src="minimax.js?v=4"></script>
 <script defer src="move-display.js?v=3.5.6"></script>
-<script defer src="analysis-panel.js?v=3.5.12"></script>
-<script defer src="variation-tree.js?v=2"></script>
-<script defer src="app.js?v=3.10.4"></script>
+<script defer src="analysis-panel.js?v=3.5.13"></script>
+<script defer src="variation-tree.js?v=3"></script>
+<script defer src="app.js?v=3.11.0"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v3.10.4">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v3.11.0">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button><button id="online-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="online-dialog">Lobby</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -106,7 +106,7 @@
   <section class="rules-section" aria-labelledby="rules-controls">
     <h3 id="rules-controls">Controls</h3>
     <p class="muted">Select or deselect cards by tapping them, then tap the matching action icon to play. For Competition, the first 2 selected cards form one pair and the last 2 form the other. If your last remaining action in a round is not Competition, it is played automatically using your remaining cards.</p>
-    <p class="muted">H toggles History. Up/Down move between visible history rows; Left/Right follow the current line. Select a position to review it, or use the hook arrow to collapse/expand a variation. After a completed game, play a move on the board to explore an alternative. Choose the variation opponent in History. The original opposing bot (or v0.6) is selected by default; Manual lets you play both sides. Delete a variation move with its × control to remove its descendants. Variations stop at the end of the round. Page Up/Page Down jump to the start/end of the round, or the previous/next round if already there. Home/End jump to the beginning/end of the current line. In Replay, Variation or while spectating bots, press Space to start/pause autoplay. N starts a rematch after a game, with the other player starting.</p>
+    <p class="muted">H toggles History. Up/Down move between visible history rows; Left/Right follow the current line. Select a position to review it, or use the hook arrow to collapse/expand a variation. After a completed game, play a move on the board to explore an alternative. Choose the variation opponent in History. The original opposing bot (or v0.6) is selected by default; Manual lets you play both sides. Delete a variation move with its × control to remove its descendants. Forced actions play automatically when exploring a line. At a drawn round, Next round reuses the next recorded deal with the variation’s victory markers; play stops when the game is won or no recorded deal remains. Page Up/Page Down jump to the start/end of the round, or the previous/next round if already there. Home/End jump to the beginning/end of the current line. In Replay, Variation or while spectating bots, press Space to start/pause autoplay. N starts a rematch after a game, with the other player starting.</p>
   </section>
 </dialog>
 <section class="statusbar" aria-label="Game status">

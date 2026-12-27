@@ -9,7 +9,7 @@
     const recorded=new Map(),nodes=new Map();
     let serial=0,revision=0;
     function make(parent,props){
-      const node={id:++serial,parent,children:[],preferred:null,collapsed:false,...props};
+      const node={id:++serial,treeRound:record.round,parent,children:[],preferred:null,collapsed:false,...props};
       nodes.set(node.id,node);
       if(parent){parent.children.push(node);if(!parent.preferred)parent.preferred=node;}
       return node;
@@ -34,7 +34,19 @@
       if(existing)return {node:existing,created:false};
       const state=clone(parent.state),display=A().moveDisplay(v,move),action=typeof move==="number"?0:move.action;
       if(action===0)E().choose(state,p,move);else E().play(state,p,action,move.cards);
-      const node=make(parent,{round:record.round,step:state.events.length,eventStep:parent.state.events.length+1,recorded:false,state,key,line:{seat:p,action,display},context,source});
+      const node=make(parent,{round:state.round,step:state.events.length,eventStep:parent.state.events.length+1,recorded:false,state,key,line:{seat:p,action,display},context,source});
+      revision++;
+      return {node,created:true};
+    }
+    // Reuse the actual next deal, but never its recorded ownership state.
+    // The child belongs to this tree even though its game round differs.
+    function nextRound(parent,deal,context){
+      if(!parent?.state||parent.state.phase!=="roundEnd"||deal.round!==parent.round+1||
+          deal.phase!=="act"||deal.events.length!==0||deal.starter!==1-parent.state.starter)throw Error("Invalid recorded continuation deal");
+      const key="round:"+deal.round,existing=parent.children.find(n=>n.key===key);
+      if(existing)return {node:existing,created:false};
+      const state=clone(deal);state.owners=parent.state.owners.slice();
+      const node=make(parent,{round:state.round,step:0,eventStep:0,recorded:false,state,key,line:null,context,source:"deal"});
       revision++;
       return {node,created:true};
     }
@@ -69,7 +81,7 @@
       if(i<0)throw Error("Variation is outside its origin");
       return prefix.slice(i).concat(tail(node).slice(1));
     }
-    return Object.freeze({start,recorded,nodes,append,addLine,remove,ancestors,prefer,tail,path,actor,get revision(){return revision;}});
+    return Object.freeze({start,recorded,nodes,append,nextRound,addLine,remove,ancestors,prefer,tail,path,actor,get revision(){return revision;}});
   }
   root.HanamikojiVariationTree=Object.freeze({create});
   if(typeof module==="object"&&module.exports)module.exports=root.HanamikojiVariationTree;
