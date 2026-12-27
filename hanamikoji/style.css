@@ -481,7 +481,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .analysis-judge>.analysis-judge-outcomes{flex:1 1 100%;font-variant-numeric:tabular-nums}
 .analysis-ranking{flex:1 1 100%;min-width:0;font-size:.72rem}.analysis-selected-grid>.analysis-ranking{grid-column:1/-1}
 .analysis-ranking-body{margin-top:5px}
-.analysis-ranking-wrap{max-width:100%;max-height:260px;overflow:auto;scrollbar-width:thin}
+.analysis-ranking-wrap{max-width:100%;height:var(--analysis-table-height,350px);overflow:auto;scrollbar-width:thin;scrollbar-gutter:stable}
 .analysis-ranking-table{border-collapse:collapse;width:100%;font-size:.72rem;font-variant-numeric:tabular-nums}
 .analysis-ranking-table th,.analysis-ranking-table td{padding:4px;text-align:left;border-bottom:1px solid #465b7799;vertical-align:top}
 .analysis-ranking-table th{position:sticky;top:0;background:#18283b;color:#b7c6da;z-index:1}
@@ -499,6 +499,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 /* The full report retains its existing contents and disclosure. Allocate
    space to it only once it is available, and stack on narrower boards.
    The position column is its own container for the proof layout. */
+.analysis-columns{--analysis-table-height:350px}
 .analysis-columns,.analysis-position,.analysis-columns>.analysis-results{min-width:0}
 .analysis-position{container-type:inline-size}
 @container (min-width:880px){
@@ -508,10 +509,16 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .analysis-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:5px;margin:8px 0}
 .analysis-stat{min-width:0;padding:5px 7px;border:1px solid #40546e;border-radius:5px;background:#18283b}
 .analysis-stat strong{display:block;font-size:1rem;font-variant-numeric:tabular-nums}
-.analysis-table-wrap{max-width:100%;overflow-x:auto;scrollbar-width:thin}
-.analysis-table{border-collapse:collapse;width:100%;min-width:420px;font-size:.75rem}
+.analysis-table-wrap{max-width:100%;height:var(--analysis-table-height,350px);overflow:auto;scrollbar-width:thin;scrollbar-gutter:stable}
+.analysis-table{border-collapse:collapse;table-layout:fixed;width:100%;min-width:420px;font-size:.75rem}
+.analysis-table th:first-child{width:16%}
+.analysis-table th:nth-child(2){width:27%}
+#analysis-judge-heading:not([hidden]){width:22%}
+/* Exact analysis receives the remaining width, including the judge
+   column's share when no judge is selected. */
+.analysis-table td{overflow-wrap:anywhere}
 .analysis-table th,.analysis-table td{vertical-align:top;text-align:left;padding:5px;border-bottom:1px solid #465b7799}
-.analysis-table th{font-size:.7rem;color:#b7c6da;font-weight:600}
+.analysis-table th{position:sticky;top:0;background:#1d2b40;color:#b7c6da;font-size:.7rem;font-weight:600;z-index:1}
 .analysis-table td:first-child{white-space:nowrap}
 .analysis-table .analysis-current{background:#30435a}
 .analysis-jump{font:inherit;color:var(--accent);text-decoration:underline;text-underline-offset:2px;border:0;background:transparent;padding:2px;cursor:pointer}
@@ -756,12 +763,11 @@ html,body{overflow-x:hidden;overflow-y:auto}
 /* Compact candidate comparison. The move itself opens the variation;
    the only extra column is a small independent export control. */
 .analysis-ranking-body>p+p{margin-top:2px}
-.analysis-ranking-wrap{max-height:350px;margin-top:5px}
+.analysis-ranking-wrap{margin-top:5px}
 .analysis-ranking-table{table-layout:auto}
 .analysis-ranking-table th,.analysis-ranking-table td{vertical-align:middle;padding:5px 4px}
 .analysis-ranking-table .analysis-table-move{display:flex;align-items:center;flex-wrap:wrap;gap:2px}
 .analysis-ranking-table .analysis-table-move>span:first-child{flex-basis:100%}
-.analysis-ranking-table .analysis-table-move .counter{width:17px}
 .analysis-ranking-table .analysis-table-move .move-group{padding-inline:1px}
 .analysis-ranking-table .analysis-table-move .history-cards{gap:1px}
 .candidate-number,.candidate-sub{display:block;line-height:1.35;white-space:nowrap}
