@@ -966,14 +966,14 @@ module.exports=(async()=>{
   const assertCandidate=(row,rows=candidateRows)=>check(rows.filter(r=>r.classList.contains("analysis-current")).length===1&&row.classList.contains("analysis-current")&&row.getAttribute("aria-current")==="true","Exactly the viewed candidate is highlighted");
   assertCandidate(playedCandidate);
   // Exercise the real portrait-fit handler with deterministic desktop geometry.
-  // A longer history branch must not change the portrait-height budget.
+  // Full-height player rows at every phase; a longer history branch must not change the portrait-height budget.
   const oldViewport=[window.innerWidth,window.innerHeight],oldStyle=globalThis.getComputedStyle;
   const rect=(width,height)=>({left:10,top:20,width,height,right:10+width,bottom:20+height});
   const portraitWidth=()=>parseFloat(fitShell.style.getPropertyValue("--fit-portrait-w"))||100;
   const fakePortraitHeight=()=>portraitWidth()*154/108;
   const testPortrait=$("board").children[0].children[1],testBoard=$("board-panel"),testTimeline=$("timeline"),testHistory=$("history");
   testPortrait.getBoundingClientRect=()=>rect(portraitWidth(),fakePortraitHeight());
-  testBoard.getBoundingClientRect=()=>rect(756,(/roundEnd|gameOver/.test(testBoard.dataset.phase)?360:400)+fakePortraitHeight());
+  testBoard.getBoundingClientRect=()=>rect(756,400+fakePortraitHeight());
   testTimeline.getBoundingClientRect=()=>rect(756,40+(branch().length?72:0));
   $("test-topbar").getBoundingClientRect=$("test-statusbar").getBoundingClientRect=()=>rect(756,40);
   testHistory.clientWidth=700;testHistory.offsetHeight=testHistory.clientHeight=40;
@@ -1067,6 +1067,10 @@ module.exports=(async()=>{
   // Return the recorded legal set in reverse enumeration order, with both tied and distinct scores.
   const neuralScore=(i,n)=>1-Math.floor(i/2)/Math.max(1,Math.floor((n-1)/2));
   clicks("replay-live");
+  selectFrame(source.state.round,source.state.events.length);
+  check($("board-panel").dataset.phase==="gameOver"&&portraitWidth()===originalPortraitWidth,"Recorded scoring preserves portrait width with full-height player rows");
+  selectFrame(1,8);
+  check(portraitWidth()===originalPortraitWidth,"Returning from recorded scoring preserves portrait width");
   fitMedia.matches=false;[window.innerWidth,window.innerHeight]=oldViewport;windowEvents.resize();
   if(oldStyle===undefined)delete globalThis.getComputedStyle;else globalThis.getComputedStyle=oldStyle;
   for(const n of [testPortrait,testBoard,testTimeline,$("test-topbar"),$("test-statusbar")])delete n.getBoundingClientRect;

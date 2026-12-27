@@ -650,11 +650,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .grouped .secret-pile{width:var(--pile-card-w)}
 .grouped .discard-pile{width:calc(2*var(--pile-card-w) + var(--player-gap))}
 .grouped .player-area .pile-cards .card{width:var(--pile-card-w)}
-/* Once the final reveal is displayed, neither hand nor an offer needs a
-   slot. Both rows can be equally short without moving their pile anchors. */
-.grouped .board-panel:is([data-phase="roundEnd"],[data-phase="gameOver"]) .player-area{
- height:calc(var(--pile-card-w)*138/101 + var(--area-row-extra));
-}
+/* Keep the full player-area height through scoring, even when hands are empty. */
 .grouped .player-area .discard-pile{margin-left:var(--pile-gap)}
 .grouped .pile-cards{display:flex;align-items:center;justify-content:center;gap:var(--player-gap)}
 .grouped .pile-cards .empty{display:none}
@@ -780,10 +776,11 @@ html,body{overflow-x:hidden;overflow-y:auto}
    scrolls independently; expanding rounds or variations never resizes cards.
    Scope all layout overrides to #timeline / #history so candidate previews
    retain their original compact horizontal notation. */
-.shell.grouped{--history-width:244px}
+.shell.grouped{--history-width:200px}
 .shell.grouped.history-docked{
  grid-template-columns:minmax(0,1fr) var(--history-width);
- max-width:min(100%,calc(max(780px,7 * var(--layout-portrait-w) + 86px) + var(--history-width) + 6px));
+ /* Retain the previous combined width; the 44px saved in History goes to the board. */
+ max-width:min(100%,calc(max(780px,7 * var(--layout-portrait-w) + 86px) + 244px + 6px));
 }
 .grouped>.topbar,.grouped>.statusbar{grid-column:1/-1}
 .grouped>#board-panel{grid-column:1;grid-row:3}
@@ -843,11 +840,11 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #history .timeline-item .move-group{padding-inline:1px}
 #history .timeline-item .move-pair-divider{font-size:.68rem}
 #history .timeline-item::after,#history .timeline-fallback{order:4}
-#history .timeline-response{padding-left:22px;min-height:25px;color:#c0cce0}
-#history .timeline-response .timeline-choice{order:0;font-size:0;width:12px;flex:none}
-#history .timeline-response .timeline-choice::before{content:"↳";font-size:.8rem}
-#history .timeline-response .timeline-player{order:1;width:auto}
-#history .timeline-response .timeline-player::after{content:" takes";font-weight:500}
+/* Align the response with the offered circles, in cards → recipient order. */
+#history .timeline-response{padding-left:46px;min-height:25px;color:#c0cce0}
+#history .timeline-response .timeline-choice{order:4;font-size:.77rem;flex:none}
+#history .timeline-response .timeline-player{order:5;width:auto}
+#history .timeline-response::after,#history .timeline-response .timeline-fallback{order:6}
 #history .timeline-start,#history .timeline-reveal{color:var(--accent);font-size:.76rem;padding-left:11px}
 #history .timeline-variation{
  margin:3px 0 4px 8px;width:calc(100% - 8px);
@@ -856,7 +853,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 }
 #history .timeline-variation .timeline-branch-start{border:0;color:var(--gold);padding-left:5px}
 #history .timeline-variation .timeline-item{padding-inline:3px}
-#history .timeline-variation .timeline-response{padding-left:20px}
+#history .timeline-variation .timeline-response{padding-left:44px}
 #history .timeline-variation .timeline-item .counter{width:18px}
 .shell.grouped.history-drawer #timeline{
  grid-column:auto;grid-row:auto;position:absolute;top:var(--history-top,0px);right:12px;
