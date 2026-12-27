@@ -38,16 +38,24 @@ globalThis.HanamikojiSave=(function(E){
     }
     return moves.map(m=>m.slice()).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
   }
-  function actualController(configured,moves,round,step){
-    return configured==="0.6"?(moves??[]).find(m=>m[0]===round&&m[1]===step)?.[2]??null:configured;
+  function actualController(configured,moves,round,step,replay=null,seat=null){
+    if(configured!=="0.6")return configured;
+    const actual=(moves??[]).find(m=>m[0]===round&&m[1]===step)?.[2];
+    if(actual)return actual;
+    // A unique legal move needs no inference. Infer this fact from the
+    // preceding observation rather than inventing a neural provenance entry.
+    // Older explicitly recorded inference/fallback entries remain intact.
+    const v=seat===null?null:replay?.get(round,step-1,seat)?.human;
+    return v&&E.decisionMoves(v).length===1?"forced":null;
   }
-  function neuralSummary(players,rounds,moves=[]){
+  function neuralSummary(players,rounds,moves=[],replay=null){
     const out=players.flatMap((p,seat)=>p==="0.6"?[{seat,neural:0,fallback:0,unverified:0}]:[]);
     const recorded=new Map(moves.map(([r,s,c])=>[r+":"+s,c]));
     for(const r of rounds)r.events.forEach((e,i)=>{
       const counts=out.find(x=>x.seat===e.player);
       if(e.kind==="score"||!counts)return;
-      const actual=recorded.get(r.round+":"+(i+1));
+      const actual=recorded.get(r.round+":"+(i+1))??actualController("0.6",[],r.round,i+1,replay,e.player);
+      if(actual==="forced"){counts.forced=(counts.forced??0)+1;return;}
       counts[actual==="0.6"?"neural":actual==="0.5"?"fallback":"unverified"]++;
     });
     return out;

@@ -141,6 +141,18 @@ function auditActions(s,p){
 }
 function oneStep(){clicks("playback-step");check(timers.size===1,"Exactly one pending decision");return tick();}
 module.exports=(async()=>{
+  const F=globalThis.HanamikojiForcedAction,analysisMoves=globalThis.HanamikojiAnalysis.legal;
+  const act=(hand,used)=>({phase:"act",player:0,turn:0,hand,used:[used,[]]});
+  const choose=groups=>({phase:"choose",player:1,pending:{actor:0,action:groups.length===3?3:4,groups}});
+  const examples=[
+    [act([12],[2,3,4]),1],[act([12,13],[1,3,4]),1],
+    [act([12,13,14],[1,2,4]),1],[act([12,13,14,16],[1,2,3]),1],
+    [act([12,13,16,17],[1,2,3]),2],[act([12,13,14,15],[1,2,3]),1],
+    [choose([[12],[13],[14]]),1],[choose([[12],[13],[16]]),2],
+    [choose([[0,12],[1,13]]),1],[choose([[0,1],[12,13]]),2]
+  ];
+  for(const [v,n] of examples)check(E.decisionMoves(v).length===n&&eq(E.decisionMoves(v),analysisMoves(v))&&(F(v)!==null)===(n===1),"Forced move uses the same unique suit identity as Analysis");
+  check(F(choose([[12],[13],[14]]))===0,"Forced response index zero is not mistaken for absence of a move");
   const startupLobby=lobbies[0];
   check(lobbies.length===1&&startupLobby.started&&startupLobby.room===null&&!$("online-dialog").open,"Initial board starts lobby discovery without advertising a room");
   const startupRoom="a".repeat(32);
@@ -245,7 +257,7 @@ module.exports=(async()=>{
   clicks("handover-continue");check(eq(cardIds("hand"),sorted(seat1.hands[1])),"Imported active hand belongs to correct seat");
   // Test each combination of final actions, both starting seats, and
   // count actual modal openings against the minimum for manual decisions.
-  const forcedAction=s=>s.phase==="act"&&s.used[s.turn].length===3?[1,2,3,4].find(k=>!s.used[s.turn].includes(k)):null;
+  const forcedAction=s=>globalThis.HanamikojiForcedAction(E.view(s,s.phase==="act"?s.turn:1-s.pending.actor));
   let automaticOtherSeat=0,automaticGiftChoice=0,sameSeatNextRound=0,otherSeatNextRound=0,forcedImport=null;
   const auditedHidden=new Set(),auditedOffers=new Set();
   const suitNames=ids=>ids.slice().sort((a,b)=>a-b).map(id=>{const i=E.suitOf(id);return E.suits[i].value+" · "+I.itemNames[i];});
@@ -322,9 +334,8 @@ module.exports=(async()=>{
     paste(I.exportGame(["local","local"],initial,[],[],1));
     let lastViewer=null,expectedHandoffs=0,guard=0;
     while(["act","choose"].includes(current().state.phase)&&guard++<20){
-      const s=current().state,p=s.phase==="act"?s.turn:1-s.pending.actor,k=forcedAction(s);
-      const forced=k!==null&&k<4;
-      if(forced){
+      const s=current().state,p=s.phase==="act"?s.turn:1-s.pending.actor,forced=forcedAction(s);
+      if(forced!==null){
         check(!$("handover-dialog").open&&timers.size===1,"No handoff before any forced final action");
         check(lastViewer!==null&&$("bottom-name").textContent==="Player "+(lastViewer+1),"Forced action keeps last confirmed perspective");
         if(p!==lastViewer){
@@ -332,9 +343,9 @@ module.exports=(async()=>{
           check(cardIds("bot-secret").length===0&&cardIds("bot-discards").length===0,"Opposing forced action keeps private piles hidden");
           if(!forcedImport)forcedImport=JSON.parse(JSON.stringify(s));
         }
-        const expected=JSON.parse(JSON.stringify(s));E.play(expected,p,k,expected.hands[p]);
+        const expected=JSON.parse(JSON.stringify(s));if(typeof forced==="number")E.choose(expected,p,forced);else E.play(expected,p,forced.action,forced.cards);
         await tick();check(eq(current().state,expected),"Automatic action uses exactly the forced cards");
-        if(k===3){automaticGiftChoice++;check(current().state.phase==="choose","Forced Gift still creates a choice");}
+        if(forced?.action===3){automaticGiftChoice++;check(current().state.phase==="choose","Forced Gift still creates a choice");}
         continue;
       }
       const needed=lastViewer!==p;
@@ -953,6 +964,34 @@ module.exports=(async()=>{
   start("0.6","0.6");check(current().neuralMoves.length===0&&!$("top-name").textContent.includes("fallback"),"New neural match clears old provenance");
   await oneStep();await remaining();check(eq(current().neuralMoves,[[1,1,"0.6"]]),"New game cannot generate fallback provenance");
 
+  // Actual equivalent offers: human/local, spectator and neural forced
+  // responses have the same legal move without a handoff or inference.
+  function equivalentOpening(action,starter){
+    for(let seed=1;seed<2000;seed++){
+      const s=E.newGame(S.rng(seed),starter);
+      const m=E.legalMoves(E.view(s,starter)).find(m=>{
+        if(m.action!==action)return false;
+        const suits=m.cards.map(E.suitOf);
+        return action===3?suits.every(x=>x===suits[0]):eq(suits.slice(0,2).sort(),suits.slice(2).sort());
+      });
+      if(m){E.play(s,starter,action,m.cards);return s;}
+    }
+    throw Error("No equivalent offer fixture");
+  }
+  for(const action of [3,4]){
+    const s=equivalentOpening(action,1),expected=JSON.parse(JSON.stringify(s));E.choose(expected,0,0);
+    paste(I.exportGame(["local","local"],s,[],[],17));
+    check(!$("handover-dialog").open&&timers.size===1&&$("choice-panel").children[2].children.every(b=>b.disabled),"Equivalent incoming offers need no handoff or selectable response");
+    await tick();await remaining();
+    check(eq(current().state,expected),"Forced equivalent response allocates the first physical group");
+    const outgoing=equivalentOpening(action,0),outExpected=JSON.parse(JSON.stringify(outgoing));E.choose(outExpected,1,0);
+    const calls=decisions,workerTotal=workers.length;
+    paste(I.exportGame(["0.6","0.6"],outgoing,[],[],17));await oneStep();await remaining();
+    const auto=current();
+    check(eq(auto.state,outExpected)&&decisions===calls&&workers.length===workerTotal&&auto.neuralMoves.length===0,"Forced neural response skips inference and respects single-step playback");
+    check(S.actualController("0.6",auto.neuralMoves,1,2,auto.replay,1)==="forced"&&S.neuralSummary(auto.players,[auto.state],auto.neuralMoves,auto.replay)[1].forced===1,"Forced neural response remains identifiable after save/reload");
+    check($("top-name").textContent==="v0.6"&&!historyButton(1,2).title.includes("unverified"),"No false unverified label for forced response");
+  }
   // Exact worker output for the recorded unique winning Competition. The
   // actual WASM is exercised separately in minimax-test.cjs.
   require("./variation-tree.js");
@@ -1244,11 +1283,7 @@ module.exports=(async()=>{
   const originalEvent=multiRecords[0].events[0],originalMove={action:originalEvent.action,cards:originalEvent.kind==="hidden"?(originalEvent.action===1?multiRecords[0].secret:multiRecords[0].discard)[originalEvent.player]:originalEvent.groups.flat()};
   const originalKey=analysisAPI.key(E.view(initial,initial.turn),originalMove),rng=SaveRng();
   function SaveRng(){return S.rng(7483);}
-  function forcedBranch(s){
-    if(s.phase!=="act")return null;
-    const p=s.turn,k=[1,2,3,4].find(k=>!s.used[p].includes(k));
-    return s.used[p].length===3&&k<4&&s.hands[p].length===k?{action:k,cards:s.hands[p].slice()}:null;
-  }
+  function forcedBranch(s){return globalThis.HanamikojiForcedAction(E.view(s,playActor(s)));}
   function applyBranch(s,m){const p=playActor(s);if(typeof m==="number")E.choose(s,p,m);else E.play(s,p,m.action,m.cards);}
   let branchPlan=null;
   for(let attempt=0;attempt<800&&!branchPlan;attempt++){
@@ -1258,7 +1293,7 @@ module.exports=(async()=>{
       const options=analysisAPI.legal(v).filter(m=>moves.length||analysisAPI.key(v,m)!==originalKey);
       if(!options.length)break;
       const move=forced??options[Math.floor(rng()*options.length)];
-      moves.push({before:cloneBranch(s),move,forced:!!forced});applyBranch(s,move);
+      moves.push({before:cloneBranch(s),move,forced:forced!==null});applyBranch(s,move);
     }
     if(s.phase==="roundEnd"&&moves.some(x=>x.forced)&&!eq(s.owners,multi.archive[0].owners))branchPlan={moves,end:s};
   }

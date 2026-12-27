@@ -2,7 +2,7 @@
 // Card-first selection, separate from rendering and engine transitions.
 globalThis.HanamikojiSelection=(function(forcedFinal){
   function limit(v){
-    if(v.player!==0||v.phase!=="act"||v.turn!==0||forcedFinal(v))return 0;
+    if(v.player!==0||v.phase!=="act"||v.turn!==0||forcedFinal(v)!==null)return 0;
     return Math.max(0,...[1,2,3,4].filter(k=>!v.used[0].includes(k)&&v.hand.length>=k));
   }
   function valid(v,cards,max){

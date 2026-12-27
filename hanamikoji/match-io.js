@@ -48,9 +48,9 @@ globalThis.HanamikojiIO=(function(E,S){
     const prior=S.seriesScore(online?online.series:series);
     return (prior.some(Boolean)?"5.":online?.generation?"4.":neuralMoves.length?"3.":"2.")+globalThis.HanamikojiTurnCodec.encodeGame(level,state,archive,selected,seed,online,neuralMoves,series);
   }
-  const controllerLabel=(configured,actual)=>configured==="0.6"?(actual===null?"v0.6 (unverified)":actual==="0.5"?"v0.5 (fallback)":"v0.6"):configured==="local"||configured==="remote"?"":"v"+configured;
+  const controllerLabel=(configured,actual)=>configured==="0.6"?(actual===null?"v0.6 (unverified)":actual==="0.5"?"v0.5 (fallback)":actual==="forced"?"Forced move":"v0.6"):configured==="local"||configured==="remote"?"":"v"+configured;
   function neuralNote(summary,seatName){
-    return summary.filter(s=>s.fallback||s.unverified).map(s=>seatName(s.seat)+": "+[s.fallback?s.fallback+" v0.5 fallback move(s)":"",s.unverified?s.unverified+" unverified v0.6 move(s)":"",s.neural?s.neural+" verified v0.6 move(s)":""
+    return summary.filter(s=>s.fallback||s.unverified||s.forced).map(s=>seatName(s.seat)+": "+[s.fallback?s.fallback+" v0.5 fallback move(s)":"",s.unverified?s.unverified+" unverified v0.6 move(s)":"",s.neural?s.neural+" verified v0.6 move(s)":"",s.forced?s.forced+" forced move(s) (no evaluation needed)":""
     ].filter(Boolean).join(", ")+".").join(" ");
   }
   return Object.freeze({itemNames,scoreText,historyTitle,historySummary,describe,exportGame,restore,controllerLabel,neuralNote});

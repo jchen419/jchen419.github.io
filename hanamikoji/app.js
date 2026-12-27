@@ -142,7 +142,7 @@
   const ownView=()=>orient(E.view(state,viewer),viewer);
   // A forced action needs no new viewer. Use the acting seat's private
   // observation only for the engine decision, never for rendering.
-  const forcedFor=p=>p===null?null:forcedFinal(orient(E.view(state,p),p));
+  const forcedFor=p=>p===null?null:forcedFinal(E.view(state,p));
   const privacyLocked=()=>localTwo()&&actor()!==null&&(!viewerConfirmed||handover);
   function persist(){
     if(watching)return true;
@@ -286,7 +286,7 @@
     const rng=Save.rng(seed);
     return {move:acting?bot.move(v,rng):bot.choose(v,rng),actualController:null};
   }
-  const neuralSummary=()=>Save.neuralSummary(players,[...archive,state],neuralMoves);
+  const neuralSummary=()=>Save.neuralSummary(players,[...archive,state],neuralMoves,replay);
   function shownBotVersion(p,summary=neuralSummary()){
     const s=summary.find(x=>x.seat===p);
     if(!s)return players[p];
@@ -498,10 +498,10 @@
     }
   }
   function renderAction(v,draw=null,review=false){
-    const allowed=!review&&canPlay()&&!privacyLocked()&&players[viewer]==="local",forced=allowed&&forcedFinal(v),canAct=allowed&&v.phase==="act"&&v.turn===0&&!forced;
+    const allowed=!review&&canPlay()&&!privacyLocked()&&players[viewer]==="local",forced=allowed?forcedFinal(v):null,canAct=allowed&&v.phase==="act"&&v.turn===0&&forced===null;
     const limit=selection.limit(v),ready=allowed?selection.action(v,selected):null;
     show("action-panel",v.phase==="act"||v.phase==="choose"||review&&v.phase==="scoring");
-    const canChoose=allowed&&v.phase==="choose"&&v.pending.actor===1;
+    const canChoose=allowed&&v.phase==="choose"&&v.pending.actor===1&&forced===null;
     const tutorial=!tutorialSeen&&(canAct||canChoose);
     $("status").classList.toggle("tutorial-status",tutorial);
     renderActions(v,0,canAct?ready:null,tutorial);
@@ -527,7 +527,7 @@
       if(n.disabled!==disabled)n.disabled=disabled;
       renderChildren(n,[badge],()=>badge?[el("span","badge",badge)]:[]);
     }
-    setText($("hint"),forced?"Playing final "+E.actions[forced.action].name+"…":tutorial&&canChoose?(v.pending.action===3?"Choose one card":"Choose one pair"):!canAct?"":!selected.length?"Select cards, then an action.":ready===4?"Pairs A and B · tap Competition":ready?"Tap "+E.actions[ready].name:"Select or deselect cards.");
+    setText($("hint"),forced!==null?(typeof forced==="number"?"Choosing automatically…":"Playing "+E.actions[forced.action].name+" automatically…"):tutorial&&canChoose?(v.pending.action===3?"Choose one card":"Choose one pair"):!canAct?"":!selected.length?"Select cards, then an action.":ready===4?"Pairs A and B · tap Competition":ready?"Tap "+E.actions[ready].name:"Select or deselect cards.");
   }
   let choiceSide=0;
   function renderChoice(v,offerStage=null,caption="",review=false,branch=false){
@@ -543,17 +543,18 @@
     }
     const human=branch||!review&&side===1&&players[viewer]==="local"&&!privacyLocked(),gift=v.pending.action===3;
     setAttr(box,"role","group");setAttr(box,"aria-label",name(side)+" offered "+E.actions[v.pending.action].name);
-    const enabled=branch||human&&canPlay();
+    const automatic=!review&&forcedFinal({...v,player:1-side})!==null;
+    const enabled=(branch||human&&canPlay())&&!automatic;
     // Public choices only; masked animation stages retain their placeholders.
     renderChildren(box,[side,review,branch,human,enabled,offerStage,maskOffer?caption:"",subject(side),subject(1-side),v.pending.action,...v.pending.groups.flat()],()=>{
-    const heading=el("h2","offer-caption",maskOffer?caption:human?(gift?"Choose one card":"Choose one pair"):subject(side)+" offered");
+    const heading=el("h2","offer-caption",maskOffer?caption:automatic?"Choosing automatically…":human?(gift?"Choose one card":"Choose one pair"):subject(side)+" offered");
     const detail=el("p","offer-caption",maskOffer?"":human?"Keep your choice; opponent gets the rest.":subject(1-side)+" to choose.");
     const grid=el("div","offer-grid");
     grid.dataset.action=String(v.pending.action);
     v.pending.groups.forEach((g,i)=>{
       const b=el(review&&!branch?"div":"button","offer-group");if(!review||branch){b.type="button";b.disabled=!enabled;if(branch)b.dataset.variationInput="true";}b.append(el("span","offer-caption",gift?"Card "+(i+1):"Pair "+String.fromCharCode(65+i)));b.setAttribute("aria-label",(human?"Take ":"")+(gift?"card ":"pair ")+(gift?i+1:String.fromCharCode(65+i))+(maskOffer?"":" · "+g.map(id=>E.suits[E.suitOf(id)].label).join(", ")));
       const cards=el("span","offer-cards");g.forEach(id=>cards.append(maskOffer?arrivalSlot(offerStage==="departing"):card(id)));b.append(cards);
-      if(!review||branch)b.addEventListener("click",()=>{if(branch){commitBranchMove(i);return;}if(replayAt||!canPlay()||players[viewer]!=="local"||state.phase!=="choose"||state.pending.actor===viewer)return;commitChoice(viewer,i);});grid.append(b);
+      if(!review||branch)b.addEventListener("click",()=>{if(branch){commitBranchMove(i);return;}if(replayAt||!canPlay()||players[viewer]!=="local"||state.phase!=="choose"||state.pending.actor===viewer||forcedFor(viewer)!==null)return;commitChoice(viewer,i);});grid.append(b);
     });
     return [heading,detail,grid];
     });
@@ -608,8 +609,8 @@
       }else line.append(moveDisplay.move(display,"history-offer-move"));
     },!recorded);
     if(recorded&&e.kind!=="score"&&players[e.player^viewer]==="0.6"){
-      const actual=Save.actualController("0.6",neuralMoves,v.round,v.events.indexOf(e)+1);
-      if(actual!=="0.6"){
+      const actual=Save.actualController("0.6",neuralMoves,v.round,v.events.indexOf(e)+1,replay,e.player^viewer);
+      if(actual!=="0.6"&&actual!=="forced"){
         const suffix=" · "+IO.controllerLabel("0.6",actual);
         line.append(plain?document.createTextNode(suffix):el("span","muted small",suffix));
       }
@@ -842,7 +843,7 @@
           b.append(moveDisplay.suitGroup(e.taken.map(E.suitOf).sort((a,b)=>a-b),{boxed:true,tooltips:false}),el("span","timeline-choice","→"),el("span","timeline-player",p));
           (group??block).append(b,...variantRows(recordedNode(r.round,i)).map(variationTimeline));
         }
-        if(e.kind!=="score"&&players[e.player^viewer]==="0.6"&&Save.actualController("0.6",neuralMoves,r.round,i+1)!=="0.6")b.append(el("span","timeline-fallback","*"));
+        if(e.kind!=="score"&&players[e.player^viewer]==="0.6"&&!["0.6","forced"].includes(Save.actualController("0.6",neuralMoves,r.round,i+1,replay,e.player^viewer)))b.append(el("span","timeline-fallback","*"));
       }
       setHistoryRoundOpen(block,openHistoryRounds.get(r.round)??r.round===selectedRound);
       return block;
@@ -985,7 +986,7 @@
   }
   function branchForced(node){
     const p=branchActor(node.state);
-    return p===null?null:forcedFinal(orient(E.view(node.state,p),p));
+    return p===null?null:forcedFinal(E.view(node.state,p));
   }
   function recordedNextDeal(node){
     if(!node||node.recorded||node.state?.phase!=="roundEnd"||node.round>=state.round)return null;
@@ -1098,15 +1099,15 @@
         if(flight)await flight;
         if(branchJob!==job)return;
         const p=branchActor(node.state),forced=branchForced(node),bot=p!==null&&version&&p!==human;
-        if(!forced&&!bot){
+        if(forced===null&&!bot){
           branchJob=null;releaseBranchJob(job);
           selectExploredNode(tree,node,context,true);return;
         }
-        job.phase=forced?"forced":"thinking";
+        job.phase=forced!==null?"forced":"thinking";
         selectExploredNode(tree,node,context,true);
         if(branchJob!==job||activeNode()!==node)return;
         parent=node;
-        if(forced){
+        if(forced!==null){
           const result=tree.append(parent,forced,context,"forced");
           if(result.created)treeRevision++;
           node=result.node;
@@ -1332,7 +1333,7 @@
   }
   function updateHandover(){
     const p=actor();
-    handover=localTwo()&&p!==null&&!forcedFor(p)&&(!viewerConfirmed||viewer!==p);
+    handover=localTwo()&&p!==null&&forcedFor(p)===null&&(!viewerConfirmed||viewer!==p);
   }
   function syncHandover(){
     const d=$("handover-dialog");
@@ -1441,10 +1442,10 @@
     else if(spectator())status=subject(v.phase==="choose"?1-v.pending.actor:v.turn)+(v.phase==="choose"?" to choose":" to play")+(paused&&!watching?" · Paused":"");
     else if(localTwo()){
       const p=actor(),forced=forcedFor(p);
-      status=forced?seatName(p)+" · automatic "+E.actions[forced.action].name:name(0)+(v.phase==="choose"?" to choose":" to play");
+      status=forced!==null?seatName(p)+" · automatic "+(typeof forced==="number"?"response":E.actions[forced.action].name):name(0)+(v.phase==="choose"?" to choose":" to play");
     }
-    else if(v.phase==="choose")status=v.pending.actor===1?(v.pending.action===3?"Choose one card":"Choose one pair"):otherSubject()+" is choosing…";
-    else status=v.turn===0?(forcedFinal(v)&&canPlay()?"Playing final action…":isSelfLabel(0)?"Your turn":possessive(subject(0))+" turn"):online?opponentTurn():otherSubject()+" is thinking…";
+    else if(v.phase==="choose")status=v.pending.actor===1?(forcedFinal(v)!==null?"Choosing automatically…":v.pending.action===3?"Choose one card":"Choose one pair"):otherSubject()+" is choosing…";
+    else status=v.turn===0?(forcedFinal(v)!==null&&canPlay()?"Playing automatically…":isSelfLabel(0)?"Your turn":possessive(subject(0))+" turn"):online?opponentTurn():otherSubject()+" is thinking…";
     if(liveRoom()&&!networkReady&&(v.phase!=="gameOver"||rematchPending!==null||networkPhase==="left"||networkPhase==="paused"||opponentLeft())){
       status=connectionText();
       if(waitingHost()&&cleanCode(roomCode)!==null)status="Room "+roomCode+" · "+status;
@@ -1483,13 +1484,18 @@
     const p=actor();if(p===null)return;
     const acting=state.phase==="act",target=state,step=state.events.length,run=epoch,seed=decisionSeed;
     const valid=()=>state===target&&state.events.length===step&&run===epoch&&canPlay()&&actor()===p&&(!localTwo()||!document.querySelector("dialog[open]"));
-    if(players[p]==="local"){
+    const forced=forcedFor(p),local=players[p]==="local";
+    if(local){
       if(localTwo()?document.querySelector("dialog[open]"):p!==viewer)return;
-      const forced=forcedFor(p);if(!forced)return;
-      timer=setTimeout(()=>{timer=null;if(valid())commitMove(p,forced.action,forced.cards);},animations?200:0);
+      if(forced===null)return;
+    }else if(!isBot(p)||online||spectator()&&paused&&!stepPending)return;
+    if(forced!==null){
+      timer=setTimeout(()=>{timer=null;if(valid()){
+        stepPending=false;
+        if(typeof forced==="number")commitChoice(p,forced);else commitMove(p,forced.action,forced.cards);
+      }},animations?200:0);
       return;
     }
-    if(!isBot(p)||online||spectator()&&paused&&!stepPending)return;
     const bot=bots[players[p]];
     timer=setTimeout(async()=>{
       timer=null;if(!valid())return;

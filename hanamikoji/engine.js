@@ -142,5 +142,17 @@ globalThis.Hanamikoji = (function makeEngine() {
     }
     return out;
   }
-  return Object.freeze({suits,actions,suitOf,counts,score,winnerOf,newGame,nextRound,play,choose,view,legalMoves});
+  // A response is distinct only if its received suit multiset differs.
+  // Physical card IDs, pair order and order within a pair do not matter.
+  function decisionMoves(v){
+    if(v.phase!=="choose")return legalMoves(v);
+    if(!v.pending||v.player!==1-v.pending.actor)return [];
+    const seen=new Set(),out=[];
+    v.pending.groups.forEach((group,i)=>{
+      const key=counts(group).join(",");
+      if(!seen.has(key)){seen.add(key);out.push(i);}
+    });
+    return out;
+  }
+  return Object.freeze({suits,actions,suitOf,counts,score,winnerOf,newGame,nextRound,play,choose,view,legalMoves,decisionMoves});
 })();

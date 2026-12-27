@@ -46,10 +46,7 @@
     const d=moveDisplay(v,m);
     return d.label+" "+d.groups.map(g=>g.map(i=>E().suits[i].label).join(" ")).join(" | ");
   }
-  function legal(v){
-    const ms=v.phase==="choose"?v.pending.groups.map((_,i)=>i):E().legalMoves(v),seen=new Set();
-    return ms.filter(m=>{const k=key(v,m);if(seen.has(k))return false;seen.add(k);return true;});
-  }
+  function legal(v){return E().decisionMoves(v);}
   function playedMove(v,r,e){
     if(e.kind==="choice"){
       const i=v.pending.groups.findIndex(g=>g.length===e.taken.length&&g.every((id,j)=>id===e.taken[j]));
@@ -181,7 +178,7 @@
     // All inputs captured before awaiting a judge. Live play cannot change them.
     for(const {v,ms,played,actualSecret,round,step,p,position} of inputs){
       if(cancelled())return null;
-      const d={round,step,seat:p,controller:snapshot.players[p],actualController:S().actualController(snapshot.players[p],snapshot.neuralMoves,round,step+1),playerNumber:p===snapshot.numberFirst?1:2,played:describe(v,played),playedDisplay:moveDisplay(v,played),legalChoices:ms.length,proof:finalProof(v,ms,played,actualSecret),judges:[]};
+      const d={round,step,seat:p,controller:snapshot.players[p],actualController:S().actualController(snapshot.players[p],snapshot.neuralMoves,round,step+1,match.replay,p),playerNumber:p===snapshot.numberFirst?1:2,played:describe(v,played),playedDisplay:moveDisplay(v,played),legalChoices:ms.length,proof:finalProof(v,ms,played,actualSecret),judges:[]};
       if(minimax){
         d.minimax=await minimax(position,key(v,played));
         if(cancelled())return null;
@@ -196,7 +193,7 @@
     }
     if(cancelled())return null;
     const checked=decisions.filter(d=>d.proof.status==="checked");
-    return {players:snapshot.players,firstStarter:snapshot.firstStarter,neuralProvenance:S().neuralSummary(snapshot.players,snapshot.records,snapshot.neuralMoves),winner:snapshot.winner,seed,skippedRounds:snapshot.skippedRounds,summary:{decisions:decisions.length,nonForced:decisions.filter(d=>d.legalChoices>1).length,
+    return {players:snapshot.players,firstStarter:snapshot.firstStarter,neuralProvenance:S().neuralSummary(snapshot.players,snapshot.records,snapshot.neuralMoves,match.replay),winner:snapshot.winner,seed,skippedRounds:snapshot.skippedRounds,summary:{decisions:decisions.length,nonForced:decisions.filter(d=>d.legalChoices>1).length,
       ...(minimax?{minimaxChecked:decisions.filter(d=>d.minimax?.status==="checked").length,minimaxMistakes:decisions.filter(d=>d.minimax?.status==="checked"&&d.minimax.played<d.minimax.best).length}:{}),
       finalProofsChecked:checked.length,missedGuaranteedWins:checked.filter(d=>d.proof.classification==="missed-guaranteed-win").length,
       missedImmediateWins:checked.filter(d=>d.proof.classification==="missed-immediate-win").length,
