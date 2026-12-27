@@ -1482,7 +1482,7 @@ module.exports=(async()=>{
   watcher.callbacks.receive(O.canonical({...watchMeta,generation:1},watchedRematch,[]),1,[1,0],"123");
   check($("human-match-score").textContent==="(1)"&&eq(cardIds("hand"),watchedRematch.hands[0].slice().sort((a,b)=>a-b)),"Watcher follows rematch generation and series");
   clicks("online-toggle");check($("online-rooms").children[0].querySelector(".online-room-leave"),"Leave is available for spectators");
-  check($("online-rooms").children.length===1&&$("online-rooms").children[0].className.includes("own-room")&&$("online-rooms").children[0].children[1].textContent==="Spectating"&&$("online-rooms").children[0].textContent.includes("2/2 players"),"Watched room is highlighted and retains occupancy without another Watch button");
+  check($("online-rooms").children.length===1&&$("online-rooms").children[0].className.includes("own-room")&&$("online-rooms").children[0].children[1].textContent==="Spectating"&&!$("online-rooms").children[0].textContent.includes("2/2 players"),"Watched room is highlighted without a redundant player count");
   $("online-rooms").children[0].querySelector(".online-room-leave").click();check(watcher.stopped&&current().online.room===available&&current().online.seat===1&&storage.get(S.key)===savedBeforeWatch,"Leaving watch restores prior match");
   check(document.title==="Hanamikoji · Online (live)"&&$("game-mode").textContent==="Online (live)"&&connections.at(-1).meta.room===available,"Prior live match reconnects after watching");
   const leavingGuest=connections.at(-1),beforeGuestLeave=storage.get(S.key),beforeGuestConnections=connections.length;
@@ -1493,7 +1493,7 @@ module.exports=(async()=>{
   check(connections.length===beforeGuestConnections&&document.title==="Hanamikoji · Offline review","Late packets cannot revive a left room");
   $("online-dialog").close();clicks("online-toggle");check(!$("online-rooms").querySelector(".own-room"),"Reopening lobby does not rejoin room");$("online-dialog").close();
   importRoom("https://example.test/#room="+available);
-  check(connections.length===beforeGuestConnections+1&&connections.at(-1).meta.room===available&&!storage.has("hanamikoji.leftRoom"),"Explicit invitation rejoins the saved seat");
+  check(connections.length===beforeGuestConnections&&storage.get("hanamikoji.leftRoom")===available+":1"&&$("online-message").textContent.includes("closed"),"Explicit invitation cannot reopen a closed room");
   $("online-dialog").close();
   // Turn-link play starts directly from New game, not the lobby.
   const beforeLinkConnections=connections.length;
@@ -1544,18 +1544,12 @@ module.exports=(async()=>{
   pairedHost.count=2;pairedHost.callbacks.watchers(2);eye().click();
   check(lobby.occupied&&lobby.allowSpectating===false&&lobby.count===0&&!pairedHost.stopped&&pairedHost.callbacks.allowSpectating()===false,"Disabling spectating removes viewers without disconnecting players");
   $("online-dialog").close();
+  const pairedSave=storage.get(S.key),beforeManualReconnect=connections.length;
   pairedHost.callbacks.status("Opponent left",false,"left");
-  check(lobby.room===null&&storage.get("hanamikoji.opponentLeft")===pairedRoom+":0"&&$("status").textContent.includes("Opponent left"),"Explicit remote leave withdraws listing, pauses board and persists its status");
-  clicks("online-toggle");check($("online-rooms").children[0].textContent.includes("Opponent left"),"Lobby and board agree on departure");
-  const beforeManualReconnect=connections.length;
-  $("online-dialog").close();clicks("online-toggle");
-  check(connections.length===beforeManualReconnect,"Reopening lobby does not automatically reconnect after opponent leaves");
-  reconnectRoom();pairedHost=connections.at(-1);
+  check(lobby.room===null&&storage.get("hanamikoji.opponentLeft")===pairedRoom+":0"&&storage.get("hanamikoji.leftRoom")===pairedRoom+":0"&&document.title==="Hanamikoji · Offline review"&&$("status").textContent.includes("Opponent left")&&$("status").textContent.includes("Room 098 closed")&&pairedCode.stopped&&storage.get(S.key)===pairedSave,"Remote leave closes room, releases code and keeps saved game");
+  check($("result-panel").hidden,"Closed room has no rematch button");
   pairedHost.callbacks.status("Connected",true,"connected");
-  check(!storage.has("hanamikoji.opponentLeft")&&lobby.occupied&&!pairedHost.callbacks.allowSpectating()&&lobby.allowSpectating===false,"Manual reconnect clears departure marker and preserves spectating restriction");
-  if(!$("online-dialog").open)clicks("online-toggle");const pairedSave=storage.get(S.key);
-  $("online-rooms").children[0].querySelector(".online-room-leave").click();
-  check(pairedHost.left&&pairedHost.stopped&&pairedCode.stopped&&lobby.room===null&&!$("online-rooms").querySelector(".own-room")&&storage.get(S.key)===pairedSave&&storage.get("hanamikoji.leftRoom")===pairedRoom+":0"&&document.title==="Hanamikoji · Offline review"&&$("status").textContent.includes("Left room 098")&&storage.get("hanamikoji.leftRoomCode")==="098","Paired host leaves and keeps offline history and short code");
+  clicks("online-toggle");check(!$("online-rooms").querySelector(".own-room")&&connections.length===beforeManualReconnect,"Closed room cannot be reconnected from lobby");
   $("online-dialog").close();
   clicks("export-toggle");check(I.restore($("export-text").value).online.room===pairedRoom,"Offline match remains exportable");$("export-dialog").close();
   console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural, migration, minimax variation/export, online lobby/rematch/series/watch, turn links and stable rendering tests.");

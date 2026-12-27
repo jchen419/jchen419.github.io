@@ -47,7 +47,7 @@ globalThis.HanamikojiPeer=(function(){
     function removeWatcher(c){
       const w=watchers.get(c);if(!w)return;
       watchers.delete(c);clear(w.deadline);clear(w.pulse);try{c.close();}catch{}if(w.confirmed&&!w.ending)watchersChanged();
-      maybeFinishLeave();
+      maybeFinishLeave();maybeFinishRemoteLeave();
     }
     function armWatcher(c,w){
       clear(w.deadline);w.deadline=delay(()=>removeWatcher(c),lease);
@@ -194,23 +194,26 @@ globalThis.HanamikojiPeer=(function(){
       report("connected");
     }
     function opponentLeft(c,tag){
-      if(!current(tag))return;
+      if(!current(tag)||remoteLeft)return;
       remoteLeft=true;ready=false;clearGameTimers();
       endWatchers("opponent");
-      // ACK first; let the sender close the connection. Keep the host's
-      // signaling identity reserved for an intentional return by that seat.
+      // ACK first; let the sender close the connection. Keep only the
+      // short departure window for the player and spectator acknowledgements.
       try{c.send(packet("leave-ack"));}catch{}
-      report("left");
       departure=delay(()=>finishRemoteLeave(c,tag),2000);
+      report("left");
     }
     function finishRemoteLeave(c,tag){
       if(!current(tag)||channel!==c||!remoteLeft)return;
       clearGameTimers();channel=null;
       try{c.close();}catch{}
-      if(meta.seat===1){const p=peer;peer=null;epoch++;try{p?.destroy();}catch{}}
+      maybeFinishRemoteLeave();
+    }
+    function maybeFinishRemoteLeave(){
+      if(remoteLeft&&!channel&&!watchers.size&&!closed){closed=true;dispose();}
     }
     function attach(c,tag){
-      if(!current(tag)||leaving||channel){c?.close();return;}
+      if(!current(tag)||leaving||remoteLeft||channel){c?.close();return;}
       channel=c;remoteLeft=false;sent=null;remoteKey=null;acked=null;consent=null;
       clear(deadline);deadline=delay(()=>retryLater("Synchronization timed out.",tag),timeout);
       report("synchronizing");
@@ -261,7 +264,7 @@ globalThis.HanamikojiPeer=(function(){
       c.on("error",()=>disconnected("Data connection failed."));
     }
     async function start(){
-      if(closed||leaving)return;
+      if(closed||leaving||remoteLeft)return;
       const reconnecting=phase==="reconnecting";
       dispose();remoteLeft=false;const tag=epoch;report(reconnecting?"reconnecting":"connecting");
       deadline=delay(()=>retryLater("Signaling timed out.",tag),timeout);
@@ -277,7 +280,7 @@ globalThis.HanamikojiPeer=(function(){
           if(c)attach(c,tag);else retryLater("Unable to connect to host.",tag);
         });
         peer.on("connection",c=>{
-          if(!current(tag)||leaving||meta.seat!==0||c.metadata?.room!==meta.room){c.close();return;}
+          if(!current(tag)||leaving||remoteLeft||meta.seat!==0||c.metadata?.room!==meta.room){c.close();return;}
           if(c.metadata?.probeProtocol===probeProtocol&&typeof c.peer==="string"&&c.peer.startsWith("hanamikoji-probe-")){attachProbe(c,tag);return;}
           if(c.metadata?.watchProtocol===watchProtocol&&typeof c.peer==="string"&&c.peer.startsWith("hanamikoji-watch-")){attachWatcher(c,tag);return;}
           if(c.peer!==other||c.metadata?.protocol!==protocol||c.metadata?.seat!==1){c.close();return;}

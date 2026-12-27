@@ -530,3 +530,8 @@ Add a persistent muted game-mode prefix to the status bar (Bot game, Local 2-pla
 ## App v3.8.10
 
 Every rematch starts with the player who did not start the previous game’s first round, independently of its number of rounds. This applies to human/bot play, local two-player, bot spectating, live rooms and turn-link games. The same controllers, engine seats, accumulated wins and online room/consent rules are retained. Identical local controllers use stable seat numbers across games (including handoffs, history and analysis); distinct controllers retain their existing per-game starting-order numbering. New game retains manual starting-order selection. No save, game-code, turn-link or network format changes.
+
+
+## App v3.8.11
+
+Omit redundant full-player counts from occupied lobby rows; retain spectator counts, waiting status and spectating restrictions. An explicit Leave from either player now closes the live room on both sides: release the host alias and signaling identity, withdraw the listing, end spectator sessions, retain both saved boards as offline reviews, and suppress rematch controls. The departing player sees Left room NNN; the other sees the opponent departure and room closure. Old invitations for the current closed match cannot reopen it. Temporary disconnections still reconnect. Delivery of an explicit departure during an existing network outage remains best-effort. No portable game or wire format changes.

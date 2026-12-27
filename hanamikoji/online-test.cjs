@@ -228,21 +228,24 @@ async function connectionTests(){
   check(!A.ready()&&!C.ready()&&!watchReady&&hs.includes("Reconnecting")&&gs.includes("Reconnecting"),"Silent player outage detected by receive leases");
   drop=()=>false;await advance(12000);
   check(A.ready()&&C.ready()&&watchReady&&eq(hostState,guestState)&&eq(watched,hostState),"Players and watcher resynchronize after heartbeat loss");
-  // Explicit guest departure must not trigger retries. The host remains
-  // reachable for the saved seat, but not available to strangers.
+  // Explicit guest departure closes both seats and all spectator sessions.
   C.leave();await flush();
   check(!A.ready()&&!C.ready()&&hs==="Opponent left"&&!watchReady&&A.watcherCount()===0,"Guest departure reaches host and terminates spectator session");
-  check((await probeRoom()).availability==="reserved","Departed guest seat remains reserved");
   await advance(40000);
-  check(hs==="Opponent left"&&peers.has("hanamikoji-"+room+"-0")&&!peers.has("hanamikoji-"+room+"-1"),"Explicit departure stops retries");
-  const D=P.create(guest,guestCallbacks,opts);await D.start();await flush();
-  check(A.ready()&&D.ready()&&eq(hostState,guestState),"Original guest can intentionally return after leaving");
-  W2.stop();await flush();check(A.watcherCount()===0&&A.ready()&&D.ready(),"Spectator departure does not disconnect players");
+  check(hs==="Opponent left"&&!peers.size&&!timers.size,"Explicit guest departure releases both signaling identities and stops retries");
+  await A.start();await flush();check(!peers.size,"Closed host transport cannot restart");
+  // Use a fresh transport fixture for the remaining synchronization tests.
+  const A2=P.create(host,{playerName:()=>hostName,playerNames:()=>[hostName,knownGuest],allowSpectating:()=>allowWatching,watchers:n=>watchCount=n,roomCode:()=>hostCode,snapshot:()=>hostState,generation:()=>hostGeneration,series:()=>hostSeries,rematchRequested:()=>hostConsent,receive:acceptHost,rematch:(g,yes)=>{
+    if(g!==hostGeneration)return;hostSawConsent=yes;
+    if(hostConsent&&yes){hostGeneration++;hostSeries=[0,hostSeries[1]+1];hostState=O.canonical(host,E.newGame(rng,0),[]);hostConsent=hostSawConsent=false;rematches++;A.publish();}
+  },status:(s,ready)=>{hs=s;if(!ready)hostSawConsent=false;}},opts);
+  const D=P.create(guest,guestCallbacks,opts);await A2.start();await flush();await D.start();await flush();
+  check(A2.ready()&&D.ready()&&eq(hostState,guestState),"Fresh test transports synchronize");
   const newest=hostState;guestState=base;guestGeneration=0;guestSeries=[0,0];D.publish();await flush();
-  check(eq(hostState,newest)&&hostGeneration===1&&eq(hostSeries,[0,1])&&A.ready(),"Stale generation cannot roll back a rematch");
+  check(eq(hostState,newest)&&hostGeneration===1&&eq(hostSeries,[0,1])&&A2.ready(),"Stale generation cannot roll back a rematch");
   // Restore the guest to the synchronized match, then test a true fork.
-  guestState=hostState;guestGeneration=1;guestSeries=hostSeries;guestState=O.canonical(host,c,[]);D.publish();await flush();check(!A.ready()&&hs.includes("Conflicting"),"Conflicting incoming state rejected");
-  A.stop();D.stop();await flush();check(!peers.size&&!timers.size,"Connections and timers cleaned up");
+  guestState=hostState;guestGeneration=1;guestSeries=hostSeries;guestState=O.canonical(host,c,[]);D.publish();await flush();check(!A2.ready()&&hs.includes("Conflicting"),"Conflicting incoming state rejected");
+  A2.stop();D.stop();await flush();check(!peers.size&&!timers.size,"Connections and timers cleaned up");
   // The other direction is terminal as well: host leave releases the
   // signaling identity and the guest retains its saved game without retries.
   guestState=hostState;guestGeneration=hostGeneration;guestSeries=hostSeries;
