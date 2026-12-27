@@ -501,8 +501,8 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .analysis-proof details{margin-top:4px}
 .analysis-results{border-top:1px solid #465b7799;margin-top:9px;padding-top:8px}
 #analysis-results .analysis-controls{align-items:center}
-#analysis-results .analysis-controls label{flex:0 1 auto;flex-direction:row;align-items:center;gap:6px;max-width:100%}
-#analysis-filter{width:auto;max-width:100%;min-width:0}
+#analysis-results .analysis-controls label{flex:1 1 160px;flex-direction:row;align-items:center;gap:6px;max-width:100%}
+#analysis-filter{flex:1 1 0;width:auto;max-width:100%;min-width:0}
 .analysis-results>summary{position:relative;z-index:2;font-weight:600}
 .analysis-report-help{display:inline-block;vertical-align:middle;margin-inline-start:3px}
 .report-help-button{display:inline-grid;place-items:center;width:17px;height:17px;padding:0;border:1px solid #8294a8;border-radius:50%;background:transparent;color:var(--muted);font-size:.72rem;font-weight:700;line-height:1;vertical-align:middle}

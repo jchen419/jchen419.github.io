@@ -1172,7 +1172,7 @@
       ()=>{if(privacyLocked()||document.hidden){clearBranchInput();render();return false;}return true;});
     job.motion=motion;job.finishMotion=finish;
     try{
-      renderPlayback();renderReplayStatus(after,null,true);
+      renderPlayback();renderReplayStatus(after,true);
       if(animateTransition(before,after,motion))return done;
     }catch{}
     finish();return null;
@@ -1216,11 +1216,11 @@
       if(branchJob===job){branchJob=null;releaseBranchJob(job);branchError=(version?"v"+version+": ":"")+(error?.message||String(error));renderReplay();}
     }finally{if(branchJob===job){branchJob=null;releaseBranchJob(job);renderReplay();}}
   }
-  function renderReplayStatus(frame,index=inVariation()?variation.index:null,moving=false){
+  function renderReplayStatus(frame,moving=false){
     const v=orient(frame.human,viewer),event=v.events.at(-1),info=Review.turnInfo(v.events),starter=subject(v.starter);
     // Do not announce the round result before its reveal animation settles.
     const phase=event?.kind==="hidden"||event?.kind==="offer"?subject(event.player)+" · "+E.actions[event.action].name:event?.kind==="choice"?subject(event.player)+" chose":event?.kind==="score"?(moving?"Scoring":v.phase==="gameOver"?subject(v.winner)+(isSelfLabel(v.winner)?" won":" wins"):"Round complete"):starter+(isSelfLabel(v.starter)?" start":" starts");
-    const text=index===null?info.label+" · "+phase:index+" / "+(variation.nodes.length-1)+" · "+(index===0?"Before candidate":phase);
+    const text=info.label+" · "+phase;
     const actor=branchActor(frame.human),version=branchVersion();
     const extra=moving?"":branchJob?branchJob.phase==="thinking"?" · v"+branchJob.version+" thinking…":branchJob.phase==="forced"?" · Forced action…":"":branchError?" · "+branchError:inVariation()&&variation.manual&&actor!==null?" · P"+playerNumber(actor)+" "+(frame.human.phase==="choose"?"to choose":"to play")+(version?"":" (manual)"):"";
     setText($("status"),text+extra);
@@ -1413,7 +1413,7 @@
             ()=>{if(privacyLocked()||document.hidden){stopReplayPlayback();return false;}return true;}
           );
           renderPlayback();
-          renderReplayStatus(next,inVariation()?variation.index+1:null,true);
+          renderReplayStatus(next,true);
           if(animateTransition(before,next,replayMotion))return;
           clearReplayMotion();
         }catch{clearReplayMotion();}

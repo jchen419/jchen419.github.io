@@ -1055,7 +1055,7 @@ module.exports=(async()=>{
   reviewButton.fire("click");assertCandidate(candidateRows[0]);
   window.innerHeight+=40;windowEvents.resize();check(portraitWidth()!==originalPortraitWidth,"Resizing the browser still refits an active variation");
   window.innerHeight-=40;windowEvents.resize();check(portraitWidth()===originalPortraitWidth,"The expanded sidebar does not consume the refitted portrait budget");
-  check($("status").textContent.startsWith("1 / 5 · ")&&$("board-panel").dataset.phase==="choose"&&recordedMode!=="Variation"&&$("game-mode").textContent==="Variation"&&document.title==="Hanamikoji · Variation","Branch shows candidate offer in Variation mode");
+  check($("status").textContent.includes("Competition")&&!/^\d+\s*\/\s*\d+/.test($("status").textContent)&&$("board-panel").dataset.phase==="choose"&&recordedMode!=="Variation"&&$("game-mode").textContent==="Variation"&&document.title==="Hanamikoji · Variation","Branch shows candidate offer in Variation mode");
   check($("status").title==="Potential perfect info continuation; recorded game unchanged."&&$("game-mode").title===$("status").title,"Continuation tooltip uses perfect info terminology");
   check($("replay-live").textContent==="Original →"&&$("replay-live").title==="Return to original move","Original control names actual move");
   check(line().length===6&&line()[1]===historyButton(1,8)&&line()[2]===historyButton(1,9)&&selectedHistory()===line()[1],"Candidate reuses the first two recorded moves rather than duplicating them");
@@ -1084,7 +1084,7 @@ module.exports=(async()=>{
   check(exportLine()===branchCode,"Candidate export is unchanged while reviewing");
   check(press("End").defaultPrevented&&line().at(-1).getAttribute("aria-current")==="step"&&$("replay-live").textContent==="Original →"&&$("board-panel").dataset.phase==="gameOver","End goes to the final continuation position without returning to the original line");
   check(portraitWidth()===originalPortraitWidth,"A scored variation endpoint preserves portrait width");assertCandidate(candidateRows[0]);
-  check(press("Home").defaultPrevented&&line()[0].getAttribute("aria-current")==="step"&&$("status").textContent.includes("0 / 5"),"Home goes to the continuation root");
+  check(press("Home").defaultPrevented&&line()[0].getAttribute("aria-current")==="step"&&selectedHistory()===line()[0]&&!/^\d+\s*\/\s*\d+/.test($("status").textContent),"Home goes to the continuation root");
   check(press("PageDown").defaultPrevented&&line().at(-1).getAttribute("aria-current")==="step","PageDown reaches variation end without leaving it");
   check(press("PageUp").defaultPrevented&&line()[0].getAttribute("aria-current")==="step","PageUp reaches variation root without leaving it");
   press("ArrowRight");
@@ -1092,24 +1092,25 @@ module.exports=(async()=>{
   check(eq(record(exported).initialHands,sourceReport.initialHands)&&eq(record(exported).draws,sourceReport.draws)&&exported.state.removed===source.state.removed,"Export preserves exact deal");
   check(eq(exported.state.events.slice(0,7),expectedPrefix)&&exported.state.phase==="gameOver"&&exported.state.winner===0,"Export from first branch step includes recorded prefix and complete winning line");
   check(storage.get(S.key)===savedBeforeExport,"Export does not modify original autosave");
-  clicks("replay-prev");check($("status").textContent.includes("0 / 5")&&$("board-panel").dataset.phase==="act","Previous shows branch root");
+  clicks("replay-prev");check(selectedHistory()===line()[0]&&!/^\d+\s*\/\s*\d+/.test($("status").textContent)&&$("board-panel").dataset.phase==="act","Previous shows branch root");
   check(line().length===6,"All continuation decisions selectable on the timeline");
   check(!$("spectator-controls").hidden&&$("playback-toggle").getAttribute("aria-label")==="Play replay","Continuation exposes playback controls");
   const branchWasAnimated=$("animation-toggle").getAttribute("aria-pressed")==="true";
   if(!branchWasAnimated)press("a");
   clicks("playback-step");check(timers.size===1&&document.body.children.length>0,"Continuation Step animates");
-  await remainingReplay();check($("status").textContent.includes("1 / 5"),"Continuation Step advances one decision");
+  await remainingReplay();check(selectedHistory()===line()[1]&&$("status").textContent.includes("Competition"),"Continuation Step advances one decision");
   clicks("playback-toggle");
   for(let i=2;i<=5;i++){
     check(timers.size===1,"Continuation schedules one replay tick");await tick();
-    check($("status").textContent.includes(""+i+" / 5"),"Continuation caption updates at animation start");
+    const label=globalThis.HanamikojiReplay.turnInfo(exported.state.events,i===5?exported.state.events.length:7+i).label;
+    check($("status").textContent.startsWith(label+" · "),"Continuation caption updates at animation start");
     for(let j=0;j<20&&line()[i].getAttribute("aria-current")!=="step";j++){check(timers.size===1,"Continuation animates one stage at a time");await tick();}
-    check(line()[i].getAttribute("aria-current")==="step"&&$("status").textContent.includes(""+i+" / 5"),"Continuation autoplay advances one decision");
+    check(line()[i].getAttribute("aria-current")==="step"&&$("status").textContent.startsWith(label+" · "),"Continuation autoplay advances one decision");
   }
   if(!branchWasAnimated)press("a");
   check(timers.size===0&&$("playback-toggle").disabled&&$("playback-step").disabled,"Continuation playback stops at its end");
   winningBranchRow(2).fire("click");
-  check($("status").textContent.includes("5 / 5")&&$("board-panel").dataset.phase==="gameOver"&&$("replay-next").disabled,"Branch reaches terminal result");
+  check(/\bwon\b|\bwins\b/.test($("status").textContent)&&$("board-panel").dataset.phase==="gameOver"&&$("replay-next").disabled,"Branch reaches terminal result");
   check(JSON.stringify(current().state)===recorded,"Variation cannot change autosaved game");
   clicks("replay-live");check(positionIs(1,8)&&$("game-mode").textContent==="Replay"&&document.title==="Hanamikoji · Replay"&&branch().length===8,"Original restores historical decision and retains both branches");
   check(JSON.stringify(current().state)===recorded,"Exiting variation leaves match unchanged");
@@ -1119,8 +1120,8 @@ module.exports=(async()=>{
   selectFrame(1,9);check(positionIs(1,9)&&branch().length===8,"Selecting another recorded move retains both variations");
   check(portraitWidth()===originalPortraitWidth,"A retained variation row does not shrink the original board");
   clicks("export-toggle");check($("export-title").textContent==="Export game"&&eq(I.restore($("export-text").value).players,source.players)&&eq(I.restore($("export-text").value).state.events,source.state.events),"Main Export still exports the actual match");$("export-dialog").close();
-  winningBranchRow(2).fire("click");check($("status").textContent.includes("5 / 5")&&selectedHistory()===winningBranchRow(2),"Timeline branch resumes independently");
-  winningBranchRow(1).fire("click");check($("status").textContent.includes("4 / 5"),"Timeline can jump directly to a branch response");
+  winningBranchRow(2).fire("click");check(/\bwon\b|\bwins\b/.test($("status").textContent)&&selectedHistory()===winningBranchRow(2),"Timeline branch resumes independently");
+  winningBranchRow(1).fire("click");check(selectedHistory()===winningBranchRow(1)&&$("status").textContent.includes("chose"),"Timeline can jump directly to a branch response");
   clicks("replay-next");check(selectedHistory()===winningBranchRow(2),"Arrow navigation marks branch step");
   const winningGroup=()=>$("history").querySelectorAll(".timeline-variation").find(g=>g.contains(winningBranchRow(0)));
   winningGroup().querySelector(".history-branch-hook").fire("click");
