@@ -560,3 +560,8 @@ Refine the final two decisions of each perfect-information minimax variation by 
 ## App v3.8.16
 
 Allow the host to toggle spectating only while the room is waiting for its first opponent. Hide the eye during the initial handshake and permanently after successful pairing, including reconnections and rematches. Guard the event handler against stale controls. When locked off, show No spectating in the host row, as in guest and public rows. The existing room-specific saved permission and host-side spectator refusal remain unchanged. New rooms still default to allowing spectating. This prevents permission changes through the normal UI during play, not cheating by modified clients or spectators in rooms that allow viewing.
+
+
+## App v3.8.17
+
+Prevent vertically clipped lobby room descriptions by using a more comfortable line height and vertical padding, increasing the reserved row height to accommodate three complete lines, and constraining the grid column to the available width. Use ordinary single-line ellipsis for the wrapped own-room layout on narrow screens. Preserve the three-row reserved list and existing room behavior.
