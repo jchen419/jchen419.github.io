@@ -550,3 +550,8 @@ Limit active live-player and spectator reconnection attempts to two minutes per 
 ## App v3.8.14
 
 Restore the host and guest Copy invitation link control, generating only `#room=NNN` URLs from the currently confirmed three-digit alias. Disable copying while the alias is unavailable or the guest is disconnected; never fall back to a saved, registry-cached or full room ID. Clipboard-denied fallback also shows the short URL. Existing full invitation imports remain compatible; the internal room ID and reconnection behavior are unchanged.
+
+
+## App v3.8.15
+
+Refine the final two decisions of each perfect-information minimax variation by outcome, then point differential, then favor differential, from the acting player's perspective. The root candidate and earlier variation prefix are unchanged. Keep the original choice when all three criteria tie. The JS decoder searches only the tiny terminal subtree after validating the original solver output; the WASM module, node budget, outcome classifications, rankings and findings are unchanged. `minimax-tail-test.cjs` checks both seats, outcome priority, terminal margins and prefix preservation against an independent reference.

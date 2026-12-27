@@ -46,6 +46,38 @@
     const p=actor(s);
     if(typeof m==="number")E().choose(s,p,m);else E().play(s,p,m.action,m.cards);
   }
+  const ended=s=>s.phase==="gameOver"||s.phase==="roundEnd";
+  const seat0Value=s=>s.winner===null?0:s.winner===0?1:-1;
+  function terminalRank(s){
+    const [a,b]=E().score(s.owners);
+    return [seat0Value(s),a.points-b.points,a.favors-b.favors];
+  }
+  function compareRank(a,b){return a[0]-b[0]||a[1]-b[1]||a[2]-b[2];}
+  // The solver supplies the exact outcome and a legal principal variation.
+  // Refine only the final two decisions, keeping the candidate and earlier
+  // prefix fixed. This tiny perfect-information subtree needs no WASM search.
+  function refineTail(s,remaining,preferred){
+    if(ended(s)){check(remaining===0,"Short variation tail");return {state:s,line:[],rank:terminalRank(s)};}
+    check(remaining>0&&remaining<=2,"Invalid variation tail depth");
+    const p=actor(s),v=E().view(s,p),sign=p===0?1:-1;
+    let best=null;
+    for(const option of A().legal(v)){
+      const action=typeof option==="number"?0:option.action,display=A().moveDisplay(v,option);
+      const matches=preferred.length>0&&action===preferred[0].action&&compareDisplay(display,preferred[0].display)===0;
+      const next=clone(s),deckSize=s.deck.length,draw=s.deck.at(-1);
+      apply(next,materialize(next,action,display.groups));
+      const result=refineTail(next,remaining-1,matches?preferred.slice(1):[]);
+      const order=best?sign*compareRank(result.rank,best.rank):1;
+      // Keep the original choice on a complete tie, so equal lines do not
+      // change merely because the JS and C++ move orders differ.
+      if(order>0||order===0&&matches){
+        const move={seat:p,action,display,draw:next.deck.length<deckSize?{seat:next.turn,suit:E().suitOf(draw)}:null};
+        best={state:result.state,rank:result.rank,line:[move,...result.line]};
+      }
+    }
+    check(best,"No legal variation tail");
+    return best;
+  }
   function decode(position,raw,playedKey){
     if(raw.status!=="checked")return raw;
     const rootState=position.state,seat=actor(rootState),v=E().view(rootState,seat),legal=new Set(A().legal(v).map(m=>A().key(v,m)));
@@ -53,8 +85,10 @@
     for(const row of raw.rows){
       const [value,len,finalMargin]=row;
       check([-1,0,1].includes(value)&&Number.isInteger(len)&&len>=1&&len<=12&&row.length===3+6*len,"Invalid minimax row");
-      const s=clone(rootState),line=[];let k;
+      let s=clone(rootState),line=[],k,tailStart=null;
+      const tailIndex=Math.max(1,len-2);
       for(let i=0;i<len;i++){
+        if(i===tailIndex)tailStart=clone(s);
         const [p,action,spent,g0,g1]=row.slice(3+i*6,9+i*6);
         check(p===actor(s)&&action>=0&&action<=4,"Invalid variation actor/action");
         const groups=action===4?[types(g0),types(g1)]:[types(spent)];
@@ -66,7 +100,12 @@
         line.push({seat:p,action,display,draw:s.deck.length<deckSize?{seat:s.turn,suit:E().suitOf(draw)}:null});
       }
       check((s.phase==="gameOver"||s.phase==="roundEnd")&&margin(s)===finalMargin,"Incomplete or inconsistent variation");
-      check((s.winner===null?0:s.winner===0?1:-1)===value,"Variation result mismatch");
+      check(seat0Value(s)===value,"Variation result mismatch");
+      if(tailStart){
+        const tail=refineTail(tailStart,len-tailIndex,line.slice(tailIndex));
+        check(tail.rank[0]===value,"Refined variation result mismatch");
+        s=tail.state;line=line.slice(0,tailIndex).concat(tail.line);
+      }
       const z=seat===0?value:-value;
       candidates.push({key:k,display:line[0].display,value:z,outcome:outcome(z),line,scores:E().score(s.owners),owners:s.owners.slice(),winner:s.winner});
     }
