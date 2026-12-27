@@ -153,6 +153,8 @@
     }catch{return false;}
   }
   let replayAt=null,historyStamp=null,replayStamp=null,variation=null;
+  const openHistoryRounds=new Map();
+  let historySelectedRound=null;
   let replayPlaying=false,replayTimer=null,replayMotion=null;
   const replayInterval=700;
   const Review=globalThis.HanamikojiReplay,reviewScroll=new Map();
@@ -660,26 +662,40 @@
       b.setAttribute("aria-label",b.dataset.label+(note?" · "+note:""));
       b.title=b.dataset.label+(note?" · "+note:"");
     }
-    alignVariationTimeline();
   }
   function historyButton(r,step,label){
     const b=el("button","timeline-item");b.type="button";b.dataset.round=r.round;b.dataset.step=step;b.dataset.label=label;
     b.title=label;b.setAttribute("aria-label",label);
-    b.addEventListener("click",()=>openReplay(r.round,step));
+    b.addEventListener("click",()=>{openReplay(r.round,step);closeHistoryDrawer();});
     return b;
   }
   const actionGlyph=k=>moveDisplay.actionGlyph(k);
-  // A single horizontal scroll surface keeps the branch attached to the
-  // recorded decision, even when the two lines contain different actions.
+  const historyActionName=k=>k===4?"Comp.":E.actions[k].name;
+  function setHistoryRoundOpen(block,open){
+    openHistoryRounds.set(Number(block.dataset.round),open);
+    const heading=block.children[0];
+    heading.setAttribute("aria-expanded",String(open));
+    heading.children[0].textContent=open?"▾":"▸";
+    for(const n of Array.from(block.children).slice(1))n.hidden=!open;
+  }
+  function historyRoundHeading(r,block){
+    const b=el("button","timeline-round-heading");b.type="button";
+    b.append(el("span","history-chevron"),el("span","history-round-title","Round "+r.round));
+    if(r.phase==="roundEnd"||r.phase==="gameOver")b.append(el("span","history-round-outcome",r.phase==="roundEnd"?"Draw":"Game over"));
+    b.addEventListener("click",()=>setHistoryRoundOpen(block,b.getAttribute("aria-expanded")!=="true"));
+    return b;
+  }
+  // Keep the checked variation directly below the recorded turn it
+  // replaces; candidate previews retain their compact horizontal notation.
   function variationTimeline(){
     const row=el("div","timeline-variation");
     row.setAttribute("role","group");row.setAttribute("aria-label","Variation");
     function button(index,label){
       const b=el("button","timeline-item timeline-variation-step");
       b.type="button";b.dataset.variationIndex=index;b.title=label;b.setAttribute("aria-label",label);
-      b.addEventListener("click",()=>selectVariation(index));return b;
+      b.addEventListener("click",()=>{selectVariation(index);closeHistoryDrawer();});return b;
     }
-    const start=button(0,"Variation · Before candidate");start.classList.add("timeline-branch-start");start.textContent="↳";row.append(start);
+    const start=button(0,"Variation · Before candidate");start.classList.add("timeline-branch-start");start.textContent="↳ Variation";row.append(start);
     const first=variation.d,frame=replay.get(first.round,first.step+1,viewer,spectator());
     const turn=Review.turnInfo(frame.human.events,first.step+1).turn;
     // Each checked continuation reaches scoring. Use its own fully revealed
@@ -688,18 +704,9 @@
     row.append(...moveDisplay.timelineLine(variation.c.line,turn,playerNumber,(l,i,n)=>{
       const step=first.step+i+1,e=end.events[step-1],info=Review.turnInfo(end.events,step);
       const label="Variation · "+info.label+": "+historyEntry(e,end,true,null,false).textContent;
-      return button(i+1,label);
+      const b=button(i+1,label);if(l.action)b.dataset.actionName=historyActionName(l.action);return b;
     }));
     return row;
-  }
-  function alignVariationTimeline(){
-    if(!variation)return;
-    const list=$("history"),row=list.querySelector(".timeline-variation"),recorded=list.querySelector(".timeline-recorded");
-    if(!row||!recorded)return;
-    const anchor=[...recorded.querySelectorAll("[data-step]")].find(b=>Number(b.dataset.round)===variation.d.round&&Number(b.dataset.step)===variation.d.step+1);
-    if(!anchor)return;
-    const offset=Math.max(0,anchor.getBoundingClientRect().left-recorded.getBoundingClientRect().left-row.children[0].getBoundingClientRect().width);
-    const value=offset+"px";if(row.style.getPropertyValue("--branch-offset")!==value)row.style.setProperty("--branch-offset",value);
   }
   function renderHistory(v){
     const list=$("history");
@@ -713,10 +720,12 @@
     const rounds=[...archive.map(r=>orient(replay.get(r.round,r.events.length,viewer).human,viewer)),v];
     const focused=list.contains(document.activeElement)?document.activeElement.closest?.("button[data-step]"):null;
     const focusAt=focused?{round:Number(focused.dataset.round),step:Number(focused.dataset.step)}:null;
-    const oldLeft=list.scrollLeft||0;
+    const oldTop=list.scrollTop||0,selectedRound=visiblePosition()?.round;
     const recorded=el("div","timeline-recorded");recorded.append(...rounds.map(r=>{
-      const block=el("div","timeline-round"),start=historyButton(r,0,"Round "+r.round+" · Start · "+subject(r.starter)+" started");
-      start.classList.add("timeline-start");start.textContent="R"+r.round+" start";block.append(start);
+      const block=el("div","timeline-round");block.dataset.round=r.round;
+      const start=historyButton(r,0,"Round "+r.round+" · Start · "+subject(r.starter)+" started");
+      start.classList.add("timeline-start");start.textContent="R"+r.round+" start";
+      block.append(historyRoundHeading(r,block),start);
       const other=spectator()&&r.round===state.round?E.view(state,1):null;
       let group=null;
       for(const [i,e] of r.events.entries()){
@@ -729,6 +738,7 @@
         const p="P"+playerNumber(e.player^viewer);
         if(e.kind!=="choice"){
           group=el("div","timeline-turn");group.dataset.turn=info.turn;
+          b.dataset.actionName=historyActionName(e.action);
           b.append(el("span","timeline-number",String(info.turn)),el("span","timeline-player",p),actionGlyph(e.action));
           if(e.kind==="offer"){
             const display=globalThis.HanamikojiAnalysis.moveDisplay(r,{action:e.action,cards:e.groups.flat()});
@@ -746,10 +756,16 @@
         }
         if(e.kind!=="score"&&players[e.player^viewer]==="0.6"&&Save.actualController("0.6",neuralMoves,r.round,i+1)!=="0.6")b.append(el("span","timeline-fallback","*"));
       }
+      if(variation?.d.round===r.round){
+        const target=variation.d.step+1,nodes=Array.from(block.children);
+        const anchor=nodes.find(n=>Number(n.dataset.step)===target||
+          Array.from(n.querySelectorAll("[data-step]")).some(b=>Number(b.dataset.step)===target));
+        if(anchor)block.replaceChildren(...nodes.flatMap(n=>n===anchor?[n,variationTimeline()]:[n]));
+      }
+      setHistoryRoundOpen(block,openHistoryRounds.get(r.round)??r.round===selectedRound);
       return block;
     }));
-    list.replaceChildren(recorded,...(variation?[variationTimeline()]:[]));
-    alignVariationTimeline();list.scrollLeft=oldLeft;
+    list.replaceChildren(recorded);list.scrollTop=oldTop;
     paintFindings(findingsReport);
     if(focusAt)[...list.querySelectorAll("[data-step]")].find(b=>atSame({round:Number(b.dataset.round),step:Number(b.dataset.step)},focusAt))?.focus({preventScroll:true});
     markReplay(!replayAt);
@@ -770,10 +786,14 @@
       b.classList.toggle("replay-selected",selected);
       if(selected){active=b;b.setAttribute("aria-current","step");}else b.removeAttribute("aria-current");
     }
-    if(scroll&&active){
+    const roundChanged=at?.round!==historySelectedRound;
+    historySelectedRound=at?.round??null;
+    const block=Array.from(list.children[0]?.children??[]).find(n=>Number(n.dataset.round)===at?.round);
+    if(active&&block&&(scroll||roundChanged)&&block.children[0].getAttribute("aria-expanded")!=="true")setHistoryRoundOpen(block,true);
+    if(scroll&&active&&!$("timeline").hidden){
       const a=active.getBoundingClientRect(),r=list.getBoundingClientRect();
-      if(a.left<r.left)list.scrollLeft+=a.left-r.left-4;
-      else if(a.right>r.right)list.scrollLeft+=a.right-r.right+4;
+      if(a.top<r.top)list.scrollTop+=a.top-r.top-4;
+      else if(a.bottom>r.bottom)list.scrollTop+=a.bottom-r.bottom+4;
     }
     return active;
   }
@@ -860,7 +880,8 @@
   }
   function resetHistory(){
     stopReplayPlayback(false);variation=null;replayAt=null;historyStamp=null;replayStamp=null;findingsReport=null;reviewScroll.clear();
-    $("history").replaceChildren();$("history").scrollLeft=0;
+    openHistoryRounds.clear();historySelectedRound=null;
+    $("history").replaceChildren();$("history").scrollTop=0;
     $("replay-event").replaceChildren();$("replay-analysis").open=false;analysisPanel.reset();
     show("replay-live",false);show("review-analysis",false);
   }
@@ -2071,6 +2092,7 @@
   document.addEventListener("visibilitychange",()=>{if(document.hidden){stopReplayPlayback();clearFireworks();}else resumeConnections();});
   document.addEventListener("keydown",e=>{
     if(e.key==="Escape"&&fireworks){clearFireworks();return;}
+    if(e.key==="Escape"&&!document.querySelector("dialog[open]")&&closeHistoryDrawer()){e.preventDefault();return;}
     if(e.defaultPrevented||e.repeat||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||editingText(e.target))return;
     const key=e.key.toLowerCase();
     if(key==="a"||key==="m"){
@@ -2082,8 +2104,8 @@
       if(!result.hidden&&button&&!button.disabled){e.preventDefault();playAgain(spectator());}
       return;
     }
-    // Preserve native Space activation for candidate buttons.
-    if(key===" "&&e.target?.closest?.(".candidate-review,.candidate-export"))return;
+    // Preserve native Space activation for candidate and history disclosure buttons.
+    if(key===" "&&(e.target===$("history-toggle")||e.target?.closest?.(".timeline-round-heading")||e.target?.closest?.(".candidate-review,.candidate-export")))return;
     if(key===" "&&(replayAt&&!privacyLocked()||spectator()&&!watching&&(state.phase!=="gameOver"||animating))){
       e.preventDefault();const control=$("playback-toggle");if(!control.disabled)control.click();
     }else if(key===" "&&!replayAt&&state.phase==="gameOver"&&($("result-panel").contains(e.target)||spectator()&&$("playback-toggle").contains(e.target))){
@@ -2113,17 +2135,9 @@
   $("replay-prev").addEventListener("click",()=>stepReplay(-1));
   $("replay-next").addEventListener("click",()=>stepReplay(1));
   $("replay-live").addEventListener("click",()=>{if(inVariation())hideVariation();else returnToLive();});
-  // A wheel over the timeline browses the history horizontally, without
-  // selecting a move. Keep pinch-to-zoom and unneeded scrolling native.
-  $("timeline").addEventListener("wheel",e=>{
-    const list=$("history");
-    if(e.defaultPrevented||e.ctrlKey||e.metaKey||list.scrollWidth<=list.clientWidth)return;
-    const delta=Math.abs(e.deltaX||0)>Math.abs(e.deltaY||0)?e.deltaX:e.deltaY;
-    if(!delta)return;
-    const scale=e.deltaMode===1?16:e.deltaMode===2?list.clientWidth:1;
-    e.preventDefault();
-    list.scrollLeft+=delta*scale;
-  },{passive:false});
+  // The history list uses native vertical scrolling, independently of
+  // the board and without changing the selected position.
+  $("history-toggle").addEventListener("click",()=>setHistoryOpen($("timeline").hidden));
   $("analysis-table-wrap").addEventListener("scroll",()=>rememberReviewScroll("analysis-table-wrap"));
   for(const id of ["replay-analysis","analysis-results"])$(id).addEventListener("toggle",()=>{
     restoreReviewScroll("analysis-table-wrap");restoreReviewScroll("analysis-ranking-wrap");
@@ -2153,15 +2167,35 @@
     }
   },true);
   document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>$(b.dataset.close).close()));
-  // Fit the board and timeline to the viewport. Analysis is supplemental
-  // content below them: the heading and report must never shrink portraits.
-  // At scoring, the shorter player rows usually make room for the heading.
+  // History docks alongside the board when space permits. On narrower
+  // screens it is an optional overlay, never part of the portrait budget.
+  // Keep separate open/closed preferences for each layout during the session.
   const shell=document.querySelector(".shell.grouped");
   const boardPanel=document.querySelector(".shell .board-panel");
   const fitQuery=typeof window.matchMedia==="function"?window.matchMedia("(min-width:601px)"):null;
+  const historyPreference={desktop:null,narrow:null};
+  const historyDesktop=()=>window.innerWidth>=900;
+  function syncHistoryPanel(){
+    const desktop=historyDesktop(),open=historyPreference[desktop?"desktop":"narrow"]??desktop;
+    const panel=$("timeline"),toggle=$("history-toggle");
+    panel.hidden=!open;
+    shell?.classList.toggle("history-docked",open&&desktop);
+    shell?.classList.toggle("history-drawer",open&&!desktop);
+    toggle.setAttribute("aria-expanded",String(open));toggle.title=(open?"Hide":"Show")+" history";
+  }
+  function setHistoryOpen(open){
+    historyPreference[historyDesktop()?"desktop":"narrow"]=open;
+    syncHistoryPanel();
+    if(boardPanel){fitPortraits();measureLanterns();}
+    if(open)markReplay(true);
+    else focusBoard();
+  }
+  function closeHistoryDrawer(){
+    if(historyDesktop()||$("timeline").hidden)return false;
+    setHistoryOpen(false);return true;
+  }
   let fitViewport=null;
   function fitPortraits(){
-    alignVariationTimeline();
     if(!shell||!boardPanel||!fitQuery||typeof getComputedStyle!=="function")return;
     // Snap card widths and gaps to device pixels, including fractional zoom.
     // The hand's origin also needs to be aligned: otherwise tiny layout
@@ -2171,7 +2205,7 @@
     const x=$("upper-area").getBoundingClientRect().left,shift=(Math.round(x*dpr)/dpr-x)+"px";
     if(boardPanel.style.getPropertyValue("--hand-shift")!==shift)boardPanel.style.setProperty("--hand-shift",shift);
     if(!fitQuery.matches){fitViewport=null;if(shell.style.getPropertyValue("--fit-portrait-w"))shell.style.removeProperty("--fit-portrait-w");return;}
-    const viewport=[window.innerWidth,window.innerHeight,dpr].join(":");
+    const viewport=[window.innerWidth,window.innerHeight,dpr,shell.classList.contains("history-docked")].join(":");
     // Keep the reviewed board at its existing scale, even at the end of
     // a variation. A real viewport/zoom change still permits a fresh fit.
     if(inVariation()&&fitViewport===viewport&&shell.style.getPropertyValue("--fit-portrait-w"))return;
@@ -2184,36 +2218,35 @@
     const boardWidth=boardPanel.getBoundingClientRect().width-px(b,"borderLeftWidth")-px(b,"borderRightWidth")-px(b,"paddingLeft")-px(b,"paddingRight");
     const gap=px(getComputedStyle($("board")),"columnGap");
     const cap=Math.min(144,Math.floor((boardWidth-6*gap)/7));
-    const panels=[top,status,boardPanel,$("timeline")];
+    const panels=[top,status,boardPanel];
     let total=panels.reduce((h,n)=>h+n.getBoundingClientRect().height,0);
-    // The extra variation row is supplemental, just like Analysis below.
-    // A retained branch must not shrink the board on the original line either.
-    const history=$("history"),branch=history.querySelector(".timeline-variation"),original=history.querySelector(".timeline-recorded");
-    if(branch&&original){
-      total-=branch.getBoundingClientRect().height+px(getComputedStyle(history),"rowGap");
-      if(original.getBoundingClientRect().width<=history.clientWidth)
-        total-=Math.max(0,history.offsetHeight-history.clientHeight);
-    }
     total+=px(style,"paddingTop")+px(style,"paddingBottom")+(panels.length-1)*px(style,"rowGap");
     const portrait=first.getBoundingClientRect();
     if(!portrait.height||cap<=0)return;
-    // The shell width is independent of the fitted portrait width. Removing
-    // the current portrait height leaves a constant budget for this layout,
-    // even when Competition causes the timeline scrollbar to appear.
+    // The shell width is independent of fitted portraits. History's
+    // scrolling content and retained branches never consume board height.
     const fixed=Math.round(total-portrait.height);
     const ideal=Math.min(cap,Math.max(32,Math.floor((window.innerHeight-fixed-2)*108/154)));
     const value=ideal+"px";fitViewport=viewport;
     if(shell.style.getPropertyValue("--fit-portrait-w")!==value)shell.style.setProperty("--fit-portrait-w",value);
   }
-  // Side windows use the actual panel edge, including scrollbar and narrow layouts.
+  // Side windows follow the outside edges of the board/sidebar pair.
+  // Size the overlay from the board without participating in its layout.
   function measureLanterns(){
+    if(!boardPanel||!shell)return;
     const r=boardPanel.getBoundingClientRect(),root=document.documentElement;
-    for(const [key,value] of [["--side-gutter",Math.max(0,Math.min(r.left,root.clientWidth-r.right))+"px"],["--board-height",Math.max(0,r.height)+"px"]]){
+    const right=shell.classList.contains("history-docked")?$("timeline").getBoundingClientRect().right:r.right;
+    for(const [key,value] of [["--side-gutter",Math.max(0,Math.min(r.left,(root.clientWidth||window.innerWidth)-right))+"px"],["--board-height",Math.max(0,r.height)+"px"]]){
       if(root.style.getPropertyValue(key)!==value)root.style.setProperty(key,value);
     }
+    const top=(boardPanel.offsetTop??(r.top-shell.getBoundingClientRect().top))+"px",height=r.height+"px";
+    for(const [key,value] of [["--history-top",top],["--history-height",height]]){
+      if(shell.style.getPropertyValue(key)!==value)shell.style.setProperty(key,value);
+    }
   }
+  syncHistoryPanel();
   if(boardPanel){
-    window.addEventListener("resize",()=>{fitPortraits();measureLanterns();});
+    window.addEventListener("resize",()=>{const wasHidden=$("timeline").hidden;syncHistoryPanel();fitPortraits();measureLanterns();if(wasHidden&&!$("timeline").hidden)markReplay(true);});
     if(typeof ResizeObserver==="function"){
       new ResizeObserver(measureLanterns).observe(boardPanel);
       // Observe only portrait-independent regions; changing the portrait
@@ -2223,7 +2256,6 @@
         if(fitFrame!==null)return;
         fitFrame=window.requestAnimationFrame(()=>{fitFrame=null;fitPortraits();measureLanterns();});
       });
-      observer.observe($("timeline"));
       if(shell){observer.observe(shell.querySelector(".topbar"));observer.observe(shell.querySelector(".statusbar"));}
     }
     measureLanterns();

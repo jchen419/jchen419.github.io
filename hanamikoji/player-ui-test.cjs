@@ -353,7 +353,7 @@ module.exports=(async()=>{
     check($("review-analysis").hidden===(end.phase!=="gameOver"),"Analysis appears only at match end, not intermediate scoring");
     check(!$("result-panel").hidden&&$("result-panel").children.length===1&&$("result-panel").children[0].tag==="button","Round continuation is a single status-bar button");
     if(end.phase==="roundEnd")check($("status").textContent==="Round complete"&&$("status").title.includes("Victory markers carry over"),"Status bar reports the round result and carry-over");
-    check(block.children.length===10&&block.querySelectorAll("[data-step]").length===14&&footer.textContent==="Reveal","Eight turns, start and reveal retain 14 positions");
+    check(block.children.length===11&&block.querySelectorAll("[data-step]").length===14&&footer.textContent==="Reveal","Round heading, eight turns, start and reveal retain 14 positions");
     const result=E.view(end,lastViewer),other=1-lastViewer;
     check(footer.title.includes("Player "+(lastViewer+1)+": "+I.scoreText(result,lastViewer)+" · Player "+(other+1)+": "+I.scoreText(result,other)),"Reveal tooltip includes scores");
     if(last0===4&&last1===4){
@@ -824,15 +824,28 @@ module.exports=(async()=>{
   }
   check(timers.size===0&&$("replay-live").hidden&&storage.get(S.key)===replaySave&&observed.length===observedBeforeReplay&&workers.length===workersBeforeReplay,"Replay reaches live without mutating save, making bot decisions or starting rematch");
   if(replayWasAnimated)press("a");
-  const strip=$("history"),timeline=$("timeline"),selectedBeforeWheel=strip.querySelectorAll("[data-step]").find(n=>n.getAttribute("aria-current")==="step");
-  strip.scrollWidth=1200;strip.clientWidth=400;strip.scrollLeft=100;
-  check(timeline.fire("wheel",{deltaY:60,deltaX:0,deltaMode:0}).defaultPrevented&&strip.scrollLeft===160,"Wheel down browses right");
-  check(timeline.fire("wheel",{deltaY:-2,deltaX:0,deltaMode:1}).defaultPrevented&&strip.scrollLeft===128,"Line-mode wheel up browses left");
-  check(timeline.fire("wheel",{deltaY:0,deltaX:25,deltaMode:0}).defaultPrevented&&strip.scrollLeft===153,"Horizontal trackpad input stays horizontal");
-  check(!timeline.fire("wheel",{deltaY:40,ctrlKey:true}).defaultPrevented&&strip.scrollLeft===153,"Pinch/zoom stays native");
-  check(selectedBeforeWheel.getAttribute("aria-current")==="step","Wheel scrolling never selects a move");
-  strip.scrollWidth=strip.clientWidth;
-  check(!timeline.fire("wheel",{deltaY:60}).defaultPrevented,"No overflow leaves page scrolling native");
+  const strip=$("history"),timeline=$("timeline"),selectedBeforeScroll=strip.querySelectorAll("[data-step]").find(n=>n.getAttribute("aria-current")==="step");
+  const selectedRound=strip.querySelectorAll(".timeline-round").find(n=>n.contains(selectedBeforeScroll));
+  check(selectedRound.children[0].getAttribute("aria-expanded")==="true","Selected round is expanded");
+  selectedRound.children[0].fire("click");
+  check(selectedRound.children[0].getAttribute("aria-expanded")==="false"&&selectedRound.children.slice(1).every(n=>n.hidden),"Round header collapses its move rows");
+  check(selectedBeforeScroll.getAttribute("aria-current")==="step","Collapsing history never changes the selected move");
+  selectFrame(finalAt.round,finalAt.step);
+  const reopenedRound=strip.querySelectorAll(".timeline-round").find(n=>Number(n.dataset.round)===finalAt.round);
+  const reopenedMove=reopenedRound.querySelectorAll("[data-step]").find(n=>n.getAttribute("aria-current")==="step");
+  check(reopenedRound.children[0].getAttribute("aria-expanded")==="true"&&reopenedMove,"Navigation reopens the selected round");
+  strip.scrollTop=100;strip.fire("scroll");
+  check(strip.scrollTop===100&&reopenedMove.getAttribute("aria-current")==="step","Native vertical scrolling leaves selection unchanged");
+  check(!timeline.hidden&&fitShell.classList.contains("history-docked"),"Desktop history docks by default");
+  clicks("history-toggle");check(timeline.hidden&&!fitShell.classList.contains("history-docked"),"History collapses without clearing selection");
+  clicks("history-toggle");check(!timeline.hidden&&fitShell.classList.contains("history-docked"),"History reopens in desktop sidebar");
+  const historyWidth=window.innerWidth;
+  window.innerWidth=800;windowEvents.resize();
+  check(timeline.hidden&&!fitShell.classList.contains("history-docked"),"Narrow view defaults to a closed drawer");
+  clicks("history-toggle");check(!timeline.hidden&&fitShell.classList.contains("history-drawer"),"Narrow view opens overlay history");
+  selectFrame(finalAt.round,finalAt.step);check(timeline.hidden,"Selecting a position closes narrow drawer");
+  window.innerWidth=historyWidth;windowEvents.resize();
+  check(!timeline.hidden&&fitShell.classList.contains("history-docked"),"Returning to desktop restores docked history");
   selectFrame(finalAt.round,finalAt.step);
   const analysis=$("replay-analysis"),table=$("analysis-table-wrap");
   analysis.open=true;$("analysis-judge1").value="0.5";$("analysis-judge1").fire("change");
@@ -952,14 +965,14 @@ module.exports=(async()=>{
   const assertCandidate=(row,rows=candidateRows)=>check(rows.filter(r=>r.classList.contains("analysis-current")).length===1&&row.classList.contains("analysis-current")&&row.getAttribute("aria-current")==="true","Exactly the viewed candidate is highlighted");
   assertCandidate(playedCandidate);
   // Exercise the real portrait-fit handler with deterministic desktop geometry.
-  // An added timeline row and compact scored board both change measured heights.
+  // A longer history branch must not change the portrait-height budget.
   const oldViewport=[window.innerWidth,window.innerHeight],oldStyle=globalThis.getComputedStyle;
   const rect=(width,height)=>({left:10,top:20,width,height,right:10+width,bottom:20+height});
   const portraitWidth=()=>parseFloat(fitShell.style.getPropertyValue("--fit-portrait-w"))||100;
   const fakePortraitHeight=()=>portraitWidth()*154/108;
   const testPortrait=$("board").children[0].children[1],testBoard=$("board-panel"),testTimeline=$("timeline"),testHistory=$("history");
   testPortrait.getBoundingClientRect=()=>rect(portraitWidth(),fakePortraitHeight());
-  testBoard.getBoundingClientRect=()=>rect(756,(/roundEnd|gameOver/.test(testBoard.dataset.phase)?320:360)+fakePortraitHeight());
+  testBoard.getBoundingClientRect=()=>rect(756,(/roundEnd|gameOver/.test(testBoard.dataset.phase)?360:400)+fakePortraitHeight());
   testTimeline.getBoundingClientRect=()=>rect(756,40+(branch().length?72:0));
   $("test-topbar").getBoundingClientRect=$("test-statusbar").getBoundingClientRect=()=>rect(756,40);
   testHistory.clientWidth=700;testHistory.offsetHeight=testHistory.clientHeight=40;
@@ -975,12 +988,14 @@ module.exports=(async()=>{
   check(portraitWidth()===originalPortraitWidth&&playedCandidate.textContent.includes("Played"),"Changing variation keeps card size and the Played label");
   reviewButton.fire("click");assertCandidate(candidateRows[0]);
   window.innerHeight+=40;windowEvents.resize();check(portraitWidth()!==originalPortraitWidth,"Resizing the browser still refits an active variation");
-  window.innerHeight-=40;windowEvents.resize();check(portraitWidth()===originalPortraitWidth,"The extra timeline row does not consume the refitted portrait budget");
+  window.innerHeight-=40;windowEvents.resize();check(portraitWidth()===originalPortraitWidth,"The expanded sidebar does not consume the refitted portrait budget");
   check($("status").textContent.startsWith("1 / 5 · ")&&$("board-panel").dataset.phase==="choose"&&recordedMode!=="Variation"&&$("game-mode").textContent==="Variation"&&document.title==="Hanamikoji · Variation","Branch shows candidate offer in Variation mode");
   check($("status").title==="Potential perfect info continuation; recorded game unchanged."&&$("game-mode").title===$("status").title,"Continuation tooltip uses perfect info terminology");
   check($("replay-live").textContent==="Original →"&&$("replay-live").title==="Return to original move","Original control names actual move");
   check(branch().length===6&&branch()[1].getAttribute("aria-current")==="step"&&!historyButton(1,8).getAttribute("aria-current"),"Parallel line selects candidate independently of recorded history");
-  check(eq(reviewButton.querySelectorAll(".timeline-item").map(b=>b.textContent),branch().slice(1).map(b=>b.textContent)),"Candidate and board branch use the same timeline notation");
+  check(eq(reviewButton.querySelectorAll(".timeline-item").map(b=>b.textContent),branch().slice(1).map(b=>b.textContent)),"Candidate and board branch share move notation");
+  const branchRound=$("history").querySelector(".timeline-round");
+  check(branchRound.contains(branch()[0])&&branchRound.children.findIndex(n=>n.contains(branch()[0]))===branchRound.children.findIndex(n=>n.contains(historyButton(1,8)))+1,"Variation is attached just below its originating recorded turn");
   const continuationTitles=branch().slice(1).map(b=>b.title);
   check(rank.textContent.includes("Select a line to review an optimal variation on the board.")&&reviewButton.title==="Review variation on the board"&&reviewButton.getAttribute("aria-label").startsWith("Review variation: ")&&rank.querySelector(".candidate-export").getAttribute("aria-label").startsWith("Export variation: "),"Candidate instruction and controls use variation terminology");
   check(branch()[0].title==="Variation · Before candidate"&&continuationTitles.every(t=>t.startsWith("Variation · "))&&$("history").querySelector(".timeline-variation").getAttribute("aria-label")==="Variation","Variation timeline uses consistent terminology");
