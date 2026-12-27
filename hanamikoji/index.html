@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
-<link rel="stylesheet" href="style.css?v=3.10.2">
+<link rel="stylesheet" href="style.css?v=3.10.3">
 <script defer src="engine.js?v=2.0.0"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -29,14 +29,14 @@
 <script defer src="minimax.js?v=4"></script>
 <script defer src="move-display.js?v=3.5.6"></script>
 <script defer src="analysis-panel.js?v=3.5.12"></script>
-<script defer src="variation-tree.js?v=1"></script>
-<script defer src="app.js?v=3.10.2"></script>
+<script defer src="variation-tree.js?v=2"></script>
+<script defer src="app.js?v=3.10.3"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v3.10.2">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v3.10.3">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button><button id="online-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="online-dialog">Lobby</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -106,7 +106,7 @@
   <section class="rules-section" aria-labelledby="rules-controls">
     <h3 id="rules-controls">Controls</h3>
     <p class="muted">Select or deselect cards by tapping them, then tap the matching action icon to play. For Competition, the first 2 selected cards form one pair and the last 2 form the other. If your last remaining action in a round is not Competition, it is played automatically using your remaining cards.</p>
-    <p class="muted">H toggles History. Up/Down move between visible history rows; Left/Right follow the current line. Select a position to review it, or use the hook arrow to collapse/expand a variation. After a completed game, play a move on the board to explore an alternative. Choose the variation opponent in History. Auto uses the primary judge, or v0.5 when no judge is selected; Manual lets you play both sides. Variations stop at the end of the round. Page Up/Page Down jump to the start/end of the round, or the previous/next round if already there. Home/End jump to the beginning/end of the current line. In Replay, Variation or while spectating bots, press Space to start/pause autoplay. N starts a rematch after a game, with the other player starting.</p>
+    <p class="muted">H toggles History. Up/Down move between visible history rows; Left/Right follow the current line. Select a position to review it, or use the hook arrow to collapse/expand a variation. After a completed game, play a move on the board to explore an alternative. Choose the variation opponent in History. The original opposing bot (or v0.6) is selected by default; Manual lets you play both sides. Delete a variation move with its × control to remove its descendants. Variations stop at the end of the round. Page Up/Page Down jump to the start/end of the round, or the previous/next round if already there. Home/End jump to the beginning/end of the current line. In Replay, Variation or while spectating bots, press Space to start/pause autoplay. N starts a rematch after a game, with the other player starting.</p>
   </section>
 </dialog>
 <section class="statusbar" aria-label="Game status">
@@ -122,9 +122,9 @@
     <div class="pile-group secret-pile"><span id="bot-secret-label" class="pile-label">Secret</span><div id="bot-secret" class="pile-cards" aria-labelledby="bot-secret-label"></div></div>
     <div class="pile-group discard-pile"><span id="bot-discards-label" class="pile-label">Discards</span><div id="bot-discards" class="pile-cards" aria-labelledby="bot-discards-label"></div></div>
   </div>
-  <div class="player-rail bot-rail"><div class="rail-left"><div class="player-id"><span class="player-name-score"><span id="top-name" class="player-title">v0.5</span><span id="bot-match-score" class="match-score"></span></span></div></div><div id="bot-actions" class="markers rail-actions" aria-label="Opponent's actions"></div><div id="bot-score" class="score rail-right"></div></div>
+  <div class="player-rail bot-rail"><div class="rail-left"><div class="player-id"><span class="player-name-score"><span id="top-player-number" class="player-number">P2</span><span id="top-name" class="player-title">v0.5</span><span id="bot-match-score" class="match-score"></span></span></div></div><div id="bot-actions" class="markers rail-actions" aria-label="Opponent's actions"></div><div id="bot-score" class="score rail-right"></div></div>
   <div id="board" class="board"></div>
-  <div class="player-rail human-rail"><div class="rail-left"><div class="player-id"><span class="player-name-score"><span id="bottom-name" class="player-title">You</span><span id="human-match-score" class="match-score"></span></span></div></div><div id="action-selection"><div id="actions" class="action-grid rail-actions" aria-label="Choose an action"></div></div><div id="human-score" class="score rail-right"></div></div>
+  <div class="player-rail human-rail"><div class="rail-left"><div class="player-id"><span class="player-name-score"><span id="bottom-player-number" class="player-number">P1</span><span id="bottom-name" class="player-title">You</span><span id="human-match-score" class="match-score"></span></span></div></div><div id="action-selection"><div id="actions" class="action-grid rail-actions" aria-label="Choose an action"></div></div><div id="human-score" class="score rail-right"></div></div>
   <div id="play-area" class="player-area lower-area" data-phase="act" aria-label="Bottom player area">
   <div id="action-panel">
     <div class="hand-heading" hidden><span id="hand-name">Your hand</span><span id="hint"></span></div>
@@ -156,7 +156,7 @@
     <button id="replay-prev" class="secondary timeline-nav" type="button" title="Previous position on the current line (Left arrow)" aria-label="Previous position on the current line" aria-keyshortcuts="ArrowLeft">‹</button>
     <button id="replay-next" class="secondary timeline-nav" type="button" title="Next position on the current line (Right arrow)" aria-label="Next position on the current line" aria-keyshortcuts="ArrowRight">›</button>
   </div></div>
-  <label id="variation-opponent-control" class="history-opponent" for="variation-opponent" hidden>Play vs <select id="variation-opponent" title="Opponent for interactive variations"><option id="variation-opponent-auto" value="auto" selected>Auto · v0.5</option><option value="0.1">v0.1</option><option value="0.2">v0.2</option><option value="0.3">v0.3</option><option value="0.4">v0.4</option><option value="0.5">v0.5</option><option value="0.6">v0.6</option><option value="manual">Manual</option></select></label>
+  <label id="variation-opponent-control" class="history-opponent" for="variation-opponent" hidden>Play vs <select id="variation-opponent" title="Opponent for interactive variations"><option value="0.1">v0.1</option><option value="0.2">v0.2</option><option value="0.3">v0.3</option><option value="0.4">v0.4</option><option value="0.5">v0.5</option><option value="0.6" selected>v0.6</option><option value="manual">Manual</option></select></label>
   <div id="history" class="timeline-track" tabindex="0" role="group" aria-label="Move history"></div>
 </section>
   <section id="review-analysis" class="panel replay-analysis" aria-label="Recorded move and analysis" hidden>

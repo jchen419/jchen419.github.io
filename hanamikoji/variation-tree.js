@@ -50,6 +50,17 @@
       if(parent.recorded&&parent.preferred?.key==="score")path.push(parent.preferred);
       return path;
     }
+    // Only hypothetical nodes can be removed. Repair the surviving parent's
+    // preferred child, and remove every descendant from the identity map.
+    function remove(node){
+      if(!node||node.recorded||nodes.get(node.id)!==node||!node.parent)return null;
+      const parent=node.parent;
+      parent.children=parent.children.filter(child=>child!==node);
+      if(parent.preferred===node)parent.preferred=parent.children[0]??null;
+      function erase(n){for(const child of n.children)erase(child);nodes.delete(n.id);}
+      erase(node);revision++;
+      return parent;
+    }
     function ancestors(node){const out=[];for(let n=node;n;n=n.parent)out.unshift(n);return out;}
     function prefer(node){for(let n=node;n?.parent;n=n.parent)n.parent.preferred=n;}
     function tail(node){const out=[];for(let n=node;n;n=n.preferred)out.push(n);return out;}
@@ -58,7 +69,7 @@
       if(i<0)throw Error("Variation is outside its origin");
       return prefix.slice(i).concat(tail(node).slice(1));
     }
-    return Object.freeze({start,recorded,nodes,append,addLine,ancestors,prefer,tail,path,actor,get revision(){return revision;}});
+    return Object.freeze({start,recorded,nodes,append,addLine,remove,ancestors,prefer,tail,path,actor,get revision(){return revision;}});
   }
   root.HanamikojiVariationTree=Object.freeze({create});
   if(typeof module==="object"&&module.exports)module.exports=root.HanamikojiVariationTree;

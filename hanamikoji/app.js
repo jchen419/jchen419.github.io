@@ -154,7 +154,7 @@
   }
   let replayAt=null,historyStamp=null,replayStamp=null,variation=null,preferredLine=null,treeRevision=0;
   const variationTrees=new Map();
-  let branchSelection=[],branchJob=null,branchError="";
+  let branchSelection=[],branchJob=null,branchError="",branchOpponentDefaultPending=true;
   const openHistoryRounds=new Map();
   let historySelectedRound=null;
   let replayPlaying=false,replayTimer=null,replayMotion=null;
@@ -423,6 +423,9 @@
     const provenance=neuralSummary();
     for(const [id,p] of [["bottom-name",0],["top-name",1]]){
       const n=$(id),label=boardName(p,provenance),seat=p^viewer;
+      const number="P"+playerNumber(seat),badge=$(p===0?"bottom-player-number":"top-player-number");
+      setText(badge,number);
+      setTitle(badge,"Player "+playerNumber(seat));
       setText(n,label);
       setTitle(n,isBot(seat)&&!watching?label+" · "+botVersionTitle(seat,provenance):label);
     }
@@ -726,6 +729,39 @@
     }
     return b;
   }
+  function deleteBranchMove(node){
+    const tree=variationTrees.get(node.round);
+    if(!tree||node.recorded||tree.nodes.get(node.id)!==node||privacyLocked())return;
+    const selected=activeNode(),oldLine=variation;
+    const parent=tree.remove(node);
+    if(!parent)return;
+    treeRevision++;
+    const exists=n=>tree.nodes.get(n.id)===n;
+    const affected=line=>line?.d.round===node.round&&line.nodes.some(n=>!exists(n));
+    stopReplayPlayback(false);
+    if(affected(oldLine)){
+      const removedSelection=!exists(selected),survivor=removedSelection?parent:selected;
+      const nodes=tree.path(oldLine.origin,survivor);
+      if(survivor.recorded&&(removedSelection||nodes.every(n=>n.recorded)))openReplay(survivor.round,survivor.step);
+      else activateLine(oldLine,nodes,nodes.indexOf(survivor));
+    }else{
+      if(affected(preferredLine))preferredLine=null;
+      render();markReplay(false);
+    }
+    focusBoard();
+  }
+  function branchDeleteButton(node){
+    const b=el("button","history-delete-move","×");
+    b.type="button";b.dataset.deleteVariationId=node.id;b.dataset.deleteVariationRound=node.round;
+    b.title="Delete this move and all its descendants";
+    b.setAttribute("aria-label",b.title);
+    b.addEventListener("click",()=>deleteBranchMove(node));
+    return b;
+  }
+  function branchRow(node){
+    const row=el("div","history-variation-row");
+    row.append(branchButton(node),branchDeleteButton(node));return row;
+  }
   function toggleTreeBranch(node){
     node.collapsed=!node.collapsed;treeRevision++;
     const selected=activeNode();
@@ -740,12 +776,12 @@
     hook.type="button";hook.setAttribute("aria-expanded",String(!first.collapsed));hook.title=(first.collapsed?"Expand":"Collapse")+" variation";hook.setAttribute("aria-label",hook.title);
     hook.addEventListener("click",()=>toggleTreeBranch(first));
     const firstButton=branchButton(first);firstButton.dataset.branchHead="true";
-    head.append(hook,firstButton);row.append(head);
+    head.append(hook,firstButton,branchDeleteButton(first));row.append(head);
     const body=el("div","history-branch-body");body.hidden=first.collapsed;
     function descend(parent){
       const [main,...alternatives]=parent.children;
       if(!main)return;
-      body.append(branchButton(main));
+      body.append(branchRow(main));
       for(const n of alternatives)body.append(variationTimeline(n));
       descend(main);
     }
@@ -883,13 +919,19 @@
     return state.phase==="gameOver"&&frame?.canReveal&&branchActor(frame.human)!==null?"Review the recorded position or play a move to explore a variation.":"Read-only historical position.";
   }
   const branchVersions=["0.1","0.2","0.3","0.4","0.5","0.6"];
-  function automaticBranchVersion(){const judge=$("analysis-judge1").value;return branchVersions.includes(judge)?judge:"0.5";}
-  function branchVersion(){const selected=$("variation-opponent").value;return selected==="manual"?null:branchVersions.includes(selected)?selected:automaticBranchVersion();}
+  function defaultBranchVersion(){
+    const opponent=players[1^viewer];return branchVersions.includes(opponent)?opponent:"0.6";
+  }
+  function branchVersion(){
+    const selected=$("variation-opponent").value;
+    return branchOpponentDefaultPending?defaultBranchVersion():selected==="manual"?null:branchVersions.includes(selected)?selected:defaultBranchVersion();
+  }
   function syncBranchOpponent(){
-    const control=$("variation-opponent"),version=branchVersion(),auto=automaticBranchVersion();
-    show("variation-opponent-control",state.phase==="gameOver"&&!privacyLocked());
-    setText($("variation-opponent-auto"),"Auto · v"+auto);
-    setTitle(control,version?"Play variations against v"+version+(control.value==="auto"||!control.value?" (primary judge, or v0.5 if none)":""):"Play both sides manually");
+    const control=$("variation-opponent"),available=state.phase==="gameOver"&&!privacyLocked();
+    show("variation-opponent-control",available);
+    if(available&&branchOpponentDefaultPending){control.value=defaultBranchVersion();branchOpponentDefaultPending=false;}
+    const version=branchVersion();
+    setTitle(control,version?"Play variations against v"+version:"Play both sides manually");
     control.disabled=!!branchJob;
   }
   function branchInputFrame(){
@@ -1106,7 +1148,7 @@
     clearBranchInput();stopReplayPlayback(false);variation=null;preferredLine=null;replayAt=null;render();markReplay(true);schedule();
   }
   function resetHistory(){
-    clearBranchInput();stopReplayPlayback(false);variation=null;preferredLine=null;variationTrees.clear();treeRevision++;replayAt=null;historyStamp=null;replayStamp=null;findingsReport=null;reviewScroll.clear();
+    clearBranchInput();stopReplayPlayback(false);variation=null;preferredLine=null;branchOpponentDefaultPending=true;variationTrees.clear();treeRevision++;replayAt=null;historyStamp=null;replayStamp=null;findingsReport=null;reviewScroll.clear();
     openHistoryRounds.clear();historySelectedRound=null;
     $("history").replaceChildren();$("history").scrollTop=0;$("history").scrollLeft=0;
     $("replay-event").replaceChildren();$("replay-analysis").open=false;analysisPanel.reset();
@@ -2371,7 +2413,7 @@
       return;
     }
     // Preserve native Space activation for candidate and history disclosure buttons.
-    if(key===" "&&(e.target?.dataset?.variationInput==="true"||e.target===$("history-toggle")||e.target?.closest?.(".timeline-round-heading")||e.target?.closest?.(".history-branch-hook")||e.target?.closest?.(".candidate-review,.candidate-export")))return;
+    if(key===" "&&(e.target?.dataset?.variationInput==="true"||e.target===$("history-toggle")||e.target?.closest?.(".timeline-round-heading")||e.target?.closest?.(".history-branch-hook")||e.target?.closest?.(".history-delete-move")||e.target?.closest?.(".candidate-review,.candidate-export")))return;
     if(key===" "&&(replayAt&&!privacyLocked()||spectator()&&!watching&&(state.phase!=="gameOver"||animating))){
       e.preventDefault();const control=$("playback-toggle");if(!control.disabled)control.click();
     }else if(key===" "&&!replayAt&&state.phase==="gameOver"&&($("result-panel").contains(e.target)||spectator()&&$("playback-toggle").contains(e.target))){
@@ -2404,8 +2446,7 @@
   // The history list uses native vertical scrolling, independently of
   // the board and without changing the selected position.
   $("history-toggle").addEventListener("click",()=>setHistoryOpen($("timeline").hidden));
-  $("variation-opponent").addEventListener("change",()=>{if(replayAt&&!replayMotion&&!privacyLocked())renderReplay();else syncBranchOpponent();});
-  $("analysis-judge1").addEventListener("change",()=>{if(replayAt&&!replayMotion&&!privacyLocked())renderReplay();else syncBranchOpponent();});
+  $("variation-opponent").addEventListener("change",()=>{branchOpponentDefaultPending=false;if(replayAt&&!replayMotion&&!privacyLocked())renderReplay();else syncBranchOpponent();});
   $("analysis-table-wrap").addEventListener("scroll",()=>rememberReviewScroll("analysis-table-wrap"));
   for(const id of ["replay-analysis","analysis-results"])$(id).addEventListener("toggle",()=>{
     restoreReviewScroll("analysis-table-wrap");restoreReviewScroll("analysis-ranking-wrap");

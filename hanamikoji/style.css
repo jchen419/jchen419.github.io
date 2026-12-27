@@ -321,6 +321,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .player-id{min-width:0;max-width:100%}
 .player-name-score{min-width:0;max-width:100%}
 .player-name-score .match-score{flex:none}
+.player-name-score .player-number{flex:none;color:var(--muted);font-size:.7rem;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
 .player-name-score .player-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .top-actions{flex-wrap:wrap;min-width:0}
 .online-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:9px 0}
@@ -859,10 +860,26 @@ html,body{overflow-x:hidden;overflow-y:auto}
  border:0;border-radius:0;background:transparent;padding:0;
 }
 #history .history-branch-head{
- display:grid;grid-template-columns:var(--branch-indent) minmax(max-content,1fr);
+ display:grid;grid-template-columns:var(--branch-indent) minmax(max-content,1fr) 17px;
  align-items:stretch;min-width:max-content;
 }
-#history .history-branch-head>.timeline-item{width:auto;min-width:max-content}
+#history .history-variation-row{
+ display:grid;grid-template-columns:minmax(max-content,1fr) 17px;
+ align-items:stretch;min-width:max-content;
+}
+#history .history-branch-head>.timeline-item,#history .history-variation-row>.timeline-item{width:auto;min-width:max-content}
+#history .history-delete-move{
+ position:sticky;right:0;align-self:stretch;display:grid;place-items:center;
+ min-width:0;width:17px;border:0;padding:0;border-radius:3px;
+ background:#17253b;color:var(--muted);font-size:.95rem;line-height:1;
+ opacity:0;pointer-events:none;z-index:2;
+}
+#history .history-branch-head:hover>.history-delete-move,
+#history .history-branch-head:focus-within>.history-delete-move,
+#history .history-variation-row:hover>.history-delete-move,
+#history .history-variation-row:focus-within>.history-delete-move{opacity:1;pointer-events:auto}
+#history .history-delete-move:hover,#history .history-delete-move:focus-visible{color:#ffb8b0;background:#563d49;outline-offset:-1px}
+@media(hover:none){#history .history-delete-move{opacity:1;pointer-events:auto}}
 #history .history-branch-hook{
  position:relative;display:grid;place-items:center;min-width:0;width:100%;
  padding:0;border:0;border-radius:3px;background:transparent;

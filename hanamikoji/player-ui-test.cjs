@@ -226,6 +226,7 @@ module.exports=(async()=>{
   check($("handover-dialog").open&&cardIds("hand").length===0&&cardIds("secret").length===0&&$("history").children.length===0,"Handover scrubs old private DOM");
   clicks("handover-continue");r=current();
   check($("bottom-name").textContent==="Player 2"&&eq(cardIds("hand"),sorted(r.state.hands[1]))&&cardIds("bot-secret").length===0,"Second player sees only own hand");
+  check($("bottom-player-number").textContent==="P2"&&$("top-player-number").textContent==="P1","Player identifiers follow the viewer during handoff");
   auditActions(r.state,1);
   selectFrame(1,0);
   const past=r.replay.get(1,0,1).human;
@@ -726,6 +727,7 @@ module.exports=(async()=>{
   window.matchMedia=()=>({matches:false});
   const importedWin=JSON.parse(JSON.stringify(wins[0]));E.choose(importedWin,0,0);
   paste(I.exportGame(["local","0.1"],importedWin,[],[],17));check(!fireworks()&&timers.size===0,"Completed imports never celebrate");
+  check($("variation-opponent").value==="0.1","Variation opponent defaults to the recorded bot");
   clicks("replay-live");
   // Integrated timeline: every stored frame uses the shared board.
   const review=I.restore("2.9rdOXawUKttBMfJ3e1wQsAoBAgiGhgmEaOUymr5VMzgARxRR4AQgwgCpQg");
@@ -1118,9 +1120,25 @@ module.exports=(async()=>{
   press("ArrowLeft");playOnBoard(afterManual,manualChild1);
   check(branch().length===countBeforeManual+3&&selectedHistory().dataset.variationId===child1Id,"Playing an explored move reuses the same node");
   check(storage.get(S.key)===savedBeforeExport&&JSON.stringify(current().state)===recorded,"Manual alternatives leave the original match and autosave untouched");
+  const deleteMove=id=>$("history").querySelectorAll(".history-delete-move").find(b=>b.dataset.deleteVariationId===id);
+  const siblingId=branch().find(b=>b.dataset.variationId!==child1Id&&b.dataset.variationId!==manualId&&!line().includes(b)&&b.title.includes("Variation")&&Number(b.dataset.variationId)>Number(manualId))?.dataset.variationId;
+  check($("history").querySelectorAll(".history-delete-move").length===branch().length,"Each hypothetical move has an independent delete control");
+  check(!historyButton(1,8).querySelector(".history-delete-move"),"Recorded moves cannot be deleted");
+  const selectedBeforeDelete=selectedHistory().dataset.variationId;
+  check(siblingId!==undefined,"A nested sibling exists");
+  deleteMove(siblingId).fire("click");
+  check(!branch().some(b=>b.dataset.variationId===siblingId)&&selectedHistory().dataset.variationId===selectedBeforeDelete,"Deleting a sibling leaves the active variation intact");
+  // Preserve the manual branch for the later explicit replay tests, but
+  // exercise removal of its active continuation from the preferred line.
+  deleteMove(child1Id).fire("click");
+  check(selectedHistory().dataset.variationId===manualId&&!branch().some(b=>b.dataset.variationId===child1Id),"Deleting an active move returns to its parent");
+  press("ArrowRight");check(selectedHistory().dataset.variationId===manualId,"Forward navigation cannot revisit a deleted move");
+  playOnBoard(afterManual,manualChild1);check(selectedHistory().dataset.variationId!==child1Id,"Replaying a deleted move creates a new node");
+  const replacementChild=selectedHistory().dataset.variationId;
+  check(storage.get(S.key)===savedBeforeExport,"Subtree deletion leaves the original save unchanged");
   // A selected judge replies only to newly committed moves and sees just
   // its own observation. Reviewing stored replies never invokes the bot.
-  selectFrame(1,7);$("analysis-judge1").value="0.1";$("variation-opponent").value="auto";
+  selectFrame(1,7);$("analysis-judge1").value="none";$("variation-opponent").value="0.1";
   const judgeMove=analysisAPI.legal(E.view(manualStart,0)).find(m=>m.action===1&&E.suitOf(m.cards[0])===4);
   const beforeJudge=observed.length,beforeJudgeBranches=branch().length;
   playOnBoard(manualStart,judgeMove);
@@ -1129,13 +1147,13 @@ module.exports=(async()=>{
   check(observed.slice(beforeJudge).every(v=>v.player===1&&v.revealedSecrets===null&&v.revealedDiscards===null&&v.revealedDeal===null&&v.revealedUnused===null),"Branch judge receives only its own observation");
   const afterJudge=observed.length;press("ArrowLeft");press("ArrowRight");check(observed.length===afterJudge,"Navigating an explored branch never regenerates a judge reply");
   check(storage.get(S.key)===savedBeforeExport&&JSON.stringify(current().state)===recorded,"Judge variations do not mutate the authoritative match");
-  // A previously explored leaf must receive a reply on explicit replay,
-  // even if Analysis has no judge. Auto defaults to v0.5 in that case.
-  $("analysis-judge1").value="none";$("variation-opponent").value="auto";selectFrame(1,7);
+  // A previously explored leaf can receive a reply on explicit replay,
+  // independently of the analysis judge.
+  $("analysis-judge1").value="none";$("variation-opponent").value="0.5";selectFrame(1,7);
   const autoBefore=observed.length,autoBranches=branch().length;
   playOnBoard(manualStart,manualMove);
   for(let i=0;i<30;i++)await Promise.resolve();
-  check($("variation-opponent-auto").textContent==="Auto · v0.5","Auto exposes the effective default bot");
+  check($("variation-opponent").value==="0.5","Explicit variation opponent is independent of Analysis");
   check(selectedHistory().dataset.variationId!==manualId,"Explicit replay follows an existing opponent reply or generates a missing one");
   check(branch().length>=autoBranches&&storage.get(S.key)===savedBeforeExport,"Explicit replay preserves earlier branches and original match");
   // New leaf, HTTP worker: simulate startup failure and require a response
@@ -1143,13 +1161,19 @@ module.exports=(async()=>{
   selectFrame(1,7);const extraMove=analysisAPI.legal(E.view(manualStart,0)).find(m=>m.action===4&&analysisAPI.key(E.view(manualStart,0),m)!==analysisAPI.key(E.view(manualStart,0),{action:4,cards:source.state.events[7].groups.flat()}));
   const oldProtocol=location.protocol,workerCount=workers.length,workerBefore=observed.length,branchCount=branch().length;
   location.protocol="https:";playOnBoard(manualStart,extraMove);
-  check(workers.length===workerCount+1&&workers.at(-1).msg.version==="0.5"&&$("status").textContent.includes("v0.5 thinking"),"Auto with no judge dispatches v0.5 to the worker");
+  check(workers.length===workerCount+1&&workers.at(-1).msg.version==="0.5"&&$("status").textContent.includes("v0.5 thinking"),"Explicit v0.5 dispatches to the worker even with no judge");
   workers.at(-1).onerror();
   for(let i=0;i<40;i++)await Promise.resolve();
   check(observed.length>workerBefore&&branch().length>branchCount+1&&workers.at(-1).terminated,"A failed worker still produces a same-version bot reply");
   check(storage.get(S.key)===savedBeforeExport&&!$("status").textContent.includes("thinking"),"Worker fallback settles without changing the original match");
   location.protocol=oldProtocol;
-  $("variation-opponent").value="auto";$("analysis-judge1").value="none";selectFrame(1,8);
+  // Delete the manual root while a descendant is selected.
+  selectFrame(1,7);$("variation-opponent").value="manual";playOnBoard(manualStart,manualMove);
+  press("ArrowRight");check(selectedHistory().dataset.variationId===replacementChild,"The retained manual continuation is reachable");
+  deleteMove(manualId).fire("click");
+  check(positionIs(1,7)&&!branch().some(b=>[manualId,replacementChild].includes(b.dataset.variationId)),"Deleting a root removes its entire selected subtree and returns to the original parent");
+  check(storage.get(S.key)===savedBeforeExport,"Deleting the subtree does not mutate the game");
+  $("variation-opponent").value="0.6";$("analysis-judge1").value="none";selectFrame(1,8);
   // Add a rich neural judge with values in a different order from minimax.
   // Return the recorded legal set in reverse enumeration order, with both tied and distinct scores.
   const neuralScore=(i,n)=>1-Math.floor(i/2)/Math.max(1,Math.floor((n-1)/2));
@@ -1207,6 +1231,7 @@ module.exports=(async()=>{
   check(exportLine(winningRow)===branchCode,"Review/export follows the original candidate after sorting");
   globalThis.HanamikojiNeural=actualNeural;
   paste(branchCode);check(eq(current().state.events,exported.state.events)&&current().state.winner===exported.state.winner,"Exported continuation can be imported through the normal UI");
+  check($("variation-opponent").value==="0.6","Human versus human games default to v0.6");
   const winsShown=()=>["human-match-score","bot-match-score"].map(id=>Number($(id).textContent.slice(1,-1)));
   const completedFixture=current(),initialStarter=completedFixture.state.starter^((completedFixture.state.round-1)%2),nextStarter=1-initialStarter;
   const seriesCode=I.exportGame(["0.1","0.2"],completedFixture.state,completedFixture.archive,[],0,null,[],[2,4]);
