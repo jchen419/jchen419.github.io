@@ -474,12 +474,12 @@ module.exports=(async()=>{
   press("a");
   const liveTraceStart=motionTrace.length,beforeTrade=current().state;check(!press("n").defaultPrevented&&timers.size===0,"N does not step during a game");clicks("playback-step");check(timers.size===1,"Step button schedules one step");await tick();
   const afterTrade=current().state,newCard=afterTrade.draws[1].at(-1),tradeCaption=$("status").textContent;
-  check(tradeCaption.endsWith(" · Trade-off"),"Live status describes the animated move");
+  check(tradeCaption.endsWith(" · Trade-off")&&positionIs(afterTrade.round,afterTrade.events.length),"Live History and status describe the move at animation start");
   check(document.body.children.length>0&&$("playback-step").disabled,"Animated step holds playback through flight");
   check(cardIds("discards").length===0&&eq(cardIds("spectator-hand"),sorted(beforeTrade.hands[1]))&&Number($("deck").textContent)===beforeTrade.deck.length+1,"Trade-off and draw remain hidden during outgoing flight");
   await tick();check(eq(cardIds("discards"),sorted(afterTrade.discard[0]))&&!cardIds("spectator-hand").includes(newCard)&&Number($("deck").textContent)===beforeTrade.deck.length+1,"Discard lands before next draw is revealed");
   check($("spectator-hand").querySelectorAll(".arrival-slot").length===1&&document.body.children.length===0,"Empty draw slot appears before flight");
-  check($("status").textContent===tradeCaption,"Live status remains unchanged at the draw stage");
+  check($("status").textContent===tradeCaption&&positionIs(afterTrade.round,afterTrade.events.length),"Live status and History remain unchanged at the draw stage");
   checkArrival("spectator-hand",afterTrade.hands[1],newCard);
   await tick();check($("spectator-hand").querySelectorAll(".arrival-slot").length===1&&document.body.children.length===1&&!cardIds("spectator-hand").includes(newCard),"Dashed draw destination persists during flight");
   await tick();check(eq(cardIds("spectator-hand"),sorted(afterTrade.hands[1]))&&Number($("deck").textContent)===afterTrade.deck.length+1&&$("spectator-hand").querySelectorAll(".arrival-slot").length===0,"Draw only appears on landing");
@@ -495,7 +495,7 @@ module.exports=(async()=>{
   check($("choice-panel").children[2].children.every(b=>!b.getAttribute("aria-label").includes(" · ")),"Arriving offer does not announce card identities early");
   await tick();check(eq(offerIds(),sorted(pendingOffer.pending.groups.flat()))&&$("choice-panel").querySelectorAll(".arrival-slot").length===0,"Filled offer has no arrival outlines");await remaining();
   await oneStep();const chosen=current().state,choiceCaption=$("status").textContent;
-  check(choiceCaption.endsWith(" chose"),"Live choice has a single move caption");
+  check(choiceCaption.endsWith(" chose")&&positionIs(chosen.round,chosen.events.length),"Live choice selects History before allocation");
   check(offerIds().length===0&&eq(tableCounts(),pendingOffer.table.map(E.counts)),"Choice flies from empty offer slots before table counters change");
   check($("choice-panel").querySelectorAll(".arrival-slot").length===0&&$("choice-panel").querySelectorAll(".departure-slot").length===pendingOffer.pending.groups.flat().length,"Allocation retains invisible departure slots without arrival outlines");
   await tick();check(eq(tableCounts(),chosen.table.map(E.counts)),"Choice allocation appears at landing");
@@ -506,7 +506,7 @@ module.exports=(async()=>{
   while(timers.size&&guard++<100){
     const prior=current().state;await tick();const after=current().state;
     if(!scoring&&["roundEnd","gameOver"].includes(after.phase)){
-      scoring=true;previousOwners=prior.owners.slice();check($("result-panel").hidden,"Round result not shown at start of scoring flight");
+      scoring=true;previousOwners=prior.owners.slice();check($("result-panel").hidden&&positionIs(after.round,after.events.length-1)&&!historyButton(after.round,after.events.length)&&$("review-analysis").hidden,"Live scoring shows only the final move in History until reveal settles");
       check(eq(tableCounts(),prior.table.map(E.counts))||eq(tableCounts(),after.table.map(E.counts)),"Secret counters withheld before reveal");
     }
     if(markerOrder.length>checkedAwards){
@@ -798,13 +798,13 @@ module.exports=(async()=>{
   const priorCaption=$("status").textContent;
   clicks("playback-step");check(timers.size===1&&document.body.children.length>0&&offerIds().length===0,"Animated replay offer flies before cards appear");
   const offerCaption=$("status").textContent;
-  check(offerCaption!==priorCaption&&/ · (Gift|Competition)$/.test(offerCaption),"Replay identifies the incoming offer at the start of its flight");
+  check(offerCaption!==priorCaption&&/ · (Gift|Competition)$/.test(offerCaption)&&positionIs(offerAt.round,offerAt.step),"Replay identifies and highlights the incoming offer at the start of its flight");
   check($("playback-step").disabled,"Replay Step disabled during flight");
   press("ArrowRight");check(positionIs(offerAt.round,offerAt.step)&&timers.size===0&&document.body.children.length===0&&offerIds().length>0,"Right skips animation and settles next snapshot");
   check($("status").textContent===offerCaption,"Offer caption unchanged when settling");
   clicks("playback-step");check(timers.size===1&&document.body.children.length>0,"Animated replay response flies to table");
   const responseCaption=$("status").textContent;
-  check(responseCaption.includes("Response")&&responseCaption.endsWith(" chose")&&responseCaption!==offerCaption,"Replay identifies the response before allocating cards");
+  check(responseCaption.includes("Response")&&responseCaption.endsWith(" chose")&&responseCaption!==offerCaption&&positionIs(offerAt.round,offerAt.step+1),"Replay identifies and highlights the response before allocating cards");
   let responseGuard=0;
   while(timers.size&&responseGuard++<30){await tick();check($("status").textContent===responseCaption,"Replay response caption stays stable through allocation, draw and settling");}
   check(timers.size===0&&positionIs(offerAt.round,offerAt.step+1)&&document.body.children.length===0,"Replay response settles without changing match");
@@ -1097,14 +1097,16 @@ module.exports=(async()=>{
   check(!$("spectator-controls").hidden&&$("playback-toggle").getAttribute("aria-label")==="Play replay","Continuation exposes playback controls");
   const branchWasAnimated=$("animation-toggle").getAttribute("aria-pressed")==="true";
   if(!branchWasAnimated)press("a");
-  clicks("playback-step");check(timers.size===1&&document.body.children.length>0,"Continuation Step animates");
+  clicks("playback-step");check(timers.size===1&&document.body.children.length>0&&selectedHistory()===line()[1],"Continuation Step highlights the incoming move during animation");
   await remainingReplay();check(selectedHistory()===line()[1]&&$("status").textContent.includes("Competition"),"Continuation Step advances one decision");
   clicks("playback-toggle");
   for(let i=2;i<=5;i++){
     check(timers.size===1,"Continuation schedules one replay tick");await tick();
     const label=globalThis.HanamikojiReplay.turnInfo(exported.state.events,i===5?exported.state.events.length:7+i).label;
-    check($("status").textContent.startsWith(label+" · "),"Continuation caption updates at animation start");
-    for(let j=0;j<20&&line()[i].getAttribute("aria-current")!=="step";j++){check(timers.size===1,"Continuation animates one stage at a time");await tick();}
+    check($("status").textContent.startsWith(label+" · ")&&selectedHistory()===line()[i],"Continuation caption and highlight update at animation start");
+    // The highlight is no longer a settlement signal. The independent
+    // autoplay timer has an 80ms delay, distinct from every flight stage.
+    for(let j=0;j<20&&timers.size&&[...timers.values()][0].delay!==80;j++)await tick();
     check(line()[i].getAttribute("aria-current")==="step"&&$("status").textContent.startsWith(label+" · "),"Continuation autoplay advances one decision");
   }
   if(!branchWasAnimated)press("a");
@@ -1316,9 +1318,10 @@ module.exports=(async()=>{
   if(!multiWasAnimated)press("a");
   const animationStart=motionTrace.length,firstAlternative=branchPlan.moves[0];
   playOnBoard(firstAlternative.before,firstAlternative.move);
-  check(timers.size>0&&document.body.children.length>0&&motionTrace.length>animationStart&&$("variation-opponent").disabled&&positionIs(1,0),"Interactive move uses shared animation, with input locked until settlement");
+  check(timers.size>0&&document.body.children.length>0&&motionTrace.length>animationStart&&$("variation-opponent").disabled&&Number(selectedHistory()?.dataset.variationRound)===1&&!positionIs(1,0),"Interactive move appears and is selected in History during animation, with input locked");
+  const incomingId=selectedHistory().dataset.variationId;
   selectFrame(1,0);
-  check(timers.size===0&&document.body.children.length===0&&positionIs(1,0)&&!$("variation-opponent").disabled,"Navigating away cancels interactive animation safely");
+  check(timers.size===0&&document.body.children.length===0&&positionIs(1,0)&&!$("variation-opponent").disabled&&branch().some(b=>b.dataset.variationId===incomingId),"Navigating away cancels interactive animation safely but retains the explored move");
   playOnBoard(firstAlternative.before,firstAlternative.move);
   await remainingReplay();
   check(Number(selectedHistory().dataset.variationRound)===1&&$("game-mode").textContent==="Variation"&&document.body.children.length===0,"Interactive animation settles at its own tree node");

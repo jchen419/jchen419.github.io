@@ -765,6 +765,9 @@
   const inVariation=()=>variation?.index!=null;
   const activeNode=()=>inVariation()?variation.nodes[variation.index]:null;
   const visiblePosition=()=>activeNode()??replayAt??latestPosition();
+  // Motion owns a presentation-only History target. Keep replayAt and
+  // variation.index at the settled position until the flight completes.
+  const historyMotionTarget=()=>branchJob?.motion?.historyTarget??replayMotion?.historyTarget??liveMotion?.historyTarget??null;
   let findingsReport=null;
   function paintFindings(report){
     findingsReport=report;
@@ -874,7 +877,7 @@
   }
   function toggleTreeBranch(node){
     node.collapsed=!node.collapsed;treeRevision++;
-    const selected=activeNode();
+    const selected=historyMotionTarget()?.node??activeNode();
     if(node.collapsed&&selected&&selected!==node&&variationTrees.get(node.treeRound).ancestors(selected).includes(node))selectTreeNode(node);
     else{renderHistory(ownView());markReplay(false);}
     persistReview();focusBoard();
@@ -903,14 +906,16 @@
     if(privacyLocked()){historyStamp=null;list.replaceChildren();show("review-analysis",false);$("replay-prev").disabled=$("replay-next").disabled=true;return;}
     // Analysis is a post-match tool. Keep it available when reviewing any
     // position of a finished match, but out of the layout during play.
-    show("review-analysis",state.phase==="gameOver");
-    const stamp=[...reviewStamp(),treeRevision];
+    show("review-analysis",state.phase==="gameOver"&&!animating);
+    // During a live scoring transition the current round is presented
+    // through its final decision, without the not-yet-revealed score.
+    const stamp=[...reviewStamp(),treeRevision,v.events.length,v.phase];
     if(sameStamp(historyStamp,stamp)){markReplay(false);return;}
     historyStamp=stamp;
     const rounds=[...archive.map(r=>orient(replay.get(r.round,r.events.length,viewer).human,viewer)),v];
     const focused=list.contains(document.activeElement)?document.activeElement.closest?.("button[data-step]"):null;
     const focusAt=focused?{round:Number(focused.dataset.round),step:Number(focused.dataset.step)}:null;
-    const oldTop=list.scrollTop||0,oldLeft=list.scrollLeft||0,selectedRound=visiblePosition()?.round;
+    const oldTop=list.scrollTop||0,oldLeft=list.scrollLeft||0,selectedRound=historyMotionTarget()?.at.round??visiblePosition()?.round;
     const recorded=el("div","timeline-recorded");recorded.append(...rounds.map(r=>{
       const block=el("div","timeline-round");block.dataset.round=r.round;
       const start=historyButton(r,0,"Round "+r.round+" · Start · "+subject(r.starter)+" started");
@@ -961,7 +966,8 @@
     markReplay(!replayAt);
   }
   function markReplay(scroll){
-    const list=$("history"),at=visiblePosition(),node=activeNode(),locs=replay.locations(),i=locs.findIndex(p=>atSame(p,at));
+    const list=$("history"),target=historyMotionTarget(),at=target?.at??visiblePosition(),node=target?target.node:activeNode();
+    const locs=replay.locations(),i=locs.findIndex(p=>atSame(p,visiblePosition()));
     $("replay-prev").disabled=privacyLocked()||i<=0;
     $("replay-next").disabled=privacyLocked()||i<0||i>=locs.length-1;
     if(inVariation()){$("replay-prev").disabled=variation.index===0&&i<=0;$("replay-next").disabled=variation.index===variation.nodes.length-1;}
@@ -1175,7 +1181,8 @@
     return typeof judge.decide==="function"?await judge.decide(v,rng):await (v.phase==="choose"?judge.choose(v,rng):judge.move(v,rng));
   }
   // Use exactly the live/replay choreography, with its own cancellation
-  // token. The previous node remains selected until the transition settles.
+  // token. The displayed History target advances immediately, while the
+  // actual review cursor settles only after the transition.
   function animateBranchStep(job,parent,node){
     if(!shouldAnimate()||parent.round!==node.round)return null;
     const before=nodeFrame(parent),after=nodeFrame(node);
@@ -1189,8 +1196,11 @@
       m=>branchJob===job&&job.motion===m,finish,
       ()=>{if(privacyLocked()||document.hidden){clearBranchInput();render();return false;}return true;});
     job.motion=motion;job.finishMotion=finish;
+    motion.historyTarget={at:node,node};
     try{
+      expandAncestors(node);
       renderPlayback();renderReplayStatus(after,true);
+      renderHistory(ownView());markReplay(true);
       if(animateTransition(before,after,motion))return done;
     }catch{}
     finish();return null;
@@ -1359,8 +1369,10 @@
     walk($("history"));return rows;
   }
   function stepHistoryRows(delta,focusHistory=false){
-    stopReplayPlayback(false);
+    // Retain the visible incoming row as the reference for row-wise
+    // navigation, even when cancelling its animation.
     const rows=historyRows(),i=rows.findIndex(r=>r.node.getAttribute("aria-current")==="step");
+    stopReplayPlayback(false);
     for(let j=i+delta;j>=0&&j<rows.length;j+=delta){
       const {node:b,hidden}=rows[j];if(hidden)continue;
       if(b.dataset.variationId!==undefined){
@@ -1372,6 +1384,8 @@
       }
       return;
     }
+    // At a list boundary, don't leave a cancelled flight's highlight.
+    if(replayAt&&!branchJob?.motion)renderReplay();
   }
   // Historical playback has its own clock. Never schedule a controller
   // decision or modify the live spectator's paused/step state from it.
@@ -1430,8 +1444,12 @@
             finishReplayMotion,
             ()=>{if(privacyLocked()||document.hidden){stopReplayPlayback();return false;}return true;}
           );
+          const node=inVariation()?variation.nodes[variation.index+1]:null;
+          replayMotion.historyTarget={at:node??locs[index+1],node};
+          if(node)expandAncestors(node);
           renderPlayback();
           renderReplayStatus(next,true);
+          renderHistory(ownView());markReplay(true);
           if(animateTransition(before,next,replayMotion))return;
           clearReplayMotion();
         }catch{clearReplayMotion();}
@@ -1930,7 +1948,14 @@
       savePosition();
       try{
         liveMotion=createMotion((frame,stage)=>renderPosition(state,{frame,...stage}),m=>animating&&liveMotion===m,settleAnimation);
-        if(!animateTransition(info,liveFrame(),liveMotion)){finishAnimation();render();}
+        const after=liveFrame(),scored=after.human.events.at(-1)?.kind==="score",at={round:state.round,step:state.events.length-(scored?1:0)};
+        // The final action and scoring share a live animation, unlike
+        // recorded replay. Don't expose hidden suits, scores, or the
+        // Reveal row until the live result settles.
+        const historyFrame=scored?replay.get(at.round,at.step,viewer,spectator()):after;
+        liveMotion.historyTarget={at,node:null};
+        renderHistory(orient(historyFrame.human,viewer));markReplay(true);
+        if(!animateTransition(info,after,liveMotion)){finishAnimation();render();}
       }catch{finishAnimation();render();}
     }else{finishAnimation();render();}
     if(online?.mode==="live"){if(publish)transport?.publish();else transport?.publishSpectators?.();}
