@@ -6,6 +6,9 @@
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden}
 body{color:var(--ink);line-height:1.3;background-color:var(--bg);background-image:url("snow.svg"),radial-gradient(ellipse at 48% 25%,#233650 0%,#15243c 44%,#0b1426 85%);background-size:760px 840px,100% 100%;background-position:center top,0 0;background-repeat:repeat,no-repeat}
 [hidden]{display:none!important}button{font:inherit;cursor:pointer;color:inherit;touch-action:manipulation}button:focus-visible{outline:2px solid #f6ce92;outline-offset:3px}button:disabled{cursor:default}
+/* The board is a tabindex=-1 programmatic keyboard anchor, not a control.
+   Keep native focus indicators on its interactive descendants. */
+#board-panel:focus{outline:none}
 .shell{width:100%;max-width:960px;height:min(100vh,800px);height:min(100dvh,800px);margin:0 auto;padding:8px 12px;display:grid;grid-template-rows:auto auto minmax(0,min(42vh,300px,calc((100vw - 38px)*.204 + 118px))) minmax(0,1fr);gap:6px;min-width:0}
 .topbar,.player-line,.hand-heading,.controls,.statusbar,.dialog-title{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
 .topbar{flex-wrap:wrap;gap:6px;background:#101b2ef2;color:var(--ink);padding:5px 10px;border:1px solid #40536f;border-radius:8px;box-shadow:0 3px 8px #15131d55}
