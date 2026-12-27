@@ -1135,7 +1135,7 @@ module.exports=(async()=>{
   check(continuing.state.phase==="roundEnd"&&continuing.state.winner===null&&continuing.state.events.length===13,"Continuing branch exports the scored nonterminal round");
   check(press("End").defaultPrevented&&line().at(-1).getAttribute("aria-current")==="step"&&$("board-panel").dataset.phase==="roundEnd"&&$("replay-live").textContent==="Original →","End respects a nonterminal continuation endpoint");
   check(storage.get(S.key)===savedBeforeExport,"Exporting multiple alternatives never changes saved game");
-  check($("result-panel").hidden&&$("status").textContent.includes("No further recorded deal"),"A draw beyond the recorded match cannot invent another deal");
+  check($("result-panel").hidden&&!$("status").textContent.includes("No further recorded deal"),"A draw beyond the recorded match stops quietly without inventing another deal");
   // Direct board play: create a new manual branch, then nested alternatives.
   const interactiveWasAnimated=$("animation-toggle").getAttribute("aria-pressed")==="true";
   if(interactiveWasAnimated)press("a");

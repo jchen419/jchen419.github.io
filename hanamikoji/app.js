@@ -1222,7 +1222,7 @@
     const phase=event?.kind==="hidden"||event?.kind==="offer"?subject(event.player)+" · "+E.actions[event.action].name:event?.kind==="choice"?subject(event.player)+" chose":event?.kind==="score"?(moving?"Scoring":v.phase==="gameOver"?subject(v.winner)+(isSelfLabel(v.winner)?" won":" wins"):"Round complete"):starter+(isSelfLabel(v.starter)?" start":" starts");
     const text=index===null?info.label+" · "+phase:index+" / "+(variation.nodes.length-1)+" · "+(index===0?"Before candidate":phase);
     const actor=branchActor(frame.human),version=branchVersion();
-    const extra=moving?"":branchJob?branchJob.phase==="thinking"?" · v"+branchJob.version+" thinking…":branchJob.phase==="forced"?" · Forced action…":"":branchError?" · "+branchError:inVariation()&&variation.manual&&actor!==null?" · P"+playerNumber(actor)+" "+(frame.human.phase==="choose"?"to choose":"to play")+(version?"":" (manual)"):inVariation()&&!activeNode()?.recorded&&frame.human.phase==="roundEnd"&&frame.human.round>=state.round?" · No further recorded deal":"";
+    const extra=moving?"":branchJob?branchJob.phase==="thinking"?" · v"+branchJob.version+" thinking…":branchJob.phase==="forced"?" · Forced action…":"":branchError?" · "+branchError:inVariation()&&variation.manual&&actor!==null?" · P"+playerNumber(actor)+" "+(frame.human.phase==="choose"?"to choose":"to play")+(version?"":" (manual)"):"";
     setText($("status"),text+extra);
   }
   function renderReplay(stage=null){

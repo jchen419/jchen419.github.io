@@ -322,6 +322,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .player-name-score{min-width:0;max-width:100%}
 .player-name-score .match-score{flex:none}
 .player-name-score .player-number{flex:none;color:var(--muted);font-size:.7rem;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.player-name-score .player-number::before{content:"·";margin-inline-end:4px}
 .player-name-score .player-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .top-actions{flex-wrap:wrap;min-width:0}
 .online-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:9px 0}
@@ -495,6 +496,15 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .analysis-proof details{margin-top:4px}
 .analysis-results{border-top:1px solid #465b7799;margin-top:9px;padding-top:8px}
 .analysis-results>summary{font-weight:600}
+/* The full report retains its existing contents and disclosure. Allocate
+   space to it only once it is available, and stack on narrower boards.
+   The position column is its own container for the proof layout. */
+.analysis-columns,.analysis-position,.analysis-columns>.analysis-results{min-width:0}
+.analysis-position{container-type:inline-size}
+@container (min-width:880px){
+ .analysis-columns:has(>#analysis-results:not([hidden])){display:grid;grid-template-columns:minmax(0,44fr) minmax(0,56fr);align-items:start;gap:12px}
+ .analysis-columns>#analysis-results{margin:0;border-top:0;padding-top:0;border-inline-start:1px solid #465b7799;padding-inline-start:12px}
+}
 .analysis-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:5px;margin:8px 0}
 .analysis-stat{min-width:0;padding:5px 7px;border:1px solid #40546e;border-radius:5px;background:#18283b}
 .analysis-stat strong{display:block;font-size:1rem;font-variant-numeric:tabular-nums}
