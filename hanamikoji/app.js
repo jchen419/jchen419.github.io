@@ -152,7 +152,8 @@
       return true;
     }catch{return false;}
   }
-  let replayAt=null,historyStamp=null,replayStamp=null,variation=null;
+  let replayAt=null,historyStamp=null,replayStamp=null,variation=null,preferredLine=null,treeRevision=0;
+  const variationTrees=new Map();
   const openHistoryRounds=new Map();
   let historySelectedRound=null;
   let replayPlaying=false,replayTimer=null,replayMotion=null;
@@ -647,8 +648,9 @@
   }
   const latestPosition=()=>replay.locations().at(-1);
   const atSame=(a,b)=>!!a&&!!b&&a.round===b.round&&a.step===b.step;
-  const visiblePosition=()=>replayAt??latestPosition();
   const inVariation=()=>variation?.index!=null;
+  const activeNode=()=>inVariation()?variation.nodes[variation.index]:null;
+  const visiblePosition=()=>activeNode()??replayAt??latestPosition();
   let findingsReport=null;
   function paintFindings(report){
     findingsReport=report;
@@ -684,27 +686,66 @@
     b.addEventListener("click",()=>setHistoryRoundOpen(block,b.getAttribute("aria-expanded")!=="true"));
     return b;
   }
-  // Keep the checked variation directly below the recorded turn it
-  // replaces; candidate previews retain their compact horizontal notation.
-  function variationTimeline(){
-    const row=el("div","timeline-variation");
-    row.setAttribute("role","group");row.setAttribute("aria-label","Variation");
-    function button(index,label){
-      const b=el("button","timeline-item timeline-variation-step");
-      b.type="button";b.dataset.variationIndex=index;b.title=label;b.setAttribute("aria-label",label);
-      b.addEventListener("click",()=>{selectVariation(index);closeHistoryDrawer();});return b;
+  function treeFor(round){
+    let tree=variationTrees.get(round);if(tree)return tree;
+    const match={players,state,archive,replay,decisionSeed,neuralMoves},record=globalThis.HanamikojiAnalysis.completed(match).records.find(r=>r.round===round);
+    if(!record)return null;
+    tree=globalThis.HanamikojiVariationTree.create(match,record);
+    variationTrees.set(round,tree);return tree;
+  }
+  function nodeFrame(node){
+    if(node.recorded)return replay.get(node.round,node.step,viewer,spectator());
+    const s=node.state;
+    return {human:E.view(s,viewer),bot:E.view(s,1-viewer),canReveal:true,unused:s.removed};
+  }
+  function recordedNode(round,step){return variationTrees.get(round)?.recorded.get(step);}
+  function variantRows(parent){return parent?.children.filter(n=>!n.recorded)??[];}
+  function expandAncestors(node){
+    for(let n=node.parent;n&&!n.recorded;n=n.parent)if(n.collapsed){n.collapsed=false;treeRevision++;}
+  }
+  function branchContext(node){
+    for(let n=node;n&&!n.recorded;n=n.parent)if(n.context)return n.context;
+    return null;
+  }
+  function branchButton(node){
+    const frame=nodeFrame(node),v=orient(frame.human,viewer),step=node.eventStep,e=v.events[step-1],info=Review.turnInfo(v.events,step);
+    const label="Variation · "+info.label+": "+historyEntry(e,v,true,frame.bot,false).textContent;
+    const b=el("button","timeline-item timeline-variation-step");
+    b.type="button";b.dataset.variationId=node.id;b.dataset.variationRound=node.round;b.title=label;b.setAttribute("aria-label",label);
+    b.addEventListener("click",()=>{selectTreeNode(node);closeHistoryDrawer();});
+    const l=node.line,p="P"+playerNumber(l.seat);
+    if(l.action===0){
+      b.classList.add("timeline-response");
+      b.append(moveDisplay.suitGroup(l.display.groups[0],{boxed:true,tooltips:false}),el("span","timeline-choice","→"),el("span","timeline-player",p));
+    }else{
+      const m=moveDisplay.move(l.display,"history-offer-move","",{tooltips:false});m.children[0].hidden=true;
+      b.append(el("span","timeline-number",String(info.turn)),el("span","timeline-player",p),actionGlyph(l.action),m);
     }
-    const start=button(0,"Variation · Before candidate");start.classList.add("timeline-branch-start");start.textContent="↳ Variation";row.append(start);
-    const first=variation.d,frame=replay.get(first.round,first.step+1,viewer,spectator());
-    const turn=Review.turnInfo(frame.human.events,first.step+1).turn;
-    // Each checked continuation reaches scoring. Use its own fully revealed
-    // result, not the recorded deal's allocations or controller provenance.
-    const end=orient(E.view(variation.states.at(-1),viewer),viewer);
-    row.append(...moveDisplay.timelineLine(variation.c.line,turn,playerNumber,(l,i,n)=>{
-      const step=first.step+i+1,e=end.events[step-1],info=Review.turnInfo(end.events,step);
-      const label="Variation · "+info.label+": "+historyEntry(e,end,true,null,false).textContent;
-      return button(i+1,label);
-    }));
+    return b;
+  }
+  function toggleTreeBranch(node){
+    node.collapsed=!node.collapsed;treeRevision++;
+    const selected=activeNode();
+    if(node.collapsed&&selected&&selected!==node&&variationTrees.get(node.round).ancestors(selected).includes(node))selectTreeNode(node);
+    else{renderHistory(ownView());markReplay(false);}
+    focusBoard();
+  }
+  function variationTimeline(first){
+    const row=el("div","timeline-variation");
+    row.setAttribute("role","group");row.setAttribute("aria-label","Variation");row.dataset.branchId=first.id;
+    const head=el("div","history-branch-head"),hook=el("button","history-branch-hook",first.collapsed?"↪":"↳");
+    hook.type="button";hook.setAttribute("aria-expanded",String(!first.collapsed));hook.title=(first.collapsed?"Expand":"Collapse")+" variation";hook.setAttribute("aria-label",hook.title);
+    hook.addEventListener("click",()=>toggleTreeBranch(first));
+    head.append(hook,branchButton(first));row.append(head);
+    const body=el("div","history-branch-body");body.hidden=first.collapsed;
+    function descend(parent){
+      const [main,...alternatives]=parent.children;
+      if(!main)return;
+      body.append(branchButton(main));
+      for(const n of alternatives)body.append(variationTimeline(n));
+      descend(main);
+    }
+    descend(first);row.append(body);
     return row;
   }
   function renderHistory(v){
@@ -713,13 +754,13 @@
     // Analysis is a post-match tool. Keep it available when reviewing any
     // position of a finished match, but out of the layout during play.
     show("review-analysis",state.phase==="gameOver");
-    const stamp=[...reviewStamp(),variation];
+    const stamp=[...reviewStamp(),treeRevision];
     if(sameStamp(historyStamp,stamp)){markReplay(false);return;}
     historyStamp=stamp;
     const rounds=[...archive.map(r=>orient(replay.get(r.round,r.events.length,viewer).human,viewer)),v];
     const focused=list.contains(document.activeElement)?document.activeElement.closest?.("button[data-step]"):null;
     const focusAt=focused?{round:Number(focused.dataset.round),step:Number(focused.dataset.step)}:null;
-    const oldTop=list.scrollTop||0,selectedRound=visiblePosition()?.round;
+    const oldTop=list.scrollTop||0,oldLeft=list.scrollLeft||0,selectedRound=visiblePosition()?.round;
     const recorded=el("div","timeline-recorded");recorded.append(...rounds.map(r=>{
       const block=el("div","timeline-round");block.dataset.round=r.round;
       const start=historyButton(r,0,"Round "+r.round+" · Start · "+subject(r.starter)+" started");
@@ -753,41 +794,39 @@
               b.append(hidden);
             }
           }
-          group.append(b);block.append(group);
+          group.append(b,...variantRows(recordedNode(r.round,i)).map(variationTimeline));block.append(group);
         }else{
           b.classList.add("timeline-response");
           b.append(moveDisplay.suitGroup(e.taken.map(E.suitOf).sort((a,b)=>a-b),{boxed:true,tooltips:false}),el("span","timeline-choice","→"),el("span","timeline-player",p));
-          (group??block).append(b);
+          (group??block).append(b,...variantRows(recordedNode(r.round,i)).map(variationTimeline));
         }
         if(e.kind!=="score"&&players[e.player^viewer]==="0.6"&&Save.actualController("0.6",neuralMoves,r.round,i+1)!=="0.6")b.append(el("span","timeline-fallback","*"));
-      }
-      if(variation?.d.round===r.round){
-        const target=variation.d.step+1,nodes=Array.from(block.children);
-        const anchor=nodes.find(n=>Number(n.dataset.step)===target||
-          Array.from(n.querySelectorAll("[data-step]")).some(b=>Number(b.dataset.step)===target));
-        if(anchor)block.replaceChildren(...nodes.flatMap(n=>n===anchor?[n,variationTimeline()]:[n]));
       }
       setHistoryRoundOpen(block,openHistoryRounds.get(r.round)??r.round===selectedRound);
       return block;
     }));
-    list.replaceChildren(recorded);list.scrollTop=oldTop;
+    list.replaceChildren(recorded);list.scrollTop=oldTop;list.scrollLeft=oldLeft;
     paintFindings(findingsReport);
     if(focusAt)[...list.querySelectorAll("[data-step]")].find(b=>atSame({round:Number(b.dataset.round),step:Number(b.dataset.step)},focusAt))?.focus({preventScroll:true});
     markReplay(!replayAt);
   }
   function markReplay(scroll){
-    const list=$("history"),at=visiblePosition(),locs=replay.locations(),i=locs.findIndex(p=>atSame(p,at));
+    const list=$("history"),at=visiblePosition(),node=activeNode(),locs=replay.locations(),i=locs.findIndex(p=>atSame(p,at));
     $("replay-prev").disabled=privacyLocked()||i<=0;
     $("replay-next").disabled=privacyLocked()||i<0||i>=locs.length-1;
-    if(inVariation()){$("replay-prev").disabled=variation.index===0;$("replay-next").disabled=variation.index===variation.states.length-1;}
+    if(inVariation()){$("replay-prev").disabled=variation.index===0&&i<=0;$("replay-next").disabled=variation.index===variation.nodes.length-1;}
     let active=null;
     for(const b of list.querySelectorAll("[data-step]")){
-      const selected=!inVariation()&&atSame({round:Number(b.dataset.round),step:Number(b.dataset.step)},at);
+      const selected=(!node||node.recorded)&&atSame({round:Number(b.dataset.round),step:Number(b.dataset.step)},at);
+      const lineIndex=inVariation()?variation.nodes.findIndex(n=>n.recorded&&n.round===Number(b.dataset.round)&&n.step===Number(b.dataset.step)):-1;
+      if(lineIndex>=0)b.dataset.lineIndex=lineIndex;else delete b.dataset.lineIndex;
       b.classList.toggle("replay-selected",selected);
       if(selected){active=b;b.setAttribute("aria-current","step");}else b.removeAttribute("aria-current");
     }
     for(const b of list.querySelectorAll(".timeline-variation-step")){
-      const selected=inVariation()&&Number(b.dataset.variationIndex)===variation.index;
+      const matches=n=>!n.recorded&&Number(b.dataset.variationId)===n.id&&Number(b.dataset.variationRound)===n.round;
+      const selected=!!node&&matches(node),lineIndex=inVariation()?variation.nodes.findIndex(matches):-1;
+      if(lineIndex>=0)b.dataset.lineIndex=lineIndex;else delete b.dataset.lineIndex;
       b.classList.toggle("replay-selected",selected);
       if(selected){active=b;b.setAttribute("aria-current","step");}else b.removeAttribute("aria-current");
     }
@@ -799,6 +838,10 @@
       const a=active.getBoundingClientRect(),r=list.getBoundingClientRect();
       if(a.top<r.top)list.scrollTop+=a.top-r.top-4;
       else if(a.bottom>r.bottom)list.scrollTop+=a.bottom-r.bottom+4;
+      const content=Array.from(active.children).filter(n=>!n.hidden&&!n.className?.includes("timeline-action")).map(n=>n.getBoundingClientRect()).filter(x=>x.width>0);
+      const right=content.length?Math.max(...content.map(x=>x.right)):Math.min(a.right,a.left+80);
+      if(a.left<r.left)list.scrollLeft+=a.left-r.left-4;
+      else if(right>r.right)list.scrollLeft+=right-r.right+4;
     }
     return active;
   }
@@ -815,14 +858,14 @@
     analysisPanel.markCandidates();
   }
   function replayFrame(at=replayAt,index=inVariation()?variation.index:null){
-    const branch=index===null?null:variation.states[index];
-    return branch?{human:E.view(branch,viewer),bot:E.view(branch,1-viewer),canReveal:true,unused:branch.removed}:replay.get(at.round,at.step,viewer,spectator());
+    const node=index===null?null:variation.nodes[index];
+    return node?nodeFrame(node):replay.get(at.round,at.step,viewer,spectator());
   }
   function renderReplayStatus(frame,index=inVariation()?variation.index:null,moving=false){
     const v=orient(frame.human,viewer),event=v.events.at(-1),info=Review.turnInfo(v.events),starter=subject(v.starter);
     // Do not announce the round result before its reveal animation settles.
     const phase=event?.kind==="hidden"||event?.kind==="offer"?subject(event.player)+" · "+E.actions[event.action].name:event?.kind==="choice"?subject(event.player)+" chose":event?.kind==="score"?(moving?"Scoring":v.phase==="gameOver"?subject(v.winner)+(isSelfLabel(v.winner)?" won":" wins"):"Round complete"):starter+(isSelfLabel(v.starter)?" start":" starts");
-    setText($("status"),index===null?info.label+" · "+phase:index+" / "+(variation.states.length-1)+" · "+(index===0?"Before candidate":phase));
+    setText($("status"),index===null?info.label+" · "+phase:index+" / "+(variation.nodes.length-1)+" · "+(index===0?"Before candidate":phase));
   }
   function renderReplay(stage=null){
     if(!replayAt||privacyLocked())return;
@@ -845,35 +888,54 @@
     // A handoff or another modal may have opened as a result of the action.
     if(!document.querySelector("dialog[open]"))$("board-panel").focus({preventScroll:true});
   }
+  function activateLine(context,nodes,index=1,focusHistory=false,automatic=false){
+    if(!nodes.length)return;
+    const tree=variationTrees.get(context.d.round);
+    tree.prefer(nodes.at(-1));
+    variation={...context,nodes,index:null};
+    selectVariation(index,focusHistory,automatic);
+  }
   function startVariation(d,c,index=1){
     if(privacyLocked()||state.phase!=="gameOver"||!rootMinimax())return;
-    if(variation?.d!==d||variation?.c!==c){
-      const match={players,state,archive,replay,decisionSeed,neuralMoves},states=rootMinimax().frames(match,d,c);
-      variation={d,c,states,index:null};
-    }
-    selectVariation(index);focusBoard();
+    const tree=treeFor(d.round),origin=tree?.recorded.get(d.step);
+    if(!origin?.state)return;
+    const context={d,c,origin},before=tree.revision,nodes=tree.addLine(origin,c.line,context);
+    if(tree.revision!==before)treeRevision++;
+    activateLine(context,nodes,index);focusBoard();
+  }
+  function selectTreeNode(node,focusHistory=false){
+    if(privacyLocked()||state.phase!=="gameOver")return;
+    if(node.recorded){openReplay(node.round,node.step);return;}
+    if(inVariation()&&variation.nodes.includes(node)){selectVariation(variation.nodes.indexOf(node),focusHistory);return;}
+    const tree=variationTrees.get(node.round),context=branchContext(node);
+    if(!tree||!context)return;
+    const nodes=tree.path(context.origin,node);
+    activateLine(context,nodes,nodes.indexOf(node),focusHistory);
   }
   function selectVariation(index,focusHistory=false,automatic=false){
     if(!variation||privacyLocked()||state.phase!=="gameOver")return;
     if(!automatic)stopReplayPlayback(false);
     clearFireworks();replayAt={round:variation.d.round,step:variation.d.step+1};
-    variation.index=Math.max(0,Math.min(variation.states.length-1,index));
-    if(variation.index===variation.states.length-1)stopReplayPlayback(false);
+    variation.index=Math.max(0,Math.min(variation.nodes.length-1,index));
+    preferredLine=variation;
+    expandAncestors(activeNode());
+    if(variation.index===variation.nodes.length-1)stopReplayPlayback(false);
     render();
     const active=markReplay(true);if(focusHistory)active?.focus({preventScroll:true});
   }
   function hideVariation(){
     if(!variation)return;
-    stopReplayPlayback(false);variation=null;render();markReplay(true);focusBoard();
+    const {round,step}=replayAt;
+    openReplay(round,step);focusBoard();
   }
   function rootMinimax(){return globalThis.HanamikojiMinimax;}
-  function openReplay(round,step,automatic=false){
+  function openReplay(round,step,automatic=false,keepLine=false){
     if(privacyLocked())return;
     const frame=replay.get(round,step,viewer,spectator());
     if(!frame)return;
     // Pause on arrival at a scored round, not on its pre-reveal frame.
     if(!automatic||frame.human.phase==="roundEnd"||frame.human.phase==="gameOver")stopReplayPlayback(false);
-    if(variation)variation.index=null;
+    variation=null;if(!keepLine)preferredLine=null;
     clearFireworks();
     const at={round,step},latest=latestPosition();
     if(atSame(at,latest)){returnToLive();return;}
@@ -881,28 +943,62 @@
     replayAt=at;render();markReplay(true);
   }
   function returnToLive(){
-    stopReplayPlayback(false);if(variation)variation.index=null;replayAt=null;render();markReplay(true);schedule();
+    stopReplayPlayback(false);variation=null;preferredLine=null;replayAt=null;render();markReplay(true);schedule();
   }
   function resetHistory(){
-    stopReplayPlayback(false);variation=null;replayAt=null;historyStamp=null;replayStamp=null;findingsReport=null;reviewScroll.clear();
+    stopReplayPlayback(false);variation=null;preferredLine=null;variationTrees.clear();treeRevision++;replayAt=null;historyStamp=null;replayStamp=null;findingsReport=null;reviewScroll.clear();
     openHistoryRounds.clear();historySelectedRound=null;
-    $("history").replaceChildren();$("history").scrollTop=0;
+    $("history").replaceChildren();$("history").scrollTop=0;$("history").scrollLeft=0;
     $("replay-event").replaceChildren();$("replay-analysis").open=false;analysisPanel.reset();
     show("replay-live",false);show("review-analysis",false);
   }
   function stepReplay(delta,focusHistory=false,automatic=false){
     if(!automatic)stopReplayPlayback(false);
     if(privacyLocked())return;
-    if(inVariation()){selectVariation(variation.index+delta,focusHistory,automatic);return;}
-    const locs=replay.locations(),i=locs.findIndex(p=>atSame(p,visiblePosition()));
-    const at=locs[i+delta];if(at)openReplay(at.round,at.step,automatic);
-    else if(replayAt)renderReplay();
+    if(inVariation()){
+      if(delta<0&&variation.index===0){
+        const locs=replay.locations(),i=locs.findIndex(p=>atSame(p,activeNode())),at=locs[i-1];
+        if(at)openReplay(at.round,at.step,automatic,true);
+      }else{selectVariation(variation.index+delta,focusHistory,automatic);return;}
+    }else{
+      const here=visiblePosition();
+      if(delta>0&&preferredLine&&atSame(here,preferredLine.origin)){
+        const line=preferredLine;activateLine(line,line.nodes,1,focusHistory,automatic);return;
+      }
+      const locs=replay.locations(),i=locs.findIndex(p=>atSame(p,here)),at=locs[i+delta];
+      if(at)openReplay(at.round,at.step,automatic,true);
+      else if(replayAt)renderReplay();
+    }
     if(focusHistory)markReplay(true)?.focus({preventScroll:true});
+  }
+  function historyRows(){
+    const rows=[];
+    function walk(node,hidden=false){
+      hidden=hidden||node.hidden;
+      if(node.dataset?.step!==undefined||node.dataset?.variationId!==undefined)rows.push({node,hidden});
+      for(const child of Array.from(node.children??[]))walk(child,hidden);
+    }
+    walk($("history"));return rows;
+  }
+  function stepHistoryRows(delta,focusHistory=false){
+    stopReplayPlayback(false);
+    const rows=historyRows(),i=rows.findIndex(r=>r.node.getAttribute("aria-current")==="step");
+    for(let j=i+delta;j>=0&&j<rows.length;j+=delta){
+      const {node:b,hidden}=rows[j];if(hidden)continue;
+      if(b.dataset.variationId!==undefined){
+        const node=variationTrees.get(Number(b.dataset.variationRound))?.nodes.get(Number(b.dataset.variationId));
+        if(node)selectTreeNode(node,focusHistory);
+      }else{
+        openReplay(Number(b.dataset.round),Number(b.dataset.step));
+        if(focusHistory)markReplay(true)?.focus({preventScroll:true});
+      }
+      return;
+    }
   }
   // Historical playback has its own clock. Never schedule a controller
   // decision or modify the live spectator's paused/step state from it.
   function replayCanStep(){
-    return !!replayAt&&!privacyLocked()&&(inVariation()?variation.index<variation.states.length-1:!atSame(replayAt,latestPosition()));
+    return !!replayAt&&!privacyLocked()&&(inVariation()?variation.index<variation.nodes.length-1:!atSame(replayAt,latestPosition()));
   }
   function stopReplayPlayback(refresh=true){
     if(replayTimer!==null){clearTimeout(replayTimer);replayTimer=null;}
@@ -945,7 +1041,8 @@
     if(!replayCanStep()||replayMotion)return;
     if(shouldAnimate()){
       const locs=replay.locations(),index=locs.findIndex(p=>atSame(p,replayAt));
-      const next=inVariation()?replayFrame(replayAt,variation.index+1):locs[index+1]&&locs[index+1].round===replayAt.round?replayFrame(locs[index+1],null):null;
+      const enteringBranch=!inVariation()&&preferredLine&&atSame(visiblePosition(),preferredLine.origin);
+      const next=inVariation()?replayFrame(replayAt,variation.index+1):!enteringBranch&&locs[index+1]&&locs[index+1].round===replayAt.round?replayFrame(locs[index+1],null):null;
       if(next){
         try{
           const before=replayFrame();
@@ -2113,7 +2210,7 @@
       return;
     }
     // Preserve native Space activation for candidate and history disclosure buttons.
-    if(key===" "&&(e.target===$("history-toggle")||e.target?.closest?.(".timeline-round-heading")||e.target?.closest?.(".candidate-review,.candidate-export")))return;
+    if(key===" "&&(e.target===$("history-toggle")||e.target?.closest?.(".timeline-round-heading")||e.target?.closest?.(".history-branch-hook")||e.target?.closest?.(".candidate-review,.candidate-export")))return;
     if(key===" "&&(replayAt&&!privacyLocked()||spectator()&&!watching&&(state.phase!=="gameOver"||animating))){
       e.preventDefault();const control=$("playback-toggle");if(!control.disabled)control.click();
     }else if(key===" "&&!replayAt&&state.phase==="gameOver"&&($("result-panel").contains(e.target)||spectator()&&$("playback-toggle").contains(e.target))){
@@ -2170,11 +2267,11 @@
       const at=Review.jump(replay.locations(),visiblePosition(),key==="ArrowLeft"?"PageUp":"NextRound");
       if(at)openReplay(at.round,at.step);
     }else if(backward||forward){
-      e.preventDefault();stepReplay(backward?-1:1,onTimeline);
+      e.preventDefault();if(key==="ArrowUp"||key==="ArrowDown")stepHistoryRows(backward?-1:1,onTimeline);else stepReplay(backward?-1:1,onTimeline);
     }else if(endpoint||page){
       e.preventDefault();
       if(inVariation()){
-        selectVariation(key==="Home"||key==="PageUp"?0:variation.states.length-1,onTimeline);return;
+        selectVariation(key==="Home"||key==="PageUp"?0:variation.nodes.length-1,onTimeline);return;
       }
       const at=Review.jump(replay.locations(),visiblePosition(),key);
       if(at){openReplay(at.round,at.step);if(onTimeline)markReplay(true)?.focus({preventScroll:true});}

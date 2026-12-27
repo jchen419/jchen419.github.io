@@ -802,14 +802,14 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #timeline .timeline-nav{padding:0 9px;min-height:26px;font-size:1.18rem;line-height:1}
 #history.timeline-track{
  flex:1;min-height:0;width:100%;display:block;
- overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;
+ overflow:auto;scrollbar-width:thin;
  scrollbar-gutter:stable;padding:0 2px 0 0;
- overscroll-behavior-y:contain;overflow-anchor:none;
+ overscroll-behavior:contain;overflow-anchor:none;
 }
 #history .timeline-recorded,#history .timeline-round,#history .timeline-turn,#history .timeline-variation{
  display:flex;flex-direction:column;align-items:stretch;width:100%;min-width:0;gap:0;
 }
-#history .timeline-recorded{gap:5px}
+#history .timeline-recorded{gap:5px;width:max-content;min-width:100%}
 #history .timeline-round+.timeline-round{border:0;padding:0}
 #history .timeline-round-heading{
  display:flex;align-items:center;gap:5px;width:100%;min-height:27px;
@@ -821,7 +821,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #history .history-round-outcome{margin-left:auto;color:var(--muted);font-size:.69rem;font-weight:500;white-space:nowrap}
 #history .timeline-item{
  display:flex;justify-content:flex-start;align-items:center;gap:4px;
- width:100%;min-width:0;min-height:29px;padding:4px 5px;
+ width:100%;min-width:max-content;min-height:29px;padding:4px 5px;
  font-size:.77rem;text-align:left;border:0;border-radius:3px;
 }
 #history .timeline-item.replay-selected{box-shadow:inset 2px 0 var(--gold)}
@@ -849,15 +849,22 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #history .timeline-response .timeline-player{order:5;width:auto}
 #history .timeline-response::after,#history .timeline-response .timeline-fallback{order:6}
 #history .timeline-start,#history .timeline-reveal{color:var(--accent);font-size:.76rem;padding-left:11px}
+/* One small indent per branch, with no artificial depth cap. The hook
+   occupies the gutter and toggles the descendants, not the move itself. */
 #history .timeline-variation{
- margin:3px 0 4px 8px;width:calc(100% - 8px);
- border-top:0;border-left:1px dashed #a89064;border-radius:0 4px 4px 0;
- padding-left:3px;background:#24364d88;
+ margin:0 0 0 12px;width:auto;min-width:max-content;
+ border-top:0;border-left:1px solid #8c795b;border-radius:0 3px 3px 0;
+ padding:0;background:transparent;
 }
-#history .timeline-variation .timeline-branch-start{border:0;color:var(--gold);padding-left:5px}
-#history .timeline-variation .timeline-item{padding-inline:3px}
-#history .timeline-variation .timeline-response{padding-left:44px}
-#history .timeline-variation .timeline-item .counter{width:18px}
+#history .history-branch-head{position:relative;display:flex;align-items:stretch;min-width:max-content}
+#history .history-branch-hook{
+ position:absolute;left:-13px;top:0;bottom:0;width:13px;
+ padding:0;border:0;border-radius:3px;background:#17253b;
+ color:var(--gold);font-size:.82rem;line-height:1;font-weight:700;z-index:1;
+}
+#history .history-branch-hook:hover,#history .history-branch-hook:focus-visible{background:#40536f}
+#history .history-branch-body{display:flex;flex-direction:column;align-items:stretch}
+#history .timeline-variation .timeline-item.replay-selected{background:#49516b}
 .shell.grouped.history-drawer #timeline{
  grid-column:auto;grid-row:auto;position:absolute;top:var(--history-top,0px);right:12px;
  width:min(280px,calc(100% - 24px));height:var(--history-height,400px);

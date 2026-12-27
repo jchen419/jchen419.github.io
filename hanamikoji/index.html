@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
-<link rel="stylesheet" href="style.css?v=3.9.4">
+<link rel="stylesheet" href="style.css?v=3.10.0">
 <script defer src="engine.js?v=2.0.0"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -29,13 +29,14 @@
 <script defer src="minimax.js?v=4"></script>
 <script defer src="move-display.js?v=3.5.6"></script>
 <script defer src="analysis-panel.js?v=3.5.12"></script>
-<script defer src="app.js?v=3.9.3"></script>
+<script defer src="variation-tree.js?v=1"></script>
+<script defer src="app.js?v=3.10.0"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v3.9.4">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v3.10.0">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button><button id="online-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="online-dialog">Lobby</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -105,7 +106,7 @@
   <section class="rules-section" aria-labelledby="rules-controls">
     <h3 id="rules-controls">Controls</h3>
     <p class="muted">Select or deselect cards by tapping them, then tap the matching action icon to play. For Competition, the first 2 selected cards form one pair and the last 2 form the other. If your last remaining action in a round is not Competition, it is played automatically using your remaining cards.</p>
-    <p class="muted">H toggles History. Use Up/Down or Left/Right to navigate, or select a position to review it. Page Up/Page Down jump to the start/end of the round, or the previous/next round if already there. Home/End jump to the beginning/end of the current line. In Replay, Variation or while spectating bots, press Space to start/pause autoplay. N starts a rematch after a game, with the other player starting.</p>
+    <p class="muted">H toggles History. Up/Down move between visible history rows; Left/Right follow the current line. Select a position to review it, or use the hook arrow to collapse/expand a variation. Page Up/Page Down jump to the start/end of the round, or the previous/next round if already there. Home/End jump to the beginning/end of the current line. In Replay, Variation or while spectating bots, press Space to start/pause autoplay. N starts a rematch after a game, with the other player starting.</p>
   </section>
 </dialog>
 <section class="statusbar" aria-label="Game status">
@@ -152,8 +153,8 @@
 </dialog>
 <section id="timeline" class="timeline panel" aria-labelledby="history-title" hidden>
   <div class="history-heading"><h2 id="history-title">History</h2><div class="history-nav">
-    <button id="replay-prev" class="secondary timeline-nav" type="button" title="Previous position (Up / Left arrow)" aria-label="Previous position" aria-keyshortcuts="ArrowUp ArrowLeft">‹</button>
-    <button id="replay-next" class="secondary timeline-nav" type="button" title="Next position (Down / Right arrow)" aria-label="Next position" aria-keyshortcuts="ArrowDown ArrowRight">›</button>
+    <button id="replay-prev" class="secondary timeline-nav" type="button" title="Previous position on the current line (Left arrow)" aria-label="Previous position on the current line" aria-keyshortcuts="ArrowLeft">‹</button>
+    <button id="replay-next" class="secondary timeline-nav" type="button" title="Next position on the current line (Right arrow)" aria-label="Next position on the current line" aria-keyshortcuts="ArrowRight">›</button>
   </div></div>
   <div id="history" class="timeline-track" tabindex="0" role="group" aria-label="Move history"></div>
 </section>
