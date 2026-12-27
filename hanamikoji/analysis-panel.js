@@ -38,13 +38,12 @@
       runButton.disabled=!match||!completedCount||!!busy||!!report;
       const showJudges=vs.length>0;
       get("disagree-option").hidden=get("disagree-option").disabled=!showJudges;
-      get("judge-heading").hidden=!showJudges;
       if(!showJudges&&get("filter").value==="disagree")get("filter").value="all";
       primary.disabled=secondary.disabled=!!busy;
       cancelButton.hidden=!busy;
       exportButton.disabled=!report||!!busy;
     }
-    const {suitGroup,move:moveContent,timelineLine}=moveDisplay;
+    const {suitGroup,move:moveContent}=moveDisplay;
     function secretContent(label){
       if(label===null)return el("span","none");
       return suitGroup([root.Hanamikoji.suits.findIndex(s=>s.label===label)]);
@@ -141,33 +140,29 @@
       details.addEventListener("toggle",()=>{
         if(!details.open)return;
         if(body.children.length){onRankingOpen();return;}
-        if(m)body.append(el("p","Select a line to review an optimal variation on the board.","muted small"));
+        if(m&&candidates.some(c=>c.line?.length))body.append(el("p","Select a move to review an optimal variation on the board.","muted small"));
         const modeled=j?.scoreKind==="expected-value";
         if(j)body.append(el("p",j.name+": "+scoreExplanation(j)+(modeled?" Modeled frequencies of winning now, another round, or losing now are separate from the perfect info minimax outcome.":""),
           "muted small"));
         const wrap=el("div",undefined,"analysis-ranking-wrap"),table=el("table",undefined,"analysis-ranking-table"),head=el("thead"),hr=el("tr"),tb=el("tbody");
         wrap.id="analysis-ranking-wrap";wrap.tabIndex=0;wrap.setAttribute("role","region");wrap.setAttribute("aria-label","Move candidates");wrap.addEventListener("scroll",onRankingScroll);
         const finalPoints=c=>c.scores[d.seat].points+"–"+c.scores[1-d.seat].points;
-        const firstTurn=m?root.HanamikojiReplay.turnInfo(match.replay.get(d.round,d.step+1,d.seat,false).human.events,d.step+1).turn:0;
-        const playerNumber=p=>match.playerNumber?.(p)??(report.decisions.find(d=>d.seat===p)?.playerNumber??(p===report.firstStarter?1:2));
+        const hasVariations=!!m&&candidates.some(c=>c.line?.length);
         function stacked(primary,secondary,cls){
           const td=el("td",undefined,cls);
           td.append(el("span",primary,"candidate-number"),el("span",secondary,"candidate-sub"));return td;
         }
-        function lineCell(c){
-          const td=el("td",undefined,"candidate-line-cell");
-          if(!c.line?.length){td.textContent="—";return td;}
-          const scroll=el("div",undefined,"candidate-line-scroll"),line=el("div",undefined,"candidate-line"),
-            review=el("button",undefined,"candidate-review"),save=el("button","Export","analysis-jump candidate-export");
-          review.type=save.type="button";
-          const label=c.display.label+" "+c.display.groups.map(g=>g.map(i=>root.Hanamikoji.suits[i].label).join(" ")).join(" / ");
-          review.setAttribute("aria-label","Review variation: "+label);
-          review.title="Review variation on the board";
-          review.append(...timelineLine(c.line,firstTurn,playerNumber,()=>el("span",undefined,"timeline-item")));
-          review.addEventListener("click",()=>onVariation(d,c,1));
-          save.setAttribute("aria-label","Export variation: "+label);save.setAttribute("aria-haspopup","dialog");save.setAttribute("aria-controls","export-dialog");
+        function candidateLabel(c){
+          return c.display.label+" "+c.display.groups.map(g=>g.map(i=>root.Hanamikoji.suits[i].label).join(" ")).join(" / ");
+        }
+        function exportCell(c){
+          const td=el("td",undefined,"candidate-export-cell");
+          if(!c.line?.length)return td;
+          const save=el("button","Export","analysis-jump candidate-export");
+          save.type="button";save.title="Export variation";
+          save.setAttribute("aria-label","Export variation: "+candidateLabel(c));save.setAttribute("aria-haspopup","dialog");save.setAttribute("aria-controls","export-dialog");
           save.addEventListener("click",()=>onVariationExport(d,c));
-          line.append(review,save);scroll.append(line);td.append(scroll);return td;
+          td.append(save);return td;
         }
         // Sort presentation rows only, using unrounded numeric values and
         // preserving the canonical candidate/continuation association.
@@ -181,9 +176,9 @@
             {id:"value",label:"v0.6 Value",direction:-1,key:(c,r)=>r?[r.score,-r.rank]:null},
             ...(modeled?[{id:"modeled",label:"v0.6 Win / continue / loss",direction:-1,key:(c,r)=>r?.outcome?[r.outcome.win,-r.outcome.loss]:null}]:[])
           ]:[]),
-          ...(m?[{label:"Line",cls:"candidate-line-cell"}]:[])
+          ...(hasVariations?[{label:"",cls:"candidate-export-cell",ariaLabel:"Export variation"}]:[])
         ];
-        if(m)table.classList.add("has-line");
+        if(hasVariations)table.classList.add("has-variations");
         if(modeled)table.classList.add("has-modeled");
         if(j)table.classList.add("has-value");
         const headers=[];
@@ -209,13 +204,21 @@
             b.addEventListener("click",()=>{direction=sortId===col.id?-direction:col.direction;sortId=col.id;sortRows();});
             th.append(b);headers.push([col,th]);
             if(col.id===sortId)th.setAttribute("aria-sort",direction===1?"ascending":"descending");
-          }else th.textContent=col.label;
+          }else{th.textContent=col.label;if(col.ariaLabel)th.setAttribute("aria-label",col.ariaLabel);}
           hr.append(th);
         }
         head.append(hr);table.append(head);
         for(const c of candidates){
           const tr=el("tr"),td=el("td"),r=ranked.get(displayKey(c.display));
-          td.append(moveContent(c.display,"analysis-table-move"));
+          const notation=moveContent(c.display,"analysis-table-move");
+          if(c.line?.length&&m){
+            const review=el("button",undefined,"candidate-review");
+            review.type="button";review.title="Review variation on the board";
+            review.setAttribute("aria-label","Review variation: "+candidateLabel(c));
+            review.append(notation);review.addEventListener("click",()=>onVariation(d,c,1));td.append(review);
+            tr.classList.add("candidate-interactive");
+            tr.addEventListener("click",e=>{if(!e.target?.closest?.("button"))onVariation(d,c,1);});
+          }else td.append(notation);
           if(displayKey(c.display)===played)td.append(el("span","Played","analysis-detail"));
           tr.append(td);
           if(m)tr.append(stacked(finalPoints(c),c.outcome,"candidate-outcome"));
@@ -223,7 +226,7 @@
             tr.append(r?stacked(formatScore(j,r.score),"Rank "+r.rank,"candidate-value"):el("td","—","candidate-value"));
             if(modeled)tr.append(el("td",r?.outcome?outcomeText(r.outcome):"—"));
           }
-          if(m)tr.append(lineCell(c));
+          if(hasVariations)tr.append(exportCell(c));
           rows.push({c,r,tr,index:rows.length});tb.append(tr);
         }
         sortRows();markRows();
@@ -281,31 +284,30 @@
       if(!showJudges&&!proof&&!minimax&&!candidates)grid.append(el("span","No exact check for this move","analysis-detail"));
       box.append(grid);
     }
+    // The report is an index of interesting recorded positions. Keep
+    // the full proof, recommendations and candidate data in the selected
+    // position panel and in the JSON export, not repeated in every row.
     function renderRows(){
       const body=get("rows");body.replaceChildren();rowRefs=[];
       if(!report)return;
-      const filter=get("filter").value,showJudges=report.summary.judges.length>0;
+      const filter=get("filter").value;
       for(const d of report.decisions){
-        if(filter==="disagree"&&!d.judges.some(j=>!j.agrees)||filter==="minimax"&&!minimaxFinding(d))continue;
+        if(d.legalChoices===1)continue;
+        const disagree=d.judges.filter(j=>!j.agrees),mm=minimaxFinding(d),proof=finding(d);
+        if(filter==="disagree"?!disagree.length:filter==="minimax"?!mm:!mm&&!proof&&!disagree.length)continue;
         const frame=match.replay.get(d.round,d.step+1,d.seat,false),info=root.HanamikojiReplay?.turnInfo(frame?.human.events??[],d.step+1);
         const tr=el("tr"),when=el("td"),go=el("button","R"+d.round+" · "+(info?info.turn+(info.kind==="choice"?" ↪":""):d.step+1),"analysis-jump");
         go.type="button";go.title=info?"Replay round "+d.round+" · "+info.label:"Replay this decision";
-        go.addEventListener("click",()=>select?.(d.round,d.step+1));
-        rowRefs.push({d,tr,go});
-        when.append(go);
-        const name=match.seatName?.(d.seat)??(report.players.every(x=>x==="local")||report.players.every(x=>!["local","remote"].includes(x))?"Player "+d.playerNumber:d.seat===0?"You":"Opponent");
-        const version=root.HanamikojiIO.controllerLabel(d.controller,d.actualController);
-        const move=el("td");move.append(el("span",name+(version?" · "+version:""),"analysis-detail"),moveContent(d.playedDisplay,"analysis-table-move"));
-        if(!showJudges&&d.legalChoices===1)move.append(el("span","Forced move","analysis-badge forced"));
-        const proof=el("td"),judges=el("td"),exact=proofContent(d);
-        const mm=minimaxContent(d);if(mm)proof.append(mm);
-        if(exact)proof.append(exact);
-        if(showJudges)judges.append(judgesContent(d));
-        tr.append(when,move);
-        if(showJudges)tr.append(judges);
-        tr.append(proof);body.append(tr);
+        go.addEventListener("click",()=>select?.(d.round,d.step+1));rowRefs.push({d,tr,go});when.append(go);
+        const labels=[];
+        if(mm)labels.push(minimaxLabels[d.minimax.classification]);
+        if(proof)labels.push(proofLabels[d.proof.classification]);
+        if(disagree.length)labels.push(disagree.length>1?"Judge disagreements":"Judge disagreement");
+        const cell=el("td",labels.filter(Boolean).join(" · "));
+        if(disagree.length)cell.title=disagree.map(j=>j.name).join(", ")+" disagreed";
+        tr.append(when,cell);body.append(tr);
       }
-      if(!body.children.length){const tr=el("tr"),td=el("td","No matching decisions.");td.colSpan=showJudges?4:3;tr.append(td);body.append(tr);}
+      if(!body.children.length){const tr=el("tr"),td=el("td","No matching findings.");td.colSpan=2;tr.append(td);body.append(tr);}
       markSelected();
     }
     function markSelected(){

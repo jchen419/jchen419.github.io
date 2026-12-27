@@ -148,22 +148,18 @@ async function main(){
   panel.update(fixture,{round:finalDecision.round,step:finalDecision.step+1},true);
   const finalGrid=$("analysis-selected").children[0];
   check(finalGrid.classList.contains("has-proof")&&finalGrid.children.length===2&&finalGrid.children[0].className==="analysis-judges"&&finalGrid.children[1].className==="analysis-proof","Final decisions show judge results before exact proof");
-  const exactRow=$("analysis-rows").children[report.decisions.indexOf(finalDecision)];
-  const certificate=exactRow.children[3].children[0].children.find(e=>e.tag==="details");
+  const certificate=finalGrid.children[1].children.find(e=>e.tag==="details");
   certificate.open=true;
   check(!certificate.textContent.includes("Opponent's Secret:")&&!certificate.textContent.includes("Outcomes of the played move with this Secret:"),"Certificate omits redundant actual-Secret and played-outcome summaries");
   check(!certificate.textContent.includes("Feasible recorded")&&!certificate.textContent.includes("in witness"),"Certificate avoids internal proof terminology");
+  const findings=report.decisions.filter(d=>d.legalChoices>1&&(d.judges.some(j=>!j.agrees)||d.proof.status==="checked"&&d.proof.classification!=="no-proof-found"));
+  const reportRows=$("analysis-rows").children.slice();
   panel.update(fixture,{round:1,step:1},true);
-  check($("analysis-rows").children.length===24&&$("analysis-rows").children[report.decisions.indexOf(finalDecision)]===exactRow&&certificate.open,"Replay preserves report rows and expanded certificates");
-  // Judge recommendations are only shown when they differ from the played
-  // move. Equal raw scores remain available without a redundant arrow.
+  check(reportRows.length===findings.length&&reportRows.every((row,i)=>row===$("analysis-rows").children[i]&&row.children.length===2),"Replay preserves compact findings rows without repeated details");
   let agreements=0,disagreements=0;
-  for(let i=0;i<report.decisions.length;i++){
-    const d=report.decisions[i],judgeRow=$("analysis-rows").children[i].children[2].children[0].children[0],j=d.judges[0];
-    const row=$("analysis-rows").children[i],actual=row.children[1].children[1];
-    check(eq(renderedGroups(actual),d.playedDisplay.groups),"Report actual move uses suit circles");
-    check(row.children[1].children[0].textContent==="Player "+d.playerNumber+" · "+I.controllerLabel(d.controller,d.actualController),"Report labels match actual player numbers and configured/actual controllers");
-    check(row.children[2].children[0].className==="analysis-judges"&&row.children[3].children.length===(d.proof.status==="checked"?1:0),"Report shows judge column before exact checks, which appear only for checked decisions");
+  for(const d of report.decisions){
+    panel.update(fixture,{round:d.round,step:d.step+1},true);
+    const j=d.judges[0],judgeRow=$("analysis-selected").children[0].children[0].children[0];
     if(d.legalChoices===1){check(judgeRow.textContent==="Forced move"&&judgeRow.className.includes("forced"),"Forced move shown instead of judge agreement");continue;}
     const recommendation=judgeRow.children.find(e=>e.className==="analysis-recommendation");
     const score=judgeRow.children.find(e=>e.className?.includes("analysis-judge-score"));
@@ -171,10 +167,11 @@ async function main(){
     else{disagreements++;check(recommendation&&eq(renderedGroups(recommendation),j.recommendedDisplay.groups),"Disagreement highlights recommended suit circles and preserves pairs");if(score)check(score.textContent.includes("→"),"Disagreement retains both raw scores");}
   }
   check(agreements>0&&disagreements>0,"Both agreement and disagreement formatting exercised");
-  $("analysis-rows").children[1].children[0].children[0].fire("click");
-  check(eq(jumps,[[1,2]]),"Report link navigates to correct post-decision frame");
-  panel.update(fixture,{round:1,step:2},true);
-  check($("analysis-rows").children[1].classList.contains("analysis-current"),"Replay follows selected decision");
+  const chosenFinding=findings[0];
+  reportRows[0].children[0].children[0].fire("click");
+  check(eq(jumps,[[chosenFinding.round,chosenFinding.step+1]]),"Finding link navigates to correct post-decision frame");
+  panel.update(fixture,{round:chosenFinding.round,step:chosenFinding.step+1},true);
+  check(reportRows[0].classList.contains("analysis-current"),"Replay follows selected finding");
   check(!$("analysis-selected").textContent.includes("Played:"),"Selected move caption stays nonredundant");
   check(!$("analysis-settings").open,"Stepping keeps successful settings collapsed");
   $("analysis-settings").open=true;
@@ -182,7 +179,7 @@ async function main(){
   check($("analysis-settings").open,"Stepping respects manually expanded settings");
   $("analysis-settings").open=false;
   $("analysis-filter").value="minimax";$("analysis-filter").fire("change");
-  check($("analysis-rows").textContent.includes("No matching decisions"),"Minimax filter without minimax results");
+  check($("analysis-rows").textContent.includes("No matching findings"),"Minimax filter without minimax results");
   $("analysis-filter").value="all";$("analysis-filter").fire("change");
   panel.hide();
   check($("analysis-results").hidden&&$("analysis-rows").children.length===0&&$("analysis-selected").children.length===0,"Close scrubs panel");
@@ -204,15 +201,17 @@ async function main(){
   $("analysis-judge1").value="none";$("analysis-judge1").fire("change");
   check($("analysis-add-judge").disabled&&$("analysis-judge2-label").hidden,"Proofs only doesn't show another judge");
   const proofsOnly=await panel.run();check(proofsOnly.summary.judges.length===0&&loaded.length===4&&$("analysis-settings-title").textContent==="Judge: None","Proofs-only report runs no judges");
-  check($("analysis-judge-heading").hidden&&$("analysis-disagree-option").hidden&&$("analysis-disagree-option").disabled&&$("analysis-rows").children.every(r=>r.children.length===3),"Proofs-only report omits judge column and disagreement filter");
-  const finalLabels=proofsOnly.decisions.map((d,i)=>({d,i})).filter(x=>x.d.proof.status==="checked"&&x.d.proof.classification==="no-proof-found").map(({d,i})=>({d,label:$("analysis-rows").children[i].children[2].children[0].children[0]}));
+  check($("analysis-disagree-option").hidden&&$("analysis-disagree-option").disabled&&$("analysis-rows").children.every(r=>r.children.length<=2),"Proofs-only report hides disagreement filter");
+  const finalLabels=proofsOnly.decisions.filter(d=>d.proof.status==="checked"&&d.proof.classification==="no-proof-found");
   check(finalLabels.length>0,"Fixture covers no proven mistake");
-  for(const {d,label} of finalLabels){
+  for(const d of finalLabels){
+    panel.update(fixture,{round:d.round,step:d.step+1},true);
+    const label=descendants($("analysis-selected")).find(n=>n.className?.startsWith("analysis-badge")&&["Guaranteed win","No immediate loss possible","No proven mistake"].includes(n.textContent));
     const c=d.proof.candidates.find(c=>c.key===d.proof.playedKey);
     check(label.textContent===(c.guaranteedWin?"Guaranteed win":c.guaranteedSurvival?"No immediate loss possible":"No proven mistake")&&label.title.length>0,"Exact label explains what played move guarantees");
   }
   $("analysis-judge1").value="0.5";$("analysis-judge1").fire("change");
-  check(!$("analysis-judge-heading").hidden&&!$("analysis-disagree-option").hidden&&$("analysis-rows").children.every(r=>r.children.length===4),"Judge report restores columns");
+  check(!$("analysis-disagree-option").hidden&&$("analysis-rows").children.every(r=>r.children.length<=2),"Judge report restores disagreement filter");
   panel.update(partial,{round:1,step:0},false);
   check($("analysis-results").hidden&&$("analysis-run").disabled,"Different match drops prior report");
   // Incomplete second round may still review the already completed first round.
@@ -246,10 +245,9 @@ async function main(){
   review.update({...reversed,seatName:p=>p===1?"Opponent":"You"},{round:1,step:1},true);
   const rr=await review.run();
   check(rr.firstStarter===1&&rr.decisions[0].playerNumber===1&&rr.decisions[0].seat===1,"Reversed starter maps actual player number");
-  check($("analysis-rows").children[0].children[1].children[0].textContent==="Opponent · v0.6","Report uses board's name instead of storage seat");
   check(rr.decisions.every(d=>d.actualController===(d.controller==="0.6"?moves.find(m=>m[1]===d.step+1)[2]:"local")),"Report identifies actual evaluator per move");
   check(rr.neuralProvenance[0].fallback>0&&rr.neuralProvenance[0].neural>0&&rr.neuralProvenance[0].unverified===0&&$("analysis-summary-note").textContent.includes("fallback"),"Mixed games explicitly identified in report");
-  check(base.decisions.filter(d=>d.controller==="0.6").every(d=>d.actualController===null),"Older neural decisions unverified rather than falsely certified");
+  check(base.decisions.filter(d=>d.controller==="0.6").every(d=>d.actualController===(d.legalChoices===1?"forced":null)),"Older neural decisions unverified rather than falsely certified");
   // Neural detailed ranking: same observation-only bridge for browser/CLI.
   const richBot={decide(v){return Glegal(v)[0];},analyze(v){
     check(v.revealedSecrets===null&&v.revealedDiscards===null&&v.revealedDeal===null,"Detailed judge receives no revealed information");
@@ -309,7 +307,7 @@ async function main(){
   check(lists[0].open===true,"Combined candidates are expanded by default");
   lists[0].fire("toggle");
   const merged=descendants(lists[0]).find(n=>n.className==="analysis-ranking-table");
-  check(eq(merged.children[0].children[0].children.map(n=>n.textContent),["Move","Outcome","v0.6 Value","v0.6 Win / continue / loss","Line"]),"Combined exact-final table distinguishes minimax and modeled outcomes");
+  check(eq(merged.children[0].children[0].children.map(n=>n.textContent),["Move","Outcome","v0.6 Value","v0.6 Win / continue / loss"]),"Combined exact-final table distinguishes minimax and modeled outcomes");
   check(merged.children[1].children.every((row,i)=>{
     const c=combinedDecision.minimax.candidates[i],j=combinedDecision.judges[0],r=j.rank.findIndex(x=>eq(x.display,c.display));
     return row.children[1].children[1].textContent==="Continue"&&row.children[2].children[1].textContent==="Rank "+(r+1)&&row.children[2].children[0].textContent===(2*j.rank[r].score-1).toFixed(3)&&row.children[3].textContent==="0% / 100% / 0%"&&row.classList.contains("analysis-current")===(c.key===combinedDecision.minimax.playedKey);
@@ -318,8 +316,8 @@ async function main(){
   lists[0].open=false;lists[0].fire("toggle");
   lists[0].open=true;lists[0].fire("toggle");
   check(descendants(lists[0]).filter(n=>n.className==="analysis-ranking-table").length===1&&rows.children.every((row,i)=>row===original[i]),"Collapsing and reopening retains the same candidate rows");
-  check(heads[1].attrs["aria-sort"]==="descending"&&heads.at(-1).children.length===0,"Minimax defaults to descending outcome; Line is not sortable");
-  check(heads.slice(0,-1).every(h=>h.children[0].title==="Sort by "+h.textContent+". Click again to reverse."),"All sortable headers use uniform tooltips");
+  check(heads[1].attrs["aria-sort"]==="descending"&&heads.every(h=>h.children.length===1),"Minimax defaults to descending outcome; no empty line column");
+  check(heads.every(h=>h.children[0].title==="Sort by "+h.textContent+". Click again to reverse."),"All sortable headers use uniform tooltips");
   check(!$("analysis-summary-note").textContent.includes("JSON exports retain"),"Report omits redundant JSON export sentence");
   const ranks=()=>rows.children.map(row=>Number(row.children[2].children[1].textContent.slice(5)));
   heads[2].children[0].fire("click");
@@ -369,7 +367,7 @@ async function main(){
   check(fullReport.summary.minimaxChecked===fullReport.summary.decisions&&statValue("Perfect info minimax")===undefined,"Complete minimax coverage card omitted without changing report data");
   check(statValue("Minimax mistakes")==="1","Minimax mistakes stay visible with complete coverage");
   check(fullReport.decisions.some(d=>d.minimax.classification==="all-lose"&&d.legalChoices>1)&&fullReport.decisions.some(d=>d.minimax.classification==="optimal"&&d.legalChoices>1),"Full coverage fixture includes both excluded non-forced classifications");
-  check($("analysis-rows").textContent.includes("All moves lose"),"Lost positions remain visible in the unfiltered report");
+  check(!$("analysis-rows").textContent.includes("All moves lose"),"Ordinary optimal and all-lose positions are omitted from the compact findings list");
   $("analysis-filter").value="minimax";$("analysis-filter").fire("change");
   check($("analysis-rows").children.length===1&&$("analysis-rows").textContent.includes("Missed forced win"),"Minimax findings exclude all-lose and ordinary optimal decisions");
   coverage="none";mmPanel.reset();mmPanel.update(fixture,{round:1,step:1},true);

@@ -1005,7 +1005,7 @@ module.exports=(async()=>{
   check(!$("analysis-export").disabled&&closed===1,"Minimax report completes without a judge and closes worker");
   check($("analysis-selected").textContent.includes("Unique winning move"),"Unique winning Competition displayed");
   $("analysis-filter").value="minimax";$("analysis-filter").fire("change");
-  check($("analysis-rows").children.length===1,"Minimax findings filter selects unique win");
+  check($("analysis-rows").children.length===1&&$("analysis-rows").children[0].children.length===2&&$("analysis-rows").textContent.includes("Unique winning move"),"Minimax findings filter selects the compact unique-win entry");
   check($("analysis-selected").textContent.includes("Perfect info minimax"),"New minimax heading");
   const rank=$("analysis-selected").querySelector(".analysis-ranking");check(rank.children[0].textContent==="Candidates (5)"&&rank.open===true,"Minimax candidates expanded by default");rank.fire("toggle");
   const reviewButton=rank.querySelector(".candidate-review"),branch=()=>$("history").querySelectorAll(".timeline-variation-step");
@@ -1015,7 +1015,7 @@ module.exports=(async()=>{
   }
   const line=()=>allHistoryRows().filter(b=>b.dataset.lineIndex!==undefined).sort((a,b)=>Number(a.dataset.lineIndex)-Number(b.dataset.lineIndex));
   const selectedHistory=()=>allHistoryRows().find(b=>b.getAttribute("aria-current")==="step");
-  check(reviewButton&&reviewButton.querySelectorAll(".timeline-item").length===5&&reviewButton.querySelectorAll(".counter").every(n=>!n.title),"Candidate shows full compact line without individual card tooltips");
+  check(reviewButton&&reviewButton.querySelectorAll(".timeline-item").length===0&&reviewButton.querySelectorAll(".counter").length>0,"Candidate shows only the move, not the full line");
   const savedBeforeExport=storage.get(S.key),source=current(),record=A=>globalThis.HanamikojiAnalysis.completed(A).records[0];
   const sourceReport=record(source),expectedPrefix=source.state.events.slice(0,7);
   const exportLine=(row=rank.querySelector(".analysis-ranking-table").children[1].children[0])=>{row.querySelector(".candidate-export").fire("click");check($("export-dialog").open&&$("export-title").textContent==="Export variation"&&!$("export-copy").disabled,"Direct candidate export opens standard copy dialog");const code=$("export-text").value;$("export-dialog").close();return code;};
@@ -1054,12 +1054,12 @@ module.exports=(async()=>{
   check($("status").title==="Potential perfect info continuation; recorded game unchanged."&&$("game-mode").title===$("status").title,"Continuation tooltip uses perfect info terminology");
   check($("replay-live").textContent==="Original →"&&$("replay-live").title==="Return to original move","Original control names actual move");
   check(line().length===6&&line()[1]===historyButton(1,8)&&line()[2]===historyButton(1,9)&&selectedHistory()===line()[1],"Candidate reuses the first two recorded moves rather than duplicating them");
-  check(branch().length===8&&eq(reviewButton.querySelectorAll(".timeline-item").map(b=>b.textContent),line().slice(1).map(b=>b.textContent)),"Both candidate branches persist and share move notation");
+  check(branch().length===8&&eq(reviewButton.querySelectorAll(".history-cards").map(g=>g.children.map(n=>n.style.getPropertyValue("--art-position"))),line()[1].querySelectorAll(".history-cards").map(g=>g.children.map(n=>n.style.getPropertyValue("--art-position")))),"Both candidate branches persist and the compact candidate retains the first move");
   const winningIds=line().slice(3).map(b=>b.dataset.variationId);
   const winningBranchRow=i=>branch().find(b=>b.dataset.variationId===winningIds[i]);
   check(allHistoryRows().indexOf(winningBranchRow(0))===allHistoryRows().indexOf(historyButton(1,10))+1,"Shared-prefix variation is inserted directly after the first differing recorded move");
   const continuationTitles=branch().map(b=>b.title);
-  check(rank.textContent.includes("Select a line to review an optimal variation on the board.")&&reviewButton.title==="Review variation on the board"&&reviewButton.getAttribute("aria-label").startsWith("Review variation: ")&&rank.querySelector(".candidate-export").getAttribute("aria-label").startsWith("Export variation: "),"Candidate instruction and controls use variation terminology");
+  check(rank.textContent.includes("Select a move to review an optimal variation on the board.")&&reviewButton.title==="Review variation on the board"&&reviewButton.getAttribute("aria-label").startsWith("Review variation: ")&&rank.querySelector(".candidate-export").getAttribute("aria-label").startsWith("Export variation: "),"Candidate instruction and controls use variation terminology");
   check(continuationTitles.every(t=>t.startsWith("Variation · "))&&$("history").querySelector(".timeline-variation").getAttribute("aria-label")==="Variation"&&$("history").querySelectorAll(".history-branch-hook").length===2,"Only actual branch starts have hook controls");
   // Exercise both grammatical persons independently of this fixture's seats.
   {
@@ -1246,7 +1246,7 @@ module.exports=(async()=>{
   const combined=merged[0].querySelector(".analysis-ranking-table"),v=current().replay.get(1,7,0,true).human;
   const rr=combinedAnalysis.legal(v).slice().reverse(),position=M.capture(current(),combinedAnalysis.completed(current()).records[0],7);
   const mm=M.decode(position,{status:"checked",rows:variationRows,nodes:0},combinedAnalysis.key(v,rr[0]));
-  check(eq(combined.children[0].children[0].children.map(n=>n.textContent),["Move","Outcome","v0.6 Value","Line"]),"Combined candidate columns");
+  check(eq(combined.children[0].children[0].children.map(n=>n.textContent),["Move","Outcome","v0.6 Value",""]),"Combined candidate columns");
   const defaultOrder=mm.candidates.slice().sort((a,b)=>b.value-a.value||b.scores[0].points-a.scores[0].points||a.scores[1].points-b.scores[1].points);
   check(combined.children[0].children[0].children[1].getAttribute("aria-sort")==="descending","Default outcome sort indicator");
   check(combined.children[1].children.every((row,i)=>{
