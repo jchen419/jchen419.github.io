@@ -2558,7 +2558,7 @@
   document.addEventListener("click",e=>{
     if(!(e.detail>0))return;
     const control=e.target?.closest?.("button,summary");
-    if(control&&!control.closest("dialog"))focusBoard();
+    if(control&&control!==$("analysis-report-help")&&!control.closest("dialog"))focusBoard();
   });
   document.addEventListener("visibilitychange",()=>{if(document.hidden){persistReview();persistAnalysis();stopReplayPlayback();if(branchJob){clearBranchInput();render();}clearFireworks();}else resumeConnections();});
   document.addEventListener("keydown",e=>{
@@ -2579,7 +2579,7 @@
       return;
     }
     // Preserve native Space activation for candidate and history disclosure buttons.
-    if(key===" "&&(e.target?.dataset?.variationInput==="true"||e.target===$("history-toggle")||e.target?.closest?.(".timeline-round-heading")||e.target?.closest?.(".history-branch-hook")||e.target?.closest?.(".history-delete-move")||e.target?.closest?.(".candidate-review,.candidate-export")))return;
+    if(key===" "&&(e.target===$("analysis-report-help")||e.target?.dataset?.variationInput==="true"||e.target===$("history-toggle")||e.target?.closest?.(".timeline-round-heading")||e.target?.closest?.(".history-branch-hook")||e.target?.closest?.(".history-delete-move")||e.target?.closest?.(".candidate-review,.candidate-export")))return;
     if(key===" "&&(replayAt&&!privacyLocked()||spectator()&&!watching&&(state.phase!=="gameOver"||animating))){
       e.preventDefault();const control=$("playback-toggle");if(!control.disabled)control.click();
     }else if(key===" "&&!replayAt&&state.phase==="gameOver"&&($("result-panel").contains(e.target)||spectator()&&$("playback-toggle").contains(e.target))){
@@ -2614,6 +2614,7 @@
   $("history-toggle").addEventListener("click",()=>setHistoryOpen($("timeline").hidden));
   $("variation-opponent").addEventListener("change",()=>{branchOpponentDefaultPending=false;if(replayAt&&!replayMotion&&!privacyLocked())renderReplay();else syncBranchOpponent();persistReview();});
   $("analysis-table-wrap").addEventListener("scroll",()=>rememberReviewScroll("analysis-table-wrap"));
+  $("analysis-report-help").addEventListener("click",e=>{e.preventDefault();$("analysis-report-help").focus({preventScroll:true});});
   for(const id of ["replay-analysis","analysis-results"])$(id).addEventListener("toggle",()=>{
     restoreReviewScroll("analysis-table-wrap");restoreReviewScroll("analysis-ranking-wrap");persistReview();persistAnalysis();
   });

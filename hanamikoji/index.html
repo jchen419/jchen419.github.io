@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
-<link rel="stylesheet" href="style.css?v=3.12.3">
+<link rel="stylesheet" href="style.css?v=3.12.4">
 <script defer src="engine.js?v=2.0.1"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -30,13 +30,13 @@
 <script defer src="move-display.js?v=3.5.6"></script>
 <script defer src="analysis-panel.js?v=3.5.17"></script>
 <script defer src="variation-tree.js?v=4"></script>
-<script defer src="app.js?v=3.12.1"></script>
+<script defer src="app.js?v=3.12.4"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v3.12.3">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v3.12.4">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button><button id="online-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="online-dialog">Lobby</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -105,6 +105,7 @@
   </section>
   <section class="rules-section" aria-labelledby="rules-controls">
     <h3 id="rules-controls">Controls</h3>
+    <p class="muted">Select or deselect cards by tapping them, then tap the matching action icon to play. For Competition, the first 2 selected cards form one pair and the last 2 form the other. If there is only one distinct legal move by suit, the action or response is played automatically.</p>
     <p class="muted">H toggles History. Up/Down move between visible history rows; Left/Right follow the current line. Page Up/Page Down jump to the start/end of the round, or the previous/next round if already there. Home/End jump to the beginning/end of the current line. In Replay, Variation or while spectating bots, press Space to start/pause autoplay. N starts a rematch after a game. A toggles animations; M toggles music.</p>
   </section>
 </dialog>
@@ -177,13 +178,12 @@
     <div id="analysis-selected" aria-label="Selected move analysis"></div>
     </div>
     <details id="analysis-results" class="analysis-results" hidden>
-      <summary>Match report</summary>
+      <summary>Match report <span class="analysis-report-help"><button id="analysis-report-help" class="report-help-button" type="button" aria-label="About outcome certificates and minimax" aria-describedby="analysis-report-help-text">?</button><span id="analysis-report-help-text" class="analysis-report-tip" role="tooltip">Outcome certificate: 1 = win, 0 = another round, −1 = loss, from the perspective of the player making the move. For Gift and Competition, the outcomes follow the displayed order of cards or pairs: each value is the result if the opponent takes that card or pair. Moves requiring no further response have a single outcome. Guarantees are checked against all possible opponent Secrets and responses, not just the actual Secret. Observation-based guarantees are only checked for the final action and its response, if any. No proven mistake means no missed guarantee was established, not that the move was optimal. Perfect info minimax is separate and covers every decision, assuming both players have perfect information.</span></span></summary>
       <div class="analysis-report-content">
       <div id="analysis-stats" class="analysis-stats"></div>
       <p id="analysis-summary-note" class="muted small"></p>
       <div class="analysis-controls"><label for="analysis-filter">Show<select id="analysis-filter"><option value="all">All decisions</option><option id="analysis-disagree-option" value="disagree">Judge disagreements</option><option value="minimax">Minimax findings</option></select></label><button id="analysis-export" class="secondary" type="button" disabled>Export JSON</button></div>
       <div id="analysis-table-wrap" class="analysis-table-wrap" tabindex="0" role="region" aria-label="Analysis of recorded moves"><table class="analysis-table"><thead><tr><th scope="col">Round / move</th><th scope="col">Actual move</th><th id="analysis-judge-heading" scope="col">Judge recommendation</th><th scope="col">Exact analysis</th></tr></thead><tbody id="analysis-rows"></tbody></table></div>
-      <p class="muted small analysis-note">Outcome certificate: 1 = win, 0 = another round, −1 = loss, from the perspective of the player making the move. For Gift and Competition, the outcomes follow the displayed order of cards or pairs: each value is the result if the opponent takes that card or pair. Moves requiring no further response have a single outcome. Guarantees are checked against all possible opponent Secrets and responses, not just the actual Secret. Observation-based guarantees are only checked for the final action and its response, if any. No proven mistake means no missed guarantee was established, not that the move was optimal. Perfect info minimax is separate and covers every decision, assuming both players have perfect information.</p>
       </div>
     </details>
     </div>

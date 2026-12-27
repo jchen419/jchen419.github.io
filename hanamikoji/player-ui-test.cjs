@@ -887,6 +887,11 @@ module.exports=(async()=>{
   selectFrame(offerAt.round,offerAt.step);
   check(rows.every((n,i)=>$("analysis-rows").children[i]===n)&&list.every((n,i)=>$("history").children[i]===n),"Stepping preserves report and timeline DOM");
   check(analysis.open&&$("analysis-results").open,"Disclosures remain open");
+  const help=$("analysis-report-help");help.tag="button";
+  pointerClick(help);
+  check(document.activeElement===help&&$("analysis-results").open,"Report help keeps focus without changing disclosure");
+  check(!press(" ").defaultPrevented,"Report help retains native Space activation");
+  help.fire("click");check($("analysis-results").open,"Report help activation leaves report expanded");
   table.scrollLeft=30;table.fire("scroll");$("analysis-results").open=false;table.scrollLeft=0;$("analysis-results").open=true;$("analysis-results").fire("toggle");
   check(table.scrollLeft===30,"Report table restores scroll");
   check(["ArrowRight","ArrowUp","ArrowDown","PageUp","PageDown","h"].every(key=>!press(key,{target:{closest:()=>true}}).defaultPrevented),"Editing controls keep native arrows, page keys and text entry");
