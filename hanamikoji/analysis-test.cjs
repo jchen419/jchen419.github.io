@@ -140,7 +140,7 @@ async function main(){
   check($("analysis-judge2-label").hidden&&$("analysis-add-judge").textContent==="Add judge","Only one judge shown initially");
   const report=await panel.run();check(report.summary.decisions===24&&loaded.length===1,"Embedded report");
   check($("analysis-stats").children.every(c=>c.children[0].textContent!=="0"),"Zero-valued match report cards omitted");
-  check(!$("analysis-settings").open&&$("analysis-settings-title").textContent==="Judge: v0.5"&&$("analysis-run").hidden&&$("analysis-run").disabled,"Successful analysis collapses settings and hides redundant run");
+  check(!$("analysis-settings").open&&$("analysis-settings-title").textContent==="Judge: v0.5"&&$("analysis-run").hidden&&$("analysis-run").disabled&&$("analysis-results").open,"Successful analysis collapses settings and opens Match report");
   check(!$("analysis-results").hidden&&!$("analysis-export").disabled&&!$("analysis-selected").textContent.includes("Played:")&&$("analysis-selected").children.length===1,"Selected analysis omits repeated played caption");
   const earlyGrid=$("analysis-selected").children[0];
   check(earlyGrid.children.length===1&&!earlyGrid.classList.contains("has-proof")&&earlyGrid.children[0].className==="analysis-judges"&&earlyGrid.textContent.includes(judge.name),"Earlier moves show only judge results at full width");
@@ -177,9 +177,9 @@ async function main(){
   check($("analysis-rows").children[1].classList.contains("analysis-current"),"Replay follows selected decision");
   check(!$("analysis-selected").textContent.includes("Played:"),"Selected move caption stays nonredundant");
   check(!$("analysis-settings").open,"Stepping keeps successful settings collapsed");
-  $("analysis-settings").open=true;
+  $("analysis-settings").open=true;$("analysis-results").open=false;
   panel.update(fixture,{round:1,step:3},true);
-  check($("analysis-settings").open,"Stepping respects manually expanded settings");
+  check($("analysis-settings").open&&!$("analysis-results").open,"Stepping respects manually changed disclosures");
   $("analysis-settings").open=false;
   $("analysis-filter").value="minimax";$("analysis-filter").fire("change");
   check($("analysis-rows").textContent.includes("No matching decisions"),"Minimax filter without minimax results");

@@ -880,7 +880,7 @@ module.exports=(async()=>{
   run.focus();clicks("analysis-run");check(document.activeElement===$("analysis-settings-title"),"Focus moved before disabling Analyze");
   settings.contains=contains;analysis.open=false;
   for(let i=0;i<300&&$("analysis-export").disabled;i++){if(timers.size)await tick();else await Promise.resolve();}
-  check(!$("analysis-export").disabled&&!$("analysis-results").hidden,"Report completes while collapsed");
+  check(!$("analysis-export").disabled&&!$("analysis-results").hidden&&$("analysis-results").open,"Report completes while Analysis is collapsed and opens its Match report");
   analysis.open=true;$("analysis-results").open=true;
   const rows=$("analysis-rows").children.slice(),list=$("history").children.slice();
   check(rows.length>0,"Match report rendered");
