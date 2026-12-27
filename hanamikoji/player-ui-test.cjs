@@ -149,7 +149,7 @@ module.exports=(async()=>{
   check(!storage.has(S.legacyKey)&&eq(current().players,["local","0.1"]),"One-time autosave migration");
   check($("status").title==="","Successful autosave has no redundant status tooltip");
   check($("review-analysis").hidden,"Analysis takes no space during initial play");
-  check(current().state.starter===0&&$("game-mode").textContent==="Bot game","Migrated starter and bot mode preserved");
+  check(current().state.starter===0&&$("game-mode").textContent==="VS bot","Migrated starter and bot mode preserved");
   const portraits=$("board").children.map(c=>c.children[1]),markers=portraits.map(t=>t.children[0]);
   const stablePortraits=()=>check(portraits.every((t,i)=>$("board").children[i].children[1]===t&&t.children[0]===markers[i]),"Portrait and marker DOM stay mounted");
   const initialHand=$("hand").children.slice(),initialUpper=$("spectator-hand").children.slice(),initialPiles=["secret","discards","bot-secret","bot-discards"].map(id=>$(id).children.slice());
@@ -214,7 +214,7 @@ module.exports=(async()=>{
   check($("actions").children[0].title===$("bot-actions").children[0].title,"Both seats show identical latest Secret tooltip");
   paste(I.exportGame(["local","0.1"],openingOffer(4),[],[],17));
   check(!highlighted()&&tutorial.textContent==="Choose one pair","Completed tutorial does not highlight subsequent offers");
-  selectFrame(1,0);check($("status").textContent==="Replay · Start · v0.1 starts","Third-person replay start agrees with subject");clicks("replay-live");
+  selectFrame(1,0);check($("status").textContent==="Start · v0.1 starts"&&$("game-mode").textContent==="Replay"&&document.title==="Hanamikoji · Replay","Third-person replay start and mode agree with subject");clicks("replay-live");check($("game-mode").textContent==="VS bot"&&document.title==="Hanamikoji · VS bot"&&$("game-mode").title==="","Latest restores bot mode and clears replay tooltip");
   start("local","local");check($("game-mode").textContent==="Local 2-player","Local mode is displayed");
   check(eq(current().players,["local","local"])&&$("handover-dialog").open&&cardIds("hand").length===0,"First local hand hidden");
   check($("handover-title").textContent==="Player 1 — play an action"&&$("handover-instructions").textContent==="Player 2: pass the device to Player 1."&&$("handover-continue").textContent.includes("Player 1"),"Handoff identifies recipient, task and privacy instructions");
@@ -231,7 +231,7 @@ module.exports=(async()=>{
   const past=r.replay.get(1,0,1).human;
   check(eq(cardIds("hand"),sorted(past.hand))&&cardIds("spectator-hand").length===0&&cardIds("bot-secret").length===0,"Active replay respects second player's perspective");
   check($("review-analysis").hidden&&$("analysis-run").disabled&&$("analysis-selected").textContent.includes("after scoring"),"Analysis hidden during replay of an unfinished match");
-  check(!$("replay-live").hidden&&$("status").textContent.startsWith("Replay"),"Replay indicated in status bar");
+  check(!$("replay-live").hidden&&$("game-mode").textContent==="Replay","Replay indicated in status bar");
   check(!$("spectator-hand").hidden,"Historical upper area remains visible");
   clicks("replay-live");$("replay-analysis").open=true;play(3);
   check($("handover-dialog").open&&current().state.phase==="choose","Offer requires handover to chooser");
@@ -258,7 +258,7 @@ module.exports=(async()=>{
     const snapshots=current().replay;
     function assertFrame(step){
       const expected=snapshots.get(s.round,step,p).human,latest=step===s.events.length;
-      if(!latest)check($("status").title==="Read-only historical position.","Replay tooltip is concise");
+      if(!latest)check($("status").title==="Read-only historical position."&&$("game-mode").title===$("status").title,"Replay tooltip is concise");
       check(eq(cardIds("hand"),sorted(expected.hand))&&eq(cardIds("secret"),sorted(expected.secret))&&eq(cardIds("discards"),sorted(expected.discard)),"Replay respects viewer's historical cards");
       check(!$("spectator-hand").hidden&&cardIds("spectator-hand").length===0&&$("spectator-hand").children.filter(n=>n.className==="card back").length===expected.handSizes[1-p],"Opponent hand stays face down in both live and review");
       for(const [id,count] of [["bot-secret",expected.secretSizes[1-p]],["bot-discards",expected.discardSizes[1-p]]]){
@@ -387,7 +387,7 @@ module.exports=(async()=>{
   if($("handover-dialog").open)clicks("handover-continue");
   start("0.1","0.2");r=current();
   check(eq(r.players,["0.1","0.2"])&&r.state.starter===0&&timers.size===0,"Spectator starts paused");
-  check($("bottom-name").textContent==="v0.1"&&$("top-name").textContent==="v0.2"&&$("status").textContent.includes("v0.1 to play")&&$("game-mode").textContent==="Spectating (bots)","Bot spectator headings, mode and turn status identify versions");
+  check($("bottom-name").textContent==="v0.1"&&$("top-name").textContent==="v0.2"&&$("status").textContent.includes("v0.1 to play")&&$("game-mode").textContent==="Spectating","Bot spectator headings, mode and turn status identify versions");
   press(" ");check(timers.size===1,"Spectator playback begins");
   document.body.focus();
   check(!press("H").defaultPrevented&&!press("h").defaultPrevented&&document.activeElement===document.body&&timers.size===1&&$("replay-live").hidden,"H does not focus history or pause playback");
@@ -445,7 +445,7 @@ module.exports=(async()=>{
   for(const bad of [0,-1,Infinity,NaN,13,"3"]){let rejected=false;try{window.HanamikojiFireworks.preview(bad);}catch(e){rejected=e instanceof RangeError;}check(rejected,"Invalid preview width rejected");}
   if(restoreAnimationSetting)press("a");
   check($("unused").hidden&&$("unused").children.length===0&&eq(cardIds("spectator-hand"),sorted(r.state.hands[1])),"Active spectator reveals both hands but not the bottom card");
-  check(document.title==="Hanamikoji · v0.1 vs. v0.2"&&!$("spectator-controls").hidden,"Spectator title and controls");
+  check(document.title==="Hanamikoji · Spectating"&&!$("spectator-controls").hidden,"Spectator title and controls");
   await oneStep();check(current().state.events.length===1&&timers.size===0,"Single step commits one action");
   check(cardIds("secret").length===1&&cardIds("bot-secret").length===0,"Spectator sees first secret");
   await oneStep();check(current().state.events.length===2&&timers.size===0&&cardIds("bot-secret").length===1,"Single step includes upper bot");
@@ -689,7 +689,7 @@ module.exports=(async()=>{
   const historicalAwards=markerOrder.length;
   await tick();check($("unused").hidden&&document.body.children.length>0,"Historical scoring flies the secrets before revealing the unused card");
   const scoringCaption=$("status").textContent;
-  check(scoringCaption==="Replay · Reveal · Scoring","Replay announces scoring without the result at the start of the reveal");
+  check(scoringCaption==="Reveal · Scoring","Replay announces scoring without the result at the start of the reveal");
   let scoringGuard=0;
   while(timers.size&&scoringGuard++<30){await tick();if(timers.size)check($("status").textContent===scoringCaption,"Scoring status stays stable until the result");}
   check(JSON.stringify(current().state)===finishedBeforeSpace&&timers.size===0&&$("replay-live").hidden,"Historical playback stops at completed match instead of rematching");
@@ -855,7 +855,7 @@ module.exports=(async()=>{
   start("0.1","0.2");
   check($("replay-live").hidden&&$("review-analysis").hidden&&!analysis.open&&$("analysis-results").hidden&&$("analysis-rows").children.length===0,"New game hides and clears review and report");
   start("local","0.1");play(1);selectFrame(1,0);const oldHand=cardIds("hand");
-  check($("status").textContent==="Replay · Start · You start","First-person replay start agrees with subject");
+  check($("status").textContent==="Start · You start","First-person replay start agrees with subject");
   await tick();await remaining();
   check(current().state.events.length===2&&positionIs(1,0)&&eq(cardIds("hand"),oldHand),"Bot advances without displacing historical board");
   check($("history").querySelectorAll("[data-step]").length===3,"Incoming move updates timeline");
@@ -976,8 +976,8 @@ module.exports=(async()=>{
   reviewButton.fire("click");assertCandidate(candidateRows[0]);
   window.innerHeight+=40;windowEvents.resize();check(portraitWidth()!==originalPortraitWidth,"Resizing the browser still refits an active variation");
   window.innerHeight-=40;windowEvents.resize();check(portraitWidth()===originalPortraitWidth,"The extra timeline row does not consume the refitted portrait budget");
-  check($("status").textContent.includes("Variation · 1 / 5")&&$("board-panel").dataset.phase==="choose"&&!!recordedMode&&$("game-mode").textContent===recordedMode,"Branch shows candidate offer and preserves game mode");
-  check($("status").title==="Potential perfect info continuation; recorded game unchanged.","Continuation tooltip uses perfect info terminology");
+  check($("status").textContent.startsWith("1 / 5 · ")&&$("board-panel").dataset.phase==="choose"&&recordedMode!=="Variation"&&$("game-mode").textContent==="Variation"&&document.title==="Hanamikoji · Variation","Branch shows candidate offer in Variation mode");
+  check($("status").title==="Potential perfect info continuation; recorded game unchanged."&&$("game-mode").title===$("status").title,"Continuation tooltip uses perfect info terminology");
   check($("replay-live").textContent==="Original →"&&$("replay-live").title==="Return to original move","Original control names actual move");
   check(branch().length===6&&branch()[1].getAttribute("aria-current")==="step"&&!historyButton(1,8).getAttribute("aria-current"),"Parallel line selects candidate independently of recorded history");
   check(eq(reviewButton.querySelectorAll(".timeline-item").map(b=>b.textContent),branch().slice(1).map(b=>b.textContent)),"Candidate and board branch use the same timeline notation");
@@ -1002,32 +1002,32 @@ module.exports=(async()=>{
   check(exportLine()===branchCode,"Candidate export is unchanged while reviewing");
   check(press("End").defaultPrevented&&branch().at(-1).getAttribute("aria-current")==="step"&&$("replay-live").textContent==="Original →"&&$("board-panel").dataset.phase==="gameOver","End goes to the final continuation position without returning to the original line");
   check(portraitWidth()===originalPortraitWidth,"A scored variation endpoint preserves portrait width");assertCandidate(candidateRows[0]);
-  check(press("Home").defaultPrevented&&branch()[0].getAttribute("aria-current")==="step"&&$("status").textContent.includes("Variation · 0 / 5"),"Home goes to the continuation root");
+  check(press("Home").defaultPrevented&&branch()[0].getAttribute("aria-current")==="step"&&$("status").textContent.includes("0 / 5"),"Home goes to the continuation root");
   branch()[1].fire("click");
   check(eq(exported.players,["local","local"])&&!exported.online&&exported.neuralMoves.length===0,"Exported branch is an independent local match without bot provenance");
   check(eq(record(exported).initialHands,sourceReport.initialHands)&&eq(record(exported).draws,sourceReport.draws)&&exported.state.removed===source.state.removed,"Export preserves exact deal");
   check(eq(exported.state.events.slice(0,7),expectedPrefix)&&exported.state.phase==="gameOver"&&exported.state.winner===0,"Export from first branch step includes recorded prefix and complete winning line");
   check(storage.get(S.key)===savedBeforeExport,"Export does not modify original autosave");
-  clicks("replay-prev");check($("status").textContent.includes("Variation · 0 / 5")&&$("board-panel").dataset.phase==="act","Previous shows branch root");
+  clicks("replay-prev");check($("status").textContent.includes("0 / 5")&&$("board-panel").dataset.phase==="act","Previous shows branch root");
   check(branch().length===6,"All continuation decisions selectable on the timeline");
   check(!$("spectator-controls").hidden&&$("playback-toggle").getAttribute("aria-label")==="Play replay","Continuation exposes playback controls");
   const branchWasAnimated=$("animation-toggle").getAttribute("aria-pressed")==="true";
   if(!branchWasAnimated)press("a");
   clicks("playback-step");check(timers.size===1&&document.body.children.length>0,"Continuation Step animates");
-  await remainingReplay();check($("status").textContent.includes("Variation · 1 / 5"),"Continuation Step advances one decision");
+  await remainingReplay();check($("status").textContent.includes("1 / 5"),"Continuation Step advances one decision");
   clicks("playback-toggle");
   for(let i=2;i<=5;i++){
     check(timers.size===1,"Continuation schedules one replay tick");await tick();
-    check($("status").textContent.includes("Variation · "+i+" / 5"),"Continuation caption updates at animation start");
+    check($("status").textContent.includes(""+i+" / 5"),"Continuation caption updates at animation start");
     for(let j=0;j<20&&branch()[i].getAttribute("aria-current")!=="step";j++){check(timers.size===1,"Continuation animates one stage at a time");await tick();}
-    check(branch()[i].getAttribute("aria-current")==="step"&&$("status").textContent.includes("Variation · "+i+" / 5"),"Continuation autoplay advances one decision");
+    check(branch()[i].getAttribute("aria-current")==="step"&&$("status").textContent.includes(""+i+" / 5"),"Continuation autoplay advances one decision");
   }
   if(!branchWasAnimated)press("a");
   check(timers.size===0&&$("playback-toggle").disabled&&$("playback-step").disabled,"Continuation playback stops at its end");
   branch().at(-1).fire("click");
-  check($("status").textContent.includes("Variation · 5 / 5")&&$("board-panel").dataset.phase==="gameOver"&&$("replay-next").disabled,"Branch reaches terminal result");
+  check($("status").textContent.includes("5 / 5")&&$("board-panel").dataset.phase==="gameOver"&&$("replay-next").disabled,"Branch reaches terminal result");
   check(JSON.stringify(current().state)===recorded,"Variation cannot change autosaved game");
-  clicks("replay-live");check(positionIs(1,8)&&!$("status").textContent.includes("Variation")&&branch().length===0,"Original restores historical decision and dismisses branch");
+  clicks("replay-live");check(positionIs(1,8)&&$("game-mode").textContent==="Replay"&&document.title==="Hanamikoji · Replay"&&branch().length===0,"Original restores historical decision and dismisses branch");
   check(JSON.stringify(current().state)===recorded,"Exiting variation leaves match unchanged");
   check(boardFocused(),"Original returns keyboard focus to board");
   assertCandidate(playedCandidate);check(portraitWidth()===originalPortraitWidth,"Returning to the original restores the played highlight without resizing portraits");
@@ -1035,8 +1035,8 @@ module.exports=(async()=>{
   selectFrame(1,9);check(positionIs(1,9)&&branch().length===6,"Selecting another recorded move retains parallel variation");
   check(portraitWidth()===originalPortraitWidth,"A retained variation row does not shrink the original board");
   clicks("export-toggle");check($("export-title").textContent==="Export game"&&eq(I.restore($("export-text").value).players,source.players)&&eq(I.restore($("export-text").value).state.events,source.state.events),"Main Export still exports the actual match");$("export-dialog").close();
-  branch().at(-1).fire("click");check($("status").textContent.includes("Variation · 5 / 5")&&branch().at(-1).getAttribute("aria-current")==="step","Timeline branch resumes independently");
-  branch()[2].fire("click");check($("status").textContent.includes("Variation · 2 / 5"),"Timeline can jump directly to a branch response");
+  branch().at(-1).fire("click");check($("status").textContent.includes("5 / 5")&&branch().at(-1).getAttribute("aria-current")==="step","Timeline branch resumes independently");
+  branch()[2].fire("click");check($("status").textContent.includes("2 / 5"),"Timeline can jump directly to a branch response");
   clicks("replay-next");check(branch()[3].getAttribute("aria-current")==="step","Arrow navigation marks branch step");
   clicks("replay-live");check(branch().length===0&&positionIs(1,8),"Original clears continuation and restores recorded decision");
   check(JSON.stringify(current().state)===recorded,"Hiding continuation never changes the match");
@@ -1338,7 +1338,7 @@ module.exports=(async()=>{
   $("online-dialog").close();check(!lobby.stopped&&lobby.room===publicId,"Public room stays advertised with dialog closed");
   const publicCode=codeHosts.at(-1);
   check($("status").textContent==="Waiting for opponent…","Waiting status does not invent an unreserved code");
-  publicCode.callback("007");check($("status").textContent==="Room 007 · Waiting for opponent…"&&$("game-mode").textContent==="Online (live)","Late code updates waiting board and live mode even with lobby closed");
+  publicCode.callback("007");check($("status").textContent==="Room 007 · Waiting for opponent…"&&$("game-mode").textContent==="Online","Late code updates waiting board and live mode even with lobby closed");
   publicCode.callback(null);check($("status").textContent==="Waiting for opponent…","Released code is removed from waiting status");
   publicCode.callback("008");check($("status").textContent==="Room 008 · Waiting for opponent…","Reacquired code updates waiting status");
   const prePairEye=eye();
@@ -1478,36 +1478,36 @@ module.exports=(async()=>{
   check($("bottom-name").textContent==="Aki"&&$("top-name").textContent==="Mika","Spectator displays host/guest names in seat order");
   watcher.callbacks.receive(watchRounds(),0,[0,0],"123",["Aki","Miki"]);
   check($("top-name").textContent==="Miki"&&$("status").textContent.includes("Aki to play"),"Spectator names update headings and live turn status");
-  check(!$("online-dialog").open&&originalGuest.stopped&&document.title==="Hanamikoji · Spectating (online)","Watching starts only after a valid snapshot");
+  check(!$("online-dialog").open&&originalGuest.stopped&&document.title==="Hanamikoji · Spectating","Watching starts only after a valid snapshot");
   check(eq(cardIds("hand"),watchState.hands[0].slice().sort((a,b)=>a-b))&&eq(cardIds("spectator-hand"),watchState.hands[1].slice().sort((a,b)=>a-b)),"Both hands visible to spectator");
   check($("hand").children.every(n=>n.tag!=="button")&&$("spectator-controls").hidden&&storage.get(S.key)===savedBeforeWatch,"Live watch is read-only and does not autosave watched game");
   if($("animation-toggle").getAttribute("aria-pressed")==="true")clicks("animation-toggle");
   const watchedMove=E.legalMoves(E.view(watchState,0)).find(m=>m.action===1);
   E.play(watchState,0,watchedMove.action,watchedMove.cards);watcher.callbacks.receive(watchRounds(),0,[0,0],"123");
-  check(eq(cardIds("secret"),watchedMove.cards)&&$("game-mode").textContent==="Spectating (online)"&&$("status").textContent.includes("to play"),"Spectator receives hidden move and keeps mode in real time");
-  clicks("replay-prev");check(!$("replay-live").hidden&&$("status").textContent==="Replay · Start · Aki starts"&&$("game-mode").textContent==="Spectating (online)","Spectator can review named players without losing the mode");
+  check(eq(cardIds("secret"),watchedMove.cards)&&$("game-mode").textContent==="Spectating"&&$("status").textContent.includes("to play"),"Spectator receives hidden move and keeps mode in real time");
+  clicks("replay-prev");check(!$("replay-live").hidden&&$("status").textContent==="Start · Aki starts"&&$("game-mode").textContent==="Replay"&&document.title==="Hanamikoji · Replay","Spectator can review named players in Replay mode");
   const watchedNext=E.legalMoves(E.view(watchState,1)).find(m=>m.action===1);
   E.play(watchState,1,watchedNext.action,watchedNext.cards);watcher.callbacks.receive(watchRounds(),0,[0,0],"123");
-  check(!$("replay-live").hidden&&$("status").textContent.includes("Replay"),"Incoming move preserves historical selection");
-  clicks("replay-live");check(eq(cardIds("bot-secret"),watchedNext.cards),"Return to latest reveals opponent secret");
-  watcher.callbacks.status("Reconnecting…",false,"reconnecting");check($("game-mode").textContent==="Spectating (online)"&&$("status").textContent==="Reconnecting…","Spectator mode survives connection loss");
+  check(!$("replay-live").hidden&&$("game-mode").textContent==="Replay","Incoming move preserves historical selection");
+  clicks("replay-live");check(eq(cardIds("bot-secret"),watchedNext.cards)&&$("game-mode").textContent==="Spectating"&&document.title==="Hanamikoji · Spectating","Return to latest reveals opponent secret and restores Spectating");
+  watcher.callbacks.status("Reconnecting…",false,"reconnecting");check($("game-mode").textContent==="Spectating"&&$("status").textContent==="Reconnecting…","Spectator mode survives connection loss");
   watcher.callbacks.status("Reconnection paused",false,"paused");clicks("online-toggle");
   check($("status").textContent==="Reconnection paused"&&$("online-rooms").querySelector(".online-room-reconnect"),"Paused spectator retains a reconnect control");
   $("online-rooms").querySelector(".online-room-reconnect").click();check(watcher.resumes===1,"Manual spectator reconnect restarts attempts");$("online-dialog").close();
-  watcher.callbacks.status("Spectating",true,"watching");check($("game-mode").textContent==="Spectating (online)"&&$("status").textContent.includes("to play"),"Reconnected spectator returns to move caption");
+  watcher.callbacks.status("Spectating",true,"watching");check($("game-mode").textContent==="Spectating"&&$("status").textContent.includes("to play"),"Reconnected spectator returns to move caption");
   const watchedRematch=E.newGame(S.rng(305),1);
   watcher.callbacks.receive(O.canonical({...watchMeta,generation:1},watchedRematch,[]),1,[1,0],"123");
   check($("human-match-score").textContent==="(1)"&&eq(cardIds("hand"),watchedRematch.hands[0].slice().sort((a,b)=>a-b)),"Watcher follows rematch generation and series");
   clicks("online-toggle");check($("online-rooms").children[0].querySelector(".online-room-leave"),"Leave is available for spectators");
   check($("online-rooms").children.length===1&&$("online-rooms").children[0].className.includes("own-room")&&$("online-rooms").children[0].children[1].textContent==="Spectating"&&!$("online-rooms").children[0].textContent.includes("2/2 players"),"Watched room is highlighted without a redundant player count");
   $("online-rooms").children[0].querySelector(".online-room-leave").click();check(watcher.stopped&&current().online.room===available&&current().online.seat===1&&storage.get(S.key)===savedBeforeWatch,"Leaving watch restores prior match");
-  check(document.title==="Hanamikoji · Online (live)"&&$("game-mode").textContent==="Online (live)"&&connections.at(-1).meta.room===available,"Prior live match reconnects after watching");
+  check(document.title==="Hanamikoji · Online"&&$("game-mode").textContent==="Online"&&connections.at(-1).meta.room===available,"Prior live match reconnects after watching");
   const leavingGuest=connections.at(-1),beforeGuestLeave=storage.get(S.key),beforeGuestConnections=connections.length;
   leavingGuest.callbacks.receive(guestRounds,0,[0,0],"007");
   $("online-rooms").children[0].querySelector(".online-room-leave").click();
-  check(leavingGuest.left&&leavingGuest.stopped&&storage.get(S.key)===beforeGuestLeave&&storage.get("hanamikoji.leftRoom")===available+":1"&&!$("online-rooms").querySelector(".own-room")&&document.title==="Hanamikoji · Offline review"&&$("game-mode").textContent==="Offline review"&&$("status").textContent.includes("Left room 007")&&storage.get("hanamikoji.leftRoomCode")==="007","Guest leaves without losing the saved position or short code");
+  check(leavingGuest.left&&leavingGuest.stopped&&storage.get(S.key)===beforeGuestLeave&&storage.get("hanamikoji.leftRoom")===available+":1"&&!$("online-rooms").querySelector(".own-room")&&document.title==="Hanamikoji · Replay"&&$("game-mode").textContent==="Replay"&&$("status").textContent.includes("Left room 007")&&storage.get("hanamikoji.leftRoomCode")==="007","Guest leaves without losing the saved position or short code");
   leavingGuest.callbacks.status("Connected",true,"connected");leavingGuest.callbacks.receive(guestRounds,0,[0,0],"007");
-  check(connections.length===beforeGuestConnections&&document.title==="Hanamikoji · Offline review","Late packets cannot revive a left room");
+  check(connections.length===beforeGuestConnections&&document.title==="Hanamikoji · Replay","Late packets cannot revive a left room");
   $("online-dialog").close();clicks("online-toggle");check(!$("online-rooms").querySelector(".own-room"),"Reopening lobby does not rejoin room");$("online-dialog").close();
   importRoom("https://example.test/#room="+available);
   check(connections.length===beforeGuestConnections&&storage.get("hanamikoji.leftRoom")===available+":1"&&$("online-message").textContent.includes("closed"),"Explicit invitation cannot reopen a closed room");
@@ -1517,7 +1517,7 @@ module.exports=(async()=>{
   start("remote","local");
   let manual=current();
   check(manual.online.mode==="links"&&manual.online.seat===0&&manual.state.starter===1&&connections.length===beforeLinkConnections&&!$("new-game-dialog").open&&!$("online-dialog").open,"Remote-first turn-link game starts without a live peer or lobby");
-  check(!$("turn-link-send").hidden&&$("game-mode").textContent==="Turn-link","Initial remote turn can be sent immediately and mode is displayed");
+  check(!$("turn-link-send").hidden&&$("game-mode").textContent==="Turn-link"&&document.title==="Hanamikoji · Turn-link","Initial remote turn can be sent immediately and mode is displayed");
   clicks("turn-link-send");
   const initialTurn=$("export-text").value,received=I.restore(initialTurn);
   check($("export-dialog").open&&$("export-label").textContent==="TURN LINK"&&received.online.seat===1&&received.online.room===manual.online.room&&received.state.starter===0,"Send turn link uses standard copy dialog and recipient perspective");
@@ -1528,7 +1528,7 @@ module.exports=(async()=>{
   clicks("turn-link-send");check(I.restore($("export-text").value).state.events.length===1,"Outgoing link contains actual move");$("export-dialog").close();
   const savedManual=storage.get(S.key);
   clicks("new-game");check($("online-mode").hidden&&$("online-mode").textContent==="Continue current match live","Mode switch remains implemented but hidden");
-  clicks("online-mode");check(current().online.mode==="live"&&current().online.room===manual.online.room&&$("online-dialog").open&&$("game-mode").textContent==="Online (live)","Continue live preserves match identity and updates mode");
+  clicks("online-mode");check(current().online.mode==="live"&&current().online.room===manual.online.room&&$("online-dialog").open&&$("game-mode").textContent==="Online","Continue live preserves match identity and updates mode");
   $("online-dialog").close();clicks("new-game");clicks("online-mode");
   check(current().online.mode==="links"&&current().online.room===manual.online.room&&eq(current().state,I.restore(savedManual).state)&&$("game-mode").textContent==="Turn-link","Switching back preserves current position and updates mode");
   clicks("online-toggle");check(!$("online-rooms").querySelector(".own-room"),"Turn-link match does not populate live rooms");$("online-dialog").close();
@@ -1566,7 +1566,7 @@ module.exports=(async()=>{
   $("online-dialog").close();
   const pairedSave=storage.get(S.key),beforeManualReconnect=connections.length;
   pairedHost.callbacks.status("Opponent left",false,"left");
-  check(lobby.room===null&&storage.get("hanamikoji.opponentLeft")===pairedRoom+":0"&&storage.get("hanamikoji.leftRoom")===pairedRoom+":0"&&document.title==="Hanamikoji · Offline review"&&$("status").textContent.includes("Opponent left")&&$("status").textContent.includes("Room 098 closed")&&pairedCode.stopped&&storage.get(S.key)===pairedSave,"Remote leave closes room, releases code and keeps saved game");
+  check(lobby.room===null&&storage.get("hanamikoji.opponentLeft")===pairedRoom+":0"&&storage.get("hanamikoji.leftRoom")===pairedRoom+":0"&&document.title==="Hanamikoji · Replay"&&$("status").textContent.includes("Opponent left")&&$("status").textContent.includes("Room 098 closed")&&pairedCode.stopped&&storage.get(S.key)===pairedSave,"Remote leave closes room, releases code and keeps saved game");
   check($("result-panel").hidden,"Closed room has no rematch button");
   pairedHost.callbacks.status("Connected",true,"connected");
   clicks("online-toggle");check(!$("online-rooms").querySelector(".own-room")&&connections.length===beforeManualReconnect,"Closed room cannot be reconnected from lobby");

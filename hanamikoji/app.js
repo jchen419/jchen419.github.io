@@ -416,7 +416,6 @@
     // Use the displayed phase, not the authoritative state: the full rows
     // remain available until the scoring animation reaches its reveal.
     setPhase($("board-panel"),v.phase);
-    setTitle(document,"Hanamikoji · "+(watching?"Spectating (online)":roomLeft()?"Offline review":online?(online.mode==="live"?"Online (live)":"Online (turn links)"):localTwo()?"Local 2-player":spectator()?"v"+players[0]+" vs. v"+players[1]:"Bot v"+players[1]));
     const provenance=neuralSummary();
     for(const [id,p] of [["bottom-name",0],["top-name",1]]){
       const n=$(id),label=boardName(p,provenance),seat=p^viewer;
@@ -798,7 +797,7 @@
     const v=orient(frame.human,viewer),event=v.events.at(-1),info=Review.turnInfo(v.events),starter=subject(v.starter);
     // Do not announce the round result before its reveal animation settles.
     const phase=event?.kind==="hidden"||event?.kind==="offer"?subject(event.player)+" · "+E.actions[event.action].name:event?.kind==="choice"?subject(event.player)+" chose":event?.kind==="score"?(moving?"Scoring":v.phase==="gameOver"?subject(v.winner)+(isSelfLabel(v.winner)?" won":" wins"):"Round complete"):starter+(isSelfLabel(v.starter)?" start":" starts");
-    setText($("status"),index===null?"Replay · "+info.label+" · "+phase:"Variation · "+index+" / "+(variation.states.length-1)+" · "+(index===0?"Before candidate":phase));
+    setText($("status"),index===null?info.label+" · "+phase:index+" / "+(variation.states.length-1)+" · "+(index===0?"Before candidate":phase));
   }
   function renderReplay(stage=null){
     if(!replayAt||privacyLocked())return;
@@ -963,11 +962,14 @@
     if(yes&&hidden)n.removeAttribute("hidden");else if(!yes&&!hidden)n.setAttribute("hidden","");
   }
   function gameMode(){
-    return watching?"Spectating (online)":roomLeft()?"Offline review":online?online.mode==="live"?"Online (live)":"Turn-link":localTwo()?"Local 2-player":spectator()?"Spectating (bots)":"Bot game";
+    if(replayAt&&!privacyLocked())return inVariation()?"Variation":"Replay";
+    return watching?"Spectating":roomLeft()?"Replay":online?online.mode==="live"?"Online":"Turn-link":localTwo()?"Local 2-player":spectator()?"Spectating":"VS bot";
   }
   function renderPlayback(){
-    setText($("game-mode"),gameMode());
-    const reviewing=!!replayAt&&!privacyLocked();
+    const mode=gameMode(),reviewing=!!replayAt&&!privacyLocked();
+    setText($("game-mode"),mode);
+    setTitle($("game-mode"),mode==="Variation"?"Potential perfect info continuation; recorded game unchanged.":mode==="Replay"?reviewing?"Read-only historical position.":"Room closed; read-only game.":"");
+    setTitle(document,"Hanamikoji · "+mode);
     show("turn-link-send",canSendTurnLink());
     show("neural-retry",!reviewing&&!!currentNeuralError());
     show("spectator-controls",spectator()&&!watching||reviewing);

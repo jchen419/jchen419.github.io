@@ -565,3 +565,8 @@ Allow the host to toggle spectating only while the room is waiting for its first
 ## App v3.8.17
 
 Prevent vertically clipped lobby room descriptions by using a more comfortable line height and vertical padding, increasing the reserved row height to accommodate three complete lines, and constraining the grid column to the available width. Use ordinary single-line ellipsis for the wrapped own-room layout on narrow screens. Preserve the three-row reserved list and existing room behavior.
+
+
+## App v3.8.18
+
+Use the current board activity as the displayed mode: Variation and Replay override the underlying match, closed rooms use Replay, both forms of spectating use Spectating, live multiplayer uses Online, and human vs bot uses VS bot. Turn-link and Local 2-player remain unchanged. Derive the status-bar mode and browser title together; remove redundant Replay and Variation prefixes from event captions while retaining their explanatory tooltips and timeline labels. Returning to the latest position restores the underlying mode. No gameplay, save, visibility, or protocol changes.
