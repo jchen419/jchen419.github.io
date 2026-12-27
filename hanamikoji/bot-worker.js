@@ -1,6 +1,6 @@
 "use strict";
 // Only observations cross this boundary, never the live match state.
-importScripts("engine.js?v=2.0.0","bot-v0.2.js?v=0.2","bot-v0.3.js?v=0.3","bot.js?v=0.4","bot-v0.5.js?v=0.5","match-save.js?v=2.0.0-neural1");
+importScripts("engine.js?v=2.0.0","bot-v0.2.js?v=0.2","bot-v0.3.js?v=0.3","bot-v0.4.js?v=0.4","bot-v0.5.js?v=0.5","match-save.js?v=2.0.0-neural1");
 self.onmessage=async e=>{
   const {id,view,seed,version,check}=e.data;
   try{

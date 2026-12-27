@@ -239,7 +239,7 @@ if(typeof require==="function"&&typeof module==="object"&&require.main===module)
     require("./engine.js");require("./replay.js");require("./match-save.js");require("./turn-codec.js");require("./online-game.js");require("./match-io.js");
     const judges=[];
     if(versions!=="none"){
-      require("./bot-v0.1.js");require("./bot-v0.2.js");require("./bot-v0.3.js");require("./bot.js");require("./bot-v0.5.js");
+      require("./bot-v0.1.js");require("./bot-v0.2.js");require("./bot-v0.3.js");require("./bot-v0.4.js");require("./bot-v0.5.js");
       for(const version of [...new Set(versions.split(","))]){
         if(version==="0.6"){
           const A=require("./neural/adapter.js"),factory=require("./neural/solver.js");

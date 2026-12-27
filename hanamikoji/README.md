@@ -9,7 +9,7 @@ A standalone, dependency-free browser prototype of the original base game by Kot
 - `bot-v0.1.js`: original baseline policy (behavior unchanged).
 - `bot-v0.2.js`: action-aware v0.2 (behavior unchanged; evaluator exported for search). Enumerates legal moves; computes per-suit majority probabilities using remaining keep/give/discard slots and finite-population sampling. Estimates game outcome under the actual victory rules; once its own remaining slots are exhausted, integrates jointly over unknown opponent allocations. Only receives `engine.view(state, player)`.
 - `bot-v0.3.js`: Search v0.3, unchanged adaptive determinization with sampled rollouts and late-round minimax.
-- `bot.js`: Information-set v0.4, exact observation-consistent endgame planning, bounded regret search, and hybrid information-set MCTS.
+- `bot-v0.4.js`: Information-set v0.4, exact observation-consistent endgame planning, bounded regret search, and hybrid information-set MCTS.
 - `bot-v0.5.js`: Adaptive search v0.5, compact suit-count tactical simulator and adaptive sampling.
 - `bot-worker.js`: runs the selected v0.3–v0.6 on a browser worker when supported, passing only player observations and an independent decision seed.
 - `benchmark.cjs`: reproducible paired head-to-head games, with both policies playing each seat on identical seeded deals. Run `node benchmark.cjs 200 20261214 0.3 0.4`. Separate shuffle and policy RNGs; action frequencies and wins by starting role are reported.
@@ -535,3 +535,8 @@ Every rematch starts with the player who did not start the previous game’s fir
 ## App v3.8.11
 
 Omit redundant full-player counts from occupied lobby rows; retain spectator counts, waiting status and spectating restrictions. An explicit Leave from either player now closes the live room on both sides: release the host alias and signaling identity, withdraw the listing, end spectator sessions, retain both saved boards as offline reviews, and suppress rematch controls. The departing player sees Left room NNN; the other sees the opponent departure and room closure. Old invitations for the current closed match cannot reopen it. Temporary disconnections still reconnect. Delivery of an explicit departure during an existing network outage remains best-effort. No portable game or wire format changes.
+
+
+## App v3.8.12
+
+Rename `bot.js` to `bot-v0.4.js` to match the other versioned bot filenames, and update browser, worker, Node analysis, benchmark and regression-test references. The v0.4 source is unchanged byte-for-byte. Bump the worker URL to invalidate cached imports. Historical research reproduction continues to support the original filename from its pinned release. No bot behavior, game rules, save format or network changes.

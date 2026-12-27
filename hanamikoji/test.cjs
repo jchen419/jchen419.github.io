@@ -3,7 +3,7 @@ require("./engine.js");
 require("./bot-v0.1.js");
 require("./bot-v0.2.js");
 require("./bot-v0.3.js");
-require("./bot.js");
+require("./bot-v0.4.js");
 const runTests = function runTests(E,B){
   const assert=(x,m)=>{if(!x)throw Error(m);};
   let seed=9812;

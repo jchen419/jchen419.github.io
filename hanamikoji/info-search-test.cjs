@@ -2,7 +2,7 @@
 require("./engine.js");
 require("./bot-v0.2.js");
 require("./bot-v0.3.js");
-require("./bot.js");
+require("./bot-v0.4.js");
 const E=globalThis.Hanamikoji,B=globalThis.HanamikojiBotV04;
 const {run}=require("./replay-test.cjs"),{rng,play}=require("./benchmark.cjs");
 const assert=(x,m)=>{if(!x)throw Error(m);},eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),close=(a,b)=>Math.abs(a-b)<1e-8;

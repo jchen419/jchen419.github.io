@@ -3,7 +3,7 @@
 const fs=require('node:fs'),vm=require('node:vm');
 const {mix,rng,play}=require('./benchmark.cjs');
 const E=globalThis.Hanamikoji,V3=globalThis.HanamikojiBotV03,V4=globalThis.HanamikojiBotV04,V2=globalThis.HanamikojiBotV02;
-const source4=fs.readFileSync(__dirname+'/bot.js','utf8'),source3=fs.readFileSync(__dirname+'/bot-v0.3.js','utf8'),source2=fs.readFileSync(__dirname+'/bot-v0.2.js','utf8');
+const source4=fs.readFileSync(__dirname+(fs.existsSync(__dirname+'/bot-v0.4.js')?'/bot-v0.4.js':'/bot.js'),'utf8'),source3=fs.readFileSync(__dirname+'/bot-v0.3.js','utf8'),source2=fs.readFileSync(__dirname+'/bot-v0.2.js','utf8');
 function edit(s,a,b){if(s.split(a).length!==2)throw Error('Bad edit '+a);return s.replace(a,b)}
 function load(code,globals,out){const context={...globals};vm.runInNewContext(code,context);return context[out];}
 function ablation(mode){

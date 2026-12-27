@@ -4,7 +4,7 @@ require("./replay.js");
 require("./match-save.js");
 require("./bot-v0.2.js");
 require("./bot-v0.3.js");
-require("./bot.js");
+require("./bot-v0.4.js");
 require("./bot-v0.5.js");
 const E=globalThis.Hanamikoji,S=globalThis.HanamikojiSave,R=globalThis.HanamikojiReplay,B=globalThis.HanamikojiBotV03;
 const check=(x,m)=>{if(!x)throw Error(m);},eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),rng=S.rng(10732);

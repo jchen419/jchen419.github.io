@@ -200,7 +200,7 @@
       try{
         if(workerJob)throw Error("Search worker is busy");
         if(!worker){
-          const instance=new Worker("bot-worker.js?v=3.3.0");worker=instance;
+          const instance=new Worker("bot-worker.js?v=3.3.1");worker=instance;
           instance.onmessage=e=>{
             const job=workerJob;if(worker!==instance||!job||e.data.id!==job.id)return;
             workerJob=null;releaseJob(job);

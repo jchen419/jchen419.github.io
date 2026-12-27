@@ -1,7 +1,7 @@
 "use strict";
 // Analysis core and Replay panel regression tests (no compiled WASM required).
 require("./engine.js");require("./replay.js");require("./match-save.js");require("./turn-codec.js");require("./online-game.js");require("./match-io.js");
-require("./bot-v0.1.js");require("./bot-v0.2.js");require("./bot-v0.3.js");require("./bot.js");require("./bot-v0.5.js");
+require("./bot-v0.1.js");require("./bot-v0.2.js");require("./bot-v0.3.js");require("./bot-v0.4.js");require("./bot-v0.5.js");
 const A=require("./game-analysis.js"),D=require("./move-display.js"),P=require("./analysis-panel.js");
 const E=globalThis.Hanamikoji,S=globalThis.HanamikojiSave,I=globalThis.HanamikojiIO;
 const check=(ok,m)=>{if(!ok)throw Error(m);},eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);

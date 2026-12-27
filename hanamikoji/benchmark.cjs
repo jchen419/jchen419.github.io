@@ -4,7 +4,7 @@ require("./engine.js");
 require("./bot-v0.1.js");
 require("./bot-v0.2.js");
 require("./bot-v0.3.js");
-require("./bot.js");
+require("./bot-v0.4.js");
 require("./bot-v0.5.js");
 const E=globalThis.Hanamikoji;
 const odd={name:"Lowest-number chooser / random actions",
