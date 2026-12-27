@@ -540,3 +540,8 @@ Omit redundant full-player counts from occupied lobby rows; retain spectator cou
 ## App v3.8.12
 
 Rename `bot.js` to `bot-v0.4.js` to match the other versioned bot filenames, and update browser, worker, Node analysis, benchmark and regression-test references. The v0.4 source is unchanged byte-for-byte. Bump the worker URL to invalidate cached imports. Historical research reproduction continues to support the original filename from its pinned release. No bot behavior, game rules, save format or network changes.
+
+
+## App v3.8.13
+
+Limit active live-player and spectator reconnection attempts to two minutes per outage, then pause without discarding the room or saved match. Successful synchronization resets the budget; an online host passively listening for its original guest does not need a retry timer and remains reachable. Returning to the visible page, restoring it from the back-forward cache, regaining network access, or manually reconnecting can begin a new attempt. Initial player joins remain bounded; a pending spectator attempt releases the dialog at the limit. Explicit Leave remains terminal. Paused host connections release their short-code reservation; the original internal room ID remains intact. The lobby displays only three-digit aliases (or Room (no code)), removes the copy-invitation control, and retains import of room codes and existing invitation links, including legacy full IDs. No game, save, or wire format changes.

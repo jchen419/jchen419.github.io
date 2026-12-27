@@ -260,6 +260,26 @@ async function connectionTests(){
   check(!EHost.ready()&&!EGuest.ready()&&gs==="Opponent left"&&terminalWatch==="Room ended","Host departure reaches guest and spectator");
   await advance(40000);check(!peers.size&&!timers.size,"Explicit host departure leaves no signaling peers or retry timers");
   EGuest.stop();W3.stop();
+  // A missing host cannot keep the returning guest or viewer retrying forever.
+  const FGuest=P.create(guest,guestCallbacks,opts);
+  let suspendedWatch="";
+  const FWatch=P.watch(room,{receive:()=>{},status:s=>{suspendedWatch=s;}},watchOpts);
+  await FGuest.start();await FWatch.start();await flush();await advance(119999);
+  check(gs.includes("Reconnecting")&&suspendedWatch.includes("Reconnecting"),"Retries continue inside two-minute window");
+  await advance(1);
+  check(gs==="Reconnection paused"&&suspendedWatch==="Reconnection paused"&&!peers.size&&!timers.size,"Both guest and viewer suspend and release signaling peers after two minutes");
+  const pausedConnects=connects;await advance(86400000);
+  check(connects===pausedConnects&&!timers.size,"No automatic room retries overnight");
+  const FHost=P.create(host,{paired:()=>true,snapshot:()=>hostState,generation:()=>hostGeneration,series:()=>hostSeries,receive:()=>{},status:s=>{hs=s;}},opts);
+  await FHost.start();await flush();await advance(120001);
+  check(hs.includes("Waiting")&&peers.has("hanamikoji-"+room+"-0")&&!timers.size,"Healthy paired host passively waits without retrying");
+  await FGuest.resume();await flush();await FWatch.resume();await flush();
+  check(FGuest.ready()&&FHost.ready()&&suspendedWatch==="Spectating"&&eq(hostState,guestState),"Same room resumes after suspension without changing match");
+  // A subsequent outage receives a fresh two-minute window.
+  FHost.stop();await flush();await advance(119999);
+  check(gs.includes("Reconnecting"),"Successful connection reset retry budget");
+  await advance(1);check(gs==="Reconnection paused"&&suspendedWatch==="Reconnection paused"&&!peers.size&&!timers.size,"Subsequent outage pauses independently");
+  FGuest.stop();FWatch.stop();
   console.log("Passed simulated live connection tests",{connects,hostReceived,guestReceived});
 }
 module.exports=connectionTests().catch(e=>{throw e;});

@@ -1275,12 +1275,12 @@ module.exports=(async()=>{
     }
   };
   globalThis.HanamikojiPeer={create(meta,callbacks){
-    const c={meta,callbacks,stopped:false,count:0,watchPublishes:0,start(){callbacks.status(meta.seat===0?"Waiting for opponent…":"Connecting to host…",false,meta.seat===0?"waiting":"connecting");},stop(){this.stopped=true;},leave(){this.left=this.stopped=true;},publish(){this.publishes=(this.publishes??0)+1;},publishSpectators(){this.watchPublishes++;},updateSpectating(){this.spectatingUpdates=(this.spectatingUpdates??0)+1;if(!callbacks.allowSpectating()){this.count=0;callbacks.watchers(0);}},watcherCount(){return this.count;},requestRematch(){}};
+    const c={meta,callbacks,stopped:false,count:0,watchPublishes:0,start(){callbacks.status(meta.seat===0?"Waiting for opponent…":"Connecting to host…",false,meta.seat===0?"waiting":"connecting");},stop(){this.stopped=true;},leave(){this.left=this.stopped=true;},resume(){this.resumes=(this.resumes??0)+1;},publish(){this.publishes=(this.publishes??0)+1;},publishSpectators(){this.watchPublishes++;},updateSpectating(){this.spectatingUpdates=(this.spectatingUpdates??0)+1;if(!callbacks.allowSpectating()){this.count=0;callbacks.watchers(0);}},watcherCount(){return this.count;},requestRematch(){}};
     connections.push(c);return c;
   },probe(room,callback){
     const p={room,callback,started:false,stopped:false,start(){this.started=true;},stop(){this.stopped=true;}};probes.push(p);return p;
   },watch(room,callbacks){
-    const c={room,callbacks,started:false,stopped:false,start(){this.started=true;callbacks.status("Connecting to room…",false,"connecting");},stop(){this.stopped=true;}};
+    const c={room,callbacks,started:false,stopped:false,start(){this.started=true;callbacks.status("Connecting to room…",false,"connecting");},resume(){this.resumes=(this.resumes??0)+1;},stop(){this.stopped=true;}};
     watchConnections.push(c);return c;
   }};
   check(!$("online-toggle").hidden,"Online lobby accessible from bot and spectator boards");
@@ -1360,24 +1360,15 @@ module.exports=(async()=>{
   publicChannel.callbacks.status("Waiting for opponent…",false,"waiting");check(lobbies.at(-1)===lobby&&!lobby.stopped&&lobby.room===null&&$("status").textContent==="Waiting for reconnection…","Paired room never relisted on disconnect; reconnection status is unchanged");
   publicChannel.callbacks.status("Connected",true,"connected");check($("online-dialog").open&&lobby.occupied,"Reconnection does not close open controls and restores watch listing");
   lobby.callback({ready:true,rooms:[available,publicId],participants:3});
-  check($("online-rooms").children.length===2&&$("online-rooms").children[0].children[1].textContent==="Host"&&$("online-rooms").children[1].textContent.includes(available.slice(0,6)),"Paired room controls and lobby coexist");
+  check($("online-rooms").children.length===2&&$("online-rooms").children[0].children[1].textContent==="Host"&&$("online-rooms").children[1].textContent.includes("Room (no code)")&&!$("online-rooms").children[1].textContent.includes(available.slice(0,6)),"Paired room controls and code-less lobby listing coexist without internal IDs");
   clicks("online-host");check(!lobby.stopped&&lobby.room===current().online.room&&current().online.room!==publicId,"New hosted room is discoverable");
   const privateChannel=connections.at(-1),privateCode=codeHosts.at(-1);
   check(privateCode.started&&privateCode.room===current().online.room&&codeHosts[0].stopped,"Host code reservation follows room changes");
   check($("status").textContent==="Waiting for opponent…","New room does not inherit previous code");
   privateCode.callback("042");
   check($("online-rooms").children[0].textContent.includes("042")&&privateChannel.callbacks.roomCode()==="042"&&$("status").textContent==="Room 042 · Waiting for opponent…","Host shows and publishes three digits including leading zero");
-  const copiedLinks=[];
-  Object.defineProperty(globalThis,"navigator",{configurable:true,value:{clipboard:{writeText:async url=>{copiedLinks.push(url);}}}});
-  const linkButton=$("online-rooms").children[0].querySelector(".online-room-link");
-  check(linkButton.getAttribute("aria-label")==="Copy invitation link","Copy link icon is labeled");
-  linkButton.click();await Promise.resolve();
-  check(copiedLinks[0]==="https://jchen419.github.io/hanamikoji/#room="+current().online.room&&$("online-message").textContent==="Link copied.","Host icon copies full hosted URL from file protocol");
-  globalThis.navigator.clipboard.writeText=async()=>{throw Error("Clipboard denied");};
-  linkButton.click();await Promise.resolve();await Promise.resolve();
-  check($("export-dialog").open&&!$("online-dialog").open&&$("export-label").textContent==="INVITATION LINK"&&$("export-text").value===copiedLinks[0],"Denied clipboard opens manual copy dialog");
-  $("export-dialog").close();clicks("online-toggle");
-  globalThis.navigator.clipboard.writeText=async url=>{copiedLinks.push(url);};
+  Object.defineProperty(globalThis,"navigator",{configurable:true,value:{onLine:true}});
+  check(!$("online-rooms").children[0].querySelector(".online-room-link"),"Host no longer exposes a copy invitation control");
   lobby.callback({ready:true,rooms:[available],participants:2});
   check($("online-rooms").children.length===2&&!privateChannel.stopped,"Host can still see other rooms");
   $("online-dialog").close();check(!lobby.stopped&&!privateChannel.stopped,"Closing private host dialog keeps presence and transport");
@@ -1415,8 +1406,12 @@ module.exports=(async()=>{
   check(historyButton(1,0).title.includes("Hana started"),"Recorded timeline attributes actions to named players");
   clicks("online-toggle");
   check($("online-rooms").children[0].textContent.includes("007")&&$("online-rooms").children[0].children[1].textContent==="Guest","Guest displays host's short code");
-  $("online-rooms").children[0].querySelector(".online-room-link").click();await Promise.resolve();
-  check(copiedLinks.at(-1).endsWith("#room="+available),"Guest copies the same full room URL");
+  check(!$("online-rooms").children[0].querySelector(".online-room-link"),"Guest does not expose a copy invitation control");
+  const pausedSave=storage.get(S.key);
+  resolvedChannel.callbacks.status("Reconnection paused",false,"paused");
+  check($("status").textContent==="Reconnection paused"&&storage.get(S.key)===pausedSave&&$("online-rooms").querySelector(".online-room-reconnect"),"Paused player retains match and reconnect control");
+  document.hidden=true;for(const f of docEvents.visibilitychange??[])f();document.hidden=false;for(const f of docEvents.visibilitychange??[])f();
+  check(resolvedChannel.resumes===1,"Foregrounding resumes the same saved room");
   resolvedChannel.callbacks.status("Connected",true,"connected");
   lobby.callback({ready:true,rooms:[available],participants:3,codes:{[available]:"007"},playing:{[available]:true},spectators:{[available]:1}});
   let currentRoomRow=$("online-rooms").children[0];
@@ -1477,6 +1472,9 @@ module.exports=(async()=>{
   check(!$("replay-live").hidden&&$("status").textContent.includes("Replay"),"Incoming move preserves historical selection");
   clicks("replay-live");check(eq(cardIds("bot-secret"),watchedNext.cards),"Return to latest reveals opponent secret");
   watcher.callbacks.status("Reconnecting…",false,"reconnecting");check($("game-mode").textContent==="Spectating (online)"&&$("status").textContent==="Reconnecting…","Spectator mode survives connection loss");
+  watcher.callbacks.status("Reconnection paused",false,"paused");clicks("online-toggle");
+  check($("status").textContent==="Reconnection paused"&&$("online-rooms").querySelector(".online-room-reconnect"),"Paused spectator retains a reconnect control");
+  $("online-rooms").querySelector(".online-room-reconnect").click();check(watcher.resumes===1,"Manual spectator reconnect restarts attempts");$("online-dialog").close();
   watcher.callbacks.status("Spectating",true,"watching");check($("game-mode").textContent==="Spectating (online)"&&$("status").textContent.includes("to play"),"Reconnected spectator returns to move caption");
   const watchedRematch=E.newGame(S.rng(305),1);
   watcher.callbacks.receive(O.canonical({...watchMeta,generation:1},watchedRematch,[]),1,[1,0],"123");

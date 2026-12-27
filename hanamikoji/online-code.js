@@ -81,7 +81,7 @@ globalThis.HanamikojiRoomCode=(function(){
     }
     async function start(){
       if(active||done)return;active=true;
-      deadline=delay(()=>finish(null,"Room lookup timed out. Try again or use the full invitation link."),timeout);
+      deadline=delay(()=>finish(null,"Room lookup timed out. Try again or join through the lobby."),timeout);
       try{
         const Peer=await load();if(!active)return;
         peer=new Peer(clientId(),{secure:true,debug:0});
@@ -100,7 +100,7 @@ globalThis.HanamikojiRoomCode=(function(){
             c.on("error",()=>finish(null,"Room lookup failed. Try again."));
           }catch{finish(null,"Unable to look up room.");}
         });
-        peer.on("error",err=>finish(null,err.type==="peer-unavailable"?"No host found for code "+code+".":"Room lookup failed. Try again or use the full invitation link."));
+        peer.on("error",err=>finish(null,err.type==="peer-unavailable"?"No host found for code "+code+".":"Room lookup failed. Try again or join through the lobby."));
         peer.on("disconnected",()=>finish(null,"Room lookup disconnected. Try again."));
         peer.on("close",()=>finish(null,"Room lookup disconnected. Try again."));
       }catch{finish(null,"Unable to look up room. Check your connection.");}
