@@ -555,3 +555,8 @@ Restore the host and guest Copy invitation link control, generating only `#room=
 ## App v3.8.15
 
 Refine the final two decisions of each perfect-information minimax variation by outcome, then point differential, then favor differential, from the acting player's perspective. The root candidate and earlier variation prefix are unchanged. Keep the original choice when all three criteria tie. The JS decoder searches only the tiny terminal subtree after validating the original solver output; the WASM module, node budget, outcome classifications, rankings and findings are unchanged. `minimax-tail-test.cjs` checks both seats, outcome priority, terminal margins and prefix preservation against an independent reference.
+
+
+## App v3.8.16
+
+Allow the host to toggle spectating only while the room is waiting for its first opponent. Hide the eye during the initial handshake and permanently after successful pairing, including reconnections and rematches. Guard the event handler against stale controls. When locked off, show No spectating in the host row, as in guest and public rows. The existing room-specific saved permission and host-side spectator refusal remain unchanged. New rooms still default to allowing spectating. This prevents permission changes through the normal UI during play, not cheating by modified clients or spectators in rooms that allow viewing.

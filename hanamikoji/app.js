@@ -1496,14 +1496,17 @@
     const ownCode=own===null?null:(watching?(watching.ready?watching.code:null):online.seat===0?roomCode:networkReady?guestRoomCode:null)??cleanCode(view?.codes?.[own]);
     const shareCode=invitationCode();
     const ownRole=own===null?"":watching?"Spectating":online.seat===0?"Host":"Guest";
+    // Only a host awaiting its first opponent may change this room setting.
+    // Once paired, awaitingHost is cleared even if the opponent disconnects.
+    const canToggleSpectating=ownRole==="Host"&&waitingHost()&&!networkReady&&!onlineBusy();
     const occupied=spectatorCount(ownCount);
     const ownWatchable=own===null||watching|| (online?.seat===0?allowsSpectating(own):view?.spectating?.[own]!==false);
-    const ownStatus=own===null?"":[watching?(watching.ready?occupied:watching.status||"Connecting…"):joining?"Previous match":networkReady?occupied:connectionText(),ownWatchable||ownRole==="Host"?"":"No spectating"].filter(Boolean).join(" · ");
+    const ownStatus=own===null?"":[watching?(watching.ready?occupied:watching.status||"Connecting…"):joining?"Previous match":networkReady?occupied:connectionText(),ownWatchable||canToggleSpectating?"":"No spectating"].filter(Boolean).join(" · ");
     const hasRooms=own!==null||rooms.length>0,unavailable=view?.status??"Lobby unavailable. You can still import a room code.";
     const status=view?.ready?view.participants+" "+(view.participants===1?"player":"players")+" in lobby":hasRooms?(view?.status==="Connecting to lobby…"?"Connecting…":view?.status==="Lobby disconnected. Retrying…"?"Retrying…":"Lobby unavailable"):"";
     setText($("online-lobby-status"),status);setTitle($("online-lobby-status"),!view?.ready&&hasRooms?unavailable:"");
     setText($("online-rooms-empty"),hasRooms?"":view?.ready?"No rooms (use “Host game” to create one)":unavailable);show("online-rooms-empty",!hasRooms);
-    renderChildren($("online-rooms"),[onlineBusy(),own,ownCode,shareCode,ownRole,ownStatus,ownWatchable,ownNames,...rooms,...labels,...playing,...watchable,...counts,...roomNames],()=>{
+    renderChildren($("online-rooms"),[onlineBusy(),own,ownCode,shareCode,ownRole,ownStatus,ownWatchable,canToggleSpectating,ownNames,...rooms,...labels,...playing,...watchable,...counts,...roomNames],()=>{
       const rows=[];
       if(own!==null){
         const row=el("div","online-room own-room");
@@ -1518,13 +1521,13 @@
           link.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 13.5a4 4 0 0 0 5.7 0l4-4A4 4 0 0 0 14 3.8l-2.3 2.3M14 10.5a4 4 0 0 0-5.7 0l-4 4A4 4 0 0 0 10 20.2l2.3-2.3"/></svg>';
           link.addEventListener("click",()=>{if(!onlineBusy()&&online?.room===own)copyRoomLink(own);});
           row.append(reconnect,link);
-          if(ownRole==="Host"){
+          if(canToggleSpectating){
             const eye=el("button","secondary online-room-spectating");eye.type="button";eye.disabled=onlineBusy();
             eye.title=ownWatchable?"Disable spectating":"Enable spectating";
             eye.setAttribute("aria-label","Allow spectating");eye.setAttribute("aria-pressed",String(ownWatchable));
             eye.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>'+(ownWatchable?'':'<path d="M3 3l18 18" stroke="#2a3d43" stroke-width="4"/><path d="M3 3l18 18"/>')+'</svg>';
             eye.addEventListener("click",()=>{
-              if(onlineBusy()||watching||!liveRoom()||online.seat!==0||online.room!==own)return;
+              if(onlineBusy()||watching||!waitingHost()||networkReady||online.room!==own)return;
               const allowed=!allowsSpectating(own),focused=document.activeElement===eye;
               setSpectating(own,allowed);
               transport?.updateSpectating?.();
