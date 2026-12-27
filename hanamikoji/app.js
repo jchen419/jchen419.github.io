@@ -884,7 +884,11 @@
       const left=hook?hook.getBoundingClientRect().left:a.left;
       // clientWidth excludes the vertical scrollbar. Reveal the entire
       // notation and hook when they fit; prioritize the cards if too wide.
-      const width=list.clientWidth||r.width,edge=r.left+width;
+      // The delete control sticks to the right edge of a hypothetical row.
+      // Reserve its width so auto-scrolling cannot put suit circles under it.
+      const deleteButton=active.nextElementSibling;
+      const deleteWidth=deleteButton?.className==="history-delete-move"?deleteButton.getBoundingClientRect().width:0;
+      const width=Math.max(1,(list.clientWidth||r.width)-deleteWidth),edge=r.left+width;
       if(right-left>width-4){if(right>edge-2)list.scrollLeft+=right-edge+2;else if(right<r.left+2)list.scrollLeft+=right-edge+2;}
       else if(left<r.left)list.scrollLeft+=left-r.left;
       else if(right>edge-2)list.scrollLeft+=right-edge+2;
