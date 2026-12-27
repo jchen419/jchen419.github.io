@@ -35,7 +35,8 @@ globalThis.HanamikojiReplay=(function(E){
     function clear(){rounds.clear();}
     return Object.freeze({record,locations,get,clear});
   }
-  // Jump to round starts; at a round start, PageUp goes to the prior round.
+  // PageUp/PageDown visit the start/end of the current round first;
+  // repeating at that boundary visits the previous/next round's boundary.
   function jump(locations,at,key){
     if(!locations.length)return null;
     if(key==="Home")return locations[0];
@@ -44,7 +45,13 @@ globalThis.HanamikojiReplay=(function(E){
     if(key==="PageUp"){
       return starts.find(p=>p.round===(current.step===0?current.round-1:current.round))??starts[0];
     }
-    if(key==="PageDown")return starts.find(p=>p.round>current.round)??null;
+    if(key==="PageDown"){
+      const end=locations.findLast(p=>p.round===current.round);
+      if(end&&current.step<end.step)return end;
+      return locations.findLast(p=>p.round===current.round+1)??null;
+    }
+    // Legacy Ctrl+Right: go directly to the next round's start.
+    if(key==="NextRound")return starts.find(p=>p.round>current.round)??null;
     return null;
   }
   // Engine step IDs stay stable for snapshots, saves and analysis. Display

@@ -381,7 +381,7 @@ module.exports=(async()=>{
   // private should be displayed before it executes or the next manual prompt.
   paste(I.exportGame(["local","local"],forcedImport,[],[],1));
   check(!$("handover-dialog").open&&cardIds("hand").length===0&&cardIds("secret").length===0&&$("history").children.length===0,"Unconfirmed forced import stays private without modal");
-  check(!press("h").defaultPrevented,"H no longer has a shortcut");clicks("replay-prev");check($("replay-live").hidden&&$("review-analysis").hidden,"Unconfirmed viewer cannot open private history");
+  check(!press("h").defaultPrevented&&!press("ArrowUp").defaultPrevented&&!press("PageUp").defaultPrevented,"History shortcuts cannot bypass unconfirmed-viewer privacy");clicks("replay-prev");check($("replay-live").hidden&&$("review-analysis").hidden,"Unconfirmed viewer cannot open private history");
   await tick();
   if($("handover-dialog").open)clicks("handover-continue");
   while(timers.size)await tick();
@@ -391,7 +391,9 @@ module.exports=(async()=>{
   check($("bottom-name").textContent==="v0.1"&&$("top-name").textContent==="v0.2"&&$("status").textContent.includes("v0.1 to play")&&$("game-mode").textContent==="Spectating","Bot spectator headings, mode and turn status identify versions");
   press(" ");check(timers.size===1,"Spectator playback begins");
   document.body.focus();
-  check(!press("H").defaultPrevented&&!press("h").defaultPrevented&&document.activeElement===document.body&&timers.size===1&&$("replay-live").hidden,"H does not focus history or pause playback");
+  const historyWasHidden=$("timeline").hidden;
+  check(press("H").defaultPrevented&&$("timeline").hidden!==historyWasHidden&&$("history-toggle").title===(historyWasHidden?"Hide":"Show")+" history (H)","H toggles History and updates the tooltip");
+  check(press("h").defaultPrevented&&$("timeline").hidden===historyWasHidden&&boardFocused()&&timers.size===1&&$("replay-live").hidden,"H restores the panel and board focus without pausing playback");
   press(" ");check(timers.size===0,"Spectator playback pauses");
   check(eq(cardIds("hand"),sorted(r.state.hands[0]))&&eq(cardIds("spectator-hand"),sorted(r.state.hands[1]))&&$("unused").hidden&&!$("deck").hidden&&Number($("deck").textContent)===8,"Both spectator hands visible but deck bottom hidden");
   check(!$("spectator-hand").hidden,"Upper player area is always present");
@@ -761,8 +763,18 @@ module.exports=(async()=>{
   $("history").focus();
   check(press("Home").defaultPrevented&&positionIs(locations[0].round,0),"Home goes to start");
   check(press("ArrowRight").defaultPrevented&&positionIs(locations[1].round,locations[1].step),"Right advances");
-  check(!press("ArrowUp").defaultPrevented&&positionIs(locations[1].round,locations[1].step),"Up does not navigate");
-  check(!press("ArrowDown").defaultPrevented,"Down does not navigate");
+  check(press("ArrowUp").defaultPrevented&&positionIs(locations[0].round,0),"Up moves backward");
+  check(press("ArrowDown").defaultPrevented&&positionIs(locations[1].round,locations[1].step),"Down moves forward");
+  check(press("PageUp").defaultPrevented&&positionIs(locations[0].round,0),"PageUp jumps to current round start");
+  const firstEnd=locations.findLast(p=>p.round===locations[0].round);
+  check(press("PageDown").defaultPrevented&&positionIs(firstEnd.round,firstEnd.step),"PageDown jumps to current round end");
+  const secondEnd=locations.findLast(p=>p.round===firstEnd.round+1);
+  if(secondEnd){
+    check(press("PageDown").defaultPrevented&&positionIs(secondEnd.round,secondEnd.step),"Repeated PageDown jumps to next round end");
+    check(press("PageUp").defaultPrevented&&positionIs(secondEnd.round,0),"PageUp from round end jumps to same round start");
+    check(press("PageUp").defaultPrevented&&positionIs(firstEnd.round,0),"Repeated PageUp jumps to previous round start");
+  }
+  $("history").focus();
   check(press("End").defaultPrevented&&$("replay-live").hidden,"End restores live");
   // Replay controls work for historical positions regardless of controller.
   const replaySave=storage.get(S.key),observedBeforeReplay=observed.length,workersBeforeReplay=workers.length;
@@ -864,7 +876,7 @@ module.exports=(async()=>{
   check(analysis.open&&$("analysis-results").open,"Disclosures remain open");
   table.scrollLeft=30;table.fire("scroll");$("analysis-results").open=false;table.scrollLeft=0;$("analysis-results").open=true;$("analysis-results").fire("toggle");
   check(table.scrollLeft===30,"Report table restores scroll");
-  check(!press("ArrowRight",{target:{closest:()=>true}}).defaultPrevented,"Editing controls keep native arrows");
+  check(["ArrowRight","ArrowUp","ArrowDown","PageUp","PageDown","h"].every(key=>!press(key,{target:{closest:()=>true}}).defaultPrevented),"Editing controls keep native arrows, page keys and text entry");
   clicks("replay-live");check(!$("analysis-export").disabled,"Returning live retains report");
   start("0.1","0.2");
   check($("replay-live").hidden&&$("review-analysis").hidden&&!analysis.open&&$("analysis-results").hidden&&$("analysis-rows").children.length===0,"New game hides and clears review and report");
@@ -1019,6 +1031,8 @@ module.exports=(async()=>{
   check(press("End").defaultPrevented&&branch().at(-1).getAttribute("aria-current")==="step"&&$("replay-live").textContent==="Original →"&&$("board-panel").dataset.phase==="gameOver","End goes to the final continuation position without returning to the original line");
   check(portraitWidth()===originalPortraitWidth,"A scored variation endpoint preserves portrait width");assertCandidate(candidateRows[0]);
   check(press("Home").defaultPrevented&&branch()[0].getAttribute("aria-current")==="step"&&$("status").textContent.includes("0 / 5"),"Home goes to the continuation root");
+  check(press("PageDown").defaultPrevented&&branch().at(-1).getAttribute("aria-current")==="step","PageDown reaches variation end without leaving it");
+  check(press("PageUp").defaultPrevented&&branch()[0].getAttribute("aria-current")==="step","PageUp reaches variation root without leaving it");
   branch()[1].fire("click");
   check(eq(exported.players,["local","local"])&&!exported.online&&exported.neuralMoves.length===0,"Exported branch is an independent local match without bot provenance");
   check(eq(record(exported).initialHands,sourceReport.initialHands)&&eq(record(exported).draws,sourceReport.draws)&&exported.state.removed===source.state.removed,"Export preserves exact deal");

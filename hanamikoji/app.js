@@ -2104,6 +2104,9 @@
       e.preventDefault();$(key==="a"?"animation-toggle":"music-toggle").click();return;
     }
     if(document.querySelector("dialog[open]"))return;
+    if(key==="h"&&!privacyLocked()){
+      e.preventDefault();setHistoryOpen($("timeline").hidden);focusBoard();return;
+    }
     if(key==="n"&&!replayAt&&state.phase==="gameOver"&&!animating){
       const result=$("result-panel"),button=result.children[0];
       if(!result.hidden&&button&&!button.disabled){e.preventDefault();playAgain(spectator());}
@@ -2152,23 +2155,29 @@
     $(id).addEventListener("close",focusBoard);
   document.addEventListener("keydown",e=>{
     if(e.defaultPrevented||e.isComposing||e.metaKey||e.altKey||e.shiftKey||editingText(e.target)||privacyLocked()||document.querySelector("dialog[open]"))return;
-    // On a result screen Home starts review even without timeline focus.
-    // During play, retain native Home scrolling outside the timeline.
-    const onTimeline=e.target===$("history")||$("history").contains(e.target)||e.target===$("replay-prev")||e.target===$("replay-next");
+    // Backward navigation can enter review from live play. Forward
+    // navigation and line endpoints use review/history focus (or a result
+    // screen), leaving ordinary page scrolling available elsewhere.
+    const key=e.key,onTimeline=e.target===$("history")||$("history").contains(e.target)||e.target===$("replay-prev")||e.target===$("replay-next");
     const atResult=!animating&&(state.phase==="roundEnd"||state.phase==="gameOver");
-    if(!replayAt&&!onTimeline&&e.key!=="ArrowLeft"&&!(atResult&&e.key==="Home"))return;
-    if(e.key==="ArrowLeft"||e.key==="ArrowRight"){
+    const backward=key==="ArrowLeft"||key==="ArrowUp",forward=key==="ArrowRight"||key==="ArrowDown";
+    const endpoint=key==="Home"||key==="End",page=key==="PageUp"||key==="PageDown";
+    if(!replayAt&&!onTimeline&&!backward&&key!=="PageUp"&&!(atResult&&(endpoint||page)))return;
+    if(e.ctrlKey){
+      // Preserve the original Ctrl+Left/Right shortcuts for round starts.
+      if(key!=="ArrowLeft"&&key!=="ArrowRight")return;
       e.preventDefault();
-      if(e.ctrlKey){
-        const at=Review.jump(replay.locations(),visiblePosition(),e.key==="ArrowLeft"?"PageUp":"PageDown");
-        if(at)openReplay(at.round,at.step);
-      }else stepReplay(e.key==="ArrowLeft"?-1:1,onTimeline);
-    }else if(!e.ctrlKey&&(e.key==="Home"||e.key==="End")){
+      const at=Review.jump(replay.locations(),visiblePosition(),key==="ArrowLeft"?"PageUp":"NextRound");
+      if(at)openReplay(at.round,at.step);
+    }else if(backward||forward){
+      e.preventDefault();stepReplay(backward?-1:1,onTimeline);
+    }else if(endpoint||page){
+      e.preventDefault();
       if(inVariation()){
-        e.preventDefault();selectVariation(e.key==="Home"?0:variation.states.length-1,onTimeline);return;
+        selectVariation(key==="Home"||key==="PageUp"?0:variation.states.length-1,onTimeline);return;
       }
-      const at=Review.jump(replay.locations(),visiblePosition(),e.key);
-      if(at){e.preventDefault();openReplay(at.round,at.step);}
+      const at=Review.jump(replay.locations(),visiblePosition(),key);
+      if(at){openReplay(at.round,at.step);if(onTimeline)markReplay(true)?.focus({preventScroll:true});}
     }
   },true);
   document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>$(b.dataset.close).close()));
@@ -2186,7 +2195,7 @@
     panel.hidden=!open;
     shell?.classList.toggle("history-docked",open&&desktop);
     shell?.classList.toggle("history-drawer",open&&!desktop);
-    toggle.setAttribute("aria-expanded",String(open));toggle.title=(open?"Hide":"Show")+" history";
+    toggle.setAttribute("aria-expanded",String(open));toggle.title=(open?"Hide":"Show")+" history (H)";
   }
   function setHistoryOpen(open){
     historyPreference[historyDesktop()?"desktop":"narrow"]=open;
