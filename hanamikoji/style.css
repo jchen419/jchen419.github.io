@@ -519,7 +519,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .analysis-columns{--analysis-table-height:350px}
 .analysis-columns,.analysis-position,.analysis-columns>.analysis-results{min-width:0}
 .analysis-position{container-type:inline-size}
-@container (min-width:880px){
+@container review-analysis (min-width:880px){
  .analysis-columns:has(>#analysis-results:not([hidden])){display:grid;grid-template-columns:minmax(0,44fr) minmax(0,56fr);align-items:start;gap:12px}
  .analysis-columns>#analysis-results{margin:0;border-top:0;padding-top:0;border-inline-start:1px solid #465b7799;padding-inline-start:12px}
  /* With Candidates expanded, the left column establishes the row height.
@@ -527,6 +527,10 @@ html,body{overflow-x:hidden;overflow-y:auto}
     uses the remaining space. A short left pane without
     candidates retains the ordinary report layout. */
  .analysis-columns:has(.analysis-ranking[open]):has(>#analysis-results[open]:not([hidden])){align-items:stretch}
+ /* The selected grid's bottom edge, not the surrounding margin, defines
+    the shared baseline. Use the outer named container because the left
+    position pane also has its own narrower container. */
+ .analysis-columns:has(.analysis-ranking[open]):has(>#analysis-results[open]:not([hidden])) #analysis-selected{margin-bottom:0}
  .analysis-columns:has(.analysis-ranking[open])>#analysis-results[open]:not([hidden]){position:relative;contain:size;min-height:0}
  .analysis-columns:has(.analysis-ranking[open])>#analysis-results[open]:not([hidden])>.analysis-report-content{
    position:absolute;inset:calc(1.35em + 4px) 0 0 12px;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:auto
@@ -616,7 +620,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .timeline-item[data-finding="disagree"]::after{content:"?"}
 .timeline-item[data-finding="risk"]::after{background:#725426;color:#ffe3a8}
 .timeline-item[data-finding="proven"]::after{background:#783e45;color:#ffd2d2}
-#review-analysis{grid-column:1/-1;margin:0;padding:6px 10px;container-type:inline-size}
+#review-analysis{grid-column:1/-1;margin:0;padding:6px 10px;container-type:inline-size;container-name:review-analysis}
 #review-analysis #analysis-title{margin:0;line-height:1.2}
 #review-analysis #replay-event{margin:6px 0}
 @media(min-width:761px) and (min-height:521px){

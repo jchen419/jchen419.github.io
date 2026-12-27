@@ -24,7 +24,7 @@ globalThis.document={getElementById:$,createElement:node,createTextNode:text=>({
   addEventListener(){},querySelectorAll(){return [];},querySelector(sel){return sel==="dialog[open]"?[...nodes.values()].find(x=>x.tag==="dialog"&&x.open)??null:null;}};
 globalThis.location={hash:"",href:"file:///hanamikoji/index.html",protocol:"file:"};
 globalThis.window={addEventListener(k,f){windowEvents[k]=f;},history:{replaceState(){location.hash="";location.href=location.href.split("#")[0];}}};
-Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)}});
+Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
 globalThis.setTimeout=()=>1;globalThis.clearTimeout=()=>{};
 globalThis.HanamikojiPeer={create(){throw Error("Completed game must not reconnect");}};
 const leftMeta={room:"e".repeat(32),seat:0,mode:"live"};
@@ -33,11 +33,11 @@ storage.set("hanamikoji.leftRoom",leftMeta.room+":0");
 storage.set("hanamikoji.leftRoomCode","009");
 storage.set("hanamikoji.playerName","Hana");storage.set("hanamikoji.opponentNames",JSON.stringify([[leftMeta.room+":0","Ren"]]));
 require("./game-analysis.js");require("./move-display.js");require("./analysis-panel.js");require("./app.js");
-check(document.title==="Hanamikoji · Offline review"&&$("status").textContent.includes("Left room 009"),"Reloading a left room does not reconnect or discard the match");
+check(document.title==="Hanamikoji · Replay"&&$("status").textContent.includes("Left room 009"),"Reloading a left room does not reconnect or discard the match");
 check($("bottom-name").textContent==="Hana"&&$("top-name").textContent==="Ren","Names restored in offline review");
 $("online-toggle").fire("click");check(!$("online-rooms").children.length&&$("online-player-name").value==="Hana","Saved name restores in Lobby");$("online-dialog").close();
 $("new-game").fire("click");$("player-1").value="local";$("player-2").value="0.5";$("start-game").fire("click");
-check(document.title==="Hanamikoji · Bot v0.5","Default bot title");
+check(document.title==="Hanamikoji · VS bot","Default VS bot title");
 check(E.actions[2].name==="Trade-off","Trade-off action name");
 check(I.scoreText({scores:[{favors:1,points:3}]},0)==="3 pts, 1 suit"&&I.scoreText({scores:[{favors:2,points:4}]},0)==="4 pts, 2 suits","Suit terminology");
 check($("board").childNodes.every(c=>c.childNodes[1].childNodes[0].title==="Victory marker: neutral"),"Victory marker tooltip");
@@ -53,17 +53,17 @@ function checkUnused(id){
 }
 function checkUnrevealed(n){check(unused.hidden&&unused.childNodes.length===0&&!deck.hidden&&Number(deck.textContent)===n,"Deck bottom is undisclosed before scoring");}
 function checkStart(m){
-  check(visible()&&selected(1,0)&&$("status").textContent.startsWith("Replay · Start")&&!$("review-analysis").hidden,"Completed import opens inline replay at the first position with Analysis available");
+  check(visible()&&selected(1,0)&&$("status").textContent.startsWith("Start · ")&&!$("review-analysis").hidden,"Completed import opens inline replay at the first position with Analysis available");
   const frame=m.replay.get(1,0);
   checkUnrevealed(frame.human.deckSize+1);
 }
-paste(fixture.fragment);checkStart(finished);check(document.title==="Hanamikoji · Bot v"+finished.level,"Imported bot version in title");
-$("replay-next").fire("click");check(visible()&&selected(1,1)&&$("status").textContent.startsWith("Replay · Move 1"),"Replay advances after import");
+paste(fixture.fragment);checkStart(finished);check(document.title==="Hanamikoji · Replay","Imported completed match enters Replay");
+$("replay-next").fire("click");check(visible()&&selected(1,1)&&$("status").textContent.startsWith("Move 1 · "),"Replay advances after import");
 checkUnrevealed(finished.replay.get(1,1).human.deckSize+1);live();checkUnused(finished.state.removed);
 const initial=E.newGame(S.rng(81234),0),activeCode=I.exportGame("0.5",initial,[],[],314);
 paste(activeCode);check(!visible()&&$("review-analysis").hidden&&selected(1,0),"Unfinished import returns to play");checkUnrevealed(8);
-check(document.title==="Hanamikoji · Bot v0.5","Resumed bot title");
-$("new-game").fire("click");$("player-1").value="local";$("player-2").value="0.1";$("start-game").fire("click");check(document.title==="Hanamikoji · Bot v0.1","New opponent updates title");checkUnrevealed(8);
+check(document.title==="Hanamikoji · VS bot","Resumed VS bot title");
+$("new-game").fire("click");$("player-1").value="local";$("player-2").value="0.1";$("start-game").fire("click");check(document.title==="Hanamikoji · VS bot","New opponent updates title");checkUnrevealed(8);
 const archived=finished.archive[0],roundEnd=S.restore(JSON.stringify({schema:2,players:["local","0.5"],decisionSeed:0,selectedAction:null,selected:[],rounds:[JSON.parse(S.encode(finished.level,finished.state,finished.archive,null,[],0)).rounds[0]]}));
 check(roundEnd.state.phase==="roundEnd","Nonterminal round fixture");
 paste(I.exportGame("0.5",roundEnd.state,[],[],0));check(!visible()&&$("review-analysis").hidden,"Round-end import remains resumable");checkUnused(archived.revealedUnused);
@@ -71,11 +71,11 @@ $("replay-prev").fire("click");check(visible()&&selected(1,12),"Pre-score frame 
 location.hash="#"+fixture.fragment;location.href="file:///hanamikoji/index.html"+location.hash;windowEvents.hashchange();
 check(importDialog.open&&!visible(),"Game URL asks for confirmation");$("import-submit").fire("click");checkStart(finished);live();
 const meta={room:"a".repeat(32),seat:0,mode:"live"},humanCode=I.exportGame("human",finished.state,finished.archive,[],0,meta);
-paste(humanCode);checkStart(finished);check(document.title==="Hanamikoji · Online (live)","Live match title");live();
-$("new-game").fire("click");check($("online-mode").hidden,"Mode switch hidden");$("online-mode").fire("click");check(document.title==="Hanamikoji · Online (turn links)"&&!$("new-game-dialog").open,"Retained mode switch updates title");
+paste(humanCode);checkStart(finished);check(document.title==="Hanamikoji · Replay","Imported live match review title");live();check(document.title==="Hanamikoji · Online","Live match title");
+$("new-game").fire("click");check($("online-mode").hidden,"Mode switch hidden");$("online-mode").fire("click");check(document.title==="Hanamikoji · Turn-link"&&!$("new-game-dialog").open,"Retained mode switch updates title");
 const link=O.turn({room:"b".repeat(32),seat:0,mode:"links"},finished.state,finished.archive);
 location.hash=link;location.href="file:///hanamikoji/index.html"+link;windowEvents.hashchange();
 check(importDialog.open&&$("import-text").value===location.href,"Turn URL opens standard Import dialog");
-$("import-submit").fire("click");check(!importDialog.open&&visible()&&selected(1,0),"Completed turn link opens inline replay");check(document.title==="Hanamikoji · Online (turn links)","Turn-link match title");live();
+$("import-submit").fire("click");check(!importDialog.open&&visible()&&selected(1,0),"Completed turn link opens inline replay");check(document.title==="Hanamikoji · Replay","Imported turn-link review title");live();check(document.title==="Hanamikoji · Turn-link","Turn-link match title");
 $("import-toggle").fire("click");$("import-text").value="invalid";$("import-submit").fire("click");check(importDialog.open&&!visible()&&$("import-status").textContent,"Invalid import stays open");
 console.log("Passed import UI handler tests.");

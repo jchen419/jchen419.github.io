@@ -186,6 +186,10 @@
     try{
       if(!canSaveReview())return;
       if(state.phase!=="gameOver"){
+        // A waiting room temporarily replaces the main autosave. Its
+        // cancellable backup still owns the completed game's review data.
+        // Preserve those keys until pairing or intentional replacement.
+        if(awaitingHost===online?.room&&hostBackup?.save)return;
         // Recorded history is already rebuilt from the main autosave.
         // Do not persist private review positions of unfinished games.
         if(localStorage.getItem(reviewKey)!==null)localStorage.removeItem(reviewKey);
@@ -221,7 +225,7 @@
     else if(toggle.title?.includes("not saved"))setTitle(toggle,(toggle.getAttribute("aria-expanded")==="true"?"Hide":"Show")+" history (H)");
   }
   function restoreSavedReview(){
-    if(!restored||state.phase!=="gameOver"||!savedMatchIdentity)return;
+    if(state.phase!=="gameOver"||!savedMatchIdentity)return;
     restoringReview=true;
     try{
       const raw=JSON.parse(localStorage.getItem(reviewKey)||"null");
@@ -258,6 +262,20 @@
       const raw=JSON.parse(localStorage.getItem(analysisKey)||"null");
       if(raw?.version===1&&raw.match===savedMatchIdentity)analysisPanel.restoreState(reviewMatch(),raw.data);
     }catch{analysisSaveError=true;}
+  }
+  function renderRestoredReview(){
+    try{render();}catch(error){
+      if(!restoringReview)throw error;
+      analysisPanel.reset();replayStamp=null;render();
+    }finally{restoringReview=false;}
+    markReplay(true);persistReview();persistAnalysis();
+  }
+  // Returning from a temporary room is equivalent to a reload of the
+  // exact previous match, not to importing a different game.
+  function resumeSavedReview(){
+    lastSaved=persist();
+    if(!lastSaved||state.phase!=="gameOver")return;
+    restoreSavedReview();syncHistoryPanel();renderRestoredReview();
   }
   let worker=null,workerJob=null,workerDisabled=false,requestId=0;
   let neuralBackend=null,mainNeuralBot=null,neuralPreparing=null,neuralGate=null,neuralProblem=null,newGameRequest=null;
@@ -2267,9 +2285,9 @@
       installMatch(backup);viewer=backup.viewer;viewerConfirmed=backup.viewerConfirmed;
       guestRoomCode=backup.guestRoomCode;setAwaitingHost(backup.awaitingHost,backup.hostBackup);
       networkStatus="";
+      resumeSavedReview();
       if(reconnect&&liveRoom()&&!opponentLeft())startTransport(online);
-    }
-    resetHistory();
+    }else resetHistory();
   }
   function startWatch(room,code=null){
     if(onlineBusy()||watching?.room===room||online?.room===room)return;
@@ -2285,7 +2303,7 @@
         const nextNames=playerNames===undefined?entry.playerNames:Online.cleanNames(playerNames),renamed=nextNames.some((n,i)=>n!==entry.playerNames[i]);entry.playerNames=nextNames;
         if(watchPending===entry){
           if(!watching){
-            persist();
+            lastSaved=persist();persistReview();persistAnalysis();
             watchBackup={state,archive,replay,players:players.slice(),online,series:priorWins,selected,decisionSeed,neuralMoves,viewer,viewerConfirmed,guestRoomCode,awaitingHost,hostBackup};
           }else watching.task.stop();
           watchPending=null;pauseActions();stopTransport();watching=entry;
@@ -2324,6 +2342,7 @@
     if(!prior)return null;
     // Hosting again while waiting should not replace the original backup.
     if(prior.awaitingHost&&prior.awaitingHost===prior.online?.room)return prior.hostBackup;
+    if(!watching){lastSaved=persist();persistReview();persistAnalysis();}
     try{
       const save=prior.online?Online.encode(prior.online,prior.state,prior.archive,prior.selected,prior.decisionSeed):
         Save.encode(prior.players,prior.state,prior.archive,null,prior.selected,prior.decisionSeed,prior.neuralMoves,prior.series);
@@ -2352,6 +2371,7 @@
     }
     networkStatus="";clearLink();
     $("online-message").textContent="";
+    resumeSavedReview();
     if(liveRoom()&&!opponentLeft()&&state.phase!=="gameOver")startTransport(online);else{render();schedule();}
     if($("online-dialog").open)$("online-host").focus({preventScroll:true});
   }
@@ -2751,8 +2771,7 @@
     }
     measureLanterns();
   }
-  try{render();}catch(error){if(!restoringReview)throw error;analysisPanel.reset();replayStamp=null;render();}
-  restoringReview=false;markReplay(true);persistReview();persistAnalysis();
+  renderRestoredReview();
   // Start discovery after the first board render, without waiting for signaling.
   // Upgrade saved explicit departures from the old reserved-room behavior.
   if(opponentLeft()&&!roomLeft())setRoomLeft(online,true);

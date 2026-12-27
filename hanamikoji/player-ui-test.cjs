@@ -1833,10 +1833,11 @@ module.exports=(async()=>{
   clicks("export-toggle");check(I.restore($("export-text").value).online.room===pairedRoom,"Offline match remains exportable");$("export-dialog").close();
   // Fresh application initialization with the same browser storage, but
   // no surviving DOM, timers, app closure, worker or analysis report.
-  function reloadApp(saved){
+  function reloadApp(saved,savedSession=[]){
     windowEvents.pagehide?.();
     timers.clear();frames.clear();nodes.clear();storage.clear();sessionData.clear();
     for(const [k,v] of Object.entries(saved))storage.set(k,v);
+    for(const [k,v] of savedSession)sessionData.set(k,v);
     storage.set("hanamikoji.animations","off");
     for(const listeners of [docEvents,docCaptureEvents,windowEvents])for(const key of Object.keys(listeners))delete listeners[key];
     $("test-topbar").className="topbar";$("test-statusbar").className="statusbar";
@@ -1854,6 +1855,28 @@ module.exports=(async()=>{
   check(observed.length===beforeReloadCalls&&workers.length===beforeReloadWorkers&&closed===beforeReloadClosed&&timers.size===0,"Reload never starts a bot, solver or autoplay");
   $("analysis-judge1").value="none";$("analysis-judge1").fire("change");
   check(!$("analysis-export").disabled&&$("analysis-selected").textContent.includes("Unique winning move")&&closed===beforeReloadClosed,"Inactive cached report survives reload");
+  const reviewedBeforeWatch=savedReview(),reviewedBranch=selectedHistory().dataset.variationId;
+  importRoom("https://example.test/#room="+watchedRoom);
+  probes.at(-1).callback({availability:"watch",code:"123"},null);
+  const reviewWatcher=watchConnections.at(-1);
+  reviewWatcher.callbacks.receive(watchRounds(),0,[0,0],"123");
+  reviewWatcher.callbacks.status("Spectating",true,"watching");
+  check($("game-mode").textContent==="Spectating"&&eq(savedReview(),reviewedBeforeWatch),"Spectating does not replace the completed game's saved review");
+  clicks("online-toggle");
+  $("online-rooms").querySelector(".online-room-leave").click();
+  check($("game-mode").textContent==="Variation"&&Number(selectedHistory().dataset.variationId)===Number(reviewedBranch)&&branch().length===cachedRows.length&&!$("analysis-export").disabled,"Leaving a temporary watch restores variations and cached report");
+  $("online-dialog").close();
+  clicks("online-toggle");clicks("online-host");
+  const reviewHostRoom=current().online.room;
+  codeHosts.at(-1).callback("096");
+  check(storage.get(reviewKeys[1])&&storage.get(reviewKeys[2])&&JSON.parse(storage.get(reviewKeys[1])).match===reviewedBeforeWatch[S.key],"Waiting host preserves the prior match review");
+  reloadApp(Object.fromEntries(storage),[...sessionData]);
+  check(current().online.room===reviewHostRoom&&JSON.parse(storage.get(reviewKeys[1])).match===reviewedBeforeWatch[S.key],"Reloading waiting room retains original review keys");
+  clicks("online-toggle");codeHosts.at(-1).callback("096");
+  lobbies.at(-1).callback({ready:true,rooms:[reviewHostRoom],participants:1,codes:{[reviewHostRoom]:"096"}});
+  $("online-rooms").querySelector(".online-room-leave").click();
+  check($("game-mode").textContent==="Variation"&&Number(selectedHistory().dataset.variationId)===Number(reviewedBranch)&&branch().length===cachedRows.length&&!$("analysis-export").disabled,"Canceling an unpaired room restores variations and cached analysis");
+  $("online-dialog").close();
   reloadApp(savedMultiReview);
   check($("game-mode").textContent==="Variation"&&Number(selectedHistory().dataset.variationId)===Number(nextStartId)&&$("round").textContent==="2","Reload restores the hypothetical next round");
   check(eq(cardIds("hand"),sorted(nextDeal.hands[0]))&&eq(cardIds("spectator-hand"),sorted(nextDeal.hands[1]))&&$("board").children.every((col,i)=>col.children[1].children[0].className==="favor"+(nextDeal.owners[i]===0?" you":nextDeal.owners[i]===1?" bot":"")),"Reload reconstructs exact deal and inherited victory markers");

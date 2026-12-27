@@ -570,3 +570,11 @@ Prevent vertically clipped lobby room descriptions by using a more comfortable l
 ## App v3.8.18
 
 Use the current board activity as the displayed mode: Variation and Replay override the underlying match, closed rooms use Replay, both forms of spectating use Spectating, live multiplayer uses Online, and human vs bot uses VS bot. Turn-link and Local 2-player remain unchanged. Derive the status-bar mode and browser title together; remove redundant Replay and Variation prefixes from event captions while retaining their explanatory tooltips and timeline labels. Returning to the latest position restores the underlying mode. No gameplay, save, visibility, or protocol changes.
+
+## App v3.12.7
+
+The vertical History sidebar shares the board with recorded replay and a tree of explored variations. Up/Down navigate visible rows; Left/Right follow the current line; Page Up/Page Down navigate round boundaries; Home/End navigate the current line. H toggles the sidebar. A completed game can be explored by choosing a minimax candidate or playing alternative moves directly on the board, manually or against a selected bot. Hypothetical rounds reuse recorded deals and inherit hypothetical victory markers. Deleting a branch removes its descendants without changing the recorded match.
+
+A forced decision now means one distinct legal move by suit, for both actions and responses. Live play and interactive variations automatically execute such decisions while retaining the individual replay events and animations. Bot inference is unnecessary for these moves. The recorded game and portable codes remain unchanged.
+
+Completed-match review trees, the active line, panel settings and cached reports are stored separately from the game autosave, keyed to the exact saved match. Reload reconstructs hypothetical states from their moves and recorded deals without restarting computation or playback. Temporary watching and cancellable waiting rooms preserve the prior match's review. Storage is browser-local and quota-limited; review trees are not part of exported game codes. Candidates open variations directly, with the detailed Match report preserved beside the selected analysis at desktop widths.
