@@ -739,7 +739,8 @@
     const head=el("div","history-branch-head"),hook=el("button","history-branch-hook",first.collapsed?"↪":"↳");
     hook.type="button";hook.setAttribute("aria-expanded",String(!first.collapsed));hook.title=(first.collapsed?"Expand":"Collapse")+" variation";hook.setAttribute("aria-label",hook.title);
     hook.addEventListener("click",()=>toggleTreeBranch(first));
-    head.append(hook,branchButton(first));row.append(head);
+    const firstButton=branchButton(first);firstButton.dataset.branchHead="true";
+    head.append(hook,firstButton);row.append(head);
     const body=el("div","history-branch-body");body.hidden=first.collapsed;
     function descend(parent){
       const [main,...alternatives]=parent.children;
@@ -843,8 +844,14 @@
       else if(a.bottom>r.bottom)list.scrollTop+=a.bottom-r.bottom+4;
       const content=Array.from(active.children).filter(n=>!n.hidden&&!n.className?.includes("timeline-action")).map(n=>n.getBoundingClientRect()).filter(x=>x.width>0);
       const right=content.length?Math.max(...content.map(x=>x.right)):Math.min(a.right,a.left+80);
-      if(a.left<r.left)list.scrollLeft+=a.left-r.left-4;
-      else if(right>r.right)list.scrollLeft+=right-r.right+4;
+      const hook=active.dataset.branchHead==="true"?active.previousElementSibling:null;
+      const left=hook?hook.getBoundingClientRect().left:a.left;
+      // clientWidth excludes the vertical scrollbar. Reveal the entire
+      // notation and hook when they fit; prioritize the cards if too wide.
+      const width=list.clientWidth||r.width,edge=r.left+width;
+      if(right-left>width-4){if(right>edge-2)list.scrollLeft+=right-edge+2;else if(right<r.left+2)list.scrollLeft+=right-edge+2;}
+      else if(left<r.left)list.scrollLeft+=left-r.left;
+      else if(right>edge-2)list.scrollLeft+=right-edge+2;
     }
     return active;
   }
@@ -874,6 +881,16 @@
   function reviewTooltip(frame){
     if(inVariation())return variation.manual?"Interactive variation; recorded game unchanged.":"Potential perfect info continuation; recorded game unchanged.";
     return state.phase==="gameOver"&&frame?.canReveal&&branchActor(frame.human)!==null?"Review the recorded position or play a move to explore a variation.":"Read-only historical position.";
+  }
+  const branchVersions=["0.1","0.2","0.3","0.4","0.5","0.6"];
+  function automaticBranchVersion(){const judge=$("analysis-judge1").value;return branchVersions.includes(judge)?judge:"0.5";}
+  function branchVersion(){const selected=$("variation-opponent").value;return selected==="manual"?null:branchVersions.includes(selected)?selected:automaticBranchVersion();}
+  function syncBranchOpponent(){
+    const control=$("variation-opponent"),version=branchVersion(),auto=automaticBranchVersion();
+    show("variation-opponent-control",state.phase==="gameOver"&&!privacyLocked());
+    setText($("variation-opponent-auto"),"Auto · v"+auto);
+    setTitle(control,version?"Play variations against v"+version+(control.value==="auto"||!control.value?" (primary judge, or v0.5 if none)":""):"Play both sides manually");
+    control.disabled=!!branchJob;
   }
   function branchInputFrame(){
     return replayAt&&!privacyLocked()?replayFrame():null;
@@ -930,24 +947,30 @@
     try{result=tree.append(parent,move,context,"manual");}catch(error){branchError=error.message||String(error);renderReplay();return;}
     const {node,created}=result;
     if(!created){
-      if(node.recorded&&!inVariation())openReplay(node.round,node.step);
-      else if(!node.recorded&&!inVariation())selectTreeNode(node);
+      if(node.recorded&&!inVariation()){openReplay(node.round,node.step);focusBoard();return;}
+      if(!node.recorded&&!inVariation())selectTreeNode(node);
       else selectExploredNode(tree,node,parent===variation.origin?(node.context??context):context);
-      focusBoard();return;
+    }else{
+      treeRevision++;
+      selectExploredNode(tree,node,context);
     }
-    treeRevision++;
-    selectExploredNode(tree,node,context);focusBoard();
-    const version=$("analysis-judge1").value;
-    if(version&&version!=="none"&&branchActor(node.state)!==null&&branchActor(node.state)!==actor)playBranchBot(tree,node,context,actor,version);
+    focusBoard();
+    // A deliberate play of an existing alternative is not merely browsing:
+    // reuse any stored replies, or compute one if the branch stops here.
+    const version=branchVersion();
+    if(version&&activeNode()===node&&branchActor(node.state)!==null&&branchActor(node.state)!==actor){
+      const replyContext={d:variation.d,c:variation.c,origin:variation.origin,manual:true};
+      playBranchBot(tree,node,replyContext,actor,version);
+    }
   }
   async function branchDecision(job,v,seed){
     // Keep expensive search off the UI thread on HTTP origins. This worker
     // is separate from the authoritative game's controller and is canceled
     // when the user navigates elsewhere.
-    if(!job.worker&&globalThis.location?.protocol!=="file:"&&typeof Worker==="function"&&["0.3","0.4","0.5","0.6"].includes(job.version)){
+    if(!job.worker&&!job.workerFailed&&globalThis.location?.protocol!=="file:"&&typeof Worker==="function"&&["0.3","0.4","0.5","0.6"].includes(job.version)){
       try{job.worker=new Worker("bot-worker.js?v=3.3.1");}catch{}
     }
-    if(job.worker)return new Promise((resolve,reject)=>{
+    if(job.worker)try{return await new Promise((resolve,reject)=>{
       const worker=job.worker,id=++job.serial;
       const finish=(value,error=null)=>{
         if(job.timer!=null)clearTimeout(job.timer);
@@ -959,23 +982,32 @@
       worker.onerror=worker.onmessageerror=()=>finish(null,Error("Variation judge worker failed"));
       job.timer=setTimeout(()=>finish(null,Error("Variation judge timed out")),60000);
       try{worker.postMessage({id,view:v,seed,version:job.version});}catch(error){finish(null,error);}
-    });
+    });}catch(error){
+      if(branchJob!==job)return null;
+      // A failed worker must not suppress the reply. Try the identical
+      // bot on the main thread, never silently substitute another version.
+      job.worker?.terminate();job.worker=null;job.workerFailed=true;
+    }
     const judge=job.judge??(job.judge=await globalThis.HanamikojiAnalysis.browserJudge(job.version));
     if(branchJob!==job)return null;
     const rng=Save.rng(seed);
     return typeof judge.decide==="function"?await judge.decide(v,rng):await (v.phase==="choose"?judge.choose(v,rng):judge.move(v,rng));
   }
   async function playBranchBot(tree,node,context,human,version){
-    const job={version,serial:0,timer:null,worker:null,cancel:null};branchJob=job;renderReplay();
+    const job={version,serial:0,timer:null,worker:null,cancel:null};branchJob=job;
     try{
+      renderReplay();
       while(branchJob===job&&activeNode()===node&&branchActor(node.state)!==null&&branchActor(node.state)!==human){
-        const p=branchActor(node.state),v=E.view(node.state,p),seed=(decisionSeed^Math.imul(node.round,0x9e3779b9)^Math.imul(node.step+1,0x85ebca6b)^p)>>>0;
-        const m=await branchDecision(job,v,seed);
-        if(branchJob!==job||activeNode()!==node)return;
-        if(m==null)throw Error("Judge returned no move");
-        const result=tree.append(node,m,context,"bot");if(result.created)treeRevision++;
-        node=result.node;
-        const finished=!result.created||branchActor(node.state)===null||branchActor(node.state)===human;
+        if(node.preferred)node=node.preferred;
+        else{
+          const p=branchActor(node.state),v=E.view(node.state,p),seed=(decisionSeed^Math.imul(node.round,0x9e3779b9)^Math.imul(node.step+1,0x85ebca6b)^p)>>>0;
+          const m=await branchDecision(job,v,seed);
+          if(branchJob!==job||activeNode()!==node)return;
+          if(m==null)throw Error("Judge returned no move");
+          const result=tree.append(node,m,context,"bot");if(result.created)treeRevision++;
+          node=result.node;
+        }
+        const finished=branchActor(node.state)===null||branchActor(node.state)===human;
         if(finished){branchJob=null;releaseBranchJob(job);}
         selectExploredNode(tree,node,context,true);
         if(finished)return;
@@ -989,7 +1021,9 @@
     // Do not announce the round result before its reveal animation settles.
     const phase=event?.kind==="hidden"||event?.kind==="offer"?subject(event.player)+" · "+E.actions[event.action].name:event?.kind==="choice"?subject(event.player)+" chose":event?.kind==="score"?(moving?"Scoring":v.phase==="gameOver"?subject(v.winner)+(isSelfLabel(v.winner)?" won":" wins"):"Round complete"):starter+(isSelfLabel(v.starter)?" start":" starts");
     const text=index===null?info.label+" · "+phase:index+" / "+(variation.nodes.length-1)+" · "+(index===0?"Before candidate":phase);
-    setText($("status"),text+(!moving&&branchJob?" · v"+branchJob.version+" thinking…":!moving&&branchError?" · Judge unavailable":""));
+    const actor=branchActor(frame.human),version=branchVersion();
+    const extra=moving?"":branchJob?" · v"+branchJob.version+" thinking…":branchError?" · "+branchError:inVariation()&&variation.manual&&actor!==null?" · P"+playerNumber(actor)+" "+(frame.human.phase==="choose"?"to choose":"to play")+(version?"":" (manual)"):"";
+    setText($("status"),text+extra);
   }
   function renderReplay(stage=null){
     if(!replayAt||privacyLocked())return;
@@ -1216,6 +1250,7 @@
   }
   function renderPlayback(){
     const mode=gameMode(),reviewing=!!replayAt&&!privacyLocked();
+    syncBranchOpponent();
     setText($("game-mode"),mode);
     setTitle($("game-mode"),reviewing?reviewTooltip(replayFrame()):mode==="Replay"?"Room closed; read-only game.":"");
     setTitle(document,"Hanamikoji · "+mode);
@@ -2369,6 +2404,8 @@
   // The history list uses native vertical scrolling, independently of
   // the board and without changing the selected position.
   $("history-toggle").addEventListener("click",()=>setHistoryOpen($("timeline").hidden));
+  $("variation-opponent").addEventListener("change",()=>{if(replayAt&&!replayMotion&&!privacyLocked())renderReplay();else syncBranchOpponent();});
+  $("analysis-judge1").addEventListener("change",()=>{if(replayAt&&!replayMotion&&!privacyLocked())renderReplay();else syncBranchOpponent();});
   $("analysis-table-wrap").addEventListener("scroll",()=>rememberReviewScroll("analysis-table-wrap"));
   for(const id of ["replay-analysis","analysis-results"])$(id).addEventListener("toggle",()=>{
     restoreReviewScroll("analysis-table-wrap");restoreReviewScroll("analysis-ranking-wrap");

@@ -1106,7 +1106,7 @@ module.exports=(async()=>{
   const manualStart=M.capture(source,sourceReport,7).state;
   const manualMove=analysisAPI.legal(E.view(manualStart,0)).find(m=>m.action===1&&E.suitOf(m.cards[0])===1);
   const afterManual=JSON.parse(JSON.stringify(manualStart));E.play(afterManual,0,manualMove.action,manualMove.cards);
-  $("analysis-judge1").value="none";selectFrame(1,7);
+  $("analysis-judge1").value="none";$("variation-opponent").value="manual";selectFrame(1,7);
   const countBeforeManual=branch().length;playOnBoard(manualStart,manualMove);
   check($("game-mode").textContent==="Variation"&&branch().length===countBeforeManual+1&&$("board-panel").dataset.phase===afterManual.phase,"Direct play creates a hypothetical position");
   const manualId=selectedHistory().dataset.variationId,manualRow=()=>branch().find(b=>b.dataset.variationId===manualId);
@@ -1120,7 +1120,7 @@ module.exports=(async()=>{
   check(storage.get(S.key)===savedBeforeExport&&JSON.stringify(current().state)===recorded,"Manual alternatives leave the original match and autosave untouched");
   // A selected judge replies only to newly committed moves and sees just
   // its own observation. Reviewing stored replies never invokes the bot.
-  selectFrame(1,7);$("analysis-judge1").value="0.1";
+  selectFrame(1,7);$("analysis-judge1").value="0.1";$("variation-opponent").value="auto";
   const judgeMove=analysisAPI.legal(E.view(manualStart,0)).find(m=>m.action===1&&E.suitOf(m.cards[0])===4);
   const beforeJudge=observed.length,beforeJudgeBranches=branch().length;
   playOnBoard(manualStart,judgeMove);
@@ -1129,7 +1129,27 @@ module.exports=(async()=>{
   check(observed.slice(beforeJudge).every(v=>v.player===1&&v.revealedSecrets===null&&v.revealedDiscards===null&&v.revealedDeal===null&&v.revealedUnused===null),"Branch judge receives only its own observation");
   const afterJudge=observed.length;press("ArrowLeft");press("ArrowRight");check(observed.length===afterJudge,"Navigating an explored branch never regenerates a judge reply");
   check(storage.get(S.key)===savedBeforeExport&&JSON.stringify(current().state)===recorded,"Judge variations do not mutate the authoritative match");
-  $("analysis-judge1").value="none";selectFrame(1,8);
+  // A previously explored leaf must receive a reply on explicit replay,
+  // even if Analysis has no judge. Auto defaults to v0.5 in that case.
+  $("analysis-judge1").value="none";$("variation-opponent").value="auto";selectFrame(1,7);
+  const autoBefore=observed.length,autoBranches=branch().length;
+  playOnBoard(manualStart,manualMove);
+  for(let i=0;i<30;i++)await Promise.resolve();
+  check($("variation-opponent-auto").textContent==="Auto · v0.5","Auto exposes the effective default bot");
+  check(selectedHistory().dataset.variationId!==manualId,"Explicit replay follows an existing opponent reply or generates a missing one");
+  check(branch().length>=autoBranches&&storage.get(S.key)===savedBeforeExport,"Explicit replay preserves earlier branches and original match");
+  // New leaf, HTTP worker: simulate startup failure and require a response
+  // from the same v0.5 bot on the main thread.
+  selectFrame(1,7);const extraMove=analysisAPI.legal(E.view(manualStart,0)).find(m=>m.action===4&&analysisAPI.key(E.view(manualStart,0),m)!==analysisAPI.key(E.view(manualStart,0),{action:4,cards:source.state.events[7].groups.flat()}));
+  const oldProtocol=location.protocol,workerCount=workers.length,workerBefore=observed.length,branchCount=branch().length;
+  location.protocol="https:";playOnBoard(manualStart,extraMove);
+  check(workers.length===workerCount+1&&workers.at(-1).msg.version==="0.5"&&$("status").textContent.includes("v0.5 thinking"),"Auto with no judge dispatches v0.5 to the worker");
+  workers.at(-1).onerror();
+  for(let i=0;i<40;i++)await Promise.resolve();
+  check(observed.length>workerBefore&&branch().length>branchCount+1&&workers.at(-1).terminated,"A failed worker still produces a same-version bot reply");
+  check(storage.get(S.key)===savedBeforeExport&&!$("status").textContent.includes("thinking"),"Worker fallback settles without changing the original match");
+  location.protocol=oldProtocol;
+  $("variation-opponent").value="auto";$("analysis-judge1").value="none";selectFrame(1,8);
   // Add a rich neural judge with values in a different order from minimax.
   // Return the recorded legal set in reverse enumeration order, with both tied and distinct scores.
   const neuralScore=(i,n)=>1-Math.floor(i/2)/Math.max(1,Math.floor((n-1)/2));

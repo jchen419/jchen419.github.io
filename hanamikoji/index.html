@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
-<link rel="stylesheet" href="style.css?v=3.10.0">
+<link rel="stylesheet" href="style.css?v=3.10.2">
 <script defer src="engine.js?v=2.0.0"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -30,13 +30,13 @@
 <script defer src="move-display.js?v=3.5.6"></script>
 <script defer src="analysis-panel.js?v=3.5.12"></script>
 <script defer src="variation-tree.js?v=1"></script>
-<script defer src="app.js?v=3.10.1"></script>
+<script defer src="app.js?v=3.10.2"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v3.10.1">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v3.10.2">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button><button id="online-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="online-dialog">Lobby</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -106,7 +106,7 @@
   <section class="rules-section" aria-labelledby="rules-controls">
     <h3 id="rules-controls">Controls</h3>
     <p class="muted">Select or deselect cards by tapping them, then tap the matching action icon to play. For Competition, the first 2 selected cards form one pair and the last 2 form the other. If your last remaining action in a round is not Competition, it is played automatically using your remaining cards.</p>
-    <p class="muted">H toggles History. Up/Down move between visible history rows; Left/Right follow the current line. Select a position to review it, or use the hook arrow to collapse/expand a variation. After a completed game, play a move on the board to explore an alternative. The primary judge plays the other side (None allows manual play of both sides). Variations stop at the end of the round. Page Up/Page Down jump to the start/end of the round, or the previous/next round if already there. Home/End jump to the beginning/end of the current line. In Replay, Variation or while spectating bots, press Space to start/pause autoplay. N starts a rematch after a game, with the other player starting.</p>
+    <p class="muted">H toggles History. Up/Down move between visible history rows; Left/Right follow the current line. Select a position to review it, or use the hook arrow to collapse/expand a variation. After a completed game, play a move on the board to explore an alternative. Choose the variation opponent in History. Auto uses the primary judge, or v0.5 when no judge is selected; Manual lets you play both sides. Variations stop at the end of the round. Page Up/Page Down jump to the start/end of the round, or the previous/next round if already there. Home/End jump to the beginning/end of the current line. In Replay, Variation or while spectating bots, press Space to start/pause autoplay. N starts a rematch after a game, with the other player starting.</p>
   </section>
 </dialog>
 <section class="statusbar" aria-label="Game status">
@@ -156,6 +156,7 @@
     <button id="replay-prev" class="secondary timeline-nav" type="button" title="Previous position on the current line (Left arrow)" aria-label="Previous position on the current line" aria-keyshortcuts="ArrowLeft">‹</button>
     <button id="replay-next" class="secondary timeline-nav" type="button" title="Next position on the current line (Right arrow)" aria-label="Next position on the current line" aria-keyshortcuts="ArrowRight">›</button>
   </div></div>
+  <label id="variation-opponent-control" class="history-opponent" for="variation-opponent" hidden>Play vs <select id="variation-opponent" title="Opponent for interactive variations"><option id="variation-opponent-auto" value="auto" selected>Auto · v0.5</option><option value="0.1">v0.1</option><option value="0.2">v0.2</option><option value="0.3">v0.3</option><option value="0.4">v0.4</option><option value="0.5">v0.5</option><option value="0.6">v0.6</option><option value="manual">Manual</option></select></label>
   <div id="history" class="timeline-track" tabindex="0" role="group" aria-label="Move history"></div>
 </section>
   <section id="review-analysis" class="panel replay-analysis" aria-label="Recorded move and analysis" hidden>
@@ -165,7 +166,7 @@
     <details id="analysis-settings" class="analysis-settings" open>
       <summary id="analysis-settings-title">Judge: None</summary>
     <div class="analysis-controls">
-      <label for="analysis-judge1">Judge<select id="analysis-judge1"><option value="none" selected>None</option><option value="0.1">Classic · v0.1</option><option value="0.2">Action-aware · v0.2</option><option value="0.3">Search · v0.3</option><option value="0.4">Information-set · v0.4</option><option value="0.5" selected>Adaptive search · v0.5</option><option value="0.6">Neural · v0.6</option></select></label>
+      <label for="analysis-judge1">Judge<select id="analysis-judge1"><option value="none">None</option><option value="0.1">Classic · v0.1</option><option value="0.2">Action-aware · v0.2</option><option value="0.3">Search · v0.3</option><option value="0.4">Information-set · v0.4</option><option value="0.5" selected>Adaptive search · v0.5</option><option value="0.6">Neural · v0.6</option></select></label>
       <label id="analysis-judge2-label" for="analysis-judge2" hidden>Second judge<select id="analysis-judge2"><option value="none" selected>None</option><option value="0.1">Classic · v0.1</option><option value="0.2">Action-aware · v0.2</option><option value="0.3">Search · v0.3</option><option value="0.4">Information-set · v0.4</option><option value="0.5">Adaptive search · v0.5</option><option value="0.6">Neural · v0.6</option></select></label>
       <div class="analysis-buttons"><button id="analysis-add-judge" class="secondary" type="button" aria-controls="analysis-judge2-label" aria-expanded="false">Add judge</button><button id="analysis-run" class="primary" type="button">Analyze match</button><button id="analysis-cancel" class="secondary" type="button" hidden>Cancel</button></div>
     </div>
