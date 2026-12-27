@@ -13,7 +13,7 @@
     if(!["none","0.1","0.2","0.3","0.4","0.5","0.6"].includes(primary.value))primary.value="0.5";
     if(!["none","0.1","0.2","0.3","0.4","0.5","0.6"].includes(secondary.value))secondary.value="none";
     if(!["all","disagree","minimax"].includes(get("filter").value))get("filter").value="all";
-    let match=null,location=null,canReveal=false,signature=null,report=null,busy=null,completedCount=0,rowRefs=[],markCandidateRows=()=>{};
+    let match=null,location=null,canReveal=false,signature=null,report=null,busy=null,completedCount=0,rowRefs=[],markCandidateRows=()=>{},restoredSettings=null;
     // Keep reports across replay navigation and ordinary dialog dismissal.
     // In-progress moves do not change the completed snapshot.
     const cache=new Map();
@@ -38,6 +38,7 @@
       runButton.disabled=!match||!completedCount||!!busy||!!report;
       const showJudges=vs.length>0;
       get("disagree-option").hidden=get("disagree-option").disabled=!showJudges;
+      get("judge-heading").hidden=!showJudges;
       if(!showJudges&&get("filter").value==="disagree")get("filter").value="all";
       primary.disabled=secondary.disabled=!!busy;
       cancelButton.hidden=!busy;
@@ -284,30 +285,32 @@
       if(!showJudges&&!proof&&!minimax&&!candidates)grid.append(el("span","No exact check for this move","analysis-detail"));
       box.append(grid);
     }
-    // The report is an index of interesting recorded positions. Keep
-    // the full proof, recommendations and candidate data in the selected
-    // position panel and in the JSON export, not repeated in every row.
+    // Keep the full recorded-match report independent of variations.
     function renderRows(){
       const body=get("rows");body.replaceChildren();rowRefs=[];
       if(!report)return;
-      const filter=get("filter").value;
+      const filter=get("filter").value,showJudges=report.summary.judges.length>0;
       for(const d of report.decisions){
-        if(d.legalChoices===1)continue;
-        const disagree=d.judges.filter(j=>!j.agrees),mm=minimaxFinding(d),proof=finding(d);
-        if(filter==="disagree"?!disagree.length:filter==="minimax"?!mm:!mm&&!proof&&!disagree.length)continue;
+        if(filter==="disagree"&&!d.judges.some(j=>!j.agrees)||filter==="minimax"&&!minimaxFinding(d))continue;
         const frame=match.replay.get(d.round,d.step+1,d.seat,false),info=root.HanamikojiReplay?.turnInfo(frame?.human.events??[],d.step+1);
         const tr=el("tr"),when=el("td"),go=el("button","R"+d.round+" · "+(info?info.turn+(info.kind==="choice"?" ↪":""):d.step+1),"analysis-jump");
         go.type="button";go.title=info?"Replay round "+d.round+" · "+info.label:"Replay this decision";
-        go.addEventListener("click",()=>select?.(d.round,d.step+1));rowRefs.push({d,tr,go});when.append(go);
-        const labels=[];
-        if(mm)labels.push(minimaxLabels[d.minimax.classification]);
-        if(proof)labels.push(proofLabels[d.proof.classification]);
-        if(disagree.length)labels.push(disagree.length>1?"Judge disagreements":"Judge disagreement");
-        const cell=el("td",labels.filter(Boolean).join(" · "));
-        if(disagree.length)cell.title=disagree.map(j=>j.name).join(", ")+" disagreed";
-        tr.append(when,cell);body.append(tr);
+        go.addEventListener("click",()=>select?.(d.round,d.step+1));
+        rowRefs.push({d,tr,go});
+        when.append(go);
+        const name=match.seatName?.(d.seat)??(report.players.every(x=>x==="local")||report.players.every(x=>!["local","remote"].includes(x))?"Player "+d.playerNumber:d.seat===0?"You":"Opponent");
+        const version=root.HanamikojiIO.controllerLabel(d.controller,d.actualController);
+        const move=el("td");move.append(el("span",name+(version?" · "+version:""),"analysis-detail"),moveContent(d.playedDisplay,"analysis-table-move"));
+        if(!showJudges&&d.legalChoices===1)move.append(el("span","Forced move","analysis-badge forced"));
+        const proof=el("td"),judges=el("td"),exact=proofContent(d);
+        const mm=minimaxContent(d);if(mm)proof.append(mm);
+        if(exact)proof.append(exact);
+        if(showJudges)judges.append(judgesContent(d));
+        tr.append(when,move);
+        if(showJudges)tr.append(judges);
+        tr.append(proof);body.append(tr);
       }
-      if(!body.children.length){const tr=el("tr"),td=el("td","No matching findings.");td.colSpan=2;tr.append(td);body.append(tr);}
+      if(!body.children.length){const tr=el("tr"),td=el("td","No matching decisions.");td.colSpan=showJudges?4:3;tr.append(td);body.append(tr);}
       markSelected();
     }
     function markSelected(){
@@ -354,7 +357,7 @@
       const next=A.snapshotKey(m),changed=signature!==next,wasHidden=!match,positionChanged=!location||location.round!==at.round||location.step!==at.step||canReveal!==!!revealed;
       if(changed){cancel();cache.clear();signature=next;completedCount=A.completed(m).records.length;report=null;}
       match=m;location={...at};canReveal=!!revealed;
-      if(changed||wasHidden){chooseReport({compact:true});}
+      if(changed||wasHidden){chooseReport({compact:true});if(restoredSettings!==null){setSettingsOpen(restoredSettings);restoredSettings=null;}}
       else{if(positionChanged)renderSelected();if(report)markSelected();controls();}
     }
     function hide(){
@@ -364,7 +367,7 @@
       clear();say("");controls();
     }
     function reset(){
-      hide();cache.clear();signature=null;completedCount=0;
+      hide();cache.clear();signature=null;completedCount=0;restoredSettings=null;
       get("results").open=false;get("filter").value="all";setSettingsOpen(true);
       controls();
     }
@@ -412,7 +415,34 @@
       const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:"application/json"})),a=document.createElement("a");
       a.href=url;a.download="hanamikoji-analysis.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     });
-    controls();return Object.freeze({update,hide,reset,run,markCandidates:()=>markCandidateRows()});
+    // Reports are versioned and tied to the completed-match signature.
+    // No pending computations are serialized or restarted on reload.
+    function snapshotState(){
+      if(!match||!signature)return null;
+      const entries=[...cache],key=cacheKey();
+      entries.sort((a,b)=>Number(b[0]===key)-Number(a[0]===key));
+      return {version:1,signature,primary:primary.value,secondary:secondary.value,filter:get("filter").value,settingsOpen:settings.open,resultsOpen:get("results").open,entries};
+    }
+    function restoreState(m,data){
+      if(!data||data.version!==1||data.signature!==A.snapshotKey(m)||!Array.isArray(data.entries))return false;
+      const versions=["none","0.1","0.2","0.3","0.4","0.5","0.6"];
+      if(!versions.includes(data.primary)||!versions.includes(data.secondary))return false;
+      const restored=new Map(),records=A.completed(m).records;
+      for(const entry of data.entries){
+        if(!Array.isArray(entry)||entry.length!==2)continue;
+        const [key,value]=entry;
+        if(typeof key!=="string"||key.split(",").some(v=>v&&!versions.includes(v))||!value||!Array.isArray(value.decisions)||!Array.isArray(value.summary?.judges)||!Array.isArray(value.neuralProvenance)||!Array.isArray(value.skippedRounds)||!Array.isArray(value.players))continue;
+        if(JSON.stringify(value.players)!==JSON.stringify(m.players)||value.decisions.length!==records.reduce((n,r)=>n+r.events.filter(e=>e.kind!=="score").length,0))continue;
+        if(!value.decisions.every(d=>records.find(r=>r.round===d.round)?.events[d.step]?.player===d.seat&&d.playedDisplay&&d.proof&&Array.isArray(d.judges)))continue;
+        restored.set(key,value);
+      }
+      cache.clear();for(const [key,value] of restored)cache.set(key,value);
+      signature=data.signature;completedCount=records.length;
+      primary.value=data.primary;secondary.value=data.secondary;
+      get("filter").value=["all","disagree","minimax"].includes(data.filter)?data.filter:"all";
+      get("results").open=!!data.resultsOpen;restoredSettings=!!data.settingsOpen;return true;
+    }
+    controls();return Object.freeze({update,hide,reset,run,snapshotState,restoreState,markCandidates:()=>markCandidateRows()});
   }
   root.HanamikojiAnalysisPanel=Object.freeze({create});
   if(typeof module==="object"&&module.exports)module.exports=root.HanamikojiAnalysisPanel;

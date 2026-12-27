@@ -1005,7 +1005,7 @@ module.exports=(async()=>{
   check(!$("analysis-export").disabled&&closed===1,"Minimax report completes without a judge and closes worker");
   check($("analysis-selected").textContent.includes("Unique winning move"),"Unique winning Competition displayed");
   $("analysis-filter").value="minimax";$("analysis-filter").fire("change");
-  check($("analysis-rows").children.length===1&&$("analysis-rows").children[0].children.length===2&&$("analysis-rows").textContent.includes("Unique winning move"),"Minimax findings filter selects the compact unique-win entry");
+  check($("analysis-rows").children.length===1&&$("analysis-rows").children[0].children.length===3&&$("analysis-rows").textContent.includes("Unique winning move"),"Minimax findings filter selects the detailed unique-win entry");
   check($("analysis-selected").textContent.includes("Perfect info minimax"),"New minimax heading");
   const rank=$("analysis-selected").querySelector(".analysis-ranking");check(rank.children[0].textContent==="Candidates (5)"&&rank.open===true,"Minimax candidates expanded by default");rank.fire("toggle");
   const reviewButton=rank.querySelector(".candidate-review"),branch=()=>$("history").querySelectorAll(".timeline-variation-step");
@@ -1272,6 +1272,12 @@ module.exports=(async()=>{
   assertCandidate(winningRow,body.children);
   header[2].children[0].fire("click");assertCandidate(winningRow,body.children);
   check(exportLine(winningRow)===branchCode,"Review/export follows the original candidate after sorting");
+  press("ArrowRight");press("ArrowRight");
+  $("replay-analysis").open=true;$("analysis-results").open=true;$("analysis-results").fire("toggle");
+  const reviewKeys=[S.key,"hanamikoji.review.v1","hanamikoji.analysis.v1"],savedReview=()=>Object.fromEntries(reviewKeys.filter(k=>storage.has(k)).map(k=>[k,storage.get(k)]));
+  const cachedReview=savedReview(),cachedPosition=selectedHistory().dataset.variationId,cachedRows=branch().map(n=>n.title);
+  check(cachedReview[reviewKeys[1]]&&cachedReview[reviewKeys[2]]&&JSON.parse(cachedReview[reviewKeys[2]]).data.entries.length===2,"Both selected and inactive judge reports saved immediately");
+  check(cachedPosition!==undefined,"Capture a selected hypothetical position");
   globalThis.HanamikojiNeural=actualNeural;
 
   // A genuine multi-round variation, including automatically forced actions.
@@ -1339,6 +1345,8 @@ module.exports=(async()=>{
   press("ArrowLeft");check(selectedHistory().dataset.variationId===nextStartId,"Left revisits the hypothetical next round start");
   press("ArrowLeft");check(selectedHistory().dataset.variationId===endId,"Left crosses to the previous hypothetical result");
   const savedNodeCount=branch().length;press("ArrowRight");check(selectedHistory().dataset.variationId===nextStartId&&branch().length===savedNodeCount,"Right reuses the same next deal");
+  const savedMultiReview=savedReview();
+  check(JSON.parse(savedMultiReview[reviewKeys[1]]).trees[0].branches.some(n=>n.source==="deal"),"Cross-round deal persisted before reload");
   // Deleting the first divergent move also removes its later-round children.
   $("history").querySelectorAll(".history-delete-move").find(b=>b.dataset.deleteVariationId===multiRootId&&Number(b.dataset.deleteVariationTree)===1).fire("click");
   check(positionIs(1,0)&&branch().length===0&&storage.get(S.key)===multiSave,"Subtree deletion crosses round boundaries without modifying the original match");
@@ -1817,5 +1825,38 @@ module.exports=(async()=>{
   clicks("online-toggle");check(!$("online-rooms").querySelector(".own-room")&&connections.length===beforeManualReconnect,"Closed room cannot be reconnected from lobby");
   $("online-dialog").close();
   clicks("export-toggle");check(I.restore($("export-text").value).online.room===pairedRoom,"Offline match remains exportable");$("export-dialog").close();
-  console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural, migration, minimax variation/export, online lobby/rematch/series/watch, turn links and stable rendering tests.");
+  // Fresh application initialization with the same browser storage, but
+  // no surviving DOM, timers, app closure, worker or analysis report.
+  function reloadApp(saved){
+    windowEvents.pagehide?.();
+    timers.clear();frames.clear();nodes.clear();storage.clear();sessionData.clear();
+    for(const [k,v] of Object.entries(saved))storage.set(k,v);
+    storage.set("hanamikoji.animations","off");
+    for(const listeners of [docEvents,docCaptureEvents,windowEvents])for(const key of Object.keys(listeners))delete listeners[key];
+    $("test-topbar").className="topbar";$("test-statusbar").className="statusbar";
+    fitShell.replaceChildren($("test-topbar"),$("test-statusbar"));
+    document.body=new FakeElement("body");document.documentElement=$("test-root");document.activeElement=null;document.hidden=false;
+    location.hash="";location.href="file:///hanamikoji/index.html";location.protocol="file:";
+    fitMedia.matches=false;
+    delete require.cache[require.resolve("./app.js")];require("./app.js");
+  }
+  const beforeReloadCalls=observed.length,beforeReloadWorkers=workers.length,beforeReloadClosed=closed;
+  reloadApp(cachedReview);
+  check($("game-mode").textContent==="Variation"&&Number(selectedHistory().dataset.variationId)===Number(cachedPosition),"Reload selects the saved variation position");
+  check(eq(branch().map(n=>n.title),cachedRows)&&$("replay-analysis").open&&$("analysis-results").open,"Reload retains all variation branches and analysis disclosure");
+  check(!$("analysis-export").disabled&&$("analysis-judge1").value==="0.6"&&$("analysis-selected").textContent.includes("Unique winning move"),"Cached exact and judge analysis restored without recomputation");
+  check(observed.length===beforeReloadCalls&&workers.length===beforeReloadWorkers&&closed===beforeReloadClosed&&timers.size===0,"Reload never starts a bot, solver or autoplay");
+  $("analysis-judge1").value="none";$("analysis-judge1").fire("change");
+  check(!$("analysis-export").disabled&&$("analysis-selected").textContent.includes("Unique winning move")&&closed===beforeReloadClosed,"Inactive cached report survives reload");
+  reloadApp(savedMultiReview);
+  check($("game-mode").textContent==="Variation"&&Number(selectedHistory().dataset.variationId)===Number(nextStartId)&&$("round").textContent==="2","Reload restores the hypothetical next round");
+  check(eq(cardIds("hand"),sorted(nextDeal.hands[0]))&&eq(cardIds("spectator-hand"),sorted(nextDeal.hands[1]))&&$("board").children.every((col,i)=>col.children[1].children[0].className==="favor"+(nextDeal.owners[i]===0?" you":nextDeal.owners[i]===1?" bot":"")),"Reload reconstructs exact deal and inherited victory markers");
+  check(branch().length===savedNodeCount&&$("variation-opponent").value==="manual","Reload restores entire tree and opponent choice");
+  press("ArrowRight");check(Number(selectedHistory().dataset.variationId)===Number(nextMoveId),"Reload restores preferred continuation");
+  $("history").querySelectorAll(".history-delete-move").find(b=>Number(b.dataset.deleteVariationId)===Number(multiRootId)&&Number(b.dataset.deleteVariationTree)===1).fire("click");
+  const afterDelete=savedReview();reloadApp(afterDelete);
+  check(positionIs(1,0)&&branch().length===0&&storage.get(S.key)===multiSave,"Deleted multi-round subtree stays deleted after reload");
+  reloadApp({...cachedReview,[S.key]:multiSave});
+  check(branch().length===0&&$("analysis-export").disabled&&!$("replay-analysis").open,"Mismatched saved review cannot attach to another match");
+  console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural, migration, minimax variation/export, online lobby/rematch/series/watch, turn links, stable rendering and review reload tests.");
 })();

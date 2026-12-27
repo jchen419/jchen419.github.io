@@ -7,14 +7,14 @@
   bots["0.6"]=Object.freeze({name:"Neural v0.6"});
   const $=id=>document.getElementById(id),preferenceKey="hanamikoji.players";
   const Save=globalThis.HanamikojiSave,IO=globalThis.HanamikojiIO,Online=globalThis.HanamikojiOnline;
-  let restored=null,restoreIssue=false,legacyLoaded=false,preferred=["local","0.5"],animations=true;
+  let restored=null,restoreIssue=false,legacyLoaded=false,preferred=["local","0.5"],animations=true,savedMatchIdentity=null;
   try{
     const saved=localStorage.getItem(preferenceKey);
     if(saved){const p=JSON.parse(saved);if(Array.isArray(p)&&p.length===2&&p.every(x=>Save.controllerTypes.includes(x)))preferred=p;}
     else {const old=localStorage.getItem("hanamikoji.opponent");if(Object.hasOwn(bots,old))preferred=["local",old];}
     animations=localStorage.getItem("hanamikoji.animations")!=="off";
     const match=localStorage.getItem(Save.key),legacy=match===null?localStorage.getItem(Save.legacyKey):null;
-    if(match!==null)restored=IO.restore(match);
+    if(match!==null){restored=IO.restore(match);savedMatchIdentity=match;}
     else if(legacy!==null){restored=IO.restore(Save.migrate(legacy));legacyLoaded=true;}
   }catch{restoreIssue=true;}
   function config(order){
@@ -147,13 +147,17 @@
   function persist(){
     if(watching)return true;
     try{
-      localStorage.setItem(Save.key,online?Online.encode(online,state,archive,selected,decisionSeed):Save.encode(players,state,archive,null,selected,decisionSeed,neuralMoves,priorWins));
+      const encoded=online?Online.encode(online,state,archive,selected,decisionSeed):Save.encode(players,state,archive,null,selected,decisionSeed,neuralMoves,priorWins);
+      localStorage.setItem(Save.key,encoded);
+      savedMatchIdentity=encoded;
       if(legacyLoaded){localStorage.removeItem?.(Save.legacyKey);legacyLoaded=false;}
       return true;
     }catch{return false;}
   }
   let replayAt=null,historyStamp=null,replayStamp=null,variation=null,preferredLine=null,treeRevision=0;
   const variationTrees=new Map();
+  const reviewKey="hanamikoji.review.v1",analysisKey="hanamikoji.analysis.v1";
+  let restoringReview=false,reviewSaveError=false,analysisSaveError=false,lastReviewText=null,lastAnalysisText=null;
   let branchSelection=[],branchJob=null,branchError="",branchOpponentDefaultPending=true;
   const openHistoryRounds=new Map();
   let historySelectedRound=null;
@@ -169,7 +173,92 @@
   const reviewStamp=()=>[state,state.events.length,archive,viewer,players,neuralMoves.length,...subjectNames()];
   const sameStamp=(a,b)=>!!a&&a.length===b.length&&a.every((x,i)=>x===b[i]);
   const moveDisplay=globalThis.HanamikojiMoveDisplay.create(counter);
-  const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay,moveDisplay,onVariation:startVariation,activeVariation:()=>inVariation()?variation:null,onVariationExport:openVariationExport,onRankingOpen:()=>restoreReviewScroll("analysis-ranking-wrap"),onRankingScroll:()=>rememberReviewScroll("analysis-ranking-wrap"),onReportChange:paintFindings});
+  const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay,moveDisplay,onVariation:startVariation,activeVariation:()=>inVariation()?variation:null,onVariationExport:openVariationExport,onRankingOpen:()=>restoreReviewScroll("analysis-ranking-wrap"),onRankingScroll:()=>rememberReviewScroll("analysis-ranking-wrap"),onReportChange:report=>{paintFindings(report);persistAnalysis();}});
+  // Keep review data out of the portable match and network snapshots.
+  // Exact autosave identity prevents stale review data attaching to a
+  // different match. A watched game never replaces the player's save.
+  function canSaveReview(){
+    return !restoringReview&&!watching&&!privacyLocked()&&lastSaved&&savedMatchIdentity&&localStorage.getItem(Save.key)===savedMatchIdentity;
+  }
+  function reviewMatch(){return {players,state,archive,replay,decisionSeed,neuralMoves,seatName,playerNumber};}
+  function persistReview(){
+    if(restoringReview||watching)return;
+    try{
+      if(!canSaveReview())return;
+      if(state.phase!=="gameOver"){
+        // Recorded history is already rebuilt from the main autosave.
+        // Do not persist private review positions of unfinished games.
+        if(localStorage.getItem(reviewKey)!==null)localStorage.removeItem(reviewKey);
+        if(localStorage.getItem(analysisKey)!==null)localStorage.removeItem(analysisKey);
+        lastReviewText=lastAnalysisText=null;reviewSaveError=analysisSaveError=false;return;
+      }
+      const packLine=line=>line?{round:line.d.round,line:variationTrees.get(line.d.round)?.packLine(line)}:null;
+      const data={version:1,match:savedMatchIdentity,viewer,at:replayAt,trees:[...variationTrees.values()].map(t=>t.snapshot()),active:packLine(variation),preferred:variation===preferredLine?null:packLine(preferredLine),rounds:[...openHistoryRounds],opponent:branchOpponentDefaultPending?null:$("variation-opponent").value,historyPreference:{...historyPreference},analysisOpen:$("replay-analysis").open};
+      const encoded=JSON.stringify(data);
+      if(encoded!==lastReviewText){localStorage.setItem(reviewKey,encoded);lastReviewText=encoded;}
+      reviewSaveError=false;
+    }catch{reviewSaveError=true;}
+    updateReviewSaveWarning();
+  }
+  function persistAnalysis(){
+    if(restoringReview||watching||state.phase!=="gameOver")return;
+    try{
+      if(!canSaveReview())return;
+      const data=analysisPanel.snapshotState();if(!data)return;
+      // Inactive reports are expendable if browser quota is tight.
+      // The active report is written first and never silently discarded.
+      for(;;){
+        const encoded=JSON.stringify({version:1,match:savedMatchIdentity,data});
+        try{if(encoded!==lastAnalysisText){localStorage.setItem(analysisKey,encoded);lastAnalysisText=encoded;}analysisSaveError=false;break;}
+        catch(error){if(data.entries.length<=1)throw error;data.entries.pop();}
+      }
+    }catch{analysisSaveError=true;}
+    updateReviewSaveWarning();
+  }
+  function updateReviewSaveWarning(){
+    const toggle=$("history-toggle");
+    if(reviewSaveError||analysisSaveError)setTitle(toggle,(toggle.getAttribute("aria-expanded")==="true"?"Hide":"Show")+" history (H) · "+(reviewSaveError?"Review not saved":"Analysis not saved")+" — browser storage unavailable or full");
+    else if(toggle.title?.includes("not saved"))setTitle(toggle,(toggle.getAttribute("aria-expanded")==="true"?"Hide":"Show")+" history (H)");
+  }
+  function restoreSavedReview(){
+    if(!restored||state.phase!=="gameOver"||!savedMatchIdentity)return;
+    restoringReview=true;
+    try{
+      const raw=JSON.parse(localStorage.getItem(reviewKey)||"null");
+      if(raw?.version===1&&raw.match===savedMatchIdentity){
+        const m=reviewMatch(),records=globalThis.HanamikojiAnalysis.completed(m).records;
+        const loaded=new Map();
+        for(const item of raw.trees??[]){
+          const record=records.find(r=>r.round===item.round);
+          if(!record||loaded.has(item.round))throw Error("Invalid saved round");
+          const tree=globalThis.HanamikojiVariationTree.create(m,record);tree.restore(item);loaded.set(item.round,tree);
+        }
+        const unpackLine=entry=>{
+          if(!entry)return null;
+          const tree=loaded.get(entry.round);
+          if(!tree)throw Error("Missing saved tree");
+          return tree.unpackLine(entry.line);
+        };
+        const active=unpackLine(raw.active),preferred=active??unpackLine(raw.preferred);
+        if(raw.at&&!replay.get(raw.at.round,raw.at.step,0))throw Error("Invalid saved review position");
+        if(active&&(!raw.at||raw.at.round!==active.d.round||raw.at.step!==active.d.step+1))throw Error("Invalid variation anchor");
+        // Commit restored review state only once every tree validates.
+        for(const [round,tree] of loaded)variationTrees.set(round,tree);
+        variation=active;preferredLine=preferred;replayAt=raw.at??null;
+        if(raw.viewer===0||raw.viewer===1){viewer=localTwo()?raw.viewer:0;viewerConfirmed=true;}
+        for(const [round,open] of raw.rounds??[])if(records.some(r=>r.round===round)&&typeof open==="boolean")openHistoryRounds.set(round,open);
+        if(["manual",...branchVersions].includes(raw.opponent)){$("variation-opponent").value=raw.opponent;branchOpponentDefaultPending=false;}
+        for(const key of ["desktop","narrow"])if(typeof raw.historyPreference?.[key]==="boolean")historyPreference[key]=raw.historyPreference[key];
+        $("replay-analysis").open=!!raw.analysisOpen;
+        if(active){expandAncestors(active.nodes[active.index]);openHistoryRounds.set(active.d.round,true);}
+        treeRevision++;
+      }
+    }catch{variationTrees.clear();variation=preferredLine=replayAt=null;openHistoryRounds.clear();reviewSaveError=true;}
+    try{
+      const raw=JSON.parse(localStorage.getItem(analysisKey)||"null");
+      if(raw?.version===1&&raw.match===savedMatchIdentity)analysisPanel.restoreState(reviewMatch(),raw.data);
+    }catch{analysisSaveError=true;}
+  }
   let worker=null,workerJob=null,workerDisabled=false,requestId=0;
   let neuralBackend=null,mainNeuralBot=null,neuralPreparing=null,neuralGate=null,neuralProblem=null,newGameRequest=null;
   const currentNeuralError=()=>neuralProblem?.state===state?neuralProblem.message:"";
@@ -690,7 +779,7 @@
     const b=el("button","timeline-round-heading");b.type="button";
     b.append(el("span","history-chevron"),el("span","history-round-title","Round "+r.round));
     if(r.phase==="roundEnd"||r.phase==="gameOver")b.append(el("span","history-round-outcome",r.phase==="roundEnd"?"Draw":"Game over"));
-    b.addEventListener("click",()=>setHistoryRoundOpen(block,b.getAttribute("aria-expanded")!=="true"));
+    b.addEventListener("click",()=>{setHistoryRoundOpen(block,b.getAttribute("aria-expanded")!=="true");persistReview();});
     return b;
   }
   function treeFor(round){
@@ -770,7 +859,7 @@
     const selected=activeNode();
     if(node.collapsed&&selected&&selected!==node&&variationTrees.get(node.treeRound).ancestors(selected).includes(node))selectTreeNode(node);
     else{renderHistory(ownView());markReplay(false);}
-    focusBoard();
+    persistReview();focusBoard();
   }
   function variationTimeline(first){
     const row=el("div","timeline-variation");
@@ -1095,6 +1184,7 @@
     branchJob=job;
     try{
       while(branchJob===job){
+        persistReview();
         const flight=animate?animateBranchStep(job,parent,node):null;
         if(flight)await flight;
         if(branchJob!==job)return;
@@ -1191,7 +1281,7 @@
     expandAncestors(activeNode());
     if(variation.index===variation.nodes.length-1||["roundEnd","gameOver"].includes(nodeFrame(activeNode()).human.phase))stopReplayPlayback(false);
     render();
-    const active=markReplay(true);if(focusHistory)active?.focus({preventScroll:true});
+    const active=markReplay(true);persistReview();if(focusHistory)active?.focus({preventScroll:true});
   }
   function hideVariation(){
     if(!variation)return;
@@ -1210,7 +1300,7 @@
     const at={round,step},latest=latestPosition();
     if(atSame(at,latest)){returnToLive();return;}
     if(!replayAt&&(spectator()||animating))pauseSpectator();
-    replayAt=at;render();markReplay(true);
+    replayAt=at;render();markReplay(true);persistReview();
   }
   function returnToLive(){
     clearBranchInput();stopReplayPlayback(false);variation=null;preferredLine=null;replayAt=null;render();markReplay(true);schedule();
@@ -1410,6 +1500,7 @@
     if(animating||replayMotion||branchJob?.motion){renderPlayback();return;}
     if(replayAt&&!privacyLocked()){renderReplay();syncHandover();}
     else renderPosition(state);
+    persistReview();
   }
   // Render a presentation snapshot, never mutate the authoritative state.
   // During a flight the next observation is not yet painted or described.
@@ -2379,7 +2470,7 @@
     if(watching)watching.task.resume?.(true);else if(liveRoom()&&!joining)transport?.resume?.(true);
   }
   window.addEventListener("online",()=>{syncLobby();resumeConnections();});
-  window.addEventListener("pagehide",()=>{lobbySuspended=true;stopLobby();});
+  window.addEventListener("pagehide",()=>{persistReview();persistAnalysis();lobbySuspended=true;stopLobby();});
   window.addEventListener("pageshow",()=>{if(lobbySuspended){lobbySuspended=false;syncLobby();resumeConnections();}});
 
   function updatePlayerMenus(){
@@ -2469,7 +2560,7 @@
     const control=e.target?.closest?.("button,summary");
     if(control&&!control.closest("dialog"))focusBoard();
   });
-  document.addEventListener("visibilitychange",()=>{if(document.hidden){stopReplayPlayback();if(branchJob){clearBranchInput();render();}clearFireworks();}else resumeConnections();});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden){persistReview();persistAnalysis();stopReplayPlayback();if(branchJob){clearBranchInput();render();}clearFireworks();}else resumeConnections();});
   document.addEventListener("keydown",e=>{
     if(e.key==="Escape"&&fireworks){clearFireworks();return;}
     if(e.key==="Escape"&&!document.querySelector("dialog[open]")&&closeHistoryDrawer()){e.preventDefault();return;}
@@ -2521,11 +2612,13 @@
   // The history list uses native vertical scrolling, independently of
   // the board and without changing the selected position.
   $("history-toggle").addEventListener("click",()=>setHistoryOpen($("timeline").hidden));
-  $("variation-opponent").addEventListener("change",()=>{branchOpponentDefaultPending=false;if(replayAt&&!replayMotion&&!privacyLocked())renderReplay();else syncBranchOpponent();});
+  $("variation-opponent").addEventListener("change",()=>{branchOpponentDefaultPending=false;if(replayAt&&!replayMotion&&!privacyLocked())renderReplay();else syncBranchOpponent();persistReview();});
   $("analysis-table-wrap").addEventListener("scroll",()=>rememberReviewScroll("analysis-table-wrap"));
   for(const id of ["replay-analysis","analysis-results"])$(id).addEventListener("toggle",()=>{
-    restoreReviewScroll("analysis-table-wrap");restoreReviewScroll("analysis-ranking-wrap");
+    restoreReviewScroll("analysis-table-wrap");restoreReviewScroll("analysis-ranking-wrap");persistReview();persistAnalysis();
   });
+  $("analysis-settings").addEventListener("toggle",persistAnalysis);
+  $("analysis-filter").addEventListener("change",persistAnalysis);
   for(const id of ["new-game-dialog","rules","import-dialog","export-dialog"])$(id).addEventListener("close",()=>{syncHandover();schedule();});
   for(const id of ["new-game-dialog","rules","import-dialog","export-dialog","online-dialog","handover-dialog"])
     $(id).addEventListener("close",focusBoard);
@@ -2585,6 +2678,7 @@
     if(boardPanel){fitPortraits();measureLanterns();}
     if(open)markReplay(true);
     else focusBoard();
+    persistReview();
   }
   function closeHistoryDrawer(){
     if(historyDesktop()||$("timeline").hidden)return false;
@@ -2640,7 +2734,7 @@
       if(shell.style.getPropertyValue(key)!==value)shell.style.setProperty(key,value);
     }
   }
-  syncHistoryPanel();
+  restoreSavedReview();syncHistoryPanel();
   if(boardPanel){
     window.addEventListener("resize",()=>{const wasHidden=$("timeline").hidden;syncHistoryPanel();fitPortraits();measureLanterns();if(wasHidden&&!$("timeline").hidden)markReplay(true);});
     if(typeof ResizeObserver==="function"){
@@ -2656,7 +2750,8 @@
     }
     measureLanterns();
   }
-  render();
+  try{render();}catch(error){if(!restoringReview)throw error;analysisPanel.reset();replayStamp=null;render();}
+  restoringReview=false;markReplay(true);persistReview();persistAnalysis();
   // Start discovery after the first board render, without waiting for signaling.
   // Upgrade saved explicit departures from the old reserved-room behavior.
   if(opponentLeft()&&!roomLeft())setRoomLeft(online,true);
