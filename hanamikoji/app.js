@@ -1468,7 +1468,7 @@
       const canStep=replayCanStep(),nextRound=canStep&&replayFrame().human.phase==="roundEnd",
         toggle=$("playback-toggle"),step=$("playback-step"),label=replayPlaying?"Pause replay":nextRound?"Play next round":"Play replay";
       toggle.disabled=!!branchJob||(!canStep||!!replayMotion)&&!replayPlaying;step.disabled=!!branchJob||!canStep||replayPlaying||!!replayMotion;
-      setTitle(toggle,replayPlaying?"Pause autoplay (space)":"Autoplay (space)");setAttr(toggle,"aria-label",label);setAttr(toggle,"aria-keyshortcuts","Space");
+      setTitle(toggle,replayPlaying?"Pause autoplay (Space)":"Autoplay (Space)");setAttr(toggle,"aria-label",label);setAttr(toggle,"aria-keyshortcuts","Space");
       setText($("playback-label"),replayPlaying?"Pause":"Play");
       showSvg("playback-play",!replayPlaying);showSvg("playback-pause",replayPlaying);
       const stepLabel=nextRound?"Step to next round":"Step one position";
@@ -1479,7 +1479,7 @@
     const toggle=$("playback-toggle"),toggleDisabled=neuralBlocked()||actor()===null&&(animating?paused:!(nextRound||nextGame));
     if(toggle.disabled!==toggleDisabled)toggle.disabled=toggleDisabled;
     const playbackLabel=nextGame?"Play again":nextRound?"Play next round":paused?"Play":"Pause";
-    setTitle(toggle,nextGame?playbackLabel:paused?"Autoplay (space)":"Pause autoplay (space)");
+    setTitle(toggle,nextGame?playbackLabel:paused?"Autoplay (Space)":"Pause autoplay (Space)");
     if(nextGame)toggle.removeAttribute("aria-keyshortcuts");else setAttr(toggle,"aria-keyshortcuts","Space");
     setText($("playback-label"),paused?"Play":"Pause");
     setAttr(toggle,"aria-label",playbackLabel);

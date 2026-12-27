@@ -820,7 +820,7 @@ module.exports=(async()=>{
   window.matchMedia=normalMatchMedia;
   press("a");
   selectFrame(locations[0].round,locations[0].step);
-  check(!$("spectator-controls").hidden&&$("playback-toggle").getAttribute("aria-label")==="Play replay"&&$("playback-toggle").title==="Autoplay (space)"&&$("playback-step").title==="Step forward one position"&&!$("playback-step").disabled,"Replay exposes Play and Step");
+  check(!$("spectator-controls").hidden&&$("playback-toggle").getAttribute("aria-label")==="Play replay"&&$("playback-toggle").title==="Autoplay (Space)"&&$("playback-step").title==="Step forward one position"&&!$("playback-step").disabled,"Replay exposes Play and Step");
   clicks("playback-step");check(positionIs(locations[1].round,locations[1].step)&&timers.size===0,"Replay Step immediately advances one stored position");
   check(!press("n").defaultPrevented&&positionIs(locations[1].round,locations[1].step)&&timers.size===0,"N does not step during Replay");
   clicks("playback-step");check(positionIs(locations[2].round,locations[2].step)&&timers.size===0,"Step advances one stored position with animations off");
