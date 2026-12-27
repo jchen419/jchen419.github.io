@@ -1,6 +1,6 @@
 "use strict";
 // Real application handlers, deterministic bot doubles, timers and minimal DOM.
-require("./engine.js");require("./replay.js");require("./match-save.js");require("./match-io.js");require("./turn-codec.js");require("./online-game.js");require("./forced-action.js");require("./selection.js");
+require("./engine.js");require("./replay.js");require("./match-save.js");require("./match-io.js");require("./turn-codec.js");require("./online-game.js");require("./forced-action.js");require("./selection.js");require("./minimax.js");require("./variation-tree.js");
 const E=globalThis.Hanamikoji,S=globalThis.HanamikojiSave,I=globalThis.HanamikojiIO;
 const check=(ok,m)=>{if(!ok)throw Error(m);},eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const observed=[];
@@ -741,13 +741,13 @@ module.exports=(async()=>{
     check(Number($("round").textContent)===at.round&&Number($("deck").textContent)===v.deckSize+1,"Historical round and deck");
     check(eq(tableCounts(),[E.counts(v.table[0]),E.counts(v.table[1])]),"Historical played cards");
     if(v.phase==="act"||v.phase==="choose"||v.phase==="scoring"){
-      check(eq(cardIds("hand"),sorted(v.hand))&&$("hand").children.every(n=>n.tag!=="button"),"Historical hand is read-only");
+      check(eq(cardIds("hand"),sorted(v.hand))&&$("hand").children.every(n=>(n.tag==="button")===(v.phase==="act"&&v.turn===0)),"Only the acting historical hand is interactive in a finished match");
       check(eq(cardIds("spectator-hand"),sorted(f.bot.hand)),"Completed historical opposing hand revealed");
     }
     check($("unused").hidden===(v.revealedUnused===null)&&$("deck").hidden===(v.revealedUnused!==null),"Replay swaps deck count for bottom card only at reveal");
     if(v.pending){
       check(!$("choice-panel").hidden&&eq(offerIds(),sorted(v.pending.groups.flat()))&&$(v.pending.actor===1?"upper-offer":"lower-offer").children[0]===$("choice-panel"),"Historical offer visible on offering side");
-      check($("choice-panel").children[2].children.every(n=>n.tag!=="button"),"Historical offers cannot be chosen");
+      check($("choice-panel").children[2].children.every(n=>n.tag==="button"&&!n.disabled),"Completed historical offers can be explored");
       check($("choice-panel").children[2].dataset.action===String(v.pending.action),"Offer layout distinguishes Gift from Competition");
     }
     check($("replay-live").hidden===last,"Latest position restores live");
@@ -1094,6 +1094,42 @@ module.exports=(async()=>{
   check(continuing.state.phase==="roundEnd"&&continuing.state.winner===null&&continuing.state.events.length===13,"Continuing branch exports the scored nonterminal round");
   check(press("End").defaultPrevented&&line().at(-1).getAttribute("aria-current")==="step"&&$("board-panel").dataset.phase==="roundEnd"&&$("replay-live").textContent==="Original →","End respects a nonterminal continuation endpoint");
   check(storage.get(S.key)===savedBeforeExport,"Exporting multiple alternatives never changes saved game");
+  // Direct board play: create a new manual branch, then nested alternatives.
+  const analysisAPI=globalThis.HanamikojiAnalysis,playActor=s=>s.phase==="act"?s.turn:1-s.pending.actor;
+  function playOnBoard(s,m){
+    const p=playActor(s);
+    if(typeof m==="number"){$("choice-panel").children[2].children[m].fire("click");return;}
+    const hand=$(p===0?"hand":"spectator-hand"),actions=$(p===0?"actions":"bot-actions");
+    for(const id of m.cards){const n=hand.children.find(c=>Number(c.dataset.cardId)===id);check(n?.tag==="button"&&!n.disabled,"Historical acting hand accepts direct selection");n.fire("click");}
+    const button=actions.children[m.action-1];check(button.tag==="button","Selected legal variation action is enabled");button.fire("click");
+  }
+  const manualStart=M.capture(source,sourceReport,7).state;
+  const manualMove=analysisAPI.legal(E.view(manualStart,0)).find(m=>m.action===1&&E.suitOf(m.cards[0])===1);
+  const afterManual=JSON.parse(JSON.stringify(manualStart));E.play(afterManual,0,manualMove.action,manualMove.cards);
+  $("analysis-judge1").value="none";selectFrame(1,7);
+  const countBeforeManual=branch().length;playOnBoard(manualStart,manualMove);
+  check($("game-mode").textContent==="Variation"&&branch().length===countBeforeManual+1&&$("board-panel").dataset.phase===afterManual.phase,"Direct play creates a hypothetical position");
+  const manualId=selectedHistory().dataset.variationId,manualRow=()=>branch().find(b=>b.dataset.variationId===manualId);
+  const [manualChild1,manualChild2]=analysisAPI.legal(E.view(afterManual,playActor(afterManual)));
+  playOnBoard(afterManual,manualChild1);const child1Id=selectedHistory().dataset.variationId;
+  press("ArrowLeft");check(selectedHistory()===manualRow(),"Left returns to the manual parent");
+  playOnBoard(afterManual,manualChild2);
+  check(branch().length===countBeforeManual+3&&$("history").querySelectorAll(".timeline-variation").some(g=>g.querySelector(".timeline-variation")),"Playing another move creates a nested sibling branch");
+  press("ArrowLeft");playOnBoard(afterManual,manualChild1);
+  check(branch().length===countBeforeManual+3&&selectedHistory().dataset.variationId===child1Id,"Playing an explored move reuses the same node");
+  check(storage.get(S.key)===savedBeforeExport&&JSON.stringify(current().state)===recorded,"Manual alternatives leave the original match and autosave untouched");
+  // A selected judge replies only to newly committed moves and sees just
+  // its own observation. Reviewing stored replies never invokes the bot.
+  selectFrame(1,7);$("analysis-judge1").value="0.1";
+  const judgeMove=analysisAPI.legal(E.view(manualStart,0)).find(m=>m.action===1&&E.suitOf(m.cards[0])===4);
+  const beforeJudge=observed.length,beforeJudgeBranches=branch().length;
+  playOnBoard(manualStart,judgeMove);
+  for(let i=0;i<30;i++)await Promise.resolve();
+  check(observed.length>beforeJudge&&branch().length>beforeJudgeBranches+1,"Selected judge plays its responses in the new branch");
+  check(observed.slice(beforeJudge).every(v=>v.player===1&&v.revealedSecrets===null&&v.revealedDiscards===null&&v.revealedDeal===null&&v.revealedUnused===null),"Branch judge receives only its own observation");
+  const afterJudge=observed.length;press("ArrowLeft");press("ArrowRight");check(observed.length===afterJudge,"Navigating an explored branch never regenerates a judge reply");
+  check(storage.get(S.key)===savedBeforeExport&&JSON.stringify(current().state)===recorded,"Judge variations do not mutate the authoritative match");
+  $("analysis-judge1").value="none";selectFrame(1,8);
   // Add a rich neural judge with values in a different order from minimax.
   // Return the recorded legal set in reverse enumeration order, with both tied and distinct scores.
   const neuralScore=(i,n)=>1-Math.floor(i/2)/Math.max(1,Math.floor((n-1)/2));

@@ -154,6 +154,7 @@
   }
   let replayAt=null,historyStamp=null,replayStamp=null,variation=null,preferredLine=null,treeRevision=0;
   const variationTrees=new Map();
+  let branchSelection=[],branchJob=null,branchError="";
   const openHistoryRounds=new Map();
   let historySelectedRound=null;
   let replayPlaying=false,replayTimer=null,replayMotion=null;
@@ -450,9 +451,9 @@
       setAttr($(id),"aria-label",name(p)+" "+label.toLowerCase());
     }
   }
-  function actionMarkers(v,p,ready=null,pulse=false){
+  function actionMarkers(v,p,ready=null,pulse=false,branch=false){
     return E.actions.slice(1).map((a,i)=>{
-      const k=i+1,used=v.used[p].includes(k),latest=v.used[p].at(-1)===k,enabled=p===0&&ready===k&&!used;
+      const k=i+1,used=v.used[p].includes(k),latest=v.used[p].at(-1)===k,enabled=(p===0||branch)&&ready===k&&!used;
       // Use the same artwork, state and tooltip on both rails. Only the
       // currently playable action needs to be a button; passive icons are
       // spans, so their tooltips also work where disabled buttons do not.
@@ -461,7 +462,9 @@
       m.title=a.name+" — "+(latest?"last action":used?"used":"available")+" · "+a.description;
       if(enabled){
         m.type="button";m.setAttribute("aria-label","Play "+a.name+" · "+a.description);
+        if(branch)m.dataset.variationInput="true";
         m.addEventListener("click",()=>{
+          if(branch){commitBranchMove({action:k,cards:branchSelection.slice()});return;}
           const current=ownView();
           if(replayAt||!canPlay()||privacyLocked()||players[viewer]!=="local"||selection.action(current,selected)!==k)return;
           commitMove(viewer,k,selected.slice(),null,true);
@@ -470,8 +473,8 @@
       return m;
     });
   }
-  function renderActions(v,p,ready=null,pulse=false){
-    renderChildren($(p===0?"actions":"bot-actions"),[ready,ready!==null&&pulse,...v.used[p]],()=>actionMarkers(v,p,ready,pulse));
+  function renderActions(v,p,ready=null,pulse=false,branch=false){
+    renderChildren($(p===0?"actions":"bot-actions"),[branch,ready,ready!==null&&pulse,...v.used[p]],()=>actionMarkers(v,p,ready,pulse,branch));
   }
   function updateBoardColumns(v){
     const board=$("board"),own=E.counts(v.table[0]),opp=E.counts(v.table[1]);
@@ -524,7 +527,7 @@
     setText($("hint"),forced?"Playing final "+E.actions[forced.action].name+"…":tutorial&&canChoose?(v.pending.action===3?"Choose one card":"Choose one pair"):!canAct?"":!selected.length?"Select cards, then an action.":ready===4?"Pairs A and B · tap Competition":ready?"Tap "+E.actions[ready].name:"Select or deselect cards.");
   }
   let choiceSide=0;
-  function renderChoice(v,offerStage=null,caption="",review=false){
+  function renderChoice(v,offerStage=null,caption="",review=false,branch=false){
     const maskOffer=offerStage==="arriving"||offerStage==="departing";
     const box=$("choice-panel");
     show("choice-panel",v.phase==="choose");
@@ -535,19 +538,19 @@
       $(side===1?"upper-offer":"lower-offer").replaceChildren(box);
       choiceSide=side;
     }
-    const human=!review&&side===1&&players[viewer]==="local"&&!privacyLocked(),gift=v.pending.action===3;
+    const human=branch||!review&&side===1&&players[viewer]==="local"&&!privacyLocked(),gift=v.pending.action===3;
     setAttr(box,"role","group");setAttr(box,"aria-label",name(side)+" offered "+E.actions[v.pending.action].name);
-    const enabled=human&&canPlay();
+    const enabled=branch||human&&canPlay();
     // Public choices only; masked animation stages retain their placeholders.
-    renderChildren(box,[side,review,human,enabled,offerStage,maskOffer?caption:"",subject(side),subject(1-side),v.pending.action,...v.pending.groups.flat()],()=>{
+    renderChildren(box,[side,review,branch,human,enabled,offerStage,maskOffer?caption:"",subject(side),subject(1-side),v.pending.action,...v.pending.groups.flat()],()=>{
     const heading=el("h2","offer-caption",maskOffer?caption:human?(gift?"Choose one card":"Choose one pair"):subject(side)+" offered");
     const detail=el("p","offer-caption",maskOffer?"":human?"Keep your choice; opponent gets the rest.":subject(1-side)+" to choose.");
     const grid=el("div","offer-grid");
     grid.dataset.action=String(v.pending.action);
     v.pending.groups.forEach((g,i)=>{
-      const b=el(review?"div":"button","offer-group");if(!review){b.type="button";b.disabled=!enabled;}b.append(el("span","offer-caption",gift?"Card "+(i+1):"Pair "+String.fromCharCode(65+i)));b.setAttribute("aria-label",(human?"Take ":"")+(gift?"card ":"pair ")+(gift?i+1:String.fromCharCode(65+i))+(maskOffer?"":" · "+g.map(id=>E.suits[E.suitOf(id)].label).join(", ")));
+      const b=el(review&&!branch?"div":"button","offer-group");if(!review||branch){b.type="button";b.disabled=!enabled;if(branch)b.dataset.variationInput="true";}b.append(el("span","offer-caption",gift?"Card "+(i+1):"Pair "+String.fromCharCode(65+i)));b.setAttribute("aria-label",(human?"Take ":"")+(gift?"card ":"pair ")+(gift?i+1:String.fromCharCode(65+i))+(maskOffer?"":" · "+g.map(id=>E.suits[E.suitOf(id)].label).join(", ")));
       const cards=el("span","offer-cards");g.forEach(id=>cards.append(maskOffer?arrivalSlot(offerStage==="departing"):card(id)));b.append(cards);
-      if(!review)b.addEventListener("click",()=>{if(replayAt||!canPlay()||players[viewer]!=="local"||state.phase!=="choose"||state.pending.actor===viewer)return;commitChoice(viewer,i);});grid.append(b);
+      if(!review||branch)b.addEventListener("click",()=>{if(branch){commitBranchMove(i);return;}if(replayAt||!canPlay()||players[viewer]!=="local"||state.phase!=="choose"||state.pending.actor===viewer)return;commitChoice(viewer,i);});grid.append(b);
     });
     return [heading,detail,grid];
     });
@@ -861,11 +864,132 @@
     const node=index===null?null:variation.nodes[index];
     return node?nodeFrame(node):replay.get(at.round,at.step,viewer,spectator());
   }
+  // Interactive review is isolated from live selection, network traffic,
+  // autosave and the live controller. Only already revealed rounds qualify.
+  const branchActor=s=>s?.phase==="act"?s.turn:s?.phase==="choose"?1-s.pending.actor:null;
+  function canExplore(frame){
+    return !!replayAt&&state.phase==="gameOver"&&!privacyLocked()&&!!frame?.canReveal&&!!frame.bot&&branchActor(frame.human)!==null&&
+      !replayPlaying&&!replayMotion&&!branchJob&&!document.querySelector("dialog[open]");
+  }
+  function reviewTooltip(frame){
+    if(inVariation())return variation.manual?"Interactive variation; recorded game unchanged.":"Potential perfect info continuation; recorded game unchanged.";
+    return state.phase==="gameOver"&&frame?.canReveal&&branchActor(frame.human)!==null?"Review the recorded position or play a move to explore a variation.":"Read-only historical position.";
+  }
+  function branchInputFrame(){
+    return replayAt&&!privacyLocked()?replayFrame():null;
+  }
+  function renderBranchCards(frame,v){
+    if(!canExplore(frame)||frame.human.phase!=="act")return;
+    const p=branchActor(frame.human),side=p^viewer,ids=(side===0?frame.human:frame.bot).hand.slice().sort((a,b)=>a-b);
+    const actions=E.actions.slice(1).map((_,i)=>i+1).filter(k=>!v.used[side].includes(k)&&k<=ids.length),max=Math.max(0,...actions);
+    branchSelection=branchSelection.filter(id=>ids.includes(id)).slice(0,max);
+    const hand=$(side===0?"hand":"spectator-hand");
+    renderChildren(hand,["variation-input",p,...ids],()=>ids.map(id=>{
+      const n=card(id,{click:()=>{
+        const current=branchInputFrame();
+        if(!canExplore(current)||current.human.phase!=="act"||branchActor(current.human)!==p)return;
+        const selected=branchSelection.includes(id);
+        if(selected)branchSelection=branchSelection.filter(x=>x!==id);
+        else if(branchSelection.length<max)branchSelection=branchSelection.concat(id);
+        renderBranchCards(current,orient(current.human,viewer));
+      }});n.dataset.variationInput="true";return n;
+    }));
+    for(const n of hand.children){
+      const i=branchSelection.indexOf(Number(n.dataset.cardId)),marked=i>=0,badge=marked&&branchSelection.length===4?(i<2?"A":"B"):null;
+      n.className="card"+(marked?" selected":"")+(badge?" pair-"+badge.toLowerCase():"");
+      setAttr(n,"aria-pressed",marked);n.disabled=!marked&&branchSelection.length>=max;
+      renderChildren(n,[badge],()=>badge?[el("span","badge",badge)]:[]);
+    }
+    renderActions(v,side,actions.includes(branchSelection.length)?branchSelection.length:null,false,true);
+  }
+  function releaseBranchJob(job){
+    if(job?.timer!=null)clearTimeout(job.timer);
+    if(job?.worker)job.worker.terminate();
+    if(job?.cancel)job.cancel(null);
+    if(job){job.timer=null;job.worker=null;job.cancel=null;}
+  }
+  function clearBranchInput(keepJob=false){
+    branchSelection=[];branchError="";
+    if(!keepJob&&branchJob){const job=branchJob;branchJob=null;releaseBranchJob(job);}
+  }
+  function branchMoveContext(parent,move){
+    const v=E.view(parent.state,branchActor(parent.state)),display=globalThis.HanamikojiAnalysis.moveDisplay(v,move);
+    if(inVariation()&&parent!==variation.origin)return {d:variation.d,c:variation.c,origin:variation.origin,manual:true};
+    return {d:{round:parent.round,step:parent.step},c:{display},origin:parent,manual:true};
+  }
+  function selectExploredNode(tree,node,context,keepJob=false){
+    const nodes=tree.path(context.origin,node);
+    activateLine(context,nodes,nodes.indexOf(node),false,false,keepJob);
+  }
+  function commitBranchMove(move){
+    const frame=branchInputFrame();if(!canExplore(frame))return;
+    const at=visiblePosition(),tree=treeFor(at.round),parent=activeNode()??tree?.recorded.get(at.step);
+    if(!parent?.state)return;
+    const actor=branchActor(parent.state),context=branchMoveContext(parent,move);
+    let result;
+    try{result=tree.append(parent,move,context,"manual");}catch(error){branchError=error.message||String(error);renderReplay();return;}
+    const {node,created}=result;
+    if(!created){
+      if(node.recorded&&!inVariation())openReplay(node.round,node.step);
+      else if(!node.recorded&&!inVariation())selectTreeNode(node);
+      else selectExploredNode(tree,node,parent===variation.origin?(node.context??context):context);
+      focusBoard();return;
+    }
+    treeRevision++;
+    selectExploredNode(tree,node,context);focusBoard();
+    const version=$("analysis-judge1").value;
+    if(version&&version!=="none"&&branchActor(node.state)!==null&&branchActor(node.state)!==actor)playBranchBot(tree,node,context,actor,version);
+  }
+  async function branchDecision(job,v,seed){
+    // Keep expensive search off the UI thread on HTTP origins. This worker
+    // is separate from the authoritative game's controller and is canceled
+    // when the user navigates elsewhere.
+    if(!job.worker&&globalThis.location?.protocol!=="file:"&&typeof Worker==="function"&&["0.3","0.4","0.5","0.6"].includes(job.version)){
+      try{job.worker=new Worker("bot-worker.js?v=3.3.1");}catch{}
+    }
+    if(job.worker)return new Promise((resolve,reject)=>{
+      const worker=job.worker,id=++job.serial;
+      const finish=(value,error=null)=>{
+        if(job.timer!=null)clearTimeout(job.timer);
+        job.timer=null;job.cancel=null;
+        if(error)reject(error);else resolve(value);
+      };
+      job.cancel=()=>finish(null);
+      worker.onmessage=e=>{if(e.data.id!==id)return;finish(e.data.move,e.data.error?Error(e.data.error):null);};
+      worker.onerror=worker.onmessageerror=()=>finish(null,Error("Variation judge worker failed"));
+      job.timer=setTimeout(()=>finish(null,Error("Variation judge timed out")),60000);
+      try{worker.postMessage({id,view:v,seed,version:job.version});}catch(error){finish(null,error);}
+    });
+    const judge=job.judge??(job.judge=await globalThis.HanamikojiAnalysis.browserJudge(job.version));
+    if(branchJob!==job)return null;
+    const rng=Save.rng(seed);
+    return typeof judge.decide==="function"?await judge.decide(v,rng):await (v.phase==="choose"?judge.choose(v,rng):judge.move(v,rng));
+  }
+  async function playBranchBot(tree,node,context,human,version){
+    const job={version,serial:0,timer:null,worker:null,cancel:null};branchJob=job;renderReplay();
+    try{
+      while(branchJob===job&&activeNode()===node&&branchActor(node.state)!==null&&branchActor(node.state)!==human){
+        const p=branchActor(node.state),v=E.view(node.state,p),seed=(decisionSeed^Math.imul(node.round,0x9e3779b9)^Math.imul(node.step+1,0x85ebca6b)^p)>>>0;
+        const m=await branchDecision(job,v,seed);
+        if(branchJob!==job||activeNode()!==node)return;
+        if(m==null)throw Error("Judge returned no move");
+        const result=tree.append(node,m,context,"bot");if(result.created)treeRevision++;
+        node=result.node;
+        const finished=!result.created||branchActor(node.state)===null||branchActor(node.state)===human;
+        if(finished){branchJob=null;releaseBranchJob(job);}
+        selectExploredNode(tree,node,context,true);
+        if(finished)return;
+      }
+    }catch(error){
+      if(branchJob===job){branchJob=null;releaseBranchJob(job);branchError="v"+version+": "+(error?.message||String(error));renderReplay();}
+    }finally{if(branchJob===job){branchJob=null;releaseBranchJob(job);renderReplay();}}
+  }
   function renderReplayStatus(frame,index=inVariation()?variation.index:null,moving=false){
     const v=orient(frame.human,viewer),event=v.events.at(-1),info=Review.turnInfo(v.events),starter=subject(v.starter);
     // Do not announce the round result before its reveal animation settles.
     const phase=event?.kind==="hidden"||event?.kind==="offer"?subject(event.player)+" · "+E.actions[event.action].name:event?.kind==="choice"?subject(event.player)+" chose":event?.kind==="score"?(moving?"Scoring":v.phase==="gameOver"?subject(v.winner)+(isSelfLabel(v.winner)?" won":" wins"):"Round complete"):starter+(isSelfLabel(v.starter)?" start":" starts");
-    setText($("status"),index===null?info.label+" · "+phase:index+" / "+(variation.nodes.length-1)+" · "+(index===0?"Before candidate":phase));
+    const text=index===null?info.label+" · "+phase:index+" / "+(variation.nodes.length-1)+" · "+(index===0?"Before candidate":phase);
+    setText($("status"),text+(!moving&&branchJob?" · v"+branchJob.version+" thinking…":!moving&&branchError?" · Judge unavailable":""));
   }
   function renderReplay(stage=null){
     if(!replayAt||privacyLocked())return;
@@ -874,11 +998,12 @@
     const v=orient(frame.human,viewer),b=frame.bot;
     // Animation stages leave the incoming move's caption untouched.
     if(!stage)renderReplayStatus(frame);
-    setTitle($("status"),inVariation()?"Potential perfect info continuation; recorded game unchanged.":"Read-only historical position.");
+    setTitle($("status"),branchError||reviewTooltip(frame));
     $("replay-live").textContent=inVariation()?"Original →":"Latest →";$("replay-live").title=inVariation()?"Return to original move":"Return to latest position (End)";
     show("replay-live",true);renderPlayback();
     setPhase($("play-area"),v.phase);
-    renderBoard(v,null,stage?.draw,frame,true);renderAction(v,stage?.draw,true);renderChoice(v,stage?.offerStage,stage?.caption,true);renderResult(v,true);
+    renderBoard(v,null,stage?.draw,frame,true);renderAction(v,stage?.draw,true);renderChoice(v,stage?.offerStage,stage?.caption,true,!stage&&canExplore(frame));renderResult(v,true);
+    if(!stage)renderBranchCards(frame,v);
     renderPiles(v,b,stage);
     if(!stage){renderHistory(ownView());updateAnalysis(replayAt,inVariation()?replay.get(round,step,viewer,spectator()):frame);}
     fitPortraits();
@@ -888,12 +1013,12 @@
     // A handoff or another modal may have opened as a result of the action.
     if(!document.querySelector("dialog[open]"))$("board-panel").focus({preventScroll:true});
   }
-  function activateLine(context,nodes,index=1,focusHistory=false,automatic=false){
+  function activateLine(context,nodes,index=1,focusHistory=false,automatic=false,keepJob=false){
     if(!nodes.length)return;
     const tree=variationTrees.get(context.d.round);
     tree.prefer(nodes.at(-1));
     variation={...context,nodes,index:null};
-    selectVariation(index,focusHistory,automatic);
+    selectVariation(index,focusHistory,automatic,keepJob);
   }
   function startVariation(d,c,index=1){
     if(privacyLocked()||state.phase!=="gameOver"||!rootMinimax())return;
@@ -912,8 +1037,9 @@
     const nodes=tree.path(context.origin,node);
     activateLine(context,nodes,nodes.indexOf(node),focusHistory);
   }
-  function selectVariation(index,focusHistory=false,automatic=false){
+  function selectVariation(index,focusHistory=false,automatic=false,keepJob=false){
     if(!variation||privacyLocked()||state.phase!=="gameOver")return;
+    clearBranchInput(keepJob);
     if(!automatic)stopReplayPlayback(false);
     clearFireworks();replayAt={round:variation.d.round,step:variation.d.step+1};
     variation.index=Math.max(0,Math.min(variation.nodes.length-1,index));
@@ -935,7 +1061,7 @@
     if(!frame)return;
     // Pause on arrival at a scored round, not on its pre-reveal frame.
     if(!automatic||frame.human.phase==="roundEnd"||frame.human.phase==="gameOver")stopReplayPlayback(false);
-    variation=null;if(!keepLine)preferredLine=null;
+    clearBranchInput();variation=null;if(!keepLine)preferredLine=null;
     clearFireworks();
     const at={round,step},latest=latestPosition();
     if(atSame(at,latest)){returnToLive();return;}
@@ -943,10 +1069,10 @@
     replayAt=at;render();markReplay(true);
   }
   function returnToLive(){
-    stopReplayPlayback(false);variation=null;preferredLine=null;replayAt=null;render();markReplay(true);schedule();
+    clearBranchInput();stopReplayPlayback(false);variation=null;preferredLine=null;replayAt=null;render();markReplay(true);schedule();
   }
   function resetHistory(){
-    stopReplayPlayback(false);variation=null;preferredLine=null;variationTrees.clear();treeRevision++;replayAt=null;historyStamp=null;replayStamp=null;findingsReport=null;reviewScroll.clear();
+    clearBranchInput();stopReplayPlayback(false);variation=null;preferredLine=null;variationTrees.clear();treeRevision++;replayAt=null;historyStamp=null;replayStamp=null;findingsReport=null;reviewScroll.clear();
     openHistoryRounds.clear();historySelectedRound=null;
     $("history").replaceChildren();$("history").scrollTop=0;$("history").scrollLeft=0;
     $("replay-event").replaceChildren();$("replay-analysis").open=false;analysisPanel.reset();
@@ -1007,7 +1133,7 @@
       clearReplayMotion();
       if(refresh&&replayAt&&!privacyLocked())stepReplay(1,false,true);
     }
-    if(changed&&refresh)renderPlayback();
+    if(changed&&refresh){if(replayAt&&!privacyLocked()&&!replayMotion)renderReplay();else renderPlayback();}
   }
   function scheduleReplayPlayback(){
     if(!replayPlaying)return;
@@ -1021,11 +1147,11 @@
   function toggleReplayPlayback(){
     if(replayPlaying){stopReplayPlayback();return;}
     if(!replayCanStep()||document.querySelector("dialog[open]")||document.hidden)return;
-    replayPlaying=true;
+    clearBranchInput();replayPlaying=true;
     // Like live Spectator mode, Play on a round result opens the next
     // recorded round immediately and then resumes its autoplay.
     if(replayFrame().human.phase==="roundEnd")advanceReplay();
-    else{renderPlayback();scheduleReplayPlayback();}
+    else{renderReplay();scheduleReplayPlayback();}
   }
   function clearReplayMotion(){
     const m=replayMotion;if(!m)return;
@@ -1091,7 +1217,7 @@
   function renderPlayback(){
     const mode=gameMode(),reviewing=!!replayAt&&!privacyLocked();
     setText($("game-mode"),mode);
-    setTitle($("game-mode"),mode==="Variation"?"Potential perfect info continuation; recorded game unchanged.":mode==="Replay"?reviewing?"Read-only historical position.":"Room closed; read-only game.":"");
+    setTitle($("game-mode"),reviewing?reviewTooltip(replayFrame()):mode==="Replay"?"Room closed; read-only game.":"");
     setTitle(document,"Hanamikoji · "+mode);
     show("turn-link-send",canSendTurnLink());
     show("neural-retry",!reviewing&&!!currentNeuralError());
@@ -2210,7 +2336,7 @@
       return;
     }
     // Preserve native Space activation for candidate and history disclosure buttons.
-    if(key===" "&&(e.target===$("history-toggle")||e.target?.closest?.(".timeline-round-heading")||e.target?.closest?.(".history-branch-hook")||e.target?.closest?.(".candidate-review,.candidate-export")))return;
+    if(key===" "&&(e.target?.dataset?.variationInput==="true"||e.target===$("history-toggle")||e.target?.closest?.(".timeline-round-heading")||e.target?.closest?.(".history-branch-hook")||e.target?.closest?.(".candidate-review,.candidate-export")))return;
     if(key===" "&&(replayAt&&!privacyLocked()||spectator()&&!watching&&(state.phase!=="gameOver"||animating))){
       e.preventDefault();const control=$("playback-toggle");if(!control.disabled)control.click();
     }else if(key===" "&&!replayAt&&state.phase==="gameOver"&&($("result-panel").contains(e.target)||spectator()&&$("playback-toggle").contains(e.target))){
