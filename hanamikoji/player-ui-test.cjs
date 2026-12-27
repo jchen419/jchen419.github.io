@@ -276,6 +276,7 @@ module.exports=(async()=>{
         const ids=e.player===p?(e.action===1?s.secret[p]:s.discard[p]):[];
         const text=label(e.player)+" played "+E.actions[e.action].name+(ids.length?": "+plainNames(ids):"");
         check(eq(b.querySelectorAll(".counter").map(n=>n.getAttribute("aria-label")),timelineNames(ids))&&b.querySelectorAll(".counter").every(n=>!n.title),"History hidden-action counters respect viewer without individual tooltips");
+        check(b.querySelectorAll(".history-hidden-counter").length===(ids.length?0:E.actions[e.action].size),"Unknown suits show only the public number of hidden-card placeholders");
         check(b.getAttribute("aria-label")==="Round "+s.round+" · "+globalThis.HanamikojiReplay.turnInfo(s.events,i+1).label+": "+text,"History accessibility label respects viewer");
         auditedHidden.add(p+":"+e.player+":"+e.action);
       }

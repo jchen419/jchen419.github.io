@@ -670,7 +670,6 @@
     return b;
   }
   const actionGlyph=k=>moveDisplay.actionGlyph(k);
-  const historyActionName=k=>k===4?"Comp.":E.actions[k].name;
   function setHistoryRoundOpen(block,open){
     openHistoryRounds.set(Number(block.dataset.round),open);
     const heading=block.children[0];
@@ -704,7 +703,7 @@
     row.append(...moveDisplay.timelineLine(variation.c.line,turn,playerNumber,(l,i,n)=>{
       const step=first.step+i+1,e=end.events[step-1],info=Review.turnInfo(end.events,step);
       const label="Variation · "+info.label+": "+historyEntry(e,end,true,null,false).textContent;
-      const b=button(i+1,label);if(l.action)b.dataset.actionName=historyActionName(l.action);return b;
+      return button(i+1,label);
     }));
     return row;
   }
@@ -738,7 +737,6 @@
         const p="P"+playerNumber(e.player^viewer);
         if(e.kind!=="choice"){
           group=el("div","timeline-turn");group.dataset.turn=info.turn;
-          b.dataset.actionName=historyActionName(e.action);
           b.append(el("span","timeline-number",String(info.turn)),el("span","timeline-player",p),actionGlyph(e.action));
           if(e.kind==="offer"){
             const display=globalThis.HanamikojiAnalysis.moveDisplay(r,{action:e.action,cards:e.groups.flat()});
@@ -747,6 +745,13 @@
             const revealed=e.action===1?r.revealedSecrets:r.revealedDiscards;
             const ids=e.player===0?(e.action===1?r.secret:r.discard):revealed?revealed[1]:other?(e.action===1?other.secret:other.discard):null;
             if(ids)b.append(moveDisplay.suitGroup(ids.map(E.suitOf).sort((a,b)=>a-b),{boxed:true,tooltips:false}));
+            else{
+              // The action's card count is public; the suits are not.
+              const hidden=el("span","history-hidden-cards move-group");
+              hidden.setAttribute("aria-hidden","true");
+              for(let k=0;k<E.actions[e.action].size;k++)hidden.append(el("span","history-hidden-counter"));
+              b.append(hidden);
+            }
           }
           group.append(b);block.append(group);
         }else{

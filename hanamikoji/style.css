@@ -788,7 +788,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .grouped>.topbar,.grouped>.statusbar{grid-column:1/-1}
 .grouped>#board-panel{grid-column:1;grid-row:3}
 .grouped>#review-analysis{grid-column:1/-1;grid-row:4}
-#history-toggle{font-size:.74rem;padding:3px 6px;flex:none}
+#history-toggle{display:grid;place-items:center;width:30px;height:28px;padding:3px;flex:none}
 #history-toggle[aria-expanded="true"]{color:var(--gold);background:#273b50}
 #timeline.timeline.panel{
  display:flex;flex-direction:column;align-items:stretch;gap:6px;
@@ -828,12 +828,16 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #history .timeline-turn{border:0}
 #history .timeline-number{width:15px;flex:none;text-align:center;font-size:.72rem;order:0}
 #history .timeline-player{width:18px;flex:none;font-size:.71rem;order:1}
-#history .timeline-item[data-action-name]::before{
- content:attr(data-action-name);order:2;width:49px;flex:none;
- font-size:.73rem;color:var(--ink);font-weight:600;
+/* Card counts identify actions; preserve separate pairs for Competition.
+   Only the sidebar suppresses action glyphs, not candidate previews. */
+#history .timeline-item .timeline-action{display:none}
+#history .timeline-item>.history-cards,#history .timeline-item>.move-display,#history .history-hidden-cards{order:3}
+#history .history-hidden-cards{display:inline-flex;align-items:center;gap:2px;padding-inline:1px}
+#history .history-hidden-counter{
+ display:inline-grid;place-items:center;width:19px;aspect-ratio:1;flex:none;
+ border:1px solid #70829c;border-radius:50%;background:#394b63;color:#d0d9e7;font-size:.71rem;
 }
-#history .timeline-item[data-action-name] .timeline-action{display:none}
-#history .timeline-item>.history-cards,#history .timeline-item>.move-display{order:3}
+#history .history-hidden-counter::before{content:"?"}
 #history .timeline-item .counter{width:19px}
 #history .timeline-item .move-display,#history .timeline-item .history-cards{flex-wrap:nowrap;gap:2px}
 #history .timeline-item .move-group{padding-inline:1px}
@@ -865,5 +869,5 @@ html,body{overflow-x:hidden;overflow-y:auto}
 }
 @media(max-width:600px){
  .shell.grouped.history-drawer #timeline{right:6px;width:min(280px,calc(100% - 12px))}
- #history-toggle{font-size:.72rem}
+ #history-toggle{width:26px;height:25px}
 }
