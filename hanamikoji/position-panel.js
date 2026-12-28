@@ -121,12 +121,19 @@
         if(recommendedRow){
           const jump=el("button","Jump to ↓","position-jump");jump.type="button";jump.title="Scroll to the recommended candidate";
           jump.setAttribute("aria-label",jump.title);
+          recommendedRow.addEventListener("animationend",e=>{
+            if(e.animationName==="position-jump-pulse"||e.animationName==="position-jump-still")recommendedRow.classList.remove("position-jump-target");
+          });
           jump.addEventListener("click",()=>{
             // Scroll only the Analysis pane, accounting for its sticky header.
             // This is a visual highlight, not a variation selection.
             const pane=$("pane"),top=pane.getBoundingClientRect().top+pane.clientTop;
-            recommendedRow.classList.add("position-jump-target");
             pane.scrollTop+=recommendedRow.getBoundingClientRect().top-top-table.tHead.getBoundingClientRect().height-2;
+            recommendedRow.classList.remove("position-jump-target");
+            // Restart the pulse even if the user jumps to this row again
+            // before the preceding animation has finished.
+            void recommendedRow.offsetWidth;
+            recommendedRow.classList.add("position-jump-target");
             recommendedRow.querySelector("button")?.focus({preventScroll:true});
           });
           line.append(jump);

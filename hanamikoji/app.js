@@ -842,7 +842,7 @@
       b.append(moveDisplay.suitGroup(l.display.groups[0],{boxed:true,tooltips:false}),el("span","timeline-choice","→"),el("span","timeline-player",p));
     }else{
       const m=moveDisplay.move(l.display,"history-offer-move","",{tooltips:false});m.children[0].hidden=true;
-      b.append(el("span","timeline-number",String(info.turn)),el("span","timeline-player",p),actionGlyph(l.action),m);
+      b.append(el("span","timeline-number",info.turn+"."),el("span","timeline-player",p),actionGlyph(l.action),m);
     }
     return b;
   }
@@ -943,7 +943,7 @@
         const p="P"+playerNumber(e.player^viewer);
         if(e.kind!=="choice"){
           group=el("div","timeline-turn");group.dataset.turn=info.turn;
-          b.append(el("span","timeline-number",String(info.turn)),el("span","timeline-player",p),actionGlyph(e.action));
+          b.append(el("span","timeline-number",info.turn+"."),el("span","timeline-player",p),actionGlyph(e.action));
           if(e.kind==="offer"){
             const display=globalThis.HanamikojiAnalysis.moveDisplay(r,{action:e.action,cards:e.groups.flat()});
             const m=moveDisplay.move(display,"history-offer-move","",{tooltips:false});m.children[0].hidden=true;b.append(m);
