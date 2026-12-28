@@ -523,9 +523,9 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #replay-offer{margin:4px 0 6px}
 #replay-offer h3{font-size:.82rem;margin:0 0 3px}
 #replay-offer-groups{margin:3px 0}
-.analysis-settings{min-width:0;margin:4px 0 6px}
-.analysis-settings>summary{font-size:.76rem;overflow-wrap:anywhere}
-.analysis-settings:not([open]){margin-bottom:5px}
+.analysis-report-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;margin:4px 0 6px;min-width:0}
+.analysis-report-toolbar #analysis-status{flex:1;min-width:0;margin:0}
+.analysis-report-toolbar #analysis-status:empty,.analysis-report-toolbar .analysis-buttons:has(>button[hidden]+button[hidden]){display:none}
 
 /* Compact replay rails and nav only on very narrow viewports. */
 @media (width < 400px){
@@ -801,9 +801,8 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #position-results{display:flex;flex-direction:column;gap:6px;min-width:0}
 #position-results>*{flex:none}
 .position-minimax,.position-recommendation{min-width:0;overflow-wrap:anywhere}
-.position-recommendation-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:3px 5px}
-.position-recommendation-line>.position-move{max-width:100%}
-.position-jump{flex:none;margin-left:auto;padding:2px 3px;border:0;background:transparent;color:var(--accent);font-size:.7rem;white-space:nowrap}
+.position-recommendation-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px;font-size:.73rem;font-weight:600}
+.position-jump{flex:none;padding:1px 2px;border:0;background:transparent;color:var(--accent);font-size:.7rem;font-weight:400;white-space:nowrap}
 .position-jump:hover{text-decoration:underline;color:var(--ink)}
 .position-candidate-heading{font-size:.75rem;font-weight:600;color:var(--accent)}
 /* Stick the whole header at the unpadded scrollport edge. Separate
@@ -834,8 +833,6 @@ html,body{overflow-x:hidden;overflow-y:auto}
  .position-jump-target>td{animation:position-jump-still .9s linear}
  @keyframes position-jump-still{from,to{background-color:#e6b97d55}}
 }
-.history-opponent{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:0 4px;color:var(--muted);font-size:.73rem;flex:none}
-.history-opponent select{font:inherit;color:var(--ink);min-width:0;max-width:70%;padding:3px 5px;border:1px solid #526780;border-radius:4px;background:#24364d}
 #history.timeline-track{
  flex:1;min-height:0;width:100%;display:block;container-type:inline-size;
  overflow:auto;scrollbar-width:thin;

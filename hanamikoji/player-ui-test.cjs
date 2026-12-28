@@ -78,7 +78,7 @@ globalThis.Element=FakeElement;
 function $(id){if(!nodes.has(id))nodes.set(id,new FakeElement());return nodes.get(id);}
 function wireSidebar(){
   $("timeline").replaceChildren($("history-tab"),$("analysis-tab"),$("history-pane"),$("position-pane"));
-  $("history-pane").replaceChildren($("variation-opponent-control"),$("history"));
+  $("history-pane").replaceChildren($("history"));
   $("position-pane").replaceChildren($("position-caption"),$("replay-event"),$("position-judge"),$("position-run"),$("position-cancel"),$("position-status"),$("position-results"));
 }
 wireSidebar();
@@ -372,9 +372,9 @@ module.exports=(async()=>{
     check($("review-analysis").hidden===(end.phase!=="gameOver"),"Analysis appears only at match end, not intermediate scoring");
     check(!$("result-panel").hidden&&$("result-panel").children.length===1&&$("result-panel").children[0].tag==="button","Round continuation is a single status-bar button");
     if(end.phase==="roundEnd")check($("status").textContent==="Round complete"&&$("status").title.includes("Victory markers carry over"),"Status bar reports the round result and carry-over");
-    check(block.children.length===11&&block.querySelectorAll("[data-step]").length===14&&footer.textContent==="Reveal","Round heading, eight turns, start and reveal retain 14 positions");
+    check(block.children.length===11&&block.querySelectorAll("[data-step]").length===14&&footer.textContent==="Reveal"+E.view(end,0).scores.map(s=>s.points).join("–"),"Round heading, eight turns, start and scored reveal retain 14 positions");
     const result=E.view(end,lastViewer),other=1-lastViewer;
-    check(footer.title.includes("Player "+(lastViewer+1)+": "+I.scoreText(result,lastViewer)+" · Player "+(other+1)+": "+I.scoreText(result,other)),"Reveal tooltip includes scores");
+    check(footer.title.includes("P1: "+I.scoreText(result,0)+" · P2: "+I.scoreText(result,1)),"Reveal tooltip includes scores");
     if(last0===4&&last1===4){
       const revealed=[result.revealedSecrets[lastViewer],result.revealedSecrets[other],result.revealedDiscards[lastViewer],result.revealedDiscards[other],[result.revealedUnused]];
       footer.fire("click");
@@ -744,7 +744,7 @@ module.exports=(async()=>{
   window.matchMedia=()=>({matches:false});
   const importedWin=JSON.parse(JSON.stringify(wins[0]));E.choose(importedWin,0,0);
   paste(I.exportGame(["local","0.1"],importedWin,[],[],17));check(!fireworks()&&timers.size===0,"Completed imports never celebrate");
-  check($("variation-opponent").value==="0.1","Variation opponent defaults to the recorded bot");
+  check($("position-judge").value==="0.5","Variations use the Analysis judge by default");
   clicks("replay-live");
   // Integrated timeline: every stored frame uses the shared board.
   const review=I.restore("2.9rdOXawUKttBMfJ3e1wQsAoBAgiGhgmEaOUymr5VMzgARxRR4AQgwgCpQg");
@@ -880,11 +880,10 @@ module.exports=(async()=>{
   check(!timeline.hidden&&fitShell.classList.contains("history-docked"),"Returning to desktop restores docked history");
   selectFrame(finalAt.round,finalAt.step);
   const analysis=$("replay-analysis"),table=$("analysis-table-wrap");
-  analysis.open=true;$("analysis-judge1").value="0.5";$("analysis-judge1").fire("change");
-  const settings=$("analysis-settings"),run=$("analysis-run"),contains=settings.contains;
-  settings.contains=n=>n===run||n===$("analysis-settings-title");
-  run.focus();clicks("analysis-run");check(document.activeElement===$("analysis-settings-title"),"Focus moved before disabling Analyze");
-  settings.contains=contains;analysis.open=false;
+  $("position-judge").value="0.5";$("position-judge").fire("change");
+  analysis.open=true;analysis.fire("toggle");
+  check($("analysis-run").hidden&&!$("analysis-cancel").hidden,"Expanding Match report starts analysis automatically");
+  analysis.open=false;analysis.fire("toggle");
   for(let i=0;i<300&&$("analysis-export").disabled;i++){if(timers.size)await tick();else await Promise.resolve();}
   check(!$("analysis-export").disabled&&!$("analysis-results").hidden,"Report completes while Match report is collapsed");
   analysis.open=true;
@@ -1010,8 +1009,8 @@ module.exports=(async()=>{
   let closed=0;
   globalThis.HanamikojiMinimax={...M,createClient:()=>({solve:async(pos,key)=>pos.state.events.length===7?M.decode(pos,{status:"checked",rows:variationRows,nodes:0},key):{status:"unresolved",reason:"UI fixture"},close(){closed++;}})};
   paste(variationCode);const recorded=JSON.stringify(current().state),recordedMode=$("game-mode").textContent;
-  selectFrame(1,7);$("analysis-judge1").value="none";$("analysis-judge1").fire("change");
-  $("replay-analysis").open=true;clicks("analysis-run");
+  selectFrame(1,7);$("position-judge").value="none";$("position-judge").fire("change");
+  $("replay-analysis").open=true;$("replay-analysis").fire("toggle");
   for(let i=0;i<300&&$("analysis-export").disabled;i++){if(timers.size)await tick();else await Promise.resolve();}
   check(!$("analysis-export").disabled&&closed===1,"Minimax report completes without a judge and closes worker");
   check($("analysis-rows").textContent.includes("Unique winning move"),"Unique winning Competition displayed in report");
@@ -1035,7 +1034,7 @@ module.exports=(async()=>{
   const exact=M.decode(M.capture(source,sourceReport,7),{status:"checked",rows:variationRows,nodes:0},null);
   const ordered=exact.candidates.slice().sort((a,b)=>b.value-a.value||b.scores[0].points-a.scores[0].points||a.scores[1].points-b.scores[1].points);
   const candidateLabel=c=>c.display.label+" "+c.display.groups.map(g=>g.map(i=>E.suits[i].label).join(" ")).join(" / ");
-  const chooseCandidate=c=>{const b=$("position-results").querySelectorAll(".candidate-review").find(b=>b.getAttribute("aria-label").endsWith(": "+candidateLabel(c)));check(b,"Candidate available "+candidateLabel(c));b.fire("click");};
+  const chooseCandidate=c=>{if($("position-pane").hidden)clicks("analysis-tab");const b=$("position-results").querySelectorAll(".candidate-review").find(b=>b.getAttribute("aria-label").endsWith(": "+candidateLabel(c)));check(b,"Candidate available "+candidateLabel(c));b.fire("click");};
   const exportLine=c=>M.exportContinuation(source,{round:1,step:7},c??ordered[0]);
   const branchCode=exportLine(),exported=I.restore(branchCode);
   check(branch().length===0&&positionIs(1,7),"Export API does not open a branch");
@@ -1059,7 +1058,7 @@ module.exports=(async()=>{
   reviewButton.fire("click");check(boardFocused(),"Opening variation returns keyboard focus to board");
   check(press(" ").defaultPrevented&&timers.size===1,"Space immediately starts variation autoplay");press(" ");check(timers.size===0,"Space immediately pauses variation autoplay");
   check(portraitWidth()===originalPortraitWidth,"Opening a variation preserves portrait width");
-  check(!$("position-pane").hidden&&$("position-caption").textContent.includes("to choose"),"Candidate advances to the next decision without leaving Analysis tab");
+  check($("position-pane").hidden&&!$("history-pane").hidden&&$("board-panel").dataset.phase==="choose","Candidate advances to the next decision and switches to History");
   press("Home");chooseCandidate(ordered[1]);
   check(portraitWidth()===originalPortraitWidth,"Changing variation keeps card size");
   press("Home");chooseCandidate(ordered[0]);
@@ -1147,13 +1146,13 @@ module.exports=(async()=>{
   clicks("replay-live");check(branch().length===8&&positionIs(1,8),"Original retains the variation tree and restores recorded decision");
   check(JSON.stringify(current().state)===recorded,"Hiding continuation never changes the match");
   // A different candidate leads to another round; export must end there.
-  selectFrame(1,7);check(candidateRows().length===5,"Candidates return instantly at cached position");chooseCandidate(ordered[1]);
+  selectFrame(1,7);clicks("analysis-tab");check(candidateRows().length===5,"Candidates return instantly at cached position");chooseCandidate(ordered[1]);
   const continuing=I.restore(exportLine(ordered[1]));
   check(continuing.state.phase==="roundEnd"&&continuing.state.winner===null&&continuing.state.events.length===13,"Continuing branch exports the scored nonterminal round");
   check(press("End").defaultPrevented&&line().at(-1).getAttribute("aria-current")==="step"&&$("board-panel").dataset.phase==="roundEnd"&&$("replay-live").textContent==="Original →","End respects a nonterminal continuation endpoint");
   check(storage.get(S.key)===savedBeforeExport,"Exporting multiple alternatives never changes saved game");
   check($("result-panel").hidden&&!$("status").textContent.includes("No further recorded deal"),"A draw beyond the recorded match stops quietly without inventing another deal");
-  clicks("history-tab");
+  clicks("history-tab");$("replay-analysis").open=false;$("replay-analysis").fire("toggle");
   // Direct board play: create a new manual branch, then nested alternatives.
   const interactiveWasAnimated=$("animation-toggle").getAttribute("aria-pressed")==="true";
   if(interactiveWasAnimated)press("a");
@@ -1168,7 +1167,7 @@ module.exports=(async()=>{
   const manualStart=M.capture(source,sourceReport,7).state;
   const manualMove=analysisAPI.legal(E.view(manualStart,0)).find(m=>m.action===1&&E.suitOf(m.cards[0])===1);
   const afterManual=JSON.parse(JSON.stringify(manualStart));E.play(afterManual,0,manualMove.action,manualMove.cards);
-  $("analysis-judge1").value="none";$("variation-opponent").value="manual";selectFrame(1,7);
+  $("position-judge").value="none";$("position-judge").fire("change");selectFrame(1,7);
   const countBeforeManual=branch().length;playOnBoard(manualStart,manualMove);
   check($("game-mode").textContent==="Variation"&&branch().length===countBeforeManual+1&&$("board-panel").dataset.phase===afterManual.phase,"Direct play creates a hypothetical position");
   const manualId=selectedHistory().dataset.variationId,manualRow=()=>branch().find(b=>b.dataset.variationId===manualId);
@@ -1198,7 +1197,7 @@ module.exports=(async()=>{
   check(storage.get(S.key)===savedBeforeExport,"Subtree deletion leaves the original save unchanged");
   // A selected judge replies only to newly committed moves and sees just
   // its own observation. Reviewing stored replies never invokes the bot.
-  selectFrame(1,7);$("analysis-judge1").value="none";$("variation-opponent").value="0.1";
+  selectFrame(1,7);$("position-judge").value="0.1";$("position-judge").fire("change");
   const judgeMove=analysisAPI.legal(E.view(manualStart,0)).find(m=>m.action===1&&E.suitOf(m.cards[0])===4);
   const beforeJudge=observed.length,beforeJudgeBranches=branch().length;
   playOnBoard(manualStart,judgeMove);
@@ -1208,12 +1207,12 @@ module.exports=(async()=>{
   const afterJudge=observed.length;press("ArrowLeft");press("ArrowRight");check(observed.length===afterJudge,"Navigating an explored branch never regenerates a judge reply");
   check(storage.get(S.key)===savedBeforeExport&&JSON.stringify(current().state)===recorded,"Judge variations do not mutate the authoritative match");
   // A previously explored leaf can receive a reply on explicit replay,
-  // independently of the analysis judge.
-  $("analysis-judge1").value="none";$("variation-opponent").value="0.5";selectFrame(1,7);
+  // using the same judge as position and match analysis.
+  $("position-judge").value="0.5";$("position-judge").fire("change");selectFrame(1,7);
   const autoBefore=observed.length,autoBranches=branch().length;
   playOnBoard(manualStart,manualMove);
   for(let i=0;i<30;i++)await Promise.resolve();
-  check($("variation-opponent").value==="0.5","Explicit variation opponent is independent of Analysis");
+  check($("position-judge").value==="0.5","Explicit variation uses the shared judge");
   check(selectedHistory().dataset.variationId!==manualId,"Explicit replay follows an existing opponent reply or generates a missing one");
   check(branch().length>=autoBranches&&storage.get(S.key)===savedBeforeExport,"Explicit replay preserves earlier branches and original match");
   // New leaf, HTTP worker: simulate startup failure and require a response
@@ -1221,19 +1220,19 @@ module.exports=(async()=>{
   selectFrame(1,7);const extraMove=analysisAPI.legal(E.view(manualStart,0)).find(m=>m.action===4&&analysisAPI.key(E.view(manualStart,0),m)!==analysisAPI.key(E.view(manualStart,0),{action:4,cards:source.state.events[7].groups.flat()}));
   const oldProtocol=location.protocol,workerCount=workers.length,workerBefore=observed.length,branchCount=branch().length;
   location.protocol="https:";playOnBoard(manualStart,extraMove);
-  check(workers.length===workerCount+1&&workers.at(-1).msg.version==="0.5"&&$("status").textContent.includes("v0.5 thinking"),"Explicit v0.5 dispatches to the worker even with no judge");
+  check(workers.length===workerCount+1&&workers.at(-1).msg.version==="0.5"&&$("status").textContent.includes("v0.5 thinking"),"Shared v0.5 judge dispatches to the worker");
   workers.at(-1).onerror();
   for(let i=0;i<40;i++)await Promise.resolve();
   check(observed.length>workerBefore&&branch().length>branchCount+1&&workers.at(-1).terminated,"A failed worker still produces a same-version bot reply");
   check(storage.get(S.key)===savedBeforeExport&&!$("status").textContent.includes("thinking"),"Worker fallback settles without changing the original match");
   location.protocol=oldProtocol;
   // Delete the manual root while a descendant is selected.
-  selectFrame(1,7);$("variation-opponent").value="manual";playOnBoard(manualStart,manualMove);
+  selectFrame(1,7);$("position-judge").value="none";$("position-judge").fire("change");playOnBoard(manualStart,manualMove);
   press("ArrowRight");check(selectedHistory().dataset.variationId===replacementChild,"The retained manual continuation is reachable");
   deleteMove(manualId).fire("click");
   check(positionIs(1,7)&&!branch().some(b=>[manualId,replacementChild].includes(b.dataset.variationId)),"Deleting a root removes its entire selected subtree and returns to the original parent");
   check(storage.get(S.key)===savedBeforeExport,"Deleting the subtree does not mutate the game");
-  $("variation-opponent").value="0.6";$("analysis-judge1").value="none";selectFrame(1,8);
+  $("position-judge").value="none";$("position-judge").fire("change");selectFrame(1,8);
   if(interactiveWasAnimated)press("a");
   // Add a rich neural judge with values in a different order from minimax.
   // Return the recorded legal set in reverse enumeration order, with both tied and distinct scores.
@@ -1251,8 +1250,8 @@ module.exports=(async()=>{
     const ms=combinedAnalysis.legal(v).slice().reverse(),rank=ms.map((m,i)=>({m,score:neuralScore(i,ms.length)}));
     return {move:rank[0].m,mode:"greedy",scoreKind:"neural-value",rank};
   }})};
-  $("analysis-judge1").value="0.6";$("analysis-judge1").fire("change");
-  clicks("analysis-run");
+  $("position-judge").value="0.6";$("position-judge").fire("change");
+  $("replay-analysis").open=true;$("replay-analysis").fire("toggle");
   for(let i=0;i<300&&$("analysis-export").disabled;i++){if(timers.size)await tick();else await Promise.resolve();}
   check(!$("analysis-export").disabled,"Combined report completes");
   const disagreementMarkers=$("history").querySelectorAll("[data-step]").filter(b=>b.dataset.finding==="disagree");
@@ -1270,16 +1269,13 @@ module.exports=(async()=>{
   }),"Neural values beneath outcome match canonical minimax move identity");
   const header=combined.children[0].children[0].children,body=combined.children[1],originalRows=body.children.slice(),winningRow=originalRows[0];
   check(["1.000","0.000","-1.000"].every(value=>body.children.some(row=>renderedValue(row)===value)),"Neural values span the centered display scale");
-  header[1].children[1].fire("click");
-  check(body.children.every((row,i)=>!i||Number(renderedValue(body.children[i-1]))>=Number(renderedValue(row))),"Value sort descending");
-  header[1].children[1].fire("click");
-  check(body.children.every((row,i)=>!i||Number(renderedValue(body.children[i-1]))<=Number(renderedValue(row))),"Value sort ascending");
-  header[1].children[0].fire("click");
-  check(body.children[0]===winningRow,"Outcome sort restores winning move first");
+  check(header[1].children.length===1,"Outcome header has no redundant value control");
   header[1].children[0].fire("click");
   check(body.children.at(-1)===winningRow,"Ascending outcome places unique win last");
+  header[1].children[0].fire("click");
+  check(body.children[0]===winningRow,"Descending outcome restores winning move first");
   winningRow.querySelector(".candidate-review").fire("click");
-  press("ArrowRight");press("ArrowRight");
+  press("ArrowRight");press("ArrowRight");clicks("analysis-tab");
   const beforeHypotheticalAnalysis=closed,originalReportRows=$("analysis-rows").children.slice();
   check(!$("position-run").hidden&&!$("position-run").disabled&&selectedHistory().dataset.variationId!==undefined,"Hypothetical node offers on-demand analysis");
   clicks("position-run");
@@ -1289,8 +1285,8 @@ module.exports=(async()=>{
   const analyzedId=selectedHistory().dataset.variationId;
   const priorLine=line().filter(n=>Number(n.dataset.lineIndex)<=Number(selectedHistory().dataset.lineIndex)).map(n=>n.title);
   rank().querySelector(".candidate-review").fire("click");
-  check(selectedHistory().dataset.variationId!==analyzedId&&!$("position-pane").hidden&&priorLine.every((title,i)=>line()[i].title===title),"Exploring a hypothetical candidate extends the existing line without leaving Analysis");
-  press("ArrowLeft");check(selectedHistory().dataset.variationId===analyzedId&&$("position-run").hidden&&closed===beforeHypotheticalAnalysis+1,"Returning to hypothetical node reuses its analysis");
+  check(selectedHistory().dataset.variationId!==analyzedId&&$("position-pane").hidden&&priorLine.every((title,i)=>line()[i].title===title),"Exploring a hypothetical candidate extends the existing line and switches to History");
+  press("ArrowLeft");clicks("analysis-tab");check(selectedHistory().dataset.variationId===analyzedId&&$("position-run").hidden&&closed===beforeHypotheticalAnalysis+1,"Returning to hypothetical node reuses its analysis");
   $("replay-analysis").open=true;$("replay-analysis").fire("toggle");
   const reviewKeys=[S.key,"hanamikoji.review.v1","hanamikoji.analysis.v1"],savedReview=()=>Object.fromEntries(reviewKeys.filter(k=>storage.has(k)).map(k=>[k,storage.get(k)]));
   const cachedReview=savedReview(),cachedPosition=selectedHistory().dataset.variationId,cachedRows=branch().map(n=>n.title);
@@ -1323,15 +1319,15 @@ module.exports=(async()=>{
   }
   check(branchPlan,"Fixture has a nonterminal alternative with forced actions and different ownership");
   paste(multiCode);const multiSave=storage.get(S.key);
-  $("variation-opponent").value="manual";selectFrame(1,0);
+  $("position-judge").value="none";$("position-judge").fire("change");selectFrame(1,0);
   const multiWasAnimated=$("animation-toggle").getAttribute("aria-pressed")==="true";
   if(!multiWasAnimated)press("a");
   const animationStart=motionTrace.length,firstAlternative=branchPlan.moves[0];
   playOnBoard(firstAlternative.before,firstAlternative.move);
-  check(timers.size>0&&document.body.children.length>0&&motionTrace.length>animationStart&&$("variation-opponent").disabled&&Number(selectedHistory()?.dataset.variationRound)===1&&!positionIs(1,0),"Interactive move appears and is selected in History during animation, with input locked");
+  check(timers.size>0&&document.body.children.length>0&&motionTrace.length>animationStart&&$("position-judge").disabled&&Number(selectedHistory()?.dataset.variationRound)===1&&!positionIs(1,0),"Interactive move appears and is selected in History during animation, with input locked");
   const incomingId=selectedHistory().dataset.variationId;
   selectFrame(1,0);
-  check(timers.size===0&&document.body.children.length===0&&positionIs(1,0)&&!$("variation-opponent").disabled&&branch().some(b=>b.dataset.variationId===incomingId),"Navigating away cancels interactive animation safely but retains the explored move");
+  check(timers.size===0&&document.body.children.length===0&&positionIs(1,0)&&!$("position-judge").disabled&&branch().some(b=>b.dataset.variationId===incomingId),"Navigating away cancels interactive animation safely but retains the explored move");
   playOnBoard(firstAlternative.before,firstAlternative.move);
   await remainingReplay();
   check(Number(selectedHistory().dataset.variationRound)===1&&$("game-mode").textContent==="Variation"&&document.body.children.length===0,"Interactive animation settles at its own tree node");
@@ -1371,7 +1367,7 @@ module.exports=(async()=>{
   check(positionIs(1,0)&&branch().length===0&&storage.get(S.key)===multiSave,"Subtree deletion crosses round boundaries without modifying the original match");
   if(multiWasAnimated)press("a");
   paste(branchCode);check(eq(current().state.events,exported.state.events)&&current().state.winner===exported.state.winner,"Exported continuation can be imported through the normal UI");
-  check($("variation-opponent").value==="0.6","Human versus human games default to v0.6");
+  check($("position-judge").value==="none","Shared manual judge choice carries over within the session");
   const winsShown=()=>["human-match-score","bot-match-score"].map(id=>Number($(id).textContent.slice(1,-1)));
   const completedFixture=current(),initialStarter=completedFixture.state.starter^((completedFixture.state.round-1)%2),nextStarter=1-initialStarter;
   const seriesCode=I.exportGame(["0.1","0.2"],completedFixture.state,completedFixture.archive,[],0,null,[],[2,4]);
@@ -1865,9 +1861,9 @@ module.exports=(async()=>{
   reloadApp(cachedReview);
   check($("game-mode").textContent==="Variation"&&Number(selectedHistory().dataset.variationId)===Number(cachedPosition),"Reload selects the saved variation position");
   check(eq(branch().map(n=>n.title),cachedRows)&&$("replay-analysis").open&&!$("position-pane").hidden,"Reload retains all variation branches and selected tab");
-  check(!$("analysis-export").disabled&&$("analysis-judge1").value==="0.6"&&$("position-judge").value==="0.6"&&$("position-run").hidden&&rank(),"Cached exact and judge analysis restored without recomputation");
+  check(!$("analysis-export").disabled&&$("position-judge").value==="0.6"&&$("position-run").hidden&&rank(),"Cached exact and judge analysis restored without recomputation");
   check(observed.length===beforeReloadCalls&&workers.length===beforeReloadWorkers&&closed===beforeReloadClosed&&timers.size===0,"Reload never starts a bot, solver or autoplay");
-  $("analysis-judge1").value="none";$("analysis-judge1").fire("change");
+  $("position-judge").value="none";$("position-judge").fire("change");
   check(!$("analysis-export").disabled&&$("analysis-rows").textContent.includes("Unique winning move")&&closed===beforeReloadClosed,"Inactive cached report survives reload");
   const reviewedBeforeWatch=savedReview(),reviewedBranch=selectedHistory().dataset.variationId;
   importRoom("https://example.test/#room="+watchedRoom);
@@ -1894,7 +1890,7 @@ module.exports=(async()=>{
   reloadApp(savedMultiReview);
   check($("game-mode").textContent==="Variation"&&Number(selectedHistory().dataset.variationId)===Number(nextStartId)&&$("round").textContent==="2","Reload restores the hypothetical next round");
   check(eq(cardIds("hand"),sorted(nextDeal.hands[0]))&&eq(cardIds("spectator-hand"),sorted(nextDeal.hands[1]))&&$("board").children.every((col,i)=>col.children[1].children[0].className==="favor"+(nextDeal.owners[i]===0?" you":nextDeal.owners[i]===1?" bot":"")),"Reload reconstructs exact deal and inherited victory markers");
-  check(branch().length===savedNodeCount&&$("variation-opponent").value==="manual","Reload restores entire tree and opponent choice");
+  check(branch().length===savedNodeCount&&$("position-judge").value==="none","Reload restores entire tree and shared judge choice");
   press("ArrowRight");check(Number(selectedHistory().dataset.variationId)===Number(nextMoveId),"Reload restores preferred continuation");
   $("history").querySelectorAll(".history-delete-move").find(b=>Number(b.dataset.deleteVariationId)===Number(multiRootId)&&Number(b.dataset.deleteVariationTree)===1).fire("click");
   const afterDelete=savedReview();reloadApp(afterDelete);

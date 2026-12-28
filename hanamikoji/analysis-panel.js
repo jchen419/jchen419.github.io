@@ -8,39 +8,25 @@
   function create({select,moveDisplay,onReportChange=()=>{},minimaxFactory=()=>root.HanamikojiMinimax?.createClient(),judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
     const A=root.HanamikojiAnalysis,$=id=>document.getElementById(id),get=id=>$("analysis-"+id);
     const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
-    const primary=get("judge1"),secondary=get("judge2"),runButton=get("run"),cancelButton=get("cancel"),exportButton=get("export"),status=get("status"),
-      settings=get("settings"),settingsTitle=get("settings-title"),secondLabel=get("judge2-label"),addJudge=get("add-judge");
+    const primary=$("position-judge"),runButton=get("run"),cancelButton=get("cancel"),exportButton=get("export"),status=get("status"),settingsTitle=get("settings-title");
     if(!["none","0.1","0.2","0.3","0.4","0.5","0.6"].includes(primary.value))primary.value="0.5";
-    if(!["none","0.1","0.2","0.3","0.4","0.5","0.6"].includes(secondary.value))secondary.value="none";
     if(!["all","disagree","minimax"].includes(get("filter").value))get("filter").value="all";
-    let match=null,location=null,canReveal=false,signature=null,report=null,busy=null,completedCount=0,rowRefs=[],restoredSettings=null;
+    let match=null,location=null,canReveal=false,signature=null,report=null,busy=null,completedCount=0,rowRefs=[];
     // Keep reports across replay navigation and ordinary dialog dismissal.
     // In-progress moves do not change the completed snapshot.
     const cache=new Map();
-    const versions=()=>[...new Set([primary.value,secondary.value])].filter(v=>v!=="none");
+    const versions=()=>primary.value==="none"?[]:[primary.value];
     const cacheKey=()=>versions().join(",");
-    function setSettingsOpen(open){
-      // Do not leave focus inside content about to become hidden.
-      if(!open&&settings.open&&settings.contains?.(document.activeElement))settingsTitle.focus?.({preventScroll:true});
-      settings.open=open;
-    }
     const say=(text,error=false)=>{status.textContent=text;status.classList.toggle("analysis-error",error);};
     function controls(){
-      const vs=versions(),label=vs.length?(vs.length===1?"Judge: ":"Judges: ")+vs.map(v=>"v"+v).join(", "):"Judge: None";
-      const hasSecond=secondary.value!=="none";
-      settingsTitle.textContent=label+(busy?" · Analyzing…":"");
-      secondLabel.hidden=!hasSecond;
-      addJudge.textContent=hasSecond?"Remove judge":"Add judge";
-      addJudge.setAttribute("aria-expanded",String(hasSecond));
-      addJudge.disabled=!!busy||primary.value==="none";
-      for(const option of secondary.options??[])option.disabled=option.value===primary.value&&option.value!=="none";
-      runButton.hidden=!!report;
+      const vs=versions();
+      settingsTitle.textContent=vs.length?"Judge: v"+vs[0]:"Judge: None";
+      runButton.hidden=!!report||!!busy;
       runButton.disabled=!match||!completedCount||!!busy||!!report;
       const showJudges=vs.length>0;
       get("disagree-option").hidden=get("disagree-option").disabled=!showJudges;
       get("judge-heading").hidden=!showJudges;
       if(!showJudges&&get("filter").value==="disagree")get("filter").value="all";
-      primary.disabled=secondary.disabled=!!busy;
       cancelButton.hidden=!busy;
       exportButton.disabled=!report||!!busy;
     }
@@ -200,17 +186,16 @@
     function clear(){
       report=null;renderReport();
     }
-    function chooseReport({compact=false}={}){
-      report=cache.get(cacheKey())??null;
-      if(!report||compact)setSettingsOpen(!report);
-      say(report?"Analysis ready. Select any recorded move.":completedCount?"Choose optional judges, then analyze the completed rounds.":"Complete a round to enable analysis.");
+    function chooseReport(){
+      report=match?cache.get(cacheKey())??null:null;
+      say(report?"":completedCount?"":"Complete a round to enable analysis.");
       renderReport();
     }
     function update(m,at,revealed){
       const next=A.snapshotKey(m),changed=signature!==next,wasHidden=!match,positionChanged=!location||location.round!==at.round||location.step!==at.step||canReveal!==!!revealed;
       if(changed){cancel();cache.clear();signature=next;completedCount=A.completed(m).records.length;report=null;}
       match=m;location={...at};canReveal=!!revealed;
-      if(changed||wasHidden){chooseReport({compact:true});if(restoredSettings!==null){setSettingsOpen(restoredSettings);restoredSettings=null;}}
+      if(changed||wasHidden)chooseReport();
       else{if(positionChanged&&report)markSelected();controls();}
     }
     function hide(){
@@ -220,19 +205,19 @@
       clear();say("");controls();
     }
     function reset(){
-      hide();cache.clear();signature=null;completedCount=0;restoredSettings=null;
-      get("filter").value="all";setSettingsOpen(true);
+      hide();cache.clear();signature=null;completedCount=0;
+      get("filter").value="all";
       controls();
     }
     async function run(){
       if(!match||!completedCount||busy)return;
       const k=cacheKey(),existing=cache.get(k);
-      if(existing){report=existing;chooseReport({compact:true});return existing;}
-      // Move focus before controls() disables the clicked Analyze button.
-      // Otherwise Chromium can drop focus to body before settings collapses.
-      if(settings.contains?.(document.activeElement))settingsTitle.focus?.({preventScroll:true});
+      if(existing){if(report!==existing)chooseReport();return existing;}
+      // Keep focus on the report disclosure when a keyboard-activated
+      // retry button disappears while the computation is running.
+      if(document.activeElement===runButton)get("title").focus?.({preventScroll:true});
       const job={canceled:false,client:null};busy=job;const source=match,selectedVersions=versions();
-      report=null;setSettingsOpen(true);renderReport();say("Loading selected judges…");controls();
+      report=null;renderReport();say(selectedVersions.length?"Loading judge…":"Preparing exact analysis…");controls();
       const active=()=>busy===job&&!job.canceled;
       try{
         await yieldControl();
@@ -246,21 +231,14 @@
           if(active()){say("Analyzing "+n+" / "+total+" decisions…");await yieldControl();}
         }});
         if(!active()||!result)return;
-        cache.set(k,result);report=result;say("Analysis ready. Select any recorded move.");setSettingsOpen(false);renderReport();return result;
-      }catch(e){if(active()){report=null;setSettingsOpen(true);say("Analysis unavailable: "+(e.message||String(e)),true);renderReport();}}
+        cache.set(k,result);report=result;say("");renderReport();return result;
+      }catch(e){if(active()){report=null;say("Analysis unavailable: "+(e.message||String(e)),true);renderReport();}}
       finally{job.client?.close();if(active()){busy=null;controls();}}
     }
     runButton.addEventListener("click",()=>run());
     cancelButton.addEventListener("click",()=>cancel());
-    function judgesChanged(){
-      if(primary.value==="none"||secondary.value===primary.value)secondary.value="none";
-      cancel();chooseReport();
-    }
-    for(const s of [primary,secondary])s.addEventListener("change",judgesChanged);
-    addJudge.addEventListener("click",()=>{
-      if(addJudge.disabled)return;
-      secondary.value=secondary.value==="none"?(primary.value==="0.5"?"0.6":"0.5"):"none";
-      judgesChanged();
+    primary.addEventListener("change",()=>{
+      cancel();if(match)chooseReport();else controls();
     });
     get("filter").addEventListener("change",renderRows);
     exportButton.addEventListener("click",()=>{
@@ -269,12 +247,12 @@
       a.href=url;a.download="hanamikoji-analysis.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     });
     // Reports are versioned and tied to the completed-match signature.
-    // No pending computations are serialized or restarted on reload.
+    // No pending computations are serialized; cached reports are restored.
     function snapshotState(){
       if(!match||!signature)return null;
       const entries=[...cache],key=cacheKey();
       entries.sort((a,b)=>Number(b[0]===key)-Number(a[0]===key));
-      return {version:1,signature,primary:primary.value,secondary:secondary.value,filter:get("filter").value,settingsOpen:settings.open,entries};
+      return {version:1,signature,primary:primary.value,secondary:"none",filter:get("filter").value,entries};
     }
     function restoreState(m,data){
       if(!data||data.version!==1||data.signature!==A.snapshotKey(m)||!Array.isArray(data.entries))return false;
@@ -291,12 +269,12 @@
       }
       cache.clear();for(const [key,value] of restored)cache.set(key,value);
       signature=data.signature;completedCount=records.length;
-      primary.value=data.primary;secondary.value=data.secondary;
+      primary.value=data.primary;
       get("filter").value=["all","disagree","minimax"].includes(data.filter)?data.filter:"all";
-      restoredSettings=!!data.settingsOpen;return true;
+      return true;
     }
-    // Reuse a completed report at its *pre*-decision position. Judge
-    // settings for the sidebar are independent of the displayed report.
+    // Reuse a completed report at its *pre*-decision position. Older
+    // multi-judge cache entries remain valid sources of position results.
     function positionResult(round,step,version){
       const wanted=version==="none"?"":version;
       const entries=[...cache.entries()].sort((a,b)=>Number(b[0]===wanted)-Number(a[0]===wanted));

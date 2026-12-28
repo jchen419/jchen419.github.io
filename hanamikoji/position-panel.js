@@ -11,7 +11,7 @@
     const $=id=>document.getElementById("position-"+id),el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
     const judge=$("judge"),runButton=$("run"),cancelButton=$("cancel"),caption=$("caption"),status=$("status"),body=$("results");
     if(!versions.includes(judge.value))judge.value="0.5";
-    let current=null,job=null,error="",lastRender=null;
+    let current=null,job=null,error="",lastRender=null,judgeLocked=false;
     const cache=new Map(),id=(node,version=judge.value)=>node.treeRound+":"+node.id+":"+version;
     const legal=node=>{const v=E().view(node.state,actor(node.state));return A().legal(v).map(m=>({key:A().key(v,m),display:A().moveDisplay(v,m)}));};
     function valid(node,result){
@@ -106,7 +106,7 @@
       caption.textContent=current?.caption??"Select a position.";
       body.replaceChildren();
       const blocked=!!current?.blocked,ready=!!node&&!blocked;
-      judge.disabled=!!job;
+      judge.disabled=!!job||judgeLocked;
       runButton.hidden=!!result||!!job;runButton.disabled=!ready||!!job;
       cancelButton.hidden=!job;
       status.textContent=error||(job?"Analyzing…":blocked?current.blocked:!node?"":result?"":"");
@@ -116,8 +116,9 @@
       if(result.legalChoices===1)body.append(el("span","Forced move","analysis-badge forced"));
       else if(j?.recommendedDisplay){
         const recommendation=el("div",undefined,"position-recommendation");
-        const line=el("div",undefined,"position-recommendation-line");
-        line.append(notation(j.recommendedDisplay));
+        const line=el("div",undefined,"position-recommendation-line"),move=notation(j.recommendedDisplay);
+        line.append(el("span",j.recommendedDisplay.label));
+        move.children[0].hidden=true;
         if(recommendedRow){
           const jump=el("button","Jump to ↓","position-jump");jump.type="button";jump.title="Scroll to the recommended candidate";
           jump.setAttribute("aria-label",jump.title);
@@ -138,7 +139,7 @@
           });
           line.append(jump);
         }
-        recommendation.append(el("span",j.name+" recommends","analysis-detail"),line);body.append(recommendation);
+        recommendation.append(el("span",j.name+" recommends","analysis-detail"),line,move);body.append(recommendation);
       }
       const summary=el("div",undefined,"position-minimax");
       summary.append(el("div","Perfect info minimax","analysis-detail analysis-minimax-heading"));
@@ -194,7 +195,7 @@
     judge.addEventListener("change",()=>{cancel(false);error="";lastRender=null;render();onChange();});
     runButton.addEventListener("click",run);cancelButton.addEventListener("click",()=>cancel());
     render();
-    return Object.freeze({update,run,reset,cancel,prune,snapshotState,restoreState,refresh:()=>{lastRender=null;render();}});
+    return Object.freeze({update,run,reset,cancel,prune,snapshotState,restoreState,setJudgeLocked:locked=>{judgeLocked=!!locked;judge.disabled=!!job||judgeLocked;},refresh:()=>{lastRender=null;render();}});
   }
   root.HanamikojiPositionPanel=Object.freeze({create});
   if(typeof module==="object"&&module.exports)module.exports=root.HanamikojiPositionPanel;

@@ -158,7 +158,7 @@
   const variationTrees=new Map();
   const reviewKey="hanamikoji.review.v1",analysisKey="hanamikoji.analysis.v1";
   let restoringReview=false,reviewSaveError=false,analysisSaveError=false,lastReviewText=null,lastAnalysisText=null;
-  let branchSelection=[],branchJob=null,branchError="",branchOpponentDefaultPending=true;
+  let branchSelection=[],branchJob=null,branchError="";
   const openHistoryRounds=new Map();
   let historySelectedRound=null,sidebarTab="history";
   let replayPlaying=false,replayTimer=null,replayMotion=null;
@@ -199,7 +199,7 @@
         lastReviewText=lastAnalysisText=null;reviewSaveError=analysisSaveError=false;return;
       }
       const packLine=line=>line?{round:line.d.round,line:variationTrees.get(line.d.round)?.packLine(line)}:null;
-      const data={version:1,match:savedMatchIdentity,viewer,at:replayAt,trees:[...variationTrees.values()].map(t=>t.snapshot()),active:packLine(variation),preferred:variation===preferredLine?null:packLine(preferredLine),rounds:[...openHistoryRounds],opponent:branchOpponentDefaultPending?null:$("variation-opponent").value,historyPreference:{...historyPreference},sidebarTab,analysisOpen:$("replay-analysis").open};
+      const data={version:1,match:savedMatchIdentity,viewer,at:replayAt,trees:[...variationTrees.values()].map(t=>t.snapshot()),active:packLine(variation),preferred:variation===preferredLine?null:packLine(preferredLine),rounds:[...openHistoryRounds],historyPreference:{...historyPreference},sidebarTab,analysisOpen:$("replay-analysis").open};
       const encoded=JSON.stringify(data);
       if(encoded!==lastReviewText){localStorage.setItem(reviewKey,encoded);lastReviewText=encoded;}
       reviewSaveError=false;
@@ -262,7 +262,9 @@
         variation=active;preferredLine=preferred;replayAt=raw.at??null;
         if(raw.viewer===0||raw.viewer===1){viewer=localTwo()?raw.viewer:0;viewerConfirmed=true;}
         for(const [round,open] of raw.rounds??[])if(records.some(r=>r.round===round)&&typeof open==="boolean")openHistoryRounds.set(round,open);
-        if(["manual",...branchVersions].includes(raw.opponent)){$("variation-opponent").value=raw.opponent;branchOpponentDefaultPending=false;}
+        // Legacy review saves had a separate variation opponent. Use it
+        // only as a fallback; the saved Analysis judge takes precedence below.
+        if(["manual",...branchVersions].includes(raw.opponent))$("position-judge").value=raw.opponent==="manual"?"none":raw.opponent;
         for(const key of ["desktop","narrow"])if(typeof raw.historyPreference?.[key]==="boolean")historyPreference[key]=raw.historyPreference[key];
         sidebarTab=raw.sidebarTab==="analysis"?"analysis":"history";
         $("replay-analysis").open=!!raw.analysisOpen;
@@ -280,7 +282,7 @@
       if(!restoringReview)throw error;
       analysisPanel.reset();positionPanel.reset();replayStamp=null;render();
     }finally{restoringReview=false;}
-    markReplay(true);persistReview();persistAnalysis();
+    markReplay(true);persistReview();persistAnalysis();runOpenMatchReport();
   }
   // Returning from a temporary room is equivalent to a reload of the
   // exact previous match, not to importing a different game.
@@ -1062,7 +1064,6 @@
     }
     show("history-pane",sidebarTab==="history");
     show("position-pane",sidebarTab==="analysis");
-    syncBranchOpponent();
   }
   function setSidebarTab(tab,keyboard=false){
     if(tab==="analysis"&&(state.phase!=="gameOver"||privacyLocked()||animating))return;
@@ -1087,20 +1088,9 @@
     return state.phase==="gameOver"&&frame?.canReveal&&branchActor(frame.human)!==null?"Review the recorded position or play a move to explore a variation.":"Read-only historical position.";
   }
   const branchVersions=["0.1","0.2","0.3","0.4","0.5","0.6"];
-  function defaultBranchVersion(){
-    const opponent=players[1^viewer];return branchVersions.includes(opponent)?opponent:"0.6";
-  }
   function branchVersion(){
-    const selected=$("variation-opponent").value;
-    return branchOpponentDefaultPending?defaultBranchVersion():selected==="manual"?null:branchVersions.includes(selected)?selected:defaultBranchVersion();
-  }
-  function syncBranchOpponent(){
-    const control=$("variation-opponent"),available=state.phase==="gameOver"&&!privacyLocked();
-    show("variation-opponent-control",available&&sidebarTab==="history");
-    if(available&&branchOpponentDefaultPending){control.value=defaultBranchVersion();branchOpponentDefaultPending=false;}
-    const version=branchVersion();
-    setTitle(control,version?"Play variations against v"+version:"Play both sides manually");
-    control.disabled=!!branchJob;
+    const selected=$("position-judge").value;
+    return selected==="none"?null:branchVersions.includes(selected)?selected:"0.5";
   }
   function branchInputFrame(){
     return replayAt&&!privacyLocked()?replayFrame():null;
@@ -1397,7 +1387,7 @@
     clearBranchInput();stopReplayPlayback(false);variation=null;preferredLine=null;replayAt=null;render();markReplay(true);schedule();
   }
   function resetHistory(){
-    clearBranchInput();stopReplayPlayback(false);variation=null;preferredLine=null;branchOpponentDefaultPending=true;variationTrees.clear();treeRevision++;replayAt=null;historyStamp=null;replayStamp=null;findingsReport=null;reviewScroll.clear();
+    clearBranchInput();stopReplayPlayback(false);variation=null;preferredLine=null;variationTrees.clear();treeRevision++;replayAt=null;historyStamp=null;replayStamp=null;findingsReport=null;reviewScroll.clear();
     openHistoryRounds.clear();historySelectedRound=null;
     $("history").replaceChildren();$("history").scrollTop=0;$("history").scrollLeft=0;
     $("replay-event").replaceChildren();$("replay-analysis").open=false;sidebarTab="history";positionPanel.reset();analysisPanel.reset();
@@ -1549,7 +1539,7 @@
   }
   function renderPlayback(){
     const mode=gameMode(),reviewing=!!replayAt&&!privacyLocked();
-    syncBranchOpponent();
+    positionPanel.setJudgeLocked(!!branchJob);
     setText($("game-mode"),mode);
     setTitle($("game-mode"),reviewing?reviewTooltip(replayFrame()):mode==="Replay"?"Room closed; read-only game.":"");
     setTitle(document,"Hanamikoji · "+mode);
@@ -2720,13 +2710,20 @@
   // The history list uses native vertical scrolling, independently of
   // the board and without changing the selected position.
   $("history-toggle").addEventListener("click",()=>setHistoryOpen($("timeline").hidden));
-  $("variation-opponent").addEventListener("change",()=>{branchOpponentDefaultPending=false;if(replayAt&&!replayMotion&&!privacyLocked())renderReplay();else syncBranchOpponent();persistReview();});
+  function runOpenMatchReport(){
+    if(state.phase==="gameOver"&&!privacyLocked()&&!$("review-analysis").hidden&&$("replay-analysis").open)analysisPanel.run();
+  }
+  // Panel listeners first update their own caches. Refresh variation status,
+  // then generate a new match report only if its disclosure is open.
+  $("position-judge").addEventListener("change",()=>{
+    if(replayAt&&!replayMotion&&!privacyLocked())renderReplay();
+    persistReview();persistAnalysis();runOpenMatchReport();
+  });
   $("analysis-table-wrap").addEventListener("scroll",()=>rememberReviewScroll("analysis-table-wrap"));
   $("analysis-report-help").addEventListener("click",e=>{e.preventDefault();$("analysis-report-help").focus({preventScroll:true});});
   $("replay-analysis").addEventListener("toggle",()=>{
-    restoreReviewScroll("analysis-table-wrap");persistReview();persistAnalysis();
+    restoreReviewScroll("analysis-table-wrap");persistReview();persistAnalysis();runOpenMatchReport();
   });
-  $("analysis-settings").addEventListener("toggle",persistAnalysis);
   $("analysis-filter").addEventListener("change",persistAnalysis);
   for(const id of ["new-game-dialog","rules","import-dialog","export-dialog"])$(id).addEventListener("close",()=>{syncHandover();schedule();});
   for(const id of ["new-game-dialog","rules","import-dialog","export-dialog","online-dialog","handover-dialog"])

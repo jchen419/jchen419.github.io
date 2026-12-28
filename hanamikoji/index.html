@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
-<link rel="stylesheet" href="style.css?v=3.13.9">
+<link rel="stylesheet" href="style.css?v=3.14.0">
 <script defer src="engine.js?v=2.0.1"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -28,16 +28,16 @@
 <script defer src="game-analysis.js?v=3.3.0"></script>
 <script defer src="minimax.js?v=5"></script>
 <script defer src="move-display.js?v=3.5.6"></script>
-<script defer src="analysis-panel.js?v=4"></script>
+<script defer src="analysis-panel.js?v=5"></script>
 <script defer src="variation-tree.js?v=4"></script>
-<script defer src="position-panel.js?v=4"></script>
-<script defer src="app.js?v=3.13.9"></script>
+<script defer src="position-panel.js?v=5"></script>
+<script defer src="app.js?v=3.14.0"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v3.13.9">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v3.14.0">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button><button id="online-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="online-dialog">Lobby</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -160,13 +160,12 @@
     <button id="analysis-tab" role="tab" type="button" aria-selected="false" aria-controls="position-pane" tabindex="-1" hidden>Analysis</button>
   </div>
   <div id="history-pane" class="history-pane" role="tabpanel" aria-labelledby="history-tab">
-  <label id="variation-opponent-control" class="history-opponent" for="variation-opponent" hidden>Play vs <select id="variation-opponent" title="Opponent for interactive variations"><option value="0.1">v0.1</option><option value="0.2">v0.2</option><option value="0.3">v0.3</option><option value="0.4">v0.4</option><option value="0.5">v0.5</option><option value="0.6" selected>v0.6</option><option value="manual">Manual</option></select></label>
   <div id="history" class="timeline-track" tabindex="0" role="group" aria-label="Move history"></div>
   </div>
   <div id="position-pane" role="tabpanel" aria-labelledby="analysis-tab" hidden>
     <p id="position-caption" class="position-caption"></p>
     <p id="replay-event" class="replay-event"></p>
-    <label class="position-judge" for="position-judge">Judge<select id="position-judge"><option value="none">None</option><option value="0.1">v0.1</option><option value="0.2">v0.2</option><option value="0.3">v0.3</option><option value="0.4">v0.4</option><option value="0.5" selected>v0.5</option><option value="0.6">v0.6</option></select></label>
+    <label class="position-judge" for="position-judge">Judge<select id="position-judge" title="Judge for position analysis and the match report; also plays the opponent in interactive variations (None: manual play)"><option value="none">None</option><option value="0.1">v0.1</option><option value="0.2">v0.2</option><option value="0.3">v0.3</option><option value="0.4">v0.4</option><option value="0.5" selected>v0.5</option><option value="0.6">v0.6</option></select></label>
     <button id="position-run" class="primary" type="button">Analyze position</button>
     <button id="position-cancel" class="secondary" type="button" hidden>Cancel</button>
     <p id="position-status" role="status" class="analysis-detail"></p>
@@ -176,16 +175,11 @@
   <section id="review-analysis" class="panel replay-analysis" aria-label="Match report" hidden>
     <details id="replay-analysis" aria-labelledby="analysis-title">
       <summary id="analysis-title">Match report <span class="analysis-report-help"><button id="analysis-report-help" class="report-help-button" type="button" aria-label="About outcome certificates and minimax" aria-describedby="analysis-report-help-text">?</button><span id="analysis-report-help-text" class="analysis-report-tip" role="tooltip">Outcome certificate: 1 = win, 0 = another round, −1 = loss, from the perspective of the player making the move. For Gift and Competition, the outcomes follow the displayed order of cards or pairs: each value is the result if the opponent takes that card or pair. Moves requiring no further response have a single outcome. Guarantees are checked against all possible opponent Secrets and responses, not just the actual Secret. Observation-based guarantees are only checked for the final action and its response, if any. No proven mistake means no missed guarantee was established, not that the move was optimal. Perfect info minimax is separate and covers every decision, assuming both players have perfect information.</span></span></summary>
-    <details id="analysis-settings" class="analysis-settings" open>
-      <summary id="analysis-settings-title">Judge: None</summary>
-    <div class="analysis-controls">
-      <label for="analysis-judge1">Judge<select id="analysis-judge1"><option value="none">None</option><option value="0.1">Classic · v0.1</option><option value="0.2">Action-aware · v0.2</option><option value="0.3">Search · v0.3</option><option value="0.4">Information-set · v0.4</option><option value="0.5" selected>Adaptive search · v0.5</option><option value="0.6">Neural · v0.6</option></select></label>
-      <label id="analysis-judge2-label" for="analysis-judge2" hidden>Second judge<select id="analysis-judge2"><option value="none" selected>None</option><option value="0.1">Classic · v0.1</option><option value="0.2">Action-aware · v0.2</option><option value="0.3">Search · v0.3</option><option value="0.4">Information-set · v0.4</option><option value="0.5">Adaptive search · v0.5</option><option value="0.6">Neural · v0.6</option></select></label>
-      <div class="analysis-buttons"><button id="analysis-add-judge" class="secondary" hidden type="button" aria-controls="analysis-judge2-label" aria-expanded="false">Add judge</button><button id="analysis-run" class="primary" type="button">Analyze match</button><button id="analysis-cancel" class="secondary" type="button" hidden>Cancel</button></div>
+    <div class="analysis-report-toolbar">
+      <span id="analysis-settings-title" class="analysis-detail" title="Change the judge in the Analysis tab">Judge: v0.5</span>
+      <p id="analysis-status" class="muted small" role="status" aria-live="polite"></p>
+      <div class="analysis-buttons"><button id="analysis-run" class="primary" type="button">Analyze match</button><button id="analysis-cancel" class="secondary" type="button" hidden>Cancel</button></div>
     </div>
-    <p class="muted small analysis-note">Completed rounds only. Perfect info minimax evaluates every decision using both hands and the fixed draw order. Final-action guarantees and optional judges use only information available at the time; disagreement is not proof of a mistake.</p>
-    <p id="analysis-status" class="muted small" role="status" aria-live="polite"></p>
-    </details>
     <div id="analysis-results" class="analysis-results" hidden>
       <div class="analysis-report-content">
       <div id="analysis-stats" class="analysis-stats"></div>

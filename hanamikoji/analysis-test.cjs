@@ -136,11 +136,10 @@ async function main(){
   panel.update(partial,{round:1,step:0},false);
   check($("analysis-run").disabled&&$("analysis-results").hidden,"Incomplete match disabled");
   panel.update(fixture,{round:1,step:1},true);
-  check(!$("analysis-run").disabled&&$("analysis-settings").open,"Complete match enabled with expanded settings");
-  check($("analysis-judge2-label").hidden&&$("analysis-add-judge").textContent==="Add judge","Only one judge shown initially");
+  check(!$("analysis-run").disabled&&$("position-judge").value==="0.5","Complete match enabled with shared judge");
   const report=await panel.run();check(report.summary.decisions===24&&loaded.length===1,"Embedded report");
   check($("analysis-stats").children.every(c=>c.children[0].textContent!=="0"),"Zero-valued match report cards omitted");
-  check(!$("analysis-settings").open&&$("analysis-settings-title").textContent==="Judge: v0.5"&&$("analysis-run").hidden&&$("analysis-run").disabled&&!$("analysis-results").hidden,"Successful analysis collapses settings and displays Match report");
+  check($("analysis-settings-title").textContent==="Judge: v0.5"&&$("analysis-run").hidden&&$("analysis-run").disabled&&!$("analysis-results").hidden,"Successful analysis hides Analyze and displays Match report");
   check(!$("analysis-results").hidden&&!$("analysis-export").disabled,"Completed report available");
   const finalDecision=report.decisions.find(d=>d.proof.status==="checked");
   panel.update(fixture,{round:finalDecision.round,step:finalDecision.step+1},true);
@@ -172,34 +171,28 @@ async function main(){
   check(eq(jumps,[[1,2]]),"Report link navigates to correct post-decision frame");
   panel.update(fixture,{round:1,step:2},true);
   check($("analysis-rows").children[1].classList.contains("analysis-current"),"Replay follows selected decision");
-  check(!$("analysis-settings").open,"Stepping keeps successful settings collapsed");
-  $("analysis-settings").open=true;
   panel.update(fixture,{round:1,step:3},true);
-  check($("analysis-settings").open,"Stepping respects manually changed disclosures");
-  $("analysis-settings").open=false;
+  check($("analysis-run").hidden,"Stepping preserves the completed report");
   $("analysis-filter").value="minimax";$("analysis-filter").fire("change");
   check($("analysis-rows").textContent.includes("No matching decisions"),"Minimax filter without minimax results");
   $("analysis-filter").value="all";$("analysis-filter").fire("change");
   panel.hide();
   check($("analysis-results").hidden&&$("analysis-rows").children.length===0,"Close scrubs panel");
   panel.update(fixture,{round:1,step:1},true);
-  check(!$("analysis-results").hidden&&loaded.length===1&&!$("analysis-settings").open,"Report reused after reopening with compact settings");
+  check(!$("analysis-results").hidden&&loaded.length===1,"Report reused after reopening");
   panel.reset();
-  check($("analysis-results").hidden&&$("analysis-settings").open&&$("analysis-filter").value==="all","Hard reset clears review disclosures and filter");
+  check($("analysis-results").hidden&&$("analysis-filter").value==="all","Hard reset clears review results and filter");
   panel.update(fixture,{round:1,step:1},true);
   check($("analysis-results").hidden&&!$("analysis-run").disabled,"Hard reset discards cached report even for the same snapshot");
   await panel.run();check(loaded.length===2,"Hard reset requires a new analysis");
 
-  $("analysis-add-judge").fire("click");
-  check(!$("analysis-judge2-label").hidden&&$("analysis-judge2").value==="0.6"&&$("analysis-add-judge").textContent==="Remove judge"&&$("analysis-add-judge").attrs["aria-expanded"]==="true","Add judge reveals complementary second judge");
-  $("analysis-judge2").value="0.2";$("analysis-judge2").fire("change");
-  check($("analysis-results").hidden&&$("analysis-settings").open,"Changed judges invalidate visible report and show settings");
-  await panel.run();check(loaded.length===4&&!$("analysis-settings").open&&$("analysis-settings-title").textContent==="Judges: v0.5, v0.2","Two-judge selection collapses with both names");
-  $("analysis-add-judge").fire("click");
-  check(!$("analysis-results").hidden&&$("analysis-judge2-label").hidden,"Removing judge restores previous cached report");
-  $("analysis-judge1").value="none";$("analysis-judge1").fire("change");
-  check($("analysis-add-judge").disabled&&$("analysis-judge2-label").hidden,"Proofs only doesn't show another judge");
-  const proofsOnly=await panel.run();check(proofsOnly.summary.judges.length===0&&loaded.length===4&&$("analysis-settings-title").textContent==="Judge: None","Proofs-only report runs no judges");
+  $("position-judge").value="0.2";$("position-judge").fire("change");
+  check($("analysis-results").hidden&&$("analysis-settings-title").textContent==="Judge: v0.2","Shared judge change invalidates displayed report");
+  await panel.run();check(loaded.length===3&&$("analysis-run").hidden,"Report evaluates only the selected judge");
+  $("position-judge").value="0.5";$("position-judge").fire("change");
+  check(!$("analysis-results").hidden&&loaded.length===3,"Switching back restores cached report");
+  $("position-judge").value="none";$("position-judge").fire("change");
+  const proofsOnly=await panel.run();check(proofsOnly.summary.judges.length===0&&loaded.length===3&&$("analysis-settings-title").textContent==="Judge: None","Proofs-only report runs no judges");
   check($("analysis-judge-heading").hidden&&$("analysis-disagree-option").hidden&&$("analysis-disagree-option").disabled&&$("analysis-rows").children.every(r=>r.children.length===3),"Proofs-only report omits judge column and disagreement filter");
   const finalLabels=proofsOnly.decisions.map((d,i)=>({d,i})).filter(x=>x.d.proof.status==="checked"&&x.d.proof.classification==="no-proof-found").map(({d,i})=>({d,label:$("analysis-rows").children[i].children[2].children[0].children[0]}));
   check(finalLabels.length>0,"Fixture covers no proven mistake");
@@ -207,7 +200,7 @@ async function main(){
     const c=d.proof.candidates.find(c=>c.key===d.proof.playedKey);
     check(label.textContent===(c.guaranteedWin?"Guaranteed win":c.guaranteedSurvival?"No immediate loss possible":"No proven mistake")&&label.title.length>0,"Exact label explains what played move guarantees");
   }
-  $("analysis-judge1").value="0.5";$("analysis-judge1").fire("change");
+  $("position-judge").value="0.5";$("position-judge").fire("change");
   check(!$("analysis-judge-heading").hidden&&!$("analysis-disagree-option").hidden&&$("analysis-rows").children.every(r=>r.children.length===4),"Judge report restores columns");
   panel.update(partial,{round:1,step:0},false);
   check($("analysis-results").hidden&&$("analysis-run").disabled,"Different match drops prior report");
@@ -226,9 +219,9 @@ async function main(){
   slow.hide();release(judge);await pending;
   check($("analysis-results").hidden,"Late result after close ignored");
   const unavailable=P.create({moveDisplay,judgeLoader:async()=>{throw Error("WASM unavailable");},yieldControl:()=>Promise.resolve()});
-  $("analysis-judge1").value="0.6";unavailable.update(fixture,{round:1,step:1},true);
+  $("position-judge").value="0.6";unavailable.update(fixture,{round:1,step:1},true);
   await unavailable.run();
-  check($("analysis-status").textContent.includes("WASM unavailable")&&$("analysis-results").hidden&&$("analysis-settings").open,"Unavailable judge never silently replaced and error stays visible");
+  check($("analysis-status").textContent.includes("WASM unavailable")&&$("analysis-results").hidden&& !$("analysis-run").hidden,"Unavailable judge never silently replaced and error stays visible");
   // Real reverse-starter and mixed provenance fixture.
   const reverse=E.newGame(S.rng(919),1);
   while(reverse.phase==="act"||reverse.phase==="choose"){
@@ -238,7 +231,7 @@ async function main(){
   const moves=reverse.events.flatMap((e,i)=>e.player===1?[[1,i+1,i%2?"0.5":"0.6"]]:[]);
   const reversed=I.restore(I.exportGame(["local","0.6"],reverse,[],[],123,null,moves));
   const review=P.create({moveDisplay,judgeLoader:async()=>judge,yieldControl:()=>Promise.resolve()});
-  $("analysis-judge1").value="0.5";$("analysis-judge2").value="none";
+  $("position-judge").value="0.5";
   review.update({...reversed,seatName:p=>p===1?"Opponent":"You"},{round:1,step:1},true);
   const rr=await review.run();
   check(rr.firstStarter===1&&rr.decisions[0].playerNumber===1&&rr.decisions[0].seat===1,"Reversed starter maps actual player number");
@@ -267,7 +260,7 @@ async function main(){
   check((await A.browserJudge("0.6")).analyze===richBot.analyze,"Browser judge exposes native ranking capability");
   require("./minimax.js");
   const richPanel=P.create({moveDisplay,judgeLoader:async()=>richJudge,yieldControl:()=>Promise.resolve(),minimaxFactory:()=>({solve:async()=>({status:"unresolved",reason:"UI fixture"}),close(){}})});
-  $("analysis-judge1").value="0.6";$("analysis-judge2").value="none";$("analysis-filter").value="all";
+  $("position-judge").value="0.6";$("analysis-filter").value="all";
   const richFinal=richReport.decisions.find(d=>d.legalChoices>1&&d.judges[0].mode==="exact-final");
   richPanel.update(fixture,{round:richFinal.round,step:richFinal.step+1},true);
   await richPanel.run();
@@ -297,7 +290,7 @@ async function main(){
         candidates:[{key:A.key(v,other),display:A.moveDisplay(v,other),value:1}]};
     }
   })});
-  $("analysis-judge1").value="none";$("analysis-judge2").value="none";
+  $("position-judge").value="none";
   mmPanel.update(fixture,{round:1,step:1},true);
   const mmReport=await mmPanel.run();
   const statValue=label=>$("analysis-stats").children.find(c=>c.children[1].textContent===label)?.children[0].textContent;
