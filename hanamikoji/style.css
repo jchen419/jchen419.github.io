@@ -988,6 +988,15 @@ html,body{overflow-x:hidden;overflow-y:auto}
   --area-overhead:calc(102px + var(--landscape-name-w) + var(--landscape-actions-w) + 12px);
   max-width:100%;
  }
+ .shell.grouped.history-docked{
+  --history-width:clamp(160px,23vw,200px);
+  --landscape-name-w:clamp(76px,10vw,90px);
+  --pile-gap:12px;
+  /* Match the smaller gap in the card width budget; retain the full
+     26px action buttons and offer-group allowance. */
+  --area-overhead:calc(84px + var(--landscape-name-w) + var(--landscape-actions-w) + 12px);
+  max-width:100%;
+ }
  .shell.grouped .board-panel{
   grid-template-columns:var(--landscape-name-w) minmax(0,1fr) var(--landscape-actions-w);
   grid-template-rows:repeat(2,minmax(0,auto)) auto repeat(2,minmax(0,auto));

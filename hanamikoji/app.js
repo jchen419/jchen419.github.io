@@ -278,7 +278,7 @@
         // only as a fallback; the saved Analysis judge takes precedence below.
         if(["manual",...branchVersions].includes(raw.opponent))$("position-judge").value=raw.opponent==="manual"?"none":raw.opponent;
         if(["none",...branchVersions].includes(raw.judge))$("position-judge").value=raw.judge;
-        for(const key of ["desktop","narrow","portrait"])if(typeof raw.historyPreference?.[key]==="boolean")historyPreference[key]=raw.historyPreference[key];
+        for(const key of ["desktop","narrow","portrait","landscape"])if(typeof raw.historyPreference?.[key]==="boolean")historyPreference[key]=raw.historyPreference[key];
         sidebarTab=raw.sidebarTab==="analysis"?"analysis":"history";
         $("replay-analysis").open=!!raw.analysisOpen;
         if(active){expandAncestors(active.nodes[active.index]);openHistoryRounds.set(active.d.round,true);}
@@ -2809,21 +2809,24 @@
     }
   },true);
   document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>$(b.dataset.close).close()));
-  // Review docks beside the board on desktop, below it in phone portrait,
-  // and uses the optional overlay on other narrow viewports. Keep separate
-  // visibility preferences; none of these layouts consumes the card budget.
+  // Review docks beside the board on desktop and short landscape,
+  // below it in phone portrait, and uses an optional overlay otherwise.
+  // Keep independent visibility preferences for each layout.
   const shell=document.querySelector(".shell.grouped");
   const boardPanel=document.querySelector(".shell .board-panel");
   const fitQuery=typeof window.matchMedia==="function"?window.matchMedia("(min-width:601px)"):null;
-  const historyPreference={desktop:null,narrow:null,portrait:null};
+  const historyPreference={desktop:null,narrow:null,portrait:null,landscape:null};
   const historyDesktop=()=>window.innerWidth>=900;
+  // Match the short-landscape rail layout in CSS, before the desktop
+  // breakpoint, so a phone never needs an overlay over its cards.
+  const historyLandscape=()=>window.innerWidth>=601&&window.innerWidth<=1100&&window.innerHeight<=520&&window.innerWidth>=window.innerHeight;
   function historyPortrait(){return window.innerWidth<=600&&window.innerHeight>window.innerWidth;}
-  const historyLayout=()=>historyDesktop()?"desktop":historyPortrait()?"portrait":"narrow";
+  const historyLayout=()=>historyLandscape()?"landscape":historyDesktop()?"desktop":historyPortrait()?"portrait":"narrow";
   function syncHistoryPanel(){
     const layout=historyLayout(),open=historyPreference[layout]??layout!=="narrow";
     const panel=$("timeline"),toggle=$("history-toggle");
     panel.hidden=!open;
-    shell?.classList.toggle("history-docked",open&&layout==="desktop");
+    shell?.classList.toggle("history-docked",open&&(layout==="desktop"||layout==="landscape"));
     shell?.classList.toggle("history-drawer",open&&layout==="narrow");
     shell?.classList.toggle("history-bottom",open&&layout==="portrait");
     toggle.setAttribute("aria-expanded",String(open));toggle.title=(open?"Hide":"Show")+" history (H)";
