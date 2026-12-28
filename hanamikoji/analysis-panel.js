@@ -14,7 +14,7 @@
     let match=null,location=null,canReveal=false,signature=null,report=null,busy=null,completedCount=0,rowRefs=[];
     // Keep reports across replay navigation and ordinary dialog dismissal.
     // In-progress moves do not change the completed snapshot.
-    const cache=new Map();
+    const cache=root.HanamikojiReviewCache.lru({maxEntries:16});
     const versions=()=>primary.value==="none"?[]:[primary.value];
     const cacheKey=()=>versions().join(",");
     const say=(text,error=false)=>{status.textContent=text;status.classList.toggle("analysis-error",error);};
@@ -248,8 +248,8 @@
     // No pending computations are serialized; cached reports are restored.
     function snapshotState(){
       if(!match||!signature)return null;
-      const entries=[...cache],key=cacheKey();
-      entries.sort((a,b)=>Number(b[0]===key)-Number(a[0]===key));
+      const entries=[...cache].map(([k,value])=>[k,value,cache.used(k)]),key=cacheKey();
+      entries.sort((a,b)=>Number(b[0]===key)-Number(a[0]===key)||b[2]-a[2]);
       return {version:1,signature,primary:primary.value,secondary:"none",filter:get("filter").value,entries};
     }
     function restoreState(m,data){
@@ -258,14 +258,17 @@
       if(!versions.includes(data.primary)||!versions.includes(data.secondary))return false;
       const restored=new Map(),records=A.completed(m).records;
       for(const entry of data.entries){
-        if(!Array.isArray(entry)||entry.length!==2)continue;
-        const [key,value]=entry;
+        if(!Array.isArray(entry)||entry.length<2||entry.length>3)continue;
+        const [key,value,used]=entry;
         if(typeof key!=="string"||key.split(",").some(v=>v&&!versions.includes(v))||!value||!Array.isArray(value.decisions)||!Array.isArray(value.summary?.judges)||!Array.isArray(value.neuralProvenance)||!Array.isArray(value.skippedRounds)||!Array.isArray(value.players))continue;
         if(JSON.stringify(value.players)!==JSON.stringify(m.players)||value.decisions.length!==records.reduce((n,r)=>n+r.events.filter(e=>e.kind!=="score").length,0))continue;
         if(!value.decisions.every(d=>records.find(r=>r.round===d.round)?.events[d.step]?.player===d.seat&&d.playedDisplay&&d.proof&&Array.isArray(d.judges)))continue;
-        restored.set(key,value);
+        restored.set(key,{value,used});
       }
-      cache.clear();for(const [key,value] of restored)cache.set(key,value);
+      cache.clear();
+      // Restore least-recently used reports first; keep the selected report last.
+      const selected=data.primary==="none"?"":data.primary;
+      for(const [key,{value,used}] of [...restored].sort((a,b)=>Number(a[0]===selected)-Number(b[0]===selected)||(a[1].used??0)-(b[1].used??0)))cache.set(key,value,used);
       signature=data.signature;completedCount=records.length;
       primary.value=data.primary;
       get("filter").value=["all","disagree","minimax"].includes(data.filter)?data.filter:"all";
@@ -280,7 +283,7 @@
         const vs=key?key.split(","):[],index=vs.indexOf(version);
         if(wanted&&index<0)continue;
         const d=value.decisions.find(d=>d.round===round&&d.step===step);
-        if(d)return {...d,judges:wanted&&d.judges[index]?[d.judges[index]]:[]};
+        if(d){cache.get(key);return {...d,judges:wanted&&d.judges[index]?[d.judges[index]]:[]};}
       }
       return null;
     }

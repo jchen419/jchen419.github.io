@@ -32,7 +32,7 @@ storage.set(S.key,I.exportGame("human",E.newGame(S.rng(17),0),[],[],0,leftMeta))
 storage.set("hanamikoji.leftRoom",leftMeta.room+":0");
 storage.set("hanamikoji.leftRoomCode","009");
 storage.set("hanamikoji.playerName","Hana");storage.set("hanamikoji.opponentNames",JSON.stringify([[leftMeta.room+":0","Ren"]]));
-require("./game-analysis.js");require("./move-display.js");require("./analysis-panel.js");require("./position-panel.js");require("./app.js");
+require("./game-analysis.js");require("./move-display.js");require("./review-cache.js");require("./analysis-panel.js");require("./position-panel.js");require("./app.js");
 check(document.title==="Hanamikoji · Replay"&&$("status").textContent.includes("Left room 009"),"Reloading a left room does not reconnect or discard the match");
 check($("bottom-name").textContent==="Hana"&&$("top-name").textContent==="Ren","Names restored in offline review");
 $("online-toggle").fire("click");check(!$("online-rooms").children.length&&$("online-player-name").value==="Hana","Saved name restores in Lobby");$("online-dialog").close();

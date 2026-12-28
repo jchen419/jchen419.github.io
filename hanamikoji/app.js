@@ -148,7 +148,7 @@
     if(watching)return true;
     try{
       const encoded=online?Online.encode(online,state,archive,selected,decisionSeed):Save.encode(players,state,archive,null,selected,decisionSeed,neuralMoves,priorWins);
-      localStorage.setItem(Save.key,encoded);
+      saveEssential(Save.key,encoded);
       savedMatchIdentity=encoded;
       if(legacyLoaded){localStorage.removeItem?.(Save.legacyKey);legacyLoaded=false;}
       return true;
@@ -172,9 +172,10 @@
   }
   const reviewStamp=()=>[state,state.events.length,archive,viewer,players,neuralMoves.length,...subjectNames()];
   const sameStamp=(a,b)=>!!a&&a.length===b.length&&a.every((x,i)=>x===b[i]);
-  const moveDisplay=globalThis.HanamikojiMoveDisplay.create(counter);
-  const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay,moveDisplay,onReportChange:report=>{paintFindings(report);positionPanel.refresh();persistAnalysis();}});
-  const positionPanel=globalThis.HanamikojiPositionPanel.create({moveDisplay,onChoose:startPositionVariation,findNode:(round,id)=>variationTrees.get(round)?.nodes.get(id),
+  const moveDisplay=globalThis.HanamikojiMoveDisplay.create(counter),ReviewCache=globalThis.HanamikojiReviewCache;
+  const exactCache=ReviewCache.solverCache(()=>globalThis.HanamikojiMinimax?.createClient());
+  const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay,moveDisplay,minimaxFactory:exactCache.client,onReportChange:report=>{paintFindings(report);positionPanel.refresh();persistAnalysis();}});
+  const positionPanel=globalThis.HanamikojiPositionPanel.create({moveDisplay,minimaxFactory:exactCache.client,onChoose:startPositionVariation,findNode:(round,id)=>variationTrees.get(round)?.nodes.get(id),
     reportResult:(round,step,version)=>analysisPanel.positionResult(round,step,version),onChange:()=>{persistReview();persistAnalysis();}});
   // Keep review data out of the portable match and network snapshots.
   // Exact autosave identity prevents stale review data attaching to a
@@ -183,6 +184,16 @@
     return !restoringReview&&!watching&&!privacyLocked()&&lastSaved&&savedMatchIdentity&&localStorage.getItem(Save.key)===savedMatchIdentity;
   }
   function reviewMatch(){return {players,state,archive,replay,decisionSeed,neuralMoves,seatName,playerNumber};}
+  // If another app on the origin uses the remaining quota, sacrifice
+  // only disposable analysis before retrying an authoritative save.
+  function saveEssential(key,encoded){
+    try{localStorage.setItem(key,encoded);}
+    catch(error){
+      if(error?.name!=="QuotaExceededError"||localStorage.getItem(analysisKey)===null)throw error;
+      localStorage.removeItem(analysisKey);lastAnalysisText=null;
+      localStorage.setItem(key,encoded);
+    }
+  }
   function persistReview(){
     if(restoringReview||watching)return;
     try{
@@ -199,9 +210,9 @@
         lastReviewText=lastAnalysisText=null;reviewSaveError=analysisSaveError=false;return;
       }
       const packLine=line=>line?{round:line.d.round,line:variationTrees.get(line.d.round)?.packLine(line)}:null;
-      const data={version:1,match:savedMatchIdentity,viewer,at:replayAt,trees:[...variationTrees.values()].map(t=>t.snapshot()),active:packLine(variation),preferred:variation===preferredLine?null:packLine(preferredLine),rounds:[...openHistoryRounds],historyPreference:{...historyPreference},sidebarTab,analysisOpen:$("replay-analysis").open};
+      const data={version:1,match:savedMatchIdentity,viewer,at:replayAt,trees:[...variationTrees.values()].map(t=>t.snapshot()),active:packLine(variation),preferred:variation===preferredLine?null:packLine(preferredLine),rounds:[...openHistoryRounds],historyPreference:{...historyPreference},sidebarTab,judge:$("position-judge").value,analysisOpen:$("replay-analysis").open};
       const encoded=JSON.stringify(data);
-      if(encoded!==lastReviewText){localStorage.setItem(reviewKey,encoded);lastReviewText=encoded;}
+      if(encoded!==lastReviewText){saveEssential(reviewKey,encoded);lastReviewText=encoded;}
       reviewSaveError=false;
     }catch{reviewSaveError=true;}
     updateReviewSaveWarning();
@@ -216,16 +227,17 @@
       // save with an empty position cache in that interval.
       if(!data)return;
       const position=positionPanel.snapshotState();
-      // Keep the active report and selected position first; older cached
-      // positions/reports may be discarded if the browser quota is tight.
-      for(;;){
-        const encoded=JSON.stringify({version:1,match:savedMatchIdentity,data,position});
-        try{if(encoded!==lastAnalysisText){localStorage.setItem(analysisKey,encoded);lastAnalysisText=encoded;}analysisSaveError=false;break;}
-        catch(error){
-          if(position.entries.length>1)position.entries.pop();
-          else if(data?.entries.length>1)data.entries.pop();
-          else throw error;
-        }
+      // Bound the whole persisted analysis payload before touching storage.
+      // If quota is still tight, reduce the disposable budget, down to
+      // metadata only; never remove the saved match or the branch tree.
+      for(let limit=ReviewCache.budget;;limit=Math.floor(limit/2)){
+        const encoded=limit>=4096?ReviewCache.pack(savedMatchIdentity,data,position,limit):null;
+        try{
+          if(encoded===null){
+            localStorage.removeItem(analysisKey);lastAnalysisText=null;
+          }else if(encoded!==lastAnalysisText){localStorage.setItem(analysisKey,encoded);lastAnalysisText=encoded;}
+          analysisSaveError=false;break;
+        }catch(error){if(error?.name!=="QuotaExceededError"||encoded===null)throw error;}
       }
     }catch{analysisSaveError=true;}
     updateReviewSaveWarning();
@@ -265,6 +277,7 @@
         // Legacy review saves had a separate variation opponent. Use it
         // only as a fallback; the saved Analysis judge takes precedence below.
         if(["manual",...branchVersions].includes(raw.opponent))$("position-judge").value=raw.opponent==="manual"?"none":raw.opponent;
+        if(["none",...branchVersions].includes(raw.judge))$("position-judge").value=raw.judge;
         for(const key of ["desktop","narrow"])if(typeof raw.historyPreference?.[key]==="boolean")historyPreference[key]=raw.historyPreference[key];
         sidebarTab=raw.sidebarTab==="analysis"?"analysis":"history";
         $("replay-analysis").open=!!raw.analysisOpen;
@@ -273,8 +286,26 @@
       }
     }catch{variationTrees.clear();variation=preferredLine=replayAt=null;openHistoryRounds.clear();reviewSaveError=true;}
     try{
-      const raw=JSON.parse(localStorage.getItem(analysisKey)||"null");
-      if(raw?.version===1&&raw.match===savedMatchIdentity){analysisPanel.restoreState(reviewMatch(),raw.data);positionPanel.restoreState(raw.position);}
+      const raw=ReviewCache.unpack(JSON.parse(localStorage.getItem(analysisKey)||"null"));
+      if(raw?.version===1&&raw.match===savedMatchIdentity){
+        const match=reviewMatch(),M=globalThis.HanamikojiMinimax;
+        if(analysisPanel.restoreState(match,raw.data)){
+          const records=globalThis.HanamikojiAnalysis.completed(match).records;
+          for(const [,report] of raw.data.entries)for(const dec of report.decisions??[])if(dec.minimax?.status==="checked")try{
+            const record=records.find(r=>r.round===dec.round);
+            if(record)exactCache.remember(M.capture(match,record,dec.step),dec.minimax);
+          }catch{}
+        }
+        if(positionPanel.restoreState(raw.position)){
+          for(const e of raw.position.entries)if(e.result?.minimax?.status==="checked")try{
+            const node=variationTrees.get(e.treeRound)?.nodes.get(e.id);
+            if(node?.state)exactCache.remember(M.fromState(node.state),e.result.minimax);
+          }catch{}
+        }
+        // The essential review record may be newer if analysis was trimmed.
+        const savedReview=JSON.parse(localStorage.getItem(reviewKey)||"null");
+        if(savedReview?.match===savedMatchIdentity&&["none",...branchVersions].includes(savedReview.judge))$("position-judge").value=savedReview.judge;
+      }
     }catch{analysisSaveError=true;}
   }
   function renderRestoredReview(){
@@ -1339,9 +1370,6 @@
     }
     const ancestors=tree.ancestors(node),prefix=ancestors.slice(ancestors.indexOf(context.origin),-1);
     if(tree.revision!==before)treeRevision++;
-    // Switch before rendering the new variation, so its selected move
-    // is visible when selectVariation scrolls the History tree.
-    sidebarTab="history";
     activateLine(context,prefix.concat(suffix),prefix.length+1);focusBoard();
   }
   function selectTreeNode(node,focusHistory=false){
@@ -1391,7 +1419,7 @@
     clearBranchInput();stopReplayPlayback(false);variation=null;preferredLine=null;variationTrees.clear();treeRevision++;replayAt=null;historyStamp=null;replayStamp=null;findingsReport=null;reviewScroll.clear();
     openHistoryRounds.clear();historySelectedRound=null;
     $("history").replaceChildren();$("history").scrollTop=0;$("history").scrollLeft=0;
-    $("replay-event").replaceChildren();$("replay-analysis").open=false;sidebarTab="history";positionPanel.reset();analysisPanel.reset();
+    $("replay-event").replaceChildren();$("replay-analysis").open=false;sidebarTab="history";positionPanel.reset();analysisPanel.reset();exactCache.clear();
     show("replay-live",false);show("review-analysis",false);show("analysis-tab",false);show("history-pane",true);show("position-pane",false);
   }
   function stepReplay(delta,focusHistory=false,automatic=false){

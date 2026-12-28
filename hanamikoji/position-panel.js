@@ -12,7 +12,7 @@
     const judge=$("judge"),pane=$("pane"),caption=$("caption"),status=$("status"),body=$("results");
     if(!versions.includes(judge.value))judge.value="0.5";
     let current=null,job=null,error="",lastRender=null,judgeLocked=false,selectedVersion=judge.value;
-    const cache=new Map(),id=(node,version=judge.value)=>node.treeRound+":"+node.id+":"+version;
+    const cache=root.HanamikojiReviewCache.lru({weight:e=>root.HanamikojiReviewCache.bytes(JSON.stringify(e.result))}),id=(node,version=judge.value)=>node.treeRound+":"+node.id+":"+version;
     const legal=node=>{const v=E().view(node.state,actor(node.state));return A().legal(v).map(m=>({key:A().key(v,m),display:A().moveDisplay(v,m)}));};
     function valid(node,result){
       if(!node?.state||actor(node.state)===null||!result||!Array.isArray(result.judges)||result.round!==node.round||result.step!==node.step||result.seat!==actor(node.state))return false;
@@ -209,14 +209,14 @@
     function snapshotState(){
       const selected=current?.node?id(current.node):null;
       const entries=[...cache.entries()].filter(([,e])=>!e.derived&&findNode(e.node.treeRound,e.node.id)===e.node);
-      entries.sort((a,b)=>Number(b[0]===selected)-Number(a[0]===selected));
-      return {version:1,judge:judge.value,entries:entries.map(([,e])=>({treeRound:e.node.treeRound,id:e.node.id,judge:e.version,result:e.result}))};
+      entries.sort((a,b)=>Number(b[0]===selected)-Number(a[0]===selected)||cache.used(b[0])-cache.used(a[0]));
+      return {version:1,judge:judge.value,selected,entries:entries.map(([k,e])=>({treeRound:e.node.treeRound,id:e.node.id,judge:e.version,result:e.result,used:cache.used(k)}))};
     }
     function restoreState(data){
       if(data?.version!==1||!versions.includes(data.judge)||!Array.isArray(data.entries))return false;
       judge.value=data.judge;selectedVersion=data.judge;
-      for(const e of data.entries){
-        try{const node=findNode(e.treeRound,e.id);if(versions.includes(e.judge)&&valid(node,e.result))cache.set(id(node,e.judge),{node,version:e.judge,result:e.result});}catch{}
+      for(const e of [...data.entries].sort((a,b)=>Number(a.treeRound+":"+a.id+":"+a.judge===data.selected)-Number(b.treeRound+":"+b.id+":"+b.judge===data.selected)||(a.used??0)-(b.used??0))){
+        try{const node=findNode(e.treeRound,e.id);if(versions.includes(e.judge)&&valid(node,e.result))cache.set(id(node,e.judge),{node,version:e.judge,result:e.result},e.used);}catch{}
       }
       lastRender=null;return true;
     }

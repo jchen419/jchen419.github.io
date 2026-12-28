@@ -96,7 +96,7 @@ globalThis.Worker=class{
   reply(){const {id,view,check}=this.msg;this.onmessage({data:check?{id,ready:true}:{id,move:view.phase==="act"?E.legalMoves(view)[0]:0}});}
 };
 const old=JSON.parse(S.encode("0.1",E.newGame(S.rng(18),0),[],null,[],6));old.schema=1;old.level="0.1";delete old.players;storage.set(S.legacyKey,JSON.stringify(old));
-require("./game-analysis.js");require("./move-display.js");require("./analysis-panel.js");require("./position-panel.js");
+require("./game-analysis.js");require("./move-display.js");require("./review-cache.js");require("./analysis-panel.js");require("./position-panel.js");
 const lobbies=[];
 globalThis.HanamikojiLobby={create(callback){
   const l={callback,room:null,code:null,started:false,stopped:false,advertise(room,code,occupied,count,allowed,names){this.room=room;this.code=room===null?null:code;this.occupied=occupied;this.count=count;this.allowSpectating=allowed;this.names=names;},start(){this.started=true;},stop(){this.stopped=true;}};
@@ -1035,7 +1035,7 @@ module.exports=(async()=>{
   const exact=M.decode(M.capture(source,sourceReport,7),{status:"checked",rows:variationRows,nodes:0},null);
   const ordered=exact.candidates.slice().sort((a,b)=>b.value-a.value||b.scores[0].points-a.scores[0].points||a.scores[1].points-b.scores[1].points);
   const candidateLabel=c=>c.display.label+" "+c.display.groups.map(g=>g.map(i=>E.suits[i].label).join(" ")).join(" / ");
-  const chooseCandidate=c=>{if($("position-pane").hidden)clicks("analysis-tab");const b=$("position-results").querySelectorAll(".candidate-review").find(b=>b.getAttribute("aria-label").endsWith(": "+candidateLabel(c)));check(b,"Candidate available "+candidateLabel(c));b.fire("click");};
+  const chooseCandidate=c=>{if($("position-pane").hidden)clicks("analysis-tab");const b=$("position-results").querySelectorAll(".candidate-review").find(b=>b.getAttribute("aria-label").endsWith(": "+candidateLabel(c)));check(b,"Candidate available "+candidateLabel(c));b.fire("click");check(!$("position-pane").hidden,"Candidate keeps Analysis selected");clicks("history-tab");};
   const exportLine=c=>M.exportContinuation(source,{round:1,step:7},c??ordered[0]);
   const branchCode=exportLine(),exported=I.restore(branchCode);
   check(branch().length===0&&positionIs(1,7),"Export API does not open a branch");
@@ -1056,10 +1056,10 @@ module.exports=(async()=>{
   fitMedia.matches=true;window.innerWidth=991;window.innerHeight=644;windowEvents.resize();
   const originalPortraitWidth=portraitWidth();
   reviewButton.focus();check(!press(" ").defaultPrevented,"Space can activate a variation button reached by Tab");
-  reviewButton.fire("click");check(boardFocused(),"Opening variation returns keyboard focus to board");
+  reviewButton.fire("click");check(boardFocused()&&!$("position-pane").hidden&&$("history-pane").hidden,"Opening variation keeps Analysis and returns keyboard focus to board");clicks("history-tab");
   check(press(" ").defaultPrevented&&timers.size===1,"Space immediately starts variation autoplay");press(" ");check(timers.size===0,"Space immediately pauses variation autoplay");
   check(portraitWidth()===originalPortraitWidth,"Opening a variation preserves portrait width");
-  check($("position-pane").hidden&&!$("history-pane").hidden&&$("board-panel").dataset.phase==="choose","Candidate advances to the next decision and switches to History");
+  check($("position-pane").hidden&&!$("history-pane").hidden&&$("board-panel").dataset.phase==="choose","Candidate advances to the next decision and History can be opened manually");
   press("PageUp");chooseCandidate(ordered[1]);
   check(portraitWidth()===originalPortraitWidth,"Changing variation keeps card size");
   press("PageUp");chooseCandidate(ordered[0]);
@@ -1292,6 +1292,7 @@ module.exports=(async()=>{
   header[1].children[0].fire("click");
   check(body.children[0]===winningRow,"Descending outcome restores winning move first");
   winningRow.querySelector(".candidate-review").fire("click");
+  check(!$("position-pane").hidden,"Combined candidate keeps Analysis open");clicks("history-tab");
   press("ArrowRight");press("ArrowRight");
   const beforeHypotheticalAnalysis=closed,originalReportRows=$("analysis-rows").children.slice(),positionStatus=$("position-status");
   const actualMinimax=globalThis.HanamikojiMinimax;
@@ -1321,7 +1322,7 @@ module.exports=(async()=>{
   const analyzedId=selectedHistory().dataset.variationId;
   const priorLine=line().filter(n=>Number(n.dataset.lineIndex)<=Number(selectedHistory().dataset.lineIndex)).map(n=>n.title);
   rank().querySelector(".candidate-review").fire("click");
-  check(selectedHistory().dataset.variationId!==analyzedId&&$("position-pane").hidden&&priorLine.every((title,i)=>line()[i].title===title),"Exploring a hypothetical candidate extends the existing line and switches to History");
+  check(selectedHistory().dataset.variationId!==analyzedId&&!$("position-pane").hidden&&priorLine.every((title,i)=>line()[i].title===title),"Exploring a hypothetical candidate extends the existing line and keeps Analysis open");
   press("ArrowLeft");clicks("analysis-tab");check(selectedHistory().dataset.variationId===analyzedId&&positionStatus.textContent===""&&rank()&&closed===beforeHypotheticalAnalysis+1,"Returning to hypothetical node reuses its analysis");
   press(" ");check(positionStatus.textContent.includes("paused during playback")&&timers.size===1,"Autoplay defers analysis and schedules only the playback timer");
   press(" ");check(positionStatus.textContent===""&&rank()&&timers.size===0&&closed===beforeHypotheticalAnalysis+1,"Pausing autoplay restores cached analysis immediately");
@@ -1906,12 +1907,25 @@ module.exports=(async()=>{
   for(let i=0;i<300&&$("position-status").textContent==="Analyzing…";i++){if(timers.size)await tick();else await Promise.resolve();}
   check(rank()&&$("position-status").textContent==="","Changing the shared judge automatically refreshes the hypothetical position");
   const reviewedBeforeWatch=savedReview(),reviewedBranch=selectedHistory().dataset.variationId;
+  // LRU access times may advance during the final pre-watch save. Compare
+  // review and analysis content, not its transient eviction order.
+  function stableReview(saved){
+    const raw=JSON.parse(saved[reviewKeys[2]]),data=globalThis.HanamikojiReviewCache.unpack(raw);
+    if(data){
+      data.data.entries=data.data.entries.map(([k,r])=>[k,r]).sort((a,b)=>a[0].localeCompare(b[0]));
+      data.position.entries=data.position.entries.map(({used,...e})=>e).sort((a,b)=>(a.treeRound-b.treeRound)||(a.id-b.id)||a.judge.localeCompare(b.judge));
+    }
+    // Unpacking may change property insertion order. Canonicalize objects
+    // before comparing their content.
+    const canonical=x=>Array.isArray(x)?x.map(canonical):x&&typeof x==="object"?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
+    return canonical({...saved,[reviewKeys[2]]:data});
+  }
   importRoom("https://example.test/#room="+watchedRoom);
   probes.at(-1).callback({availability:"watch",code:"123"},null);
   const reviewWatcher=watchConnections.at(-1);
   reviewWatcher.callbacks.receive(watchRounds(),0,[0,0],"123");
   reviewWatcher.callbacks.status("Spectating",true,"watching");
-  check($("game-mode").textContent==="Spectating"&&eq(savedReview(),reviewedBeforeWatch),"Spectating does not replace the completed game's saved review");
+  check($("game-mode").textContent==="Spectating"&&eq(stableReview(savedReview()),stableReview(reviewedBeforeWatch)),"Spectating does not replace the completed game's saved review");
   clicks("online-toggle");
   $("online-rooms").querySelector(".online-room-leave").click();
   check($("game-mode").textContent==="Variation"&&Number(selectedHistory().dataset.variationId)===Number(reviewedBranch)&&branch().length===cachedRows.length&&!$("analysis-export").disabled,"Leaving a temporary watch restores variations and cached report");
