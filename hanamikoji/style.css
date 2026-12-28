@@ -861,10 +861,10 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #history .timeline-item.replay-selected{box-shadow:inset 2px 0 var(--gold)}
 #history .timeline-turn{border:0}
 #history .timeline-number,#history .timeline-player{flex:none;text-align:center;font-size:.72rem;line-height:1.2;align-self:center}
-#history .timeline-item:has(>.timeline-number){padding-left:2px}
+#history .timeline-item:has(>.timeline-number){padding-left:3px}
 #history .timeline-number{width:.75rem;order:0;text-align:left}
 #history .timeline-player{width:17px;order:1}
-#history .timeline-number+.timeline-player{margin-inline:-2px -1px}
+#history .timeline-number+.timeline-player{margin-inline:-4px -1px}
 /* Card counts identify actions; preserve separate pairs for Competition.
    Only the sidebar suppresses action glyphs, not candidate previews. */
 #history .timeline-item .timeline-action{display:none}
@@ -881,11 +881,11 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #history .timeline-item .move-pair-divider{font-size:.68rem}
 #history .timeline-item::after,#history .timeline-fallback{order:4}
 /* Align the response with the offered circles, in cards → recipient order. */
-#history .timeline-response{padding-left:calc(24px + .75rem);min-height:25px;color:#c0cce0}
+#history .timeline-response{padding-left:calc(23px + .75rem);min-height:25px;color:#c0cce0}
 #history .timeline-response .timeline-choice{order:4;font-size:.77rem;flex:none}
 #history .timeline-response .timeline-player{order:5;width:auto}
 #history .timeline-response::after,#history .timeline-response .timeline-fallback{order:6}
-#history .timeline-start,#history .timeline-reveal{color:var(--accent);font-size:.76rem;padding-left:9px}
+#history .timeline-start,#history .timeline-reveal{color:var(--accent);font-size:.76rem;padding-left:3px}
 /* A nested branch can widen the history tree; the Reveal score still
    belongs to the visible sidebar, not the far edge of that branch. */
 #history .timeline-reveal{position:sticky;left:0;width:100cqw;padding-right:5px}
