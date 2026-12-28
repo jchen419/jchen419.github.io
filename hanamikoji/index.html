@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
-<link rel="stylesheet" href="style.css?v=3.17.4">
+<link rel="stylesheet" href="style.css?v=3.17.5">
 <script defer src="engine.js?v=2.0.1"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -38,7 +38,7 @@
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v3.17.4">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v3.17.5">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button><button id="online-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="online-dialog">Lobby</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -168,9 +168,10 @@
   <div id="history" class="timeline-track" tabindex="0" role="group" aria-label="Move history"></div>
   </div>
   <div id="position-pane" role="tabpanel" aria-labelledby="analysis-tab" hidden>
-    <p id="position-caption" class="position-caption"></p>
+    <p id="position-previous-heading" class="position-caption">Previous move</p>
     <p id="replay-event" class="replay-event"></p>
     <hr class="position-divider">
+    <p id="position-caption" class="position-caption"></p>
     <label class="position-judge" for="position-judge">Judge<select id="position-judge" title="Judge for position analysis and the match report; also plays the opponent in interactive variations (None: manual play)"><option value="none">None</option><option value="0.1">v0.1</option><option value="0.2">v0.2</option><option value="0.3">v0.3</option><option value="0.4">v0.4</option><option value="0.5" selected>v0.5</option><option value="0.6">v0.6</option></select></label>
     <p id="position-status" role="status" class="analysis-detail"></p>
     <div id="position-results" aria-label="Position analysis"></div>

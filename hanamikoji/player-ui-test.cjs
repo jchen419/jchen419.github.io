@@ -81,7 +81,7 @@ function wireSidebar(){
   $("review-tabs").replaceChildren($("history-tab"),$("analysis-tab"));
   $("review-split-headings").replaceChildren($("history-pane-heading"),$("analysis-pane-heading"));
   $("history-pane").replaceChildren($("history"));
-  $("position-pane").replaceChildren($("position-caption"),$("replay-event"),$("position-judge"),$("position-status"),$("position-results"));
+  $("position-pane").replaceChildren($("position-previous-heading"),$("replay-event"),$("position-divider"),$("position-caption"),$("position-judge"),$("position-status"),$("position-results"));
 }
 wireSidebar();
 const fitShell=$("test-shell"),fitMedia={matches:false},windowEvents={};
