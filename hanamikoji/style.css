@@ -501,19 +501,21 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .analysis-stat{min-width:0;padding:5px 7px;border:1px solid #40546e;border-radius:5px;background:#18283b}
 .analysis-stat strong{display:block;font-size:1rem;font-variant-numeric:tabular-nums}
 .analysis-table-wrap{max-width:100%;height:var(--analysis-table-height,350px);overflow:auto;scrollbar-width:thin;scrollbar-gutter:stable}
-.analysis-table{border-collapse:collapse;table-layout:fixed;width:100%;min-width:420px;font-size:.75rem}
-.analysis-table th:first-child{width:4.5rem}
-.analysis-table th:nth-child(2){width:7.25rem}
-/* Keep the relatively consistent exact-analysis column at its natural
-   reading width and give the variable judge content the spare width.
-   With no judge the exact-analysis column uses all remaining space. */
-.analysis-table:has(#analysis-judge-heading:not([hidden])) th:last-child{width:10rem}
+/* The match report spans the full board and sidebar. Give the move
+   and exact-analysis columns proportional widths rather than leaving
+   almost all extra space to the judge column. On narrow screens the
+   existing table scroller preserves readable column widths. */
+.analysis-table{border-collapse:collapse;table-layout:fixed;width:100%;min-width:440px;font-size:.75rem}
+.analysis-table:has(#analysis-judge-heading:not([hidden])){min-width:660px}
+.analysis-table th:first-child{width:6.25rem;white-space:nowrap}
+.analysis-table th:nth-child(2){width:26%}
+.analysis-table:has(#analysis-judge-heading:not([hidden])) th:last-child{width:34%}
 .analysis-table td{overflow-wrap:anywhere}
-.analysis-table th,.analysis-table td{vertical-align:top;text-align:left;padding:5px;border-bottom:1px solid #465b7799}
+.analysis-table th,.analysis-table td{vertical-align:top;text-align:left;padding:7px 10px;border-bottom:1px solid #465b7799}
 .analysis-table th{position:sticky;top:0;background:#1d2b40;color:#b7c6da;font-size:.7rem;font-weight:600;z-index:1}
 .analysis-table td:first-child{white-space:nowrap}
 .analysis-table .analysis-current{background:#30435a}
-.analysis-jump{font:inherit;color:var(--accent);text-decoration:underline;text-underline-offset:2px;border:0;background:transparent;padding:2px;cursor:pointer}
+.analysis-jump{font:inherit;color:var(--accent);text-decoration:underline;text-underline-offset:2px;border:0;background:transparent;padding:2px;cursor:pointer;white-space:nowrap}
 @media(max-width:400px){.analysis-controls label{flex-basis:110px}.analysis-buttons{width:100%}.analysis-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 #history .history-round-result{margin:8px 0 0;padding-top:6px;border-top:1px solid #465b7799}
@@ -801,8 +803,8 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #position-results{display:flex;flex-direction:column;gap:6px;min-width:0}
 #position-results>*{flex:none}
 .position-minimax,.position-recommendation{min-width:0;overflow-wrap:anywhere}
-.position-recommendation-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px;font-size:.73rem;font-weight:600}
-.position-jump{flex:none;padding:1px 2px;border:0;background:transparent;color:var(--accent);font-size:.7rem;font-weight:400;white-space:nowrap}
+.position-recommendation-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px;font-weight:600}
+.position-jump{flex:none;margin-inline-start:auto;padding:1px 0;border:0;background:transparent;color:var(--accent);font-size:.7rem;font-weight:400;white-space:nowrap}
 .position-jump:hover{text-decoration:underline;color:var(--ink)}
 .position-candidate-heading{font-size:.75rem;font-weight:600;color:var(--accent)}
 /* Stick the whole header at the unpadded scrollport edge. Separate

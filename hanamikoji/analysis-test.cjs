@@ -237,7 +237,7 @@ async function main(){
   check(rr.firstStarter===1&&rr.decisions[0].playerNumber===1&&rr.decisions[0].seat===1,"Reversed starter maps actual player number");
   check($("analysis-rows").children[0].children[1].children[0].textContent==="Opponent · v0.6","Report uses board's name instead of storage seat");
   check(rr.decisions.every(d=>d.actualController===(d.controller==="0.6"?moves.find(m=>m[1]===d.step+1)[2]:"local")),"Report identifies actual evaluator per move");
-  check(rr.neuralProvenance[0].fallback>0&&rr.neuralProvenance[0].neural>0&&rr.neuralProvenance[0].unverified===0&&$("analysis-summary-note").textContent.includes("fallback"),"Mixed games explicitly identified in report");
+  check(rr.neuralProvenance[0].fallback>0&&rr.neuralProvenance[0].neural>0&&rr.neuralProvenance[0].unverified===0&&!$("analysis-summary-note").textContent.includes("fallback")&&!$("analysis-summary-note").textContent.includes("verified"),"Mixed-game provenance retained in report data without a redundant summary sentence");
   check(base.decisions.filter(d=>d.controller==="0.6").every(d=>d.actualController===(d.legalChoices===1?"forced":null)),"Older neural decisions unverified rather than falsely certified");
   // Neural detailed ranking: same observation-only bridge for browser/CLI.
   const richBot={decide(v){return Glegal(v)[0];},analyze(v){
