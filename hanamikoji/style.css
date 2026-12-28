@@ -800,6 +800,10 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #position-results{display:flex;flex-direction:column;gap:6px;min-width:0}
 #position-results>*{flex:none}
 .position-minimax,.position-recommendation{min-width:0;overflow-wrap:anywhere}
+.position-recommendation-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:3px 5px}
+.position-recommendation-line>.position-move{max-width:100%}
+.position-jump{flex:none;margin-left:auto;padding:2px 3px;border:0;background:transparent;color:var(--accent);font-size:.7rem;white-space:nowrap}
+.position-jump:hover{text-decoration:underline;color:var(--ink)}
 .position-candidate-heading{font-size:.75rem;font-weight:600;color:var(--accent)}
 /* Stick the whole header at the unpadded scrollport edge. Separate
    borders travel with it instead of being painted in the body layer. */
@@ -818,7 +822,14 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .position-outcome,.position-value{display:block}
 .position-outcome.win{color:#b7e4d0}.position-outcome.loss{color:#ffc7c7}
 .position-proof{color:#b7e4d0;overflow-wrap:anywhere}
-.position-recorded{background:#26394f}
+.position-recorded{background:#394e68}
+.position-recorded:hover{background:#435b75}
+/* Distinguish a jumped-to recommendation from a played move, even when
+   they are the same candidate. The inset outline never changes row size. */
+.position-jump-target:not(.position-recorded){background:#35495e}
+.position-jump-target>td{box-shadow:inset 0 1px var(--gold),inset 0 -1px var(--gold)}
+.position-jump-target>td:first-child{box-shadow:inset 1px 0 var(--gold),inset 0 1px var(--gold),inset 0 -1px var(--gold)}
+.position-jump-target>td:last-child{box-shadow:inset -1px 0 var(--gold),inset 0 1px var(--gold),inset 0 -1px var(--gold)}
 .history-opponent{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:0 4px;color:var(--muted);font-size:.73rem;flex:none}
 .history-opponent select{font:inherit;color:var(--ink);min-width:0;max-width:70%;padding:3px 5px;border:1px solid #526780;border-radius:4px;background:#24364d}
 #history.timeline-track{

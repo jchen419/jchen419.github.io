@@ -94,7 +94,10 @@
         }
         tr.append(td,value);rows.push({...row,tr});
       }
-      sortRows();return table;
+      sortRows();
+      const display=result.judges[0]?.recommendedDisplay;
+      const recommendedRow=display?rows.find(row=>keyOf(row.m.display)===keyOf(display))?.tr:null;
+      return {table,recommendedRow};
     }
     function render(){
       const node=current?.node??null,version=judge.value,result=node?lookup(node):null;
@@ -109,11 +112,26 @@
       status.textContent=error||(job?"Analyzing…":blocked?current.blocked:!node?"":result?"":"");
       status.classList.toggle("analysis-error",!!error);
       if(!ready||!result||job)return;
-      const mm=result.minimax,j=result.judges[0];
+      const mm=result.minimax,j=result.judges[0],{table,recommendedRow}=candidates(node,result);
       if(result.legalChoices===1)body.append(el("span","Forced move","analysis-badge forced"));
       else if(j?.recommendedDisplay){
         const recommendation=el("div",undefined,"position-recommendation");
-        recommendation.append(el("span",j.name+" recommends","analysis-detail"),notation(j.recommendedDisplay));body.append(recommendation);
+        const line=el("div",undefined,"position-recommendation-line");
+        line.append(notation(j.recommendedDisplay));
+        if(recommendedRow){
+          const jump=el("button","Jump to ↓","position-jump");jump.type="button";jump.title="Scroll to the recommended candidate";
+          jump.setAttribute("aria-label",jump.title);
+          jump.addEventListener("click",()=>{
+            // Scroll only the Analysis pane, accounting for its sticky header.
+            // This is a visual highlight, not a variation selection.
+            const pane=$("pane"),top=pane.getBoundingClientRect().top+pane.clientTop;
+            recommendedRow.classList.add("position-jump-target");
+            pane.scrollTop+=recommendedRow.getBoundingClientRect().top-top-table.tHead.getBoundingClientRect().height-2;
+            recommendedRow.querySelector("button")?.focus({preventScroll:true});
+          });
+          line.append(jump);
+        }
+        recommendation.append(el("span",j.name+" recommends","analysis-detail"),line);body.append(recommendation);
       }
       const summary=el("div",undefined,"position-minimax");
       summary.append(el("div","Perfect info minimax","analysis-detail analysis-minimax-heading"));
@@ -123,7 +141,7 @@
       }else{
         const detail=el("span",mm?.status==="unresolved"?"Unresolved":"Unavailable","analysis-detail");detail.title=mm?.reason??"";summary.append(detail);
       }
-      body.append(summary,el("div","Candidates ("+result.legalChoices+")","position-candidate-heading"),candidates(node,result));
+      body.append(summary,el("div","Candidates ("+result.legalChoices+")","position-candidate-heading"),table);
     }
     function update(next){
       if(next?.node!==current?.node||next?.blocked!==current?.blocked){cancel(false);error="";}

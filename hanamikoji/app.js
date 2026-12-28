@@ -713,10 +713,10 @@
     b.addEventListener("click",()=>{if(over)playAgain();else advanceRound();});return [b];
     });
   }
-  function historyEntry(e,v,plain=false,other=null,recorded=true){
+  function historyEntry(e,v,plain=false,other=null,recorded=true,compact=false){
     const line=el("li","");
     const plainNames=suits=>suits.map(i=>E.suits[i].label).join(", ");
-    IO.describe(e,v,text=>{if(!plain||text!==".")line.append(document.createTextNode(text));},ids=>{
+    IO.describe(e,v,text=>{if(!(plain||compact)||text!==".")line.append(document.createTextNode(compact&&text===": "?" ":text));},ids=>{
       const suits=ids.map(E.suitOf).sort((a,b)=>a-b);
       if(plain)line.append(document.createTextNode(plainNames(suits)));
       else line.append(moveDisplay.suitGroup(suits,{boxed:true}));
@@ -1036,7 +1036,7 @@
     if(!frame)return;
     const v=orient(frame.human,viewer),event=v.events.at(-1),caption=$("replay-event");
     caption.replaceChildren();
-    if(event)caption.append(...Array.from(historyEntry(event,v,false,frame.bot,!inVariation()||!!activeNode()?.recorded).childNodes));
+    if(event)caption.append(...Array.from(historyEntry(event,v,false,frame.bot,!inVariation()||!!activeNode()?.recorded,event.kind!=="score").childNodes));
     else caption.textContent=subject(v.starter)+" started.";
     if(state.phase!=="gameOver"||sidebarTab!=="analysis"||$("timeline").hidden){positionPanel.update(null);return;}
     const p=branchActor(frame.human),node=p!==null?(activeNode()??treeFor(at.round)?.recorded.get(at.step)):null;
