@@ -786,19 +786,25 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .review-tabs>button[aria-selected="true"]{color:var(--gold);background:#17253b;border-color:#526780;border-bottom-color:#17253b}
 .review-tabs>button:hover{color:var(--ink)}
 .history-pane{display:flex;flex-direction:column;gap:6px;flex:1;min-height:0;min-width:0}
-#position-pane{display:flex;flex-direction:column;align-items:stretch;gap:6px;flex:1;min-height:0;min-width:0;overflow:auto;scrollbar-width:thin;scrollbar-gutter:stable;overscroll-behavior:contain;padding:2px 3px 3px}
+/* The pane is the sole Analysis scroller. Do not let flexbox compress
+   wrapped captions, controls, or result rows to fit the sidebar height. */
+#position-pane{display:flex;flex-direction:column;align-items:stretch;gap:6px;flex:1 1 0;min-height:0;min-width:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;scrollbar-gutter:stable;overscroll-behavior:contain;overflow-anchor:none;isolation:isolate;padding:2px 3px 3px}
+#position-pane>*{flex:none;min-width:0}
 .position-caption{font-weight:650;color:var(--accent);font-size:.76rem;line-height:1.4;margin:0}
-#position-pane #replay-event{font-size:.72rem;line-height:1.4;margin:0;overflow-wrap:anywhere}
+#position-pane #replay-event{font-size:.72rem;line-height:1.4;margin:0;min-height:0;overflow-wrap:anywhere}
 #position-pane .position-judge{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--muted);font-size:.73rem}
 .position-judge select{flex:1;min-width:0;padding:3px 5px;border:1px solid #526780;border-radius:4px;background:#24364d;color:var(--ink);font:inherit}
 #position-run,#position-cancel{font-size:.76rem;padding:6px 2px;white-space:normal}
 #position-status:empty,#position-results:empty{display:none}
 #position-results{display:flex;flex-direction:column;gap:6px;min-width:0}
+#position-results>*{flex:none}
 .position-minimax,.position-recommendation{min-width:0;overflow-wrap:anywhere}
 .position-candidate-heading{font-size:.75rem;font-weight:600;color:var(--accent)}
-.position-candidates{width:100%;table-layout:fixed;border-collapse:collapse;font-size:.73rem;font-variant-numeric:tabular-nums}
+/* Separate borders travel with sticky headers instead of being painted
+   in the scrolling table's collapsed-border layer. */
+.position-candidates{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:.73rem;font-variant-numeric:tabular-nums}
 .position-candidates th,.position-candidates td{padding:5px 2px;border-bottom:1px solid #40516a;text-align:left;vertical-align:middle}
-.position-candidates th{position:sticky;top:0;z-index:1;background:#17253b;color:var(--muted);vertical-align:bottom}
+.position-candidates th{position:sticky;top:0;z-index:2;background:#17253b;color:var(--muted);vertical-align:bottom}
 .position-candidates th:last-child{width:60px}
 .position-sort{display:block;width:100%;font:inherit;border:0;background:none;color:inherit;padding:0;text-align:left}
 .position-sort[aria-pressed=true]{color:var(--accent)}
