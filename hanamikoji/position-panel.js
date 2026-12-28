@@ -55,7 +55,7 @@
     const valueText=(j,n)=>{const v=(j.scoreKind==="neural-value"||j.scoreKind==="expected-value"?2*n-1:n).toFixed(3);return v==="-0.000"?"0.000":v;};
     function compare(a,b){for(let i=0;i<Math.min(a.length,b.length);i++)if(a[i]!==b[i])return a[i]-b[i];return a.length-b.length;}
     const order=d=>[d.label==="Take"?0:E().actions.findIndex(a=>a?.name===d.label),...d.groups.flatMap(g=>g.concat(-1))];
-    function notation(d){return moveDisplay.move(d,"position-move");}
+    function notation(d,tooltips=true){return moveDisplay.move(d,"position-move","",{tooltips});}
     function candidates(node,result){
       const mm=result.minimax?.status==="checked"?result.minimax:null,j=result.judges.find(x=>x.rank),p=result.seat,
         exact=new Map((mm?.candidates??[]).map(c=>[c.key,c])),
@@ -87,25 +87,30 @@
       for(const row of moves){
         const {m,c,r,proof}=row,tr=el("tr",undefined,"candidate-interactive"),td=el("td"),value=el("td"),b=el("button",undefined,"candidate-review");
         const label=m.display.label+" "+m.display.groups.map(g=>g.map(i=>E().suits[i].label).join(" ")).join(" / ");
-        b.type="button";b.title=c?.line?.length?"Review optimal variation":"Explore this move";
-        b.setAttribute("aria-label",b.title+": "+label);b.append(notation(m.display));
+        b.type="button";tr.title="Review variation";
+        b.setAttribute("aria-label",tr.title+": "+label);b.append(notation(m.display,false));
+        // Keep the supplementary evaluator details available to assistive
+        // technology without overriding the single row-wide hover tooltip.
+        const descriptions=[];
         const choose=()=>{if(current?.node===node&&!job)onChoose(node,c??m);};
         b.addEventListener("click",choose);tr.addEventListener("click",e=>{if(!e.target?.closest?.("button"))choose();});
         td.append(b);
         if(m.key===recorded){td.append(el("span","Played","candidate-sub"));tr.classList.add("position-recorded");}
         if(c){
           value.append(el("span",c.scores[p].points+"–"+c.scores[1-p].points,"candidate-number"),el("span",c.outcome,"position-outcome "+c.outcome.toLowerCase()));
-          value.title="Perfect info minimax: "+c.outcome+" in the recorded deal, through this round only";
+          descriptions.push("Perfect info minimax: "+c.outcome+" in the recorded deal, through this round only");
         }else if(!j)value.append(el("span","—","candidate-sub"));
         if(r){
-          const score=el("span",valueText(j,r.score),"candidate-sub position-value");score.title=j.name+" · rank "+r.rank+"/"+j.rank.length+(r.outcome?" · modeled win / continue / loss: "+[r.outcome.win,r.outcome.continuation,r.outcome.loss].map(x=>Math.round(1000*x)/10+"%").join(" / "):"")+" · judge-specific value";
+          const score=el("span",valueText(j,r.score),"candidate-sub position-value");
+          descriptions.push(j.name+" · value "+valueText(j,r.score)+" · rank "+r.rank+"/"+j.rank.length+(r.outcome?" · modeled win / continue / loss: "+[r.outcome.win,r.outcome.continuation,r.outcome.loss].map(x=>Math.round(1000*x)/10+"%").join(" / "):"")+" · judge-specific value");
           value.append(score);
         }
         if(proof?.guaranteedWin||proof?.guaranteedSurvival){
           const badge=el("span",proof.guaranteedWin?"Guaranteed win":"Safe","position-proof candidate-sub");
-          badge.title=(proof.guaranteedWin?"Wins":"Cannot lose")+" at this scoring for every possible opponent Secret and immediate response checked.";
+          descriptions.push((proof.guaranteedWin?"Wins":"Cannot lose")+" at this scoring for every possible opponent Secret and immediate response checked.");
           value.append(badge);
         }
+        if(descriptions.length)b.setAttribute("aria-description",descriptions.join(". "));
         tr.append(td,value);rows.push({...row,tr});
       }
       sortRows();

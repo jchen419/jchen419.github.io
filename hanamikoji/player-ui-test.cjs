@@ -1081,6 +1081,8 @@ module.exports=(async()=>{
   check($("position-status").textContent===""&&$("position-results").textContent.includes("Unique winning move")&&closed===1,"Position reuses report's pre-decision exact analysis");
   const rank=()=>$("position-results").querySelector(".position-candidates"),candidateRows=()=>rank().children[1].children;
   check(rank().children[0].children[0].children.length===2&&candidateRows().length===5,"Compact two-column candidates");
+  const descendantsHaveNoTitles=n=>!n.title&&n.children.every(descendantsHaveNoTitles);
+  check(candidateRows().every(row=>row.title==="Review variation"&&row.children.every(descendantsHaveNoTitles)),"Variation tooltip belongs to the whole row, not to individual moves, counters or outcomes");
   const reviewButton=candidateRows()[0].querySelector(".candidate-review"),branch=()=>$("history").querySelectorAll(".timeline-variation-step");
   function allHistoryRows(visible=false){
     const out=[];function walk(n,hidden=false){hidden=hidden||n.hidden;if((!visible||!hidden)&&(n.dataset?.step!==undefined||n.dataset?.variationId!==undefined))out.push(n);for(const c of n.children??[])walk(c,hidden);}
@@ -1133,7 +1135,7 @@ module.exports=(async()=>{
   const winningBranchRow=i=>branch().find(b=>b.dataset.variationId===winningIds[i]);
   check(allHistoryRows().indexOf(winningBranchRow(0))===allHistoryRows().indexOf(historyButton(1,10))+1,"Shared-prefix variation is inserted directly after the first differing recorded move");
   const continuationTitles=branch().map(b=>b.title);
-  check(reviewButton.title==="Review optimal variation"&&reviewButton.getAttribute("aria-label").startsWith("Review optimal variation: "),"Candidate controls use variation terminology");
+  check(reviewButton.getAttribute("aria-label").startsWith("Review variation: ")&&!reviewButton.title,"Candidate uses the concise row tooltip and keeps its accessible action label");
   check(continuationTitles.every(t=>t.startsWith("Variation · "))&&$("history").querySelector(".timeline-variation").getAttribute("aria-label")==="Variation"&&$("history").querySelectorAll(".history-branch-hook").length===2,"Only actual branch starts have hook controls");
   // Exercise both grammatical persons independently of this fixture's seats.
   {
@@ -1350,8 +1352,9 @@ module.exports=(async()=>{
   check(body.children.at(-1)===winningRow,"Ascending outcome places unique win last");
   header[1].children[0].fire("click");
   check(body.children[0]===winningRow,"Descending outcome restores winning move first");
-  winningRow.querySelector(".candidate-review").fire("click");
-  check(!$("position-pane").hidden,"Combined candidate keeps Analysis open");clicks("history-tab");
+  check(winningRow.title==="Review variation"&&winningRow.children.every(descendantsHaveNoTitles)&&winningRow.querySelector(".candidate-review").getAttribute("aria-description").includes("rank "),"Neural details do not override the whole-row tooltip");
+  winningRow.fire("click",{target:winningRow.children[1]});
+  check(!$("position-pane").hidden,"Clicking the outcome cell opens the variation and keeps Analysis open");clicks("history-tab");
   press("ArrowRight");press("ArrowRight");
   const beforeHypotheticalAnalysis=closed,originalReportRows=$("analysis-rows").children.slice(),positionStatus=$("position-status");
   const actualMinimax=globalThis.HanamikojiMinimax;

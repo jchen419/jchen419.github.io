@@ -503,14 +503,17 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .analysis-stat{min-width:0;padding:5px 7px;border:1px solid #40546e;border-radius:5px;background:#18283b}
 .analysis-stat strong{display:block;font-size:1rem;font-variant-numeric:tabular-nums}
 .analysis-table-wrap{max-width:100%;height:var(--analysis-table-height,350px);overflow:auto;scrollbar-width:thin;scrollbar-gutter:stable}
-/* Reserve comfortable widths for the round and actual move columns,
+/* Reserve comfortable widths for the round and played move columns,
    and anchor the fixed-width exact-analysis column at the right.
    The judge column receives the remaining space; without a judge,
    exact analysis fills the remaining width instead. */
 .analysis-table{border-collapse:collapse;table-layout:fixed;width:100%;min-width:440px;font-size:.75rem}
 .analysis-table:has(#analysis-judge-heading:not([hidden])){min-width:660px}
-.analysis-table th:first-child{width:6.25rem;white-space:nowrap}
-.analysis-table th:nth-child(2){width:26%}
+/* A full Competition move fits in approximately 13rem. Transfer half
+   of the excess allocation to Round / move, leaving the combined width
+   and the exact-analysis column unchanged. */
+.analysis-table th:first-child{width:6.25rem;width:calc(6.25rem + max(0px,13% - 6.5rem));white-space:nowrap}
+.analysis-table th:nth-child(2){width:26%;width:calc(26% - max(0px,13% - 6.5rem))}
 .analysis-table:has(#analysis-judge-heading:not([hidden])) th:last-child{width:15rem}
 .analysis-table td{overflow-wrap:anywhere}
 .analysis-table th,.analysis-table td{vertical-align:top;text-align:left;padding:7px 10px;border-bottom:1px solid #465b7799}
@@ -782,8 +785,11 @@ html,body{overflow-x:hidden;overflow-y:auto}
    fitted height or width. Keep all suit counters at the standard 22px. */
 .candidate-number,.candidate-sub{display:block;line-height:1.35}
 .candidate-sub{color:var(--muted);font-size:.68rem}
-.candidate-review{display:inline-flex;max-width:100%;align-items:center;padding:0;border:0;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer;box-shadow:none}
-.candidate-review:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
+/* Keep a native, unboxed keyboard control, but give the entire row
+   the pointer affordance and focus ring. */
+.candidate-review{display:block;width:100%;min-width:0;padding:0;border:0;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer;box-shadow:none}
+.candidate-review:focus-visible{outline:none}
+.candidate-interactive:focus-within{outline:1px solid var(--accent);outline-offset:-1px}
 .candidate-interactive{cursor:pointer}
 .candidate-interactive:hover{background:#344960}
 /* Vertical history: the board determines the row height. The history list
@@ -843,6 +849,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .position-move{display:flex;align-items:center;flex-wrap:wrap;gap:2px;min-width:0}
 .position-move>span:first-child{flex-basis:100%;font-weight:600}
 .position-move .move-group{padding-inline:1px}
+.position-candidates .position-move .move-group{border:0;background:transparent;padding:0}
 .position-move .history-cards{gap:1px}
 .position-move .move-pair-divider{font-size:.68rem}
 .position-outcome,.position-value{display:block}
