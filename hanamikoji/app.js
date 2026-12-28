@@ -725,7 +725,16 @@
       if(plain){
         const groups=display.groups.map(plainNames);
         line.append(document.createTextNode(display.label+" "+(e.action===4?groups.map(g=>"["+g+"]").join(" / "):groups[0])));
-      }else line.append(moveDisplay.move(display,"history-offer-move"));
+      }else{
+        const move=moveDisplay.move(display,"history-offer-move");
+        // Let the action name share the caption's text line, then keep
+        // both Competition pairs together below it in the narrow sidebar.
+        if(compact&&e.action===4){
+          line.append(document.createTextNode(display.label));
+          move.children[0].hidden=true;move.classList.add("position-event-pairs");
+        }
+        line.append(move);
+      }
     },!recorded);
     if(recorded&&e.kind!=="score"&&players[e.player^viewer]==="0.6"){
       const actual=Save.actualController("0.6",neuralMoves,v.round,v.events.indexOf(e)+1,replay,e.player^viewer);
@@ -1339,6 +1348,9 @@
     }
     const ancestors=tree.ancestors(node),prefix=ancestors.slice(ancestors.indexOf(context.origin),-1);
     if(tree.revision!==before)treeRevision++;
+    // Switch before rendering the new variation, so its selected move
+    // is visible when selectVariation scrolls the History tree.
+    sidebarTab="history";
     activateLine(context,prefix.concat(suffix),prefix.length+1);focusBoard();
   }
   function selectTreeNode(node,focusHistory=false){
