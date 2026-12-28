@@ -754,6 +754,28 @@ html,body{overflow-x:hidden;overflow-y:auto}
 
 .analysis-minimax-heading{font-weight:600;margin-bottom:3px}
 
+/* Without a judge, the exact column has room to flow horizontally.
+   Use the report's actual width, not the viewport width; on narrow
+   screens or with a judge selected retain the familiar stacked layout. */
+@container review-analysis (min-width:660px){
+ .analysis-table:not(:has(#analysis-judge-heading:not([hidden]))) .analysis-minimax,
+ .analysis-table:not(:has(#analysis-judge-heading:not([hidden]))) .analysis-proof{
+  display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;
+ }
+ .analysis-table:not(:has(#analysis-judge-heading:not([hidden]))) .analysis-minimax-heading,
+ .analysis-table:not(:has(#analysis-judge-heading:not([hidden]))) .analysis-proof-alternative,
+ .analysis-table:not(:has(#analysis-judge-heading:not([hidden]))) .analysis-proof>details{
+  margin:0;
+ }
+ .analysis-table:not(:has(#analysis-judge-heading:not([hidden]))) :is(.analysis-minimax,.analysis-proof)>*{
+  min-width:0;max-width:100%;
+ }
+ /* Expanded certificates keep a full-width row of their own. */
+ .analysis-table:not(:has(#analysis-judge-heading:not([hidden]))) .analysis-proof>details[open]{
+  flex:1 0 100%;
+ }
+}
+
 
 
 /* Position analysis shares the existing sidebar width, never the board's
