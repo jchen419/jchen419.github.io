@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
-<link rel="stylesheet" href="style.css?v=3.17.3">
+<link rel="stylesheet" href="style.css?v=3.17.4">
 <script defer src="engine.js?v=2.0.1"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -32,13 +32,13 @@
 <script defer src="analysis-panel.js?v=7"></script>
 <script defer src="variation-tree.js?v=4"></script>
 <script defer src="position-panel.js?v=7"></script>
-<script defer src="app.js?v=3.17.3"></script>
+<script defer src="app.js?v=3.17.4"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v3.17.3">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v3.17.4">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button><button id="online-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="online-dialog">Lobby</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -170,6 +170,7 @@
   <div id="position-pane" role="tabpanel" aria-labelledby="analysis-tab" hidden>
     <p id="position-caption" class="position-caption"></p>
     <p id="replay-event" class="replay-event"></p>
+    <hr class="position-divider">
     <label class="position-judge" for="position-judge">Judge<select id="position-judge" title="Judge for position analysis and the match report; also plays the opponent in interactive variations (None: manual play)"><option value="none">None</option><option value="0.1">v0.1</option><option value="0.2">v0.2</option><option value="0.3">v0.3</option><option value="0.4">v0.4</option><option value="0.5" selected>v0.5</option><option value="0.6">v0.6</option></select></label>
     <p id="position-status" role="status" class="analysis-detail"></p>
     <div id="position-results" aria-label="Position analysis"></div>
@@ -177,7 +178,7 @@
 </section>
   <section id="review-analysis" class="panel replay-analysis" aria-label="Match report" hidden>
     <details id="replay-analysis" aria-labelledby="analysis-title">
-      <summary id="analysis-title">Match report <span class="analysis-report-help"><button id="analysis-report-help" class="report-help-button" type="button" aria-label="About outcome certificates and minimax" aria-describedby="analysis-report-help-text">?</button><span id="analysis-report-help-text" class="analysis-report-tip" role="tooltip">Outcome certificate: 1 = win, 0 = another round, −1 = loss, from the perspective of the player making the move. For Gift and Competition, the outcomes follow the displayed order of cards or pairs: each value is the result if the opponent takes that card or pair. Moves requiring no further response have a single outcome. Guarantees are checked against all possible opponent Secrets and responses, not just the actual Secret. Observation-based guarantees are only checked for the final action and its response, if any. No proven mistake means no missed guarantee was established, not that the move was optimal. Perfect info minimax is separate and covers every decision, assuming both players have perfect information.</span></span></summary>
+      <summary id="analysis-title">Match report <span class="analysis-report-help"><button id="analysis-report-help" class="report-help-button" type="button" aria-label="About position analysis, Match report and exact outcomes" aria-describedby="analysis-report-help-text">?</button></span></summary>
     <div class="analysis-report-toolbar">
       <span id="analysis-settings-title" class="analysis-detail" title="Change the judge in the Analysis tab">Judge: v0.5</span>
       <p id="analysis-status" class="muted small" role="status" aria-live="polite"></p>
@@ -195,6 +196,10 @@
   </section>
 
 </main>
+<div id="analysis-report-help-text" class="analysis-report-tip" role="tooltip" hidden>
+  <p>Analysis evaluates the candidate moves from the current position, including variations. Match report evaluates the moves actually played in the original game, using the judge and exact analysis.</p>
+  <p>Outcome certificate: 1 = win, 0 = another round, −1 = loss, from the perspective of the player making the move. For Gift and Competition, the outcomes follow the displayed order of cards or pairs: each value is the result if the opponent takes that card or pair. Moves requiring no further response have a single outcome. Guarantees are checked against all possible opponent Secrets and responses, not just the actual Secret. Observation-based guarantees are only checked for the final action and its response, if any. No proven mistake means no missed guarantee was established, not that the move was optimal. Perfect info minimax is separate and covers every decision, assuming both players have perfect information.</p>
+</div>
 <dialog id="handover-dialog" class="overlay handover" aria-labelledby="handover-title" aria-describedby="handover-position handover-detail handover-instructions"><h2 id="handover-title">Pass the device</h2><p id="handover-position" class="muted small"></p><p id="handover-detail" hidden></p><p id="handover-instructions"></p><button id="handover-continue" class="primary" type="button">Reveal my hand</button></dialog>
 <div class="lantern-scene" aria-hidden="true"><div class="lantern-window left"><div class="painted-lantern left"><img src="painted-lantern-small.webp" alt=""></div></div><div class="lantern-window right"><div class="painted-lantern right"><img src="painted-lantern-large.webp" alt=""></div></div></div>
 <audio id="background-music" loop preload="auto" hidden></audio>

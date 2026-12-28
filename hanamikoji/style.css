@@ -492,11 +492,13 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .report-help-button{display:inline-grid;place-items:center;width:17px;height:17px;padding:0;border:1px solid #8294a8;border-radius:50%;background:transparent;color:var(--muted);font-size:.72rem;font-weight:700;line-height:1;vertical-align:middle}
 .report-help-button:hover,.report-help-button:focus-visible{color:var(--ink);background:#40536f;outline-offset:2px}
 .analysis-report-tip{
- display:none;position:absolute;inset-inline-start:0;top:100%;width:min(100%,440px);max-height:60vh;overflow:auto;
+ position:fixed;overflow:auto;overscroll-behavior:contain;box-sizing:border-box;
  padding:9px 11px;border:1px solid #62758c;border-radius:6px;background:#1b293e;color:var(--muted);
- box-shadow:0 5px 18px #0b1426aa;font-size:.75rem;font-weight:400;line-height:1.4;cursor:default;z-index:3
+ box-shadow:0 5px 18px #0b1426aa;font-size:.75rem;font-weight:400;line-height:1.4;cursor:default;z-index:30;
+ overflow-wrap:anywhere
 }
-.analysis-report-help:hover>.analysis-report-tip,.analysis-report-help:focus-within>.analysis-report-tip{display:block}
+.analysis-report-tip p{margin:0}
+.analysis-report-tip p+p{margin-top:8px}
 .analysis-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:5px;margin:8px 0}
 .analysis-stat{min-width:0;padding:5px 7px;border:1px solid #40546e;border-radius:5px;background:#18283b}
 .analysis-stat strong{display:block;font-size:1rem;font-variant-numeric:tabular-nums}
@@ -794,7 +796,8 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #position-pane>*{flex:none;min-width:0}
 #position-pane>:first-child{margin-block-start:2px}
 .position-caption{font-weight:650;color:var(--accent);font-size:.76rem;line-height:1.4;margin:0}
-#position-pane #replay-event{font-size:.72rem;line-height:1.4;margin:0;min-height:0;overflow-wrap:anywhere}
+#position-pane #replay-event{font-size:.72rem;line-height:1.4;margin:0;padding:0;border:0;min-height:0;overflow-wrap:anywhere}
+.position-divider{width:100%;border:0;border-top:1px solid #465b7799;margin:0}
 #position-pane #replay-event .position-event-pairs{display:flex;flex-wrap:nowrap;width:max-content;max-width:100%;margin-top:2px}
 #position-pane .position-judge{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--muted);font-size:.73rem}
 .position-judge select{flex:1;min-width:0;padding:3px 5px;border:1px solid #526780;border-radius:4px;background:#24364d;color:var(--ink);font:inherit}

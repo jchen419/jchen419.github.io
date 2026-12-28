@@ -1422,7 +1422,7 @@
     clearBranchInput();stopReplayPlayback(false);variation=null;preferredLine=null;variationTrees.clear();treeRevision++;replayAt=null;historyStamp=null;replayStamp=null;findingsReport=null;reviewScroll.clear();
     openHistoryRounds.clear();historySelectedRound=null;
     $("history").replaceChildren();$("history").scrollTop=0;$("history").scrollLeft=0;
-    $("replay-event").replaceChildren();$("replay-analysis").open=false;sidebarTab="history";positionPanel.reset();analysisPanel.reset();exactCache.clear();
+    $("replay-event").replaceChildren();$("replay-analysis").open=false;$("analysis-report-help-text").hidden=true;sidebarTab="history";positionPanel.reset();analysisPanel.reset();exactCache.clear();
     show("replay-live",false);show("review-analysis",false);show("analysis-tab",false);show("analysis-pane-heading",false);show("history-pane",true);show("position-pane",false);
   }
   function stepReplay(delta,focusHistory=false,automatic=false){
@@ -2691,11 +2691,12 @@
     if(control&&control!==$("analysis-report-help")&&!control.closest("dialog"))focusBoard();
   });
   document.addEventListener("visibilitychange",()=>{
-    if(document.hidden){persistReview();persistAnalysis();stopReplayPlayback();if(branchJob){clearBranchInput();render();}clearFireworks();}
+    if(document.hidden){$("analysis-report-help-text").hidden=true;persistReview();persistAnalysis();stopReplayPlayback();if(branchJob){clearBranchInput();render();}clearFireworks();}
     else resumeConnections();
     updatePositionAnalysis();
   });
   document.addEventListener("keydown",e=>{
+    if(e.defaultPrevented)return;
     if(e.key==="Escape"&&fireworks){clearFireworks();return;}
     if(e.key==="Escape"&&!document.querySelector("dialog[open]")&&closeHistoryDrawer()){e.preventDefault();return;}
     if(e.defaultPrevented||e.repeat||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||editingText(e.target))return;
@@ -2756,9 +2757,60 @@
     persistReview();persistAnalysis();runOpenMatchReport();
   });
   $("analysis-table-wrap").addEventListener("scroll",()=>rememberReviewScroll("analysis-table-wrap"));
-  $("analysis-report-help").addEventListener("click",e=>{e.preventDefault();$("analysis-report-help").focus({preventScroll:true});});
+  // Keep the help outside the report's layout/containment. Fixed
+  // coordinates are clamped to the visible viewport, including on zoomed
+  // or short mobile screens, rather than the summary's available space.
+  const reportHelp=$("analysis-report-help"),reportTip=$("analysis-report-help-text");
+  function hideReportHelp(){reportTip.hidden=true;}
+  function placeReportHelp(){
+    if(reportTip.hidden)return;
+    if($("review-analysis").hidden||document.hidden){hideReportHelp();return;}
+    const visual=window.visualViewport,margin=8;
+    const left=visual?.offsetLeft??0,top=visual?.offsetTop??0,
+      right=left+(visual?.width??(document.documentElement.clientWidth||window.innerWidth)),
+      bottom=top+(visual?.height??window.innerHeight);
+    const anchor=reportHelp.getBoundingClientRect();
+    if(anchor.bottom<=top||anchor.top>=bottom||anchor.right<=left||anchor.left>=right){hideReportHelp();return;}
+    const width=Math.min(440,Math.max(0,right-left-2*margin)),
+      fullHeight=Math.max(0,bottom-top-2*margin);
+    if(width<=0||fullHeight<=0){hideReportHelp();return;}
+    reportTip.style.width=width+"px";reportTip.style.maxHeight=fullHeight+"px";
+    const height=reportTip.getBoundingClientRect().height;
+    const below=Math.max(0,bottom-margin-anchor.bottom),above=Math.max(0,anchor.top-top-margin);
+    const useBelow=height<=below||below>=above;
+    const room=useBelow?below:above;
+    // Prefer a complete box on one side of the button. If it is too
+    // tall, scroll within it; use the whole viewport on very short screens.
+    const cap=height<=room?fullHeight:room>=Math.min(112,fullHeight)?room:fullHeight;
+    reportTip.style.maxHeight=cap+"px";
+    const visibleHeight=Math.min(height,cap);
+    const x=Math.max(left+margin,Math.min(anchor.left,right-margin-width));
+    const y=Math.max(top+margin,Math.min(useBelow?anchor.bottom:anchor.top-visibleHeight,bottom-margin-visibleHeight));
+    reportTip.style.left=x+"px";reportTip.style.top=y+"px";
+  }
+  function showReportHelp(){reportTip.hidden=false;placeReportHelp();}
+  function leaveReportHelp(e){
+    if(reportHelp.contains(e.relatedTarget)||reportTip.contains(e.relatedTarget)||document.activeElement===reportHelp)return;
+    hideReportHelp();
+  }
+  reportTip.hidden=true;
+  reportHelp.addEventListener("pointerenter",showReportHelp);
+  reportHelp.addEventListener("pointerleave",leaveReportHelp);
+  reportTip.addEventListener("pointerleave",leaveReportHelp);
+  reportHelp.addEventListener("focus",showReportHelp);
+  reportHelp.addEventListener("blur",e=>{if(!reportTip.contains(e.relatedTarget))hideReportHelp();});
+  reportHelp.addEventListener("click",e=>{e.preventDefault();reportHelp.focus({preventScroll:true});showReportHelp();});
+  document.addEventListener("pointerdown",e=>{
+    if(!reportHelp.contains(e.target)&&!reportTip.contains(e.target))hideReportHelp();
+  },true);
+  document.addEventListener("keydown",e=>{
+    if(e.key==="Escape"&&!reportTip.hidden){e.preventDefault();hideReportHelp();focusBoard();}
+  },true);
+  document.addEventListener("scroll",e=>{if(e.target!==reportTip)placeReportHelp();},true);
+  window.visualViewport?.addEventListener("resize",placeReportHelp);
+  window.visualViewport?.addEventListener("scroll",placeReportHelp);
   $("replay-analysis").addEventListener("toggle",()=>{
-    restoreReviewScroll("analysis-table-wrap");persistReview();persistAnalysis();runOpenMatchReport();
+    restoreReviewScroll("analysis-table-wrap");persistReview();persistAnalysis();runOpenMatchReport();placeReportHelp();
   });
   $("analysis-filter").addEventListener("change",persistAnalysis);
   for(const id of ["new-game-dialog","rules","import-dialog","export-dialog"])$(id).addEventListener("close",()=>{syncHandover();schedule();});
@@ -2897,7 +2949,7 @@
   if(boardPanel){
     window.addEventListener("resize",()=>{
       const wasHidden=$("timeline").hidden,wasBottom=shell?.classList.contains("history-bottom");
-      syncHistoryPanel();syncSidebarTabs();fitPortraits();measureLanterns();
+      syncHistoryPanel();syncSidebarTabs();fitPortraits();measureLanterns();placeReportHelp();
       if(wasHidden!==$("timeline").hidden||wasBottom!==shell?.classList.contains("history-bottom")){
         if(!$("timeline").hidden)markReplay(true);
         updatePositionAnalysis();
