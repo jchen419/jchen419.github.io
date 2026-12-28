@@ -949,13 +949,15 @@ html,body{overflow-x:hidden;overflow-y:auto}
 }
 
 
-/* A phone held in portrait has spare block space, not spare inline space.
-   Fill the remaining viewport below the existing board without changing its
-   width or card sizes. Short screens can scroll the document normally. */
+/* Fill the space below the portrait board using the stable small viewport.
+   Dynamic viewport units track mobile browser chrome as it retracts on scroll,
+   which would resize both nested scrollports and shift the report below them.
+   Use vh only as a fallback for browsers without small viewport units. */
 .shell.grouped.history-bottom #timeline{
  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto minmax(0,1fr);
  grid-column:1/-1;grid-row:4;position:static;width:100%;
- height:max(200px,calc(100dvh - var(--history-top,80px) - var(--history-height,360px) - 10px));
+ height:max(200px,calc(100vh - var(--history-top,80px) - var(--history-height,360px) - 10px));
+ height:max(200px,calc(100svh - var(--history-top,80px) - var(--history-height,360px) - 10px));
  gap:5px;padding:4px 3px 5px;min-height:0;
 }
 .shell.grouped.history-bottom>#review-analysis{grid-row:5}
