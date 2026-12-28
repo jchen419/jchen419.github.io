@@ -1380,17 +1380,17 @@ module.exports=(async()=>{
   check(positionStatus.textContent==="Analyzing…","Reopening Analysis resumes automatic evaluation");
   for(let i=0;i<300&&positionStatus.textContent==="Analyzing…";i++){if(timers.size)await tick();else await Promise.resolve();}
   check(positionStatus.textContent===""&&closed===beforeHypotheticalAnalysis+1&&rank(),"Automatic hypothetical analysis resolves");
-  const markedContinuation=()=>candidateRows().filter(r=>r.classList.contains("position-recorded"));
+  const markedContinuation=()=>candidateRows().filter(r=>r.classList.contains("position-explored"));
+  const originalMarker=()=>candidateRows().filter(r=>r.classList.contains("position-recorded"));
   const nextInLine=line().find(n=>Number(n.dataset.lineIndex)===Number(selectedHistory().dataset.lineIndex)+1);
-  check(markedContinuation().length===(nextInLine?1:0),"Hypothetical positions mark the next move only when the active line contains one");
-  if(nextInLine)check(markedContinuation()[0].children[0].textContent.includes("Played"),"Existing hypothetical continuation displays Played");
+  check(!originalMarker().length&&(!nextInLine||markedContinuation().length>=1)&&markedContinuation().every(r=>!r.children[0].textContent.includes("Played")),"Existing hypothetical continuations are explored, not played");
   check(originalReportRows.every((r,i)=>r===$("analysis-rows").children[i]),"Position analysis does not rebuild the match report");
   const analyzedId=selectedHistory().dataset.variationId;
   const priorLine=line().filter(n=>Number(n.dataset.lineIndex)<=Number(selectedHistory().dataset.lineIndex)).map(n=>n.title);
   rank().querySelector(".candidate-review").fire("click");
   check(selectedHistory().dataset.variationId!==analyzedId&&!$("position-pane").hidden&&priorLine.every((title,i)=>line()[i].title===title),"Exploring a hypothetical candidate extends the existing line and keeps Analysis open");
   press("ArrowLeft");clicks("analysis-tab");check(selectedHistory().dataset.variationId===analyzedId&&positionStatus.textContent===""&&rank()&&closed===beforeHypotheticalAnalysis+1,"Returning to hypothetical node reuses its analysis");
-  check(markedContinuation().length===1&&markedContinuation()[0].children[0].textContent.includes("Played"),"Cached hypothetical analysis marks the newly chosen continuation");
+  check(markedContinuation().length>=1&&!originalMarker().length&&markedContinuation().every(r=>!r.children[0].textContent.includes("Played")),"Cached hypothetical analysis highlights the explored continuation without the Played label");
   press(" ");check(positionStatus.textContent.includes("paused during playback")&&timers.size===1,"Autoplay defers analysis and schedules only the playback timer");
   press(" ");check(positionStatus.textContent===""&&rank()&&timers.size===0&&closed===beforeHypotheticalAnalysis+1,"Pausing autoplay restores cached analysis immediately");
   $("replay-analysis").open=true;$("replay-analysis").fire("toggle");
@@ -1968,7 +1968,7 @@ module.exports=(async()=>{
   check($("game-mode").textContent==="Variation"&&Number(selectedHistory().dataset.variationId)===Number(cachedPosition),"Reload selects the saved variation position");
   check(eq(branch().map(n=>n.title),cachedRows)&&$("replay-analysis").open&&!$("position-pane").hidden,"Reload retains all variation branches and selected tab");
   check(!$("analysis-export").disabled&&$("position-judge").value==="0.6"&&$("position-status").textContent===""&&rank(),"Cached exact and judge analysis restored without recomputation");
-  check(markedContinuation().length===1&&markedContinuation()[0].children[0].textContent.includes("Played"),"Restored variation and cached analysis retain the selected Played continuation");
+  check(markedContinuation().length>=1&&!originalMarker().length&&markedContinuation().every(r=>!r.children[0].textContent.includes("Played")),"Restored variation and cached analysis retain explored highlights, not Played labels");
   check(observed.length===beforeReloadCalls&&workers.length===beforeReloadWorkers&&closed===beforeReloadClosed&&timers.size===0,"Reload never starts a bot, solver or autoplay");
   $("position-judge").value="none";$("position-judge").fire("change");
   check(!$("analysis-export").disabled&&$("analysis-rows").textContent.includes("Unique winning move")&&closed===beforeReloadClosed,"Inactive cached report survives reload");
@@ -2032,13 +2032,20 @@ module.exports=(async()=>{
     panel.update({node,caption:"Guarantee fixture"});
     const row=candidateRows().find(r=>r.classList.contains("position-recorded")),outcomes=row.children[1].children.filter(n=>n.className.includes("position-outcome")||n.className.includes("position-proof"));
     check(outcomes.length===1&&outcomes[0].textContent==="Guaranteed win"&&outcomes[0].title.includes("Perfect info minimax: Win")&&outcomes[0].title.includes("every possible opponent Secret"),"A guaranteed minimax win has one label and preserves both explanations");
-    // A changed continuation must update even when the node, judge and
-    // cached result are identical, without consulting the solver again.
-    const other=exact.candidates.find(c=>c.key!==win.key);
-    panel.update({node,caption:"Guarantee fixture",playedKey:other.key});
-    check(candidateRows().filter(r=>r.classList.contains("position-recorded")).length===1&&candidateRows().find(r=>r.classList.contains("position-recorded")).querySelector(".candidate-review").getAttribute("aria-label").endsWith(": "+candidateLabel(other)),"Changing the selected line moves the Played marker to its candidate");
-    panel.update({node,caption:"Guarantee fixture",playedKey:null});
-    check(!candidateRows().some(r=>r.classList.contains("position-recorded")),"A line with no next move never invents a Played marker");
+    // Tree changes must update highlights even with the same node, judge
+    // and cached result. Distinguish all existing branches from the real move.
+    const others=exact.candidates.filter(c=>c.key!==win.key).slice(0,2);
+    node.children.push(...others.map(c=>({recorded:false,key:c.key})));
+    node.preferred=node.children[2];
+    panel.update({node,caption:"Guarantee fixture"});
+    check(originalMarker().length===1&&originalMarker()[0].querySelector(".candidate-review").getAttribute("aria-label").endsWith(": "+candidateLabel(win))&&originalMarker()[0].children[0].textContent.includes("Played"),"Actual played move remains marked when an alternative is preferred");
+    check(markedContinuation().length===2&&markedContinuation().every(r=>!r.children[0].textContent.includes("Played")&&others.some(c=>r.querySelector(".candidate-review").getAttribute("aria-label").endsWith(": "+candidateLabel(c)))),"Every explored alternative has its own highlight and no Played label");
+    node.children.splice(1,1);
+    panel.update({node,caption:"Guarantee fixture"});
+    check(originalMarker().length===1&&markedContinuation().length===1,"Deleting a branch removes only its explored highlight");
+    node.children.splice(1);
+    panel.update({node,caption:"Guarantee fixture"});
+    check(originalMarker().length===1&&!markedContinuation().length,"No nonexistent variation is highlighted");
     panel.reset();
   }
   console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural, migration, minimax variation/export, online lobby/rematch/series/watch, turn links, stable rendering and review reload tests.");

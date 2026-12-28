@@ -507,16 +507,17 @@ html,body{overflow-x:hidden;overflow-y:auto}
    and anchor the fixed-width exact-analysis column at the right.
    The judge column receives the remaining space; without a judge,
    exact analysis fills the remaining width instead. */
-.analysis-table{border-collapse:collapse;table-layout:fixed;width:100%;min-width:440px;font-size:.75rem}
-.analysis-table:has(#analysis-judge-heading:not([hidden])){min-width:660px}
-/* Fixed table tracks: the unconstrained judge (or exact) column takes
-   all remaining space. The Played move track fits four counters in
-   two boxed pairs, plus their separator and the cell's padding. */
+.analysis-table{border-collapse:collapse;table-layout:fixed;width:100%;min-width:500px;font-size:.75rem}
+.analysis-table:has(#analysis-judge-heading:not([hidden])){min-width:720px}
+/* Fixed tracks keep the played move at two lines: player, then action
+   and all cards (including a complete Competition). Give only the
+   unconstrained judge or exact column the remaining horizontal space. */
 .analysis-table th:first-child{width:7.5rem;white-space:nowrap}
-.analysis-table th:nth-child(2){width:9.5rem}
+.analysis-table th:nth-child(2){width:13.5rem}
 .analysis-table:has(#analysis-judge-heading:not([hidden])) th:last-child{width:15rem}
-.analysis-table .analysis-table-move{display:flex;width:100%}
-.analysis-table .analysis-table-move>span:first-child{flex-basis:100%}
+.analysis-table .analysis-table-move{display:flex;width:100%;flex-wrap:nowrap;white-space:nowrap;gap:3px}
+.analysis-table .analysis-table-move>span:first-child{flex:none}
+.analysis-table td:nth-child(2)>.analysis-detail{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .analysis-table td{overflow-wrap:anywhere}
 .analysis-table th,.analysis-table td{vertical-align:top;text-align:left;padding:7px 10px;border-bottom:1px solid #465b7799}
 .analysis-table th{position:sticky;top:0;background:#1d2b40;color:#b7c6da;font-size:.7rem;font-weight:600;z-index:1}
@@ -859,6 +860,8 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .position-candidates .candidate-interactive:hover{background:#27382f}
 .position-candidates .position-recorded>td{background:#394e68}
 .position-candidates .position-recorded:hover>td{background:#435b75}
+.position-candidates .position-explored>td{background:#51405f}
+.position-candidates .position-explored:hover>td{background:#604d70}
 /* Pulse the cell backgrounds over the normal row state. No persistent
    outline or color remains, including when the recommendation was played. */
 .position-jump-target>td{animation:position-jump-pulse .9s ease-in-out}

@@ -56,13 +56,12 @@
     function compare(a,b){for(let i=0;i<Math.min(a.length,b.length);i++)if(a[i]!==b[i])return a[i]-b[i];return a.length-b.length;}
     const order=d=>[d.label==="Take"?0:E().actions.findIndex(a=>a?.name===d.label),...d.groups.flatMap(g=>g.concat(-1))];
     function notation(d,tooltips=true){return moveDisplay.move(d,"position-move","",{tooltips});}
-    function candidates(node,result){
+    function candidates(node,result,recorded,explored){
       const mm=result.minimax?.status==="checked"?result.minimax:null,j=result.judges.find(x=>x.rank),p=result.seat,
         exact=new Map((mm?.candidates??[]).map(c=>[c.key,c])),
         rank=new Map((j?.rank??[]).map((c,i)=>[keyOf(c.display),{...c,rank:i+1}])),
         proofs=new Map((result.proof?.candidates??[]).map(c=>[c.key,c]));
       const moves=legal(node).map((m,i)=>({m,c:exact.get(m.key),r:rank.get(keyOf(m.display)),proof:proofs.get(m.key),i}));
-      const recorded=current?.playedKey!==undefined?current.playedKey:node.recorded?node.children.find(c=>c.recorded)?.key:null;
       const table=el("table",undefined,"position-candidates"),head=el("thead"),hr=el("tr"),tb=el("tbody"),rows=[];
       const moveHead=el("th"),outcomeHead=el("th"),headers=[];
       let sort=mm?"outcome":j?"value":"move",direction=sort==="move"?1:-1;
@@ -95,7 +94,13 @@
         const choose=()=>{if(current?.node===node&&!job)onChoose(node,c??m);};
         b.addEventListener("click",choose);tr.addEventListener("click",e=>{if(!e.target?.closest?.("button"))choose();});
         td.append(b);
-        if(m.key===recorded){td.append(el("span","Played","candidate-sub"));tr.classList.add("position-recorded");}
+        if(m.key===recorded){
+          td.append(el("span","Played","candidate-sub"));tr.classList.add("position-recorded");
+          descriptions.push("Played in the original game");
+        }else if(explored.has(m.key)){
+          tr.classList.add("position-explored");
+          descriptions.push("Existing variation");
+        }
         const guaranteed=!!proof?.guaranteedWin, safe=guaranteed||!!proof?.guaranteedSurvival;
         const proofTitle=safe?(guaranteed?"Wins":"Cannot lose")+" at this scoring for every possible opponent Secret and immediate response checked.":"";
         const combinedWin=guaranteed&&c?.outcome==="Win";
@@ -129,7 +134,11 @@
     }
     function render(){
       const node=current?.node??null,version=judge.value,result=node?lookup(node):null;
-      const stamp=[node,version,result,current?.caption,current?.blocked,current?.playedKey,job,error];
+      // Derive highlights from the tree, independent of which line is
+      // selected and whether the evaluation came from the cache.
+      const recorded=node?.recorded?node.children.find(c=>c.recorded)?.key:null,
+        explored=new Set((node?.children??[]).filter(c=>!c.recorded&&c.key).map(c=>c.key));
+      const stamp=[node,version,result,current?.caption,current?.blocked,recorded,JSON.stringify([...explored]),job,error];
       if(lastRender&&stamp.every((x,i)=>x===lastRender[i]))return;lastRender=stamp;
       caption.textContent=current?.caption??"Select a position.";
       body.replaceChildren();
@@ -138,7 +147,7 @@
       status.textContent=error||(job?"Analyzing…":blocked?current.blocked:"");
       status.classList.toggle("analysis-error",!!error);
       if(!ready||!result||job)return;
-      const mm=result.minimax,j=result.judges[0],{table,recommendedRow}=candidates(node,result);
+      const mm=result.minimax,j=result.judges[0],{table,recommendedRow}=candidates(node,result,recorded,explored);
       if(result.legalChoices===1)body.append(el("span","Forced move","analysis-badge forced"));
       else if(j?.recommendedDisplay){
         const recommendation=el("div",undefined,"position-recommendation");

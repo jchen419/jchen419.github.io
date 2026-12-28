@@ -139,7 +139,8 @@
         when.append(go);
         const name=match.seatName?.(d.seat)??(report.players.every(x=>x==="local")||report.players.every(x=>!["local","remote"].includes(x))?"Player "+d.playerNumber:d.seat===0?"You":"Opponent");
         const version=root.HanamikojiIO.controllerLabel(d.controller,d.actualController);
-        const move=el("td");move.append(el("span",name+(version?" · "+version:""),"analysis-detail"),moveContent(d.playedDisplay,"analysis-table-move"));
+        const move=el("td"),player=el("span",name+(version?" · "+version:""),"analysis-detail");
+        player.title=player.textContent;move.append(player,moveContent(d.playedDisplay,"analysis-table-move"));
         const proof=el("td"),judges=el("td"),exact=proofContent(d);
         const mm=minimaxContent(d);if(mm)proof.append(mm);
         if(exact)proof.append(exact);
