@@ -514,7 +514,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
    unconstrained judge or exact column the remaining horizontal space. */
 .analysis-table th:first-child{width:7.5rem;white-space:nowrap}
 .analysis-table th:nth-child(2){width:13.5rem}
-.analysis-table:has(#analysis-judge-heading:not([hidden])) th:last-child{width:15rem}
+.analysis-table:has(#analysis-judge-heading:not([hidden])) th:last-child{width:12rem}
 .analysis-table .analysis-table-move{display:flex;width:100%;flex-wrap:nowrap;white-space:nowrap;gap:3px}
 .analysis-table .analysis-table-move>span:first-child{flex:none}
 .analysis-table td:nth-child(2)>.analysis-detail{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
