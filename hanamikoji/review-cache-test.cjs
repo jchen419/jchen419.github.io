@@ -1,0 +1,32 @@
+"use strict";
+// Storage regression without a WASM runtime. Real full-match solver
+// round-tripping is also exercised by minimax-test.cjs.
+require("./engine.js");require("./replay.js");require("./match-save.js");require("./turn-codec.js");require("./online-game.js");require("./match-io.js");
+const A=require("./game-analysis.js"),M=require("./minimax.js"),C=require("./review-cache.js");
+const check=(ok,m)=>{if(!ok)throw Error(m);};
+const canonical=x=>Array.isArray(x)?x.map(canonical):x&&typeof x==="object"?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
+const eq=(a,b)=>JSON.stringify(canonical(a))===JSON.stringify(canonical(b));
+const match=globalThis.HanamikojiIO.restore("3.HTkzMcRg5BiMola-A1wIEDoChYJM5VVa_w"),p=M.capture(match,A.completed(match).records[0],7);
+const rows=[[0,5,90461270,0,1,1,0,0,0,1,4,266760,520,266240,0,0,0,520,0,0,0,0,4,270344,4104,266240,0,1,0,4104,0,0,0],[0,5,90461300,0,1,8,0,0,0,1,4,266760,520,266240,0,0,0,520,0,0,0,0,4,270337,4097,266240,0,1,0,4097,0,0,0],[0,5,90592340,0,1,4096,0,0,0,1,4,266760,520,266240,0,0,0,520,0,0,0,0,4,266249,9,266240,0,1,0,9,0,0,0],[1,5,124269620,0,4,8201,9,8192,0,1,0,9,0,0,0,1,4,266760,520,266240,0,0,0,266240,0,0,0,0,1,262144,0,0,0],[0,5,90584180,0,4,8201,4097,4104,0,1,0,4097,0,0,0,1,4,266760,4104,262656,0,0,0,4104,0,0,0,0,1,262144,0,0,0]];
+const exact=M.decode(p,{status:"checked",rows,nodes:123},null),played=M.decode(p,{status:"checked",rows,nodes:123},exact.candidates[0].key);
+check(exact.counts.win===1&&exact.counts.continue===4,"Real decoder fixture");
+const data={version:1,signature:"fixture",primary:"none",secondary:"none",filter:"all",entries:[["",{decisions:[{minimax:played}]},3],["0.5",{decisions:[{minimax:played}]},2]]};
+const position={version:1,judge:"none",selected:"1:8:none",entries:[{treeRound:1,id:8,judge:"none",used:4,result:{minimax:exact}}]};
+const packed=C.pack("match",data,position),raw=JSON.parse(packed),loaded=C.unpack(raw);
+check(raw.version===3&&raw.exact.length===1&&typeof raw.exact[0].candidates==="string","Compact shared exact payload");
+check(raw.exact[0].candidates.length===4*exact.candidates.reduce((n,c)=>n+1+c.line.length,0),"Four ASCII characters per header and move");
+check(eq(loaded.data,data)&&eq(loaded.position,position),"Full lossless round trip");
+check(loaded.data.entries[0][1].decisions[0].minimax.candidates===loaded.position.entries[0].result.minimax.candidates,"Shared arrays restored once");
+const legacy={...raw,version:2,exact:raw.exact.map(b=>({...b,candidates:exact.candidates}))};
+check(eq(C.unpack(legacy),loaded),"Version 2 remains readable");
+const v1={version:1,match:"match",data,position};check(C.unpack(v1)===v1,"Version 1 remains readable");
+const damaged=JSON.parse(packed);damaged.exact[0].candidates=damaged.exact[0].candidates.slice(0,-4);
+check(C.unpack(damaged).data.entries.length===0&&C.unpack(damaged).position.entries.length===0,"Corrupt compact payload dropped without touching essential review");
+const changed={...exact,candidates:exact.candidates.map(c=>({...c,futureField:"preserve"}))};
+const fallback={...position,entries:[{...position.entries[0],result:{minimax:changed}}]};
+const fallbackRaw=JSON.parse(C.pack("match",{...data,entries:[]},fallback));
+check(Array.isArray(fallbackRaw.exact[0].candidates)&&eq(C.unpack(fallbackRaw).position,fallback),"Unexpected schema losslessly falls back to JSON");
+const empty={...position,entries:[]},min=C.bytes(C.pack("match",{...data,entries:[]},empty));
+const limited=JSON.parse(C.pack("match",data,position,min+4));
+check(limited.data.entries.length===0&&limited.position.entries.length===0,"Compact representation still respects budget");
+console.log("PASS: lossless compact minimax, shared payload, v1/v2 migration, corruption, fallback and budget. Candidate payload "+JSON.stringify(exact.candidates).length+" → "+JSON.stringify(raw.exact[0].candidates).length+" characters.");

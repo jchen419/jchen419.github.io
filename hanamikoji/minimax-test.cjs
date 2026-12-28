@@ -2,7 +2,7 @@
 // Real WASM, canonical decoder/engine, all candidate lines replayed.
 const fs=require("node:fs"),assert=require("node:assert/strict");
 require("./engine.js");require("./replay.js");require("./match-save.js");require("./turn-codec.js");require("./online-game.js");require("./match-io.js");
-const A=require("./game-analysis.js"),M=require("./minimax.js"),E=globalThis.Hanamikoji,I=globalThis.HanamikojiIO;
+const A=require("./game-analysis.js"),M=require("./minimax.js"),C=require("./review-cache.js"),E=globalThis.Hanamikoji,I=globalThis.HanamikojiIO;
 (async()=>{
   const path=require("node:path"),bytes=fs.readFileSync(path.join(__dirname,"minimax/solver.wasm"));
   const W=(await WebAssembly.instantiate(bytes)).instance.exports;
@@ -53,6 +53,18 @@ const A=require("./game-analysis.js"),M=require("./minimax.js"),E=globalThis.Han
   const multi=I.restore(require("./recorded-games.json")[0].fragment);
   const more=await A.analyzeMatch(multi,{minimax:async(pos,key)=>M.decode(pos,M.run(W,M.input(pos)),key)});
   assert.equal(more.summary.minimaxChecked,24);
+  // All real candidate lines survive the compact storage representation.
+  {
+    const cacheData={version:1,signature:A.snapshotKey(multi),primary:"none",secondary:"none",filter:"all",entries:[["",more,1]]};
+    const cachePosition={version:1,judge:"none",selected:null,entries:[]};
+    const packed=C.pack("test",cacheData,cachePosition),raw=JSON.parse(packed);
+    assert.equal(raw.version,3);assert.equal(raw.data.entries.length,1);
+    assert(raw.exact.every(x=>typeof x.candidates==="string"));
+    assert.deepEqual(C.unpack(raw).data.entries[0][1],more);
+    const uncompressed=C.bytes(JSON.stringify({version:1,match:"test",data:cacheData,position:cachePosition}));
+    assert(C.bytes(packed)<uncompressed/4,"Compact storage is substantially smaller");
+    console.log("Compact two-round report:",C.bytes(packed),"bytes vs",uncompressed,"bytes uncompressed");
+  }
   const originalMulti=JSON.stringify(multi.state),originalArchive=JSON.stringify(multi.archive);
   for(const d of more.decisions)for(const c of d.minimax.candidates){
     const exported=I.restore(M.exportContinuation(multi,d,c));
