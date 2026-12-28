@@ -1040,8 +1040,9 @@
   }
   function updatePositionAnalysis(){
     if(privacyLocked()){positionPanel.update(null);return;}
+    const analysisVisible=state.phase==="gameOver"&&sidebarTab==="analysis"&&!$("timeline").hidden&&!document.hidden;
     if(animating||replayMotion||branchJob||replayPlaying){
-      positionPanel.update({caption:"Position analysis",blocked:"Pause playback to analyze."});return;
+      positionPanel.update(analysisVisible?{caption:"Position analysis",blocked:"Analysis paused during playback."}:null);return;
     }
     const at=visiblePosition(),frame=replayAt?replayFrame():replay.get(at.round,at.step,viewer,spectator());
     if(!frame)return;
@@ -1049,7 +1050,7 @@
     caption.replaceChildren();
     if(event)caption.append(...Array.from(historyEntry(event,v,false,frame.bot,!inVariation()||!!activeNode()?.recorded,true).childNodes));
     else caption.textContent=subject(v.starter)+" started.";
-    if(state.phase!=="gameOver"||sidebarTab!=="analysis"||$("timeline").hidden){positionPanel.update(null);return;}
+    if(!analysisVisible){positionPanel.update(null);return;}
     const p=branchActor(frame.human),node=p!==null?(activeNode()??treeFor(at.round)?.recorded.get(at.step)):null;
     const info=Review.turnInfo(frame.human.events),label="R"+at.round+" · "+info.label;
     positionPanel.update({node,caption:label+(p===null?"":" · P"+playerNumber(p)+(frame.human.phase==="choose"?" to choose":" to play")),blocked:node?.state?null:frame.human.phase==="scoring"?"Reveal position; no decision.":"Round complete."});
@@ -2658,7 +2659,11 @@
     const control=e.target?.closest?.("button,summary");
     if(control&&control!==$("analysis-report-help")&&!control.closest("dialog"))focusBoard();
   });
-  document.addEventListener("visibilitychange",()=>{if(document.hidden){persistReview();persistAnalysis();stopReplayPlayback();if(branchJob){clearBranchInput();render();}clearFireworks();}else resumeConnections();});
+  document.addEventListener("visibilitychange",()=>{
+    if(document.hidden){persistReview();persistAnalysis();stopReplayPlayback();if(branchJob){clearBranchInput();render();}clearFireworks();}
+    else resumeConnections();
+    updatePositionAnalysis();
+  });
   document.addEventListener("keydown",e=>{
     if(e.key==="Escape"&&fireworks){clearFireworks();return;}
     if(e.key==="Escape"&&!document.querySelector("dialog[open]")&&closeHistoryDrawer()){e.preventDefault();return;}
@@ -2853,7 +2858,10 @@
   }
   restoreSavedReview();syncHistoryPanel();
   if(boardPanel){
-    window.addEventListener("resize",()=>{const wasHidden=$("timeline").hidden;syncHistoryPanel();fitPortraits();measureLanterns();if(wasHidden&&!$("timeline").hidden)markReplay(true);});
+    window.addEventListener("resize",()=>{
+      const wasHidden=$("timeline").hidden;syncHistoryPanel();fitPortraits();measureLanterns();
+      if(wasHidden!==$("timeline").hidden){if(wasHidden)markReplay(true);updatePositionAnalysis();}
+    });
     if(typeof ResizeObserver==="function"){
       new ResizeObserver(measureLanterns).observe(boardPanel);
       // Observe only portrait-independent regions; changing the portrait

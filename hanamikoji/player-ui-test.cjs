@@ -79,7 +79,7 @@ function $(id){if(!nodes.has(id))nodes.set(id,new FakeElement());return nodes.ge
 function wireSidebar(){
   $("timeline").replaceChildren($("history-tab"),$("analysis-tab"),$("history-pane"),$("position-pane"));
   $("history-pane").replaceChildren($("history"));
-  $("position-pane").replaceChildren($("position-caption"),$("replay-event"),$("position-judge"),$("position-run"),$("position-cancel"),$("position-status"),$("position-results"));
+  $("position-pane").replaceChildren($("position-caption"),$("replay-event"),$("position-judge"),$("position-status"),$("position-results"));
 }
 wireSidebar();
 const fitShell=$("test-shell"),fitMedia={matches:false},windowEvents={};
@@ -249,7 +249,7 @@ module.exports=(async()=>{
   selectFrame(1,0);
   const past=r.replay.get(1,0,1).human;
   check(eq(cardIds("hand"),sorted(past.hand))&&cardIds("spectator-hand").length===0&&cardIds("bot-secret").length===0,"Active replay respects second player's perspective");
-  check($("review-analysis").hidden&&$("analysis-run").disabled&&$("analysis-tab").hidden&&$("position-run").disabled,"Analysis hidden during replay of an unfinished match");
+  check($("review-analysis").hidden&&$("analysis-run").disabled&&$("analysis-tab").hidden&&$("position-results").children.length===0,"Analysis hidden during replay of an unfinished match");
   check(!$("replay-live").hidden&&$("game-mode").textContent==="Replay","Replay indicated in status bar");
   check(!$("spectator-hand").hidden,"Historical upper area remains visible");
   clicks("replay-live");$("replay-analysis").open=true;play(3);
@@ -1019,7 +1019,7 @@ module.exports=(async()=>{
   check($("analysis-rows").children.length===1&&$("analysis-rows").children[0].children.length===3&&$("analysis-rows").textContent.includes("Unique winning move"),"Minimax findings filter selects the detailed unique-win entry");
   $("position-judge").value="none";$("position-judge").fire("change");clicks("analysis-tab");
   check($("history-pane").hidden&&!$("position-pane").hidden&&$("analysis-tab").getAttribute("aria-selected")==="true","Actual tab switch keeps position analysis in sidebar");
-  check($("position-run").hidden&&$("position-results").textContent.includes("Unique winning move")&&closed===1,"Position reuses report's pre-decision exact analysis");
+  check($("position-status").textContent===""&&$("position-results").textContent.includes("Unique winning move")&&closed===1,"Position reuses report's pre-decision exact analysis");
   const rank=()=>$("position-results").querySelector(".position-candidates"),candidateRows=()=>rank().children[1].children;
   check(rank().children[0].children[0].children.length===2&&candidateRows().length===5,"Compact two-column candidates");
   const reviewButton=candidateRows()[0].querySelector(".candidate-review"),branch=()=>$("history").querySelectorAll(".timeline-variation-step");
@@ -1093,7 +1093,7 @@ module.exports=(async()=>{
   check(branch().every(b=>b.title===b.getAttribute("aria-label")&&!b.title.endsWith(".")&&!I.itemNames.some(name=>b.title.includes(name))&&!b.title.includes("fallback")),"Continuation tooltips and accessible names use suit labels and no actual-controller provenance");
   check(exportLine()===branchCode,"Candidate export is unchanged while reviewing");
   check(press("PageDown").defaultPrevented&&line().at(-1).getAttribute("aria-current")==="step"&&$("replay-live").textContent==="Original →"&&$("board-panel").dataset.phase==="gameOver","PageDown reaches the final continuation position without leaving the variation");
-  check(portraitWidth()===originalPortraitWidth&&$("position-run").disabled,"A scored variation endpoint preserves portrait width and has no decision");
+  check(portraitWidth()===originalPortraitWidth&&$("position-results").children.length===0,"A scored variation endpoint preserves portrait width and has no decision");
   check(press("End").defaultPrevented&&$("replay-live").hidden&&$("board-panel").dataset.phase===source.state.phase&&selectedHistory()===historyButton(source.state.round,source.state.events.length)&&branch().length===8,"End leaves the variation for the absolute recorded match endpoint");
   selectFrame(1,7);chooseCandidate(ordered[0]);
   check(press("Home").defaultPrevented&&positionIs(1,0)&&$("game-mode").textContent==="Replay"&&branch().length===8,"Home leaves the variation for the absolute match start");
@@ -1292,18 +1292,39 @@ module.exports=(async()=>{
   header[1].children[0].fire("click");
   check(body.children[0]===winningRow,"Descending outcome restores winning move first");
   winningRow.querySelector(".candidate-review").fire("click");
-  press("ArrowRight");press("ArrowRight");clicks("analysis-tab");
-  const beforeHypotheticalAnalysis=closed,originalReportRows=$("analysis-rows").children.slice();
-  check(!$("position-run").hidden&&!$("position-run").disabled&&selectedHistory().dataset.variationId!==undefined,"Hypothetical node offers on-demand analysis");
-  clicks("position-run");
-  for(let i=0;i<300&&!$("position-cancel").hidden;i++){if(timers.size)await tick();else await Promise.resolve();}
-  check($("position-run").hidden&&closed===beforeHypotheticalAnalysis+1&&rank()&&!$("position-results").textContent.includes("Played"),"Hypothetical analysis has no played move");
+  press("ArrowRight");press("ArrowRight");
+  const beforeHypotheticalAnalysis=closed,originalReportRows=$("analysis-rows").children.slice(),positionStatus=$("position-status");
+  const actualMinimax=globalThis.HanamikojiMinimax;
+  let staleResolve,staleClosed=0;
+  globalThis.HanamikojiMinimax={...actualMinimax,createClient:()=>({solve:()=>new Promise(resolve=>{staleResolve=resolve;}),close(){staleClosed++;}})};
+  clicks("analysis-tab");
+  check(positionStatus.textContent==="Analyzing…"&&selectedHistory().dataset.variationId!==undefined,"Opening Analysis automatically starts the uncached position");
+  await tick();for(let i=0;i<20&&!staleResolve;i++)await Promise.resolve();
+  check(typeof staleResolve==="function","Automatic analysis reaches the solver");
+  $("position-pane").scrollTop=90;
+  press("ArrowLeft");
+  const cachedRowsBeforeStale=rank();
+  check(staleClosed===1&&positionStatus.textContent===""&&cachedRowsBeforeStale&&$("position-pane").scrollTop===0,"Navigating to a cached position cancels the obsolete solver and resets scroll");
+  staleResolve({status:"unresolved",reason:"Canceled test result"});
+  for(let i=0;i<30;i++)await Promise.resolve();
+  check(rank()===cachedRowsBeforeStale&&staleClosed===1,"Late results cannot replace the current position or close the solver twice");
+  globalThis.HanamikojiMinimax=actualMinimax;
+  press("ArrowRight");
+  check(positionStatus.textContent==="Analyzing…"&&timers.size===1,"Navigating to an uncached position automatically schedules analysis");
+  clicks("history-tab");
+  check(positionStatus.textContent===""&&timers.size===0&&closed===beforeHypotheticalAnalysis,"Leaving Analysis cancels queued work before creating a solver");
+  clicks("analysis-tab");
+  check(positionStatus.textContent==="Analyzing…","Reopening Analysis resumes automatic evaluation");
+  for(let i=0;i<300&&positionStatus.textContent==="Analyzing…";i++){if(timers.size)await tick();else await Promise.resolve();}
+  check(positionStatus.textContent===""&&closed===beforeHypotheticalAnalysis+1&&rank()&&!$("position-results").textContent.includes("Played"),"Automatic hypothetical analysis has no played move");
   check(originalReportRows.every((r,i)=>r===$("analysis-rows").children[i]),"Position analysis does not rebuild the match report");
   const analyzedId=selectedHistory().dataset.variationId;
   const priorLine=line().filter(n=>Number(n.dataset.lineIndex)<=Number(selectedHistory().dataset.lineIndex)).map(n=>n.title);
   rank().querySelector(".candidate-review").fire("click");
   check(selectedHistory().dataset.variationId!==analyzedId&&$("position-pane").hidden&&priorLine.every((title,i)=>line()[i].title===title),"Exploring a hypothetical candidate extends the existing line and switches to History");
-  press("ArrowLeft");clicks("analysis-tab");check(selectedHistory().dataset.variationId===analyzedId&&$("position-run").hidden&&closed===beforeHypotheticalAnalysis+1,"Returning to hypothetical node reuses its analysis");
+  press("ArrowLeft");clicks("analysis-tab");check(selectedHistory().dataset.variationId===analyzedId&&positionStatus.textContent===""&&rank()&&closed===beforeHypotheticalAnalysis+1,"Returning to hypothetical node reuses its analysis");
+  press(" ");check(positionStatus.textContent.includes("paused during playback")&&timers.size===1,"Autoplay defers analysis and schedules only the playback timer");
+  press(" ");check(positionStatus.textContent===""&&rank()&&timers.size===0&&closed===beforeHypotheticalAnalysis+1,"Pausing autoplay restores cached analysis immediately");
   $("replay-analysis").open=true;$("replay-analysis").fire("toggle");
   const reviewKeys=[S.key,"hanamikoji.review.v1","hanamikoji.analysis.v1"],savedReview=()=>Object.fromEntries(reviewKeys.filter(k=>storage.has(k)).map(k=>[k,storage.get(k)]));
   const cachedReview=savedReview(),cachedPosition=selectedHistory().dataset.variationId,cachedRows=branch().map(n=>n.title);
@@ -1878,10 +1899,12 @@ module.exports=(async()=>{
   reloadApp(cachedReview);
   check($("game-mode").textContent==="Variation"&&Number(selectedHistory().dataset.variationId)===Number(cachedPosition),"Reload selects the saved variation position");
   check(eq(branch().map(n=>n.title),cachedRows)&&$("replay-analysis").open&&!$("position-pane").hidden,"Reload retains all variation branches and selected tab");
-  check(!$("analysis-export").disabled&&$("position-judge").value==="0.6"&&$("position-run").hidden&&rank(),"Cached exact and judge analysis restored without recomputation");
+  check(!$("analysis-export").disabled&&$("position-judge").value==="0.6"&&$("position-status").textContent===""&&rank(),"Cached exact and judge analysis restored without recomputation");
   check(observed.length===beforeReloadCalls&&workers.length===beforeReloadWorkers&&closed===beforeReloadClosed&&timers.size===0,"Reload never starts a bot, solver or autoplay");
   $("position-judge").value="none";$("position-judge").fire("change");
   check(!$("analysis-export").disabled&&$("analysis-rows").textContent.includes("Unique winning move")&&closed===beforeReloadClosed,"Inactive cached report survives reload");
+  for(let i=0;i<300&&$("position-status").textContent==="Analyzing…";i++){if(timers.size)await tick();else await Promise.resolve();}
+  check(rank()&&$("position-status").textContent==="","Changing the shared judge automatically refreshes the hypothetical position");
   const reviewedBeforeWatch=savedReview(),reviewedBranch=selectedHistory().dataset.variationId;
   importRoom("https://example.test/#room="+watchedRoom);
   probes.at(-1).callback({availability:"watch",code:"123"},null);

@@ -1,5 +1,5 @@
 "use strict";
-// On-demand position analysis. Its cache belongs to the current saved
+// Continuous position analysis while the Analysis tab is active. Its cache belongs to the current saved
 // variation tree; it never edits the original match report.
 (function(root){
   const A=()=>root.HanamikojiAnalysis,E=()=>root.Hanamikoji;
@@ -7,11 +7,11 @@
   const keyOf=d=>JSON.stringify([d.label,d.groups]);
   const actor=s=>s?.phase==="act"?s.turn:s?.phase==="choose"?1-s.pending.actor:null;
   function create({moveDisplay,onChoose=()=>{},onChange=()=>{},findNode=()=>null,reportResult=()=>null,
-    judgeLoader=v=>A().browserJudge(v),minimaxFactory=()=>root.HanamikojiMinimax?.createClient(),yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
+    judgeLoader=v=>A().browserJudge(v),minimaxFactory=()=>root.HanamikojiMinimax?.createClient(),yieldControl=null}={}){
     const $=id=>document.getElementById("position-"+id),el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
-    const judge=$("judge"),runButton=$("run"),cancelButton=$("cancel"),caption=$("caption"),status=$("status"),body=$("results");
+    const judge=$("judge"),pane=$("pane"),caption=$("caption"),status=$("status"),body=$("results");
     if(!versions.includes(judge.value))judge.value="0.5";
-    let current=null,job=null,error="",lastRender=null,judgeLocked=false;
+    let current=null,job=null,error="",lastRender=null,judgeLocked=false,selectedVersion=judge.value;
     const cache=new Map(),id=(node,version=judge.value)=>node.treeRound+":"+node.id+":"+version;
     const legal=node=>{const v=E().view(node.state,actor(node.state));return A().legal(v).map(m=>({key:A().key(v,m),display:A().moveDisplay(v,m)}));};
     function valid(node,result){
@@ -34,9 +34,23 @@
       }
       return null;
     }
+    function closeClient(token){
+      const client=token?.client;
+      if(client){token.client=null;client.close();}
+    }
     function cancel(refresh=true){
-      const old=job;job=null;old?.client?.close();
-      if(refresh){lastRender=null;render();}
+      const old=job;job=null;
+      old?.wake?.();closeClient(old);
+      if(refresh)render();
+    }
+    // A navigation or tab change can cancel even the pending UI yield,
+    // before the judge loads or a minimax worker is created.
+    function yieldToUI(token){
+      if(yieldControl)return yieldControl();
+      return new Promise(resolve=>{
+        const timer=setTimeout(()=>{token.wake=null;resolve();},0);
+        token.wake=()=>{clearTimeout(timer);token.wake=null;resolve();};
+      });
     }
     const valueText=(j,n)=>{const v=(j.scoreKind==="neural-value"||j.scoreKind==="expected-value"?2*n-1:n).toFixed(3);return v==="-0.000"?"0.000":v;};
     function compare(a,b){for(let i=0;i<Math.min(a.length,b.length);i++)if(a[i]!==b[i])return a[i]-b[i];return a.length-b.length;}
@@ -106,10 +120,8 @@
       caption.textContent=current?.caption??"Select a position.";
       body.replaceChildren();
       const blocked=!!current?.blocked,ready=!!node&&!blocked;
-      judge.disabled=!!job||judgeLocked;
-      runButton.hidden=!!result||!!job;runButton.disabled=!ready||!!job;
-      cancelButton.hidden=!job;
-      status.textContent=error||(job?"Analyzing…":blocked?current.blocked:!node?"":result?"":"");
+      judge.disabled=judgeLocked;
+      status.textContent=error||(job?"Analyzing…":blocked?current.blocked:"");
       status.classList.toggle("analysis-error",!!error);
       if(!ready||!result||job)return;
       const mm=result.minimax,j=result.judges[0],{table,recommendedRow}=candidates(node,result);
@@ -128,7 +140,7 @@
           jump.addEventListener("click",()=>{
             // Scroll only the Analysis pane, accounting for its sticky header.
             // This is a visual highlight, not a variation selection.
-            const pane=$("pane"),top=pane.getBoundingClientRect().top+pane.clientTop;
+            const top=pane.getBoundingClientRect().top+pane.clientTop;
             pane.scrollTop+=recommendedRow.getBoundingClientRect().top-top-table.tHead.getBoundingClientRect().height-2;
             recommendedRow.classList.remove("position-jump-target");
             // Restart the pulse even if the user jumps to this row again
@@ -151,28 +163,44 @@
       }
       body.append(summary,el("div","Candidates ("+result.legalChoices+")","position-candidate-heading"),table);
     }
+    function synchronize(){
+      if(selectedVersion!==judge.value){
+        selectedVersion=judge.value;cancel(false);error="";pane.scrollTop=0;
+      }
+      const node=current?.node,ready=!!node&&!current.blocked;
+      const result=ready?lookup(node):null;
+      // A newly completed Match report can satisfy the current position
+      // while its standalone analysis is still waiting or running.
+      if(job&&(!ready||job.node!==node||job.version!==judge.value||result))cancel(false);
+      if(result)error="";
+      if(ready&&!result&&!job&&!error)run();
+      else render();
+    }
     function update(next){
-      if(next?.node!==current?.node||next?.blocked!==current?.blocked){cancel(false);error="";}
-      current=next;render();
+      if(next?.node!==current?.node||next?.blocked!==current?.blocked||next?.caption!==current?.caption){
+        cancel(false);error="";pane.scrollTop=0;
+      }
+      current=next;synchronize();
     }
     async function run(){
       if(!current?.node||current.blocked||job||lookup(current.node))return;
-      const node=current.node,version=judge.value,token={node,version,client:null};job=token;error="";render();
-      const active=()=>job===token&&current?.node===node&&judge.value===version;
+      const node=current.node,version=judge.value,token={node,version,client:null,wake:null};job=token;error="";render();
+      const active=()=>job===token&&current?.node===node&&!current.blocked&&judge.value===version;
       try{
-        await yieldControl();if(!active())return;
+        await yieldToUI(token);if(!active())return;
         const judges=version==="none"?[]:[await judgeLoader(version)];
         if(!active())return;
         token.client=minimaxFactory();
         const result=await A().analyzePosition(node.state,{judges,minimax:token.client?.solve??null,cancelled:()=>!active()});
-        if(!active()||!result)return;
+        if(!active())return;
+        if(!result)throw Error("No analysis result");
         cache.set(id(node,version),{node,version,result});
         onChange();
         return result;
-      }catch(e){if(active())error=e.message||String(e);}
-      finally{token.client?.close();if(job===token){job=null;lastRender=null;render();}}
+      }catch(e){if(active())error="Analysis unavailable: "+(e.message||String(e));}
+      finally{closeClient(token);if(job===token){job=null;render();}}
     }
-    function reset(){cancel(false);cache.clear();current=null;error="";lastRender=null;render();}
+    function reset(){cancel(false);cache.clear();current=null;error="";lastRender=null;pane.scrollTop=0;render();}
     function prune(){
       let changed=false;
       for(const [k,entry] of cache)if(findNode(entry.node.treeRound,entry.node.id)!==entry.node){cache.delete(k);changed=true;}
@@ -186,16 +214,15 @@
     }
     function restoreState(data){
       if(data?.version!==1||!versions.includes(data.judge)||!Array.isArray(data.entries))return false;
-      judge.value=data.judge;
+      judge.value=data.judge;selectedVersion=data.judge;
       for(const e of data.entries){
         try{const node=findNode(e.treeRound,e.id);if(versions.includes(e.judge)&&valid(node,e.result))cache.set(id(node,e.judge),{node,version:e.judge,result:e.result});}catch{}
       }
       lastRender=null;return true;
     }
-    judge.addEventListener("change",()=>{cancel(false);error="";lastRender=null;render();onChange();});
-    runButton.addEventListener("click",run);cancelButton.addEventListener("click",()=>cancel());
+    judge.addEventListener("change",()=>{synchronize();onChange();});
     render();
-    return Object.freeze({update,run,reset,cancel,prune,snapshotState,restoreState,setJudgeLocked:locked=>{judgeLocked=!!locked;judge.disabled=!!job||judgeLocked;},refresh:()=>{lastRender=null;render();}});
+    return Object.freeze({update,run,reset,cancel,prune,snapshotState,restoreState,setJudgeLocked:locked=>{judgeLocked=!!locked;judge.disabled=judgeLocked;},refresh:synchronize});
   }
   root.HanamikojiPositionPanel=Object.freeze({create});
   if(typeof module==="object"&&module.exports)module.exports=root.HanamikojiPositionPanel;
