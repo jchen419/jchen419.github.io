@@ -31,13 +31,13 @@
 <script defer src="analysis-panel.js?v=6"></script>
 <script defer src="variation-tree.js?v=4"></script>
 <script defer src="position-panel.js?v=5"></script>
-<script defer src="app.js?v=3.14.3"></script>
+<script defer src="app.js?v=3.14.4"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v3.14.3">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v3.14.4">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button><button id="online-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="online-dialog">Lobby</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -108,7 +108,7 @@
   <section class="rules-section" aria-labelledby="rules-controls">
     <h3 id="rules-controls">Controls</h3>
     <p class="muted">Select or deselect cards by tapping them, then tap the matching action icon to play. For Competition, the first 2 selected cards form one pair and the last 2 form the other. If there is only one distinct legal move by suit, the action or response is played automatically.</p>
-    <p class="muted">H toggles History. Up/Down move between visible history rows; Left/Right follow the current line. Page Up/Page Down jump to the start/end of the round, or the previous/next round if already there. In a variation, Page Up instead jumps to the current or previous branch hook, then the start of the line. Home/End jump to the beginning/end of the current line. Space starts/pauses autoplay. N starts a rematch after a game. A toggles animations; M toggles music.</p>
+    <p class="muted">H toggles History. Up/Down move between visible history rows; Left/Right follow the current line. Home/End jump to the beginning/end positions. Page Up/Page Down jump to the start/end of the current round or variation. Space starts/pauses autoplay. N starts a rematch after a game. A toggles animations; M toggles music.</p>
   </section>
   </div>
 </dialog>

@@ -2752,8 +2752,9 @@
       e.preventDefault();if(key==="ArrowUp"||key==="ArrowDown")stepHistoryRows(backward?-1:1,focusHistory);else stepReplay(backward?-1:1,focusHistory);
     }else if(endpoint||page){
       e.preventDefault();
-      if(inVariation()){
-        let i=key==="Home"?0:variation.nodes.length-1;
+      // Home/End always address the original match, not an active branch.
+      if(page&&inVariation()){
+        let i;
         if(key==="PageUp"){
           // Match the hook rows rendered by variationTimeline: every
           // hypothetical child of a recorded node starts a branch, while
@@ -2761,7 +2762,7 @@
           // Search strictly backward on the active line, never into siblings.
           const previous=variation.nodes.findLastIndex((n,j)=>j<variation.index&&!n.recorded&&n.parent&&(n.parent.recorded||n.parent.children[0]!==n));
           i=Math.max(0,previous);
-        }else if(key==="PageDown"){
+        }else{
           const round=activeNode().round,ns=variation.nodes,last=ns.findLastIndex(n=>n.round===round);
           i=variation.index===last&&last<ns.length-1?ns.findLastIndex(n=>n.round===ns[last+1].round):last;
         }

@@ -1060,9 +1060,9 @@ module.exports=(async()=>{
   check(press(" ").defaultPrevented&&timers.size===1,"Space immediately starts variation autoplay");press(" ");check(timers.size===0,"Space immediately pauses variation autoplay");
   check(portraitWidth()===originalPortraitWidth,"Opening a variation preserves portrait width");
   check($("position-pane").hidden&&!$("history-pane").hidden&&$("board-panel").dataset.phase==="choose","Candidate advances to the next decision and switches to History");
-  press("Home");chooseCandidate(ordered[1]);
+  press("PageUp");chooseCandidate(ordered[1]);
   check(portraitWidth()===originalPortraitWidth,"Changing variation keeps card size");
-  press("Home");chooseCandidate(ordered[0]);
+  press("PageUp");chooseCandidate(ordered[0]);
   window.innerHeight+=40;windowEvents.resize();check(portraitWidth()!==originalPortraitWidth,"Resizing the browser still refits an active variation");
   window.innerHeight-=40;windowEvents.resize();check(portraitWidth()===originalPortraitWidth,"The expanded sidebar does not consume the refitted portrait budget");
   check($("status").textContent.includes("Competition")&&!/^\d+\s*\/\s*\d+/.test($("status").textContent)&&$("board-panel").dataset.phase==="choose"&&recordedMode!=="Variation"&&$("game-mode").textContent==="Variation"&&document.title==="Hanamikoji · Variation","Branch shows candidate offer in Variation mode");
@@ -1092,9 +1092,13 @@ module.exports=(async()=>{
   check(continuationTitles.every(t=>!/\b(?:played|took|received)\b/.test(t)),"Continuation move tooltips use present tense");
   check(branch().every(b=>b.title===b.getAttribute("aria-label")&&!b.title.endsWith(".")&&!I.itemNames.some(name=>b.title.includes(name))&&!b.title.includes("fallback")),"Continuation tooltips and accessible names use suit labels and no actual-controller provenance");
   check(exportLine()===branchCode,"Candidate export is unchanged while reviewing");
-  check(press("End").defaultPrevented&&line().at(-1).getAttribute("aria-current")==="step"&&$("replay-live").textContent==="Original →"&&$("board-panel").dataset.phase==="gameOver","End goes to the final continuation position without returning to the original line");
+  check(press("PageDown").defaultPrevented&&line().at(-1).getAttribute("aria-current")==="step"&&$("replay-live").textContent==="Original →"&&$("board-panel").dataset.phase==="gameOver","PageDown reaches the final continuation position without leaving the variation");
   check(portraitWidth()===originalPortraitWidth&&$("position-run").disabled,"A scored variation endpoint preserves portrait width and has no decision");
-  check(press("Home").defaultPrevented&&line()[0].getAttribute("aria-current")==="step"&&selectedHistory()===line()[0]&&!/^\d+\s*\/\s*\d+/.test($("status").textContent),"Home goes to the continuation root");
+  check(press("End").defaultPrevented&&$("replay-live").hidden&&$("board-panel").dataset.phase===source.state.phase&&selectedHistory()===historyButton(source.state.round,source.state.events.length)&&branch().length===8,"End leaves the variation for the absolute recorded match endpoint");
+  selectFrame(1,7);chooseCandidate(ordered[0]);
+  check(press("Home").defaultPrevented&&positionIs(1,0)&&$("game-mode").textContent==="Replay"&&branch().length===8,"Home leaves the variation for the absolute match start");
+  selectFrame(1,7);chooseCandidate(ordered[0]);
+  press("PageUp");check(selectedHistory()===line()[0],"PageUp reaches the continuation root when there is no earlier hook");
   check(press("PageDown").defaultPrevented&&line().at(-1).getAttribute("aria-current")==="step","PageDown reaches variation end without leaving it");
   check(press("PageUp").defaultPrevented&&selectedHistory()===winningBranchRow(0)&&selectedHistory().dataset.branchHead==="true","PageUp reaches the first divergent hook, not the recorded prefix");
   check(press("PageUp").defaultPrevented&&selectedHistory()===line()[0],"Repeated PageUp at the earliest hook reaches the line origin");
@@ -1143,7 +1147,7 @@ module.exports=(async()=>{
   press("ArrowDown");check(selectedHistory()===nextVisible,"Down follows the next visible row, not the active line");
   press("ArrowUp");check(selectedHistory()===winningBranchRow(0),"Up can re-enter the collapsed branch");
   press("ArrowRight");check(selectedHistory()===winningBranchRow(1)&&winningGroup().querySelector(".history-branch-hook").getAttribute("aria-expanded")==="true","Right follows the active line and expands its collapsed ancestor");
-  press("Home");press("ArrowLeft");check(positionIs(1,6),"Left can leave the branch origin through its recorded prefix");
+  press("PageUp");press("PageUp");press("ArrowLeft");check(positionIs(1,6),"Left can leave the branch origin through its recorded prefix");
   press("ArrowRight");press("ArrowRight");check(positionIs(1,8)&&$("game-mode").textContent==="Variation","Right remembers the previously explored continuation");
   clicks("replay-live");check(branch().length===8&&positionIs(1,8),"Original retains the variation tree and restores recorded decision");
   check(JSON.stringify(current().state)===recorded,"Hiding continuation never changes the match");
@@ -1151,9 +1155,10 @@ module.exports=(async()=>{
   selectFrame(1,7);clicks("analysis-tab");check(candidateRows().length===5,"Candidates return instantly at cached position");chooseCandidate(ordered[1]);
   const continuing=I.restore(exportLine(ordered[1]));
   check(continuing.state.phase==="roundEnd"&&continuing.state.winner===null&&continuing.state.events.length===13,"Continuing branch exports the scored nonterminal round");
-  check(press("End").defaultPrevented&&line().at(-1).getAttribute("aria-current")==="step"&&$("board-panel").dataset.phase==="roundEnd"&&$("replay-live").textContent==="Original →","End respects a nonterminal continuation endpoint");
+  check(press("PageDown").defaultPrevented&&line().at(-1).getAttribute("aria-current")==="step"&&$("board-panel").dataset.phase==="roundEnd"&&$("replay-live").textContent==="Original →","PageDown respects a nonterminal continuation endpoint");
   check(storage.get(S.key)===savedBeforeExport,"Exporting multiple alternatives never changes saved game");
   check($("result-panel").hidden&&!$("status").textContent.includes("No further recorded deal"),"A draw beyond the recorded match stops quietly without inventing another deal");
+  check(press("End").defaultPrevented&&$("replay-live").hidden&&selectedHistory()===historyButton(source.state.round,source.state.events.length),"End from a nonterminal variation returns to the actual completed match");
   clicks("history-tab");$("replay-analysis").open=false;$("replay-analysis").fire("toggle");
   // Direct board play: create a new manual branch, then nested alternatives.
   const interactiveWasAnimated=$("animation-toggle").getAttribute("aria-pressed")==="true";
@@ -1180,6 +1185,10 @@ module.exports=(async()=>{
   check(branch().length===countBeforeManual+3&&$("history").querySelectorAll(".timeline-variation").some(g=>g.querySelector(".timeline-variation")),"Playing another move creates a nested sibling branch");
   const nestedId=selectedHistory().dataset.variationId;
   check(selectedHistory().dataset.branchHead==="true","Nested alternative has its own hook");
+  check(press("Home").defaultPrevented&&positionIs(1,0)&&$("game-mode").textContent==="Replay","Home from a nested hook reaches the absolute match start");
+  branch().find(b=>b.dataset.variationId===nestedId).fire("click");
+  check(press("End").defaultPrevented&&$("replay-live").hidden&&selectedHistory()===historyButton(source.state.round,source.state.events.length),"End from a nested hook reaches the absolute match end");
+  branch().find(b=>b.dataset.variationId===nestedId).fire("click");
   check(press("PageUp").defaultPrevented&&selectedHistory()===manualRow(),"PageUp from a nested hook reaches the enclosing hook");
   check(press("PageUp").defaultPrevented&&selectedHistory()===line()[0],"PageUp from the enclosing hook reaches the line origin");
   check(press("PageUp").defaultPrevented&&selectedHistory()===line()[0],"PageUp at the line origin stays on the current line");
