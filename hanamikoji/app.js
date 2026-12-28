@@ -805,7 +805,6 @@
   function historyRoundHeading(r,block){
     const b=el("button","timeline-round-heading");b.type="button";
     b.append(el("span","history-chevron"),el("span","history-round-title","Round "+r.round));
-    if(r.phase==="roundEnd"||r.phase==="gameOver")b.append(el("span","history-round-outcome",r.phase==="roundEnd"?"Draw":"Game over"));
     b.addEventListener("click",()=>{setHistoryRoundOpen(block,b.getAttribute("aria-expanded")!=="true");persistReview();});
     return b;
   }
@@ -934,7 +933,11 @@
         const info=Review.turnInfo(r.events,i+1),full="Round "+r.round+" · "+info.label+": "+historyEntry(e,r,true,other).textContent;
         const b=historyButton(r,i+1,full);
         if(e.kind==="score"){
-          b.classList.add("timeline-reveal");b.textContent="Reveal";b.dataset.label+=" · "+subject(0)+": "+scoreText(r,0)+" · "+subject(1)+": "+scoreText(r,1);
+          // Scores in the history are always in player-number order, not viewer order.
+          const p1=playerNumber(viewer)===1?0:1,p2=1-p1;
+          b.classList.add("timeline-reveal");
+          b.append(el("span","","Reveal"),el("span","history-reveal-score",r.scores[p1].points+"–"+r.scores[p2].points));
+          b.dataset.label+=" · P1: "+scoreText(r,p1)+" · P2: "+scoreText(r,p2);
           block.append(b);continue;
         }
         const p="P"+playerNumber(e.player^viewer);

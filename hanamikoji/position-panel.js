@@ -57,7 +57,7 @@
         tb.replaceChildren(...rows.slice().sort((a,b)=>{
           const x=key(a),y=key(b);return x===null?(y===null?a.i-b.i:1):y===null?-1:direction*compare(x,y)||a.i-b.i;
         }).map(x=>x.tr));
-        for(const [name,button] of headers){button.setAttribute("aria-pressed",String(sort===name));button.dataset.direction=sort===name?(direction===1?"asc":"desc"):"";}
+        for(const [name,button] of headers)button.setAttribute("aria-pressed",String(sort===name));
         for(const th of [moveHead,outcomeHead])th.removeAttribute("aria-sort");
         (sort==="move"?moveHead:outcomeHead).setAttribute("aria-sort",direction===1?"ascending":"descending");
       }
@@ -67,8 +67,8 @@
       }
       sortable(moveHead,"move","Move");
       if(mm)sortable(outcomeHead,"outcome","Outcome");
-      else if(!j)outcomeHead.textContent="Outcome";
-      if(j)sortable(outcomeHead,"value",judge.value==="0.6"?"v0.6 value":"Value");
+      else if(j)sortable(outcomeHead,"value","Value");
+      else outcomeHead.textContent="Outcome";
       hr.append(moveHead,outcomeHead);head.append(hr);table.append(head,tb);
       for(const row of moves){
         const {m,c,r,proof}=row,tr=el("tr",undefined,"candidate-interactive"),td=el("td"),value=el("td"),b=el("button",undefined,"candidate-review");

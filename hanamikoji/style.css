@@ -788,8 +788,9 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .history-pane{display:flex;flex-direction:column;gap:6px;flex:1;min-height:0;min-width:0}
 /* The pane is the sole Analysis scroller. Do not let flexbox compress
    wrapped captions, controls, or result rows to fit the sidebar height. */
-#position-pane{display:flex;flex-direction:column;align-items:stretch;gap:6px;flex:1 1 0;min-height:0;min-width:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;scrollbar-gutter:stable;overscroll-behavior:contain;overflow-anchor:none;isolation:isolate;padding:2px 3px 3px}
+#position-pane{display:flex;flex-direction:column;align-items:stretch;gap:6px;flex:1 1 0;min-height:0;min-width:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;scrollbar-gutter:stable;overscroll-behavior:contain;overflow-anchor:none;isolation:isolate;padding:0 3px 3px}
 #position-pane>*{flex:none;min-width:0}
+#position-pane>:first-child{margin-block-start:2px}
 .position-caption{font-weight:650;color:var(--accent);font-size:.76rem;line-height:1.4;margin:0}
 #position-pane #replay-event{font-size:.72rem;line-height:1.4;margin:0;min-height:0;overflow-wrap:anywhere}
 #position-pane .position-judge{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--muted);font-size:.73rem}
@@ -800,15 +801,15 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #position-results>*{flex:none}
 .position-minimax,.position-recommendation{min-width:0;overflow-wrap:anywhere}
 .position-candidate-heading{font-size:.75rem;font-weight:600;color:var(--accent)}
-/* Separate borders travel with sticky headers instead of being painted
-   in the scrolling table's collapsed-border layer. */
+/* Stick the whole header at the unpadded scrollport edge. Separate
+   borders travel with it instead of being painted in the body layer. */
 .position-candidates{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:.73rem;font-variant-numeric:tabular-nums}
 .position-candidates th,.position-candidates td{padding:5px 2px;border-bottom:1px solid #40516a;text-align:left;vertical-align:middle}
-.position-candidates th{position:sticky;top:0;z-index:2;background:#17253b;color:var(--muted);vertical-align:bottom}
+.position-candidates thead{position:sticky;top:0;z-index:2;background:#17253b}
+.position-candidates th{background:inherit;color:var(--muted);vertical-align:bottom}
 .position-candidates th:last-child{width:60px}
 .position-sort{display:block;width:100%;font:inherit;border:0;background:none;color:inherit;padding:0;text-align:left}
 .position-sort[aria-pressed=true]{color:var(--accent)}
-.position-sort[data-direction=asc]::after{content:" ↑"}.position-sort[data-direction=desc]::after{content:" ↓"}
 .position-move{display:flex;align-items:center;flex-wrap:wrap;gap:2px;min-width:0}
 .position-move>span:first-child{flex-basis:100%;font-weight:600}
 .position-move .move-group{padding-inline:1px}
@@ -821,7 +822,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .history-opponent{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:0 4px;color:var(--muted);font-size:.73rem;flex:none}
 .history-opponent select{font:inherit;color:var(--ink);min-width:0;max-width:70%;padding:3px 5px;border:1px solid #526780;border-radius:4px;background:#24364d}
 #history.timeline-track{
- flex:1;min-height:0;width:100%;display:block;
+ flex:1;min-height:0;width:100%;display:block;container-type:inline-size;
  overflow:auto;scrollbar-width:thin;
  scrollbar-gutter:stable;padding:0 2px 0 0;
  overscroll-behavior:contain;overflow-anchor:none;
@@ -838,7 +839,6 @@ html,body{overflow-x:hidden;overflow-y:auto}
 }
 #history .timeline-round-heading:hover{background:#344960}
 #history .history-chevron{width:11px;color:#c0cce0}
-#history .history-round-outcome{margin-left:auto;color:var(--muted);font-size:.69rem;font-weight:500;white-space:nowrap}
 #history .timeline-item{
  display:flex;justify-content:flex-start;align-items:center;gap:4px;
  width:auto;min-width:max-content;min-height:29px;padding:4px 3px;
@@ -869,6 +869,10 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #history .timeline-response .timeline-player{order:5;width:auto}
 #history .timeline-response::after,#history .timeline-response .timeline-fallback{order:6}
 #history .timeline-start,#history .timeline-reveal{color:var(--accent);font-size:.76rem;padding-left:9px}
+/* A nested branch can widen the history tree; the Reveal score still
+   belongs to the visible sidebar, not the far edge of that branch. */
+#history .timeline-reveal{position:sticky;left:0;width:100cqw;padding-right:5px}
+#history .history-reveal-score{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
 /* A real, non-overlapping gutter for each branch. The first move and
    all later moves share the same horizontal origin, including nested lines. */
 #history .timeline-variation{
