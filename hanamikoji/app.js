@@ -278,7 +278,7 @@
         // only as a fallback; the saved Analysis judge takes precedence below.
         if(["manual",...branchVersions].includes(raw.opponent))$("position-judge").value=raw.opponent==="manual"?"none":raw.opponent;
         if(["none",...branchVersions].includes(raw.judge))$("position-judge").value=raw.judge;
-        for(const key of ["desktop","narrow"])if(typeof raw.historyPreference?.[key]==="boolean")historyPreference[key]=raw.historyPreference[key];
+        for(const key of ["desktop","narrow","portrait"])if(typeof raw.historyPreference?.[key]==="boolean")historyPreference[key]=raw.historyPreference[key];
         sidebarTab=raw.sidebarTab==="analysis"?"analysis":"history";
         $("replay-analysis").open=!!raw.analysisOpen;
         if(active){expandAncestors(active.nodes[active.index]);openHistoryRounds.set(active.d.round,true);}
@@ -1039,7 +1039,7 @@
     historySelectedRound=historyRound??null;
     const block=Array.from(list.children[0]?.children??[]).find(n=>Number(n.dataset.round)===historyRound);
     if(active&&block&&(scroll||roundChanged)&&block.children[0].getAttribute("aria-expanded")!=="true")setHistoryRoundOpen(block,true);
-    if(scroll&&active&&!$("timeline").hidden&&sidebarTab==="history"){
+    if(scroll&&active&&!$("timeline").hidden&&!$("history-pane").hidden){
       const a=active.getBoundingClientRect(),r=list.getBoundingClientRect();
       if(a.top<r.top)list.scrollTop+=a.top-r.top-4;
       else if(a.bottom>r.bottom)list.scrollTop+=a.bottom-r.bottom+4;
@@ -1071,7 +1071,7 @@
   }
   function updatePositionAnalysis(){
     if(privacyLocked()){positionPanel.update(null);return;}
-    const analysisVisible=state.phase==="gameOver"&&sidebarTab==="analysis"&&!$("timeline").hidden&&!document.hidden;
+    const analysisVisible=state.phase==="gameOver"&&(sidebarTab==="analysis"||historyPortrait())&&!$("timeline").hidden&&!document.hidden;
     if(animating||replayMotion||branchJob||replayPlaying){
       positionPanel.update(analysisVisible?{caption:"Position analysis",blocked:"Analysis paused during playback."}:null);return;
     }
@@ -1087,18 +1087,21 @@
     positionPanel.update({node,caption:label+(p===null?"":" · P"+playerNumber(p)+(frame.human.phase==="choose"?" to choose":" to play")),blocked:node?.state?null:frame.human.phase==="scoring"?"Reveal position; no decision.":"Round complete."});
   }
   function syncSidebarTabs(){
-    const available=state.phase==="gameOver"&&!animating&&!privacyLocked();
+    const available=state.phase==="gameOver"&&!animating&&!privacyLocked(),split=historyPortrait();
     if(!available)sidebarTab="history";
-    show("analysis-tab",available);
+    show("review-tabs",!split);show("review-split-headings",split);
+    show("analysis-tab",available);show("analysis-pane-heading",available);
     for(const tab of ["history","analysis"]){
-      const b=$(tab+"-tab"),selected=sidebarTab===tab;
-      setAttr(b,"aria-selected",String(selected));b.tabIndex=selected?0:-1;
+      const b=$(tab+"-tab"),selected=sidebarTab===tab,pane=$(tab==="history"?"history-pane":"position-pane");
+      setAttr(b,"aria-selected",String(selected));b.tabIndex=!split&&selected?0:-1;
+      setAttr(pane,"role",split?"region":"tabpanel");
+      setAttr(pane,"aria-labelledby",split?tab+"-pane-heading":tab+"-tab");
     }
-    show("history-pane",sidebarTab==="history");
-    show("position-pane",sidebarTab==="analysis");
+    show("history-pane",split||sidebarTab==="history");
+    show("position-pane",available&&(split||sidebarTab==="analysis"));
   }
   function setSidebarTab(tab,keyboard=false){
-    if(tab==="analysis"&&(state.phase!=="gameOver"||privacyLocked()||animating))return;
+    if(historyPortrait()||tab==="analysis"&&(state.phase!=="gameOver"||privacyLocked()||animating))return;
     sidebarTab=tab;syncSidebarTabs();updatePositionAnalysis();
     if(tab==="history")markReplay(true);
     persistReview();
@@ -1420,7 +1423,7 @@
     openHistoryRounds.clear();historySelectedRound=null;
     $("history").replaceChildren();$("history").scrollTop=0;$("history").scrollLeft=0;
     $("replay-event").replaceChildren();$("replay-analysis").open=false;sidebarTab="history";positionPanel.reset();analysisPanel.reset();exactCache.clear();
-    show("replay-live",false);show("review-analysis",false);show("analysis-tab",false);show("history-pane",true);show("position-pane",false);
+    show("replay-live",false);show("review-analysis",false);show("analysis-tab",false);show("analysis-pane-heading",false);show("history-pane",true);show("position-pane",false);
   }
   function stepReplay(delta,focusHistory=false,automatic=false){
     if(!automatic)stopReplayPlayback(false);
@@ -2767,10 +2770,10 @@
     // navigation and line endpoints use review/history focus (or a result
     // screen), leaving ordinary page scrolling available elsewhere.
     const key=e.key;
-    if((e.target===$("history-tab")||e.target===$("analysis-tab"))&&!$("analysis-tab").hidden&&["ArrowLeft","ArrowRight"].includes(key)){
+    if(!historyPortrait()&&(e.target===$("history-tab")||e.target===$("analysis-tab"))&&!$("analysis-tab").hidden&&["ArrowLeft","ArrowRight"].includes(key)){
       e.preventDefault();setSidebarTab(sidebarTab==="history"?"analysis":"history",true);return;
     }
-    const onTimeline=$("timeline").contains(e.target),focusHistory=onTimeline&&sidebarTab==="history";
+    const onTimeline=$("timeline").contains(e.target),focusHistory=onTimeline&&(historyPortrait()?$("history-pane").contains(e.target):sidebarTab==="history");
     const atResult=!animating&&(state.phase==="roundEnd"||state.phase==="gameOver");
     const backward=key==="ArrowLeft"||key==="ArrowUp",forward=key==="ArrowRight"||key==="ArrowDown";
     const endpoint=key==="Home"||key==="End",page=key==="PageUp"||key==="PageDown";
@@ -2806,32 +2809,35 @@
     }
   },true);
   document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>$(b.dataset.close).close()));
-  // History docks alongside the board when space permits. On narrower
-  // screens it is an optional overlay, never part of the portrait budget.
-  // Keep separate open/closed preferences for each layout during the session.
+  // Review docks beside the board on desktop, below it in phone portrait,
+  // and uses the optional overlay on other narrow viewports. Keep separate
+  // visibility preferences; none of these layouts consumes the card budget.
   const shell=document.querySelector(".shell.grouped");
   const boardPanel=document.querySelector(".shell .board-panel");
   const fitQuery=typeof window.matchMedia==="function"?window.matchMedia("(min-width:601px)"):null;
-  const historyPreference={desktop:null,narrow:null};
+  const historyPreference={desktop:null,narrow:null,portrait:null};
   const historyDesktop=()=>window.innerWidth>=900;
+  function historyPortrait(){return window.innerWidth<=600&&window.innerHeight>window.innerWidth;}
+  const historyLayout=()=>historyDesktop()?"desktop":historyPortrait()?"portrait":"narrow";
   function syncHistoryPanel(){
-    const desktop=historyDesktop(),open=historyPreference[desktop?"desktop":"narrow"]??desktop;
+    const layout=historyLayout(),open=historyPreference[layout]??layout!=="narrow";
     const panel=$("timeline"),toggle=$("history-toggle");
     panel.hidden=!open;
-    shell?.classList.toggle("history-docked",open&&desktop);
-    shell?.classList.toggle("history-drawer",open&&!desktop);
+    shell?.classList.toggle("history-docked",open&&layout==="desktop");
+    shell?.classList.toggle("history-drawer",open&&layout==="narrow");
+    shell?.classList.toggle("history-bottom",open&&layout==="portrait");
     toggle.setAttribute("aria-expanded",String(open));toggle.title=(open?"Hide":"Show")+" history (H)";
   }
   function setHistoryOpen(open){
-    historyPreference[historyDesktop()?"desktop":"narrow"]=open;
-    syncHistoryPanel();
+    historyPreference[historyLayout()]=open;
+    syncHistoryPanel();syncSidebarTabs();
     if(boardPanel){fitPortraits();measureLanterns();}
     if(open)markReplay(true);
     else focusBoard();
-    syncSidebarTabs();updatePositionAnalysis();persistReview();
+    updatePositionAnalysis();persistReview();
   }
   function closeHistoryDrawer(){
-    if(historyDesktop()||$("timeline").hidden)return false;
+    if(historyLayout()!=="narrow"||$("timeline").hidden)return false;
     setHistoryOpen(false);return true;
   }
   let fitViewport=null;
@@ -2844,7 +2850,7 @@
     if(shell.style.getPropertyValue("--device-pixel")!==pixel)shell.style.setProperty("--device-pixel",pixel);
     const x=$("upper-area").getBoundingClientRect().left,shift=(Math.round(x*dpr)/dpr-x)+"px";
     if(boardPanel.style.getPropertyValue("--hand-shift")!==shift)boardPanel.style.setProperty("--hand-shift",shift);
-    if(!fitQuery.matches){fitViewport=null;if(shell.style.getPropertyValue("--fit-portrait-w"))shell.style.removeProperty("--fit-portrait-w");return;}
+    if(!fitQuery.matches){fitViewport=null;if(shell.style.getPropertyValue("--fit-portrait-w"))shell.style.removeProperty("--fit-portrait-w");if(historyPortrait())measureLanterns();return;}
     const viewport=[window.innerWidth,window.innerHeight,dpr,shell.classList.contains("history-docked")].join(":");
     // Keep the reviewed board at its existing scale, even at the end of
     // a variation. A real viewport/zoom change still permits a fresh fit.
@@ -2887,8 +2893,12 @@
   restoreSavedReview();syncHistoryPanel();
   if(boardPanel){
     window.addEventListener("resize",()=>{
-      const wasHidden=$("timeline").hidden;syncHistoryPanel();fitPortraits();measureLanterns();
-      if(wasHidden!==$("timeline").hidden){if(wasHidden)markReplay(true);updatePositionAnalysis();}
+      const wasHidden=$("timeline").hidden,wasBottom=shell?.classList.contains("history-bottom");
+      syncHistoryPanel();syncSidebarTabs();fitPortraits();measureLanterns();
+      if(wasHidden!==$("timeline").hidden||wasBottom!==shell?.classList.contains("history-bottom")){
+        if(!$("timeline").hidden)markReplay(true);
+        updatePositionAnalysis();
+      }
     });
     if(typeof ResizeObserver==="function"){
       new ResizeObserver(measureLanterns).observe(boardPanel);

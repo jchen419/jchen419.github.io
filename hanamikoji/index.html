@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
-<link rel="stylesheet" href="style.css?v=3.15.0">
+<link rel="stylesheet" href="style.css?v=3.17.0">
 <script defer src="engine.js?v=2.0.1"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -32,13 +32,13 @@
 <script defer src="analysis-panel.js?v=7"></script>
 <script defer src="variation-tree.js?v=4"></script>
 <script defer src="position-panel.js?v=7"></script>
-<script defer src="app.js?v=3.16.0"></script>
+<script defer src="app.js?v=3.17.0"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v3.16.1">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v3.17.0">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button><button id="online-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="online-dialog">Lobby</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -155,10 +155,14 @@
   <p id="export-provenance" class="muted small" hidden></p>
   <div class="controls"><p id="export-status" role="status"></p><button id="export-copy" class="primary" type="button">Copy</button></div>
 </dialog>
-<section id="timeline" class="timeline panel" aria-label="Review sidebar" hidden>
-  <div class="review-tabs" role="tablist" aria-label="Review">
+<section id="timeline" class="timeline panel" aria-label="Review panel" hidden>
+  <div id="review-tabs" class="review-tabs" role="tablist" aria-label="Review">
     <button id="history-tab" role="tab" type="button" aria-selected="true" aria-controls="history-pane">History</button>
     <button id="analysis-tab" role="tab" type="button" aria-selected="false" aria-controls="position-pane" tabindex="-1" hidden>Analysis</button>
+  </div>
+  <div id="review-split-headings" class="review-split-headings" hidden>
+    <h2 id="history-pane-heading">History</h2>
+    <h2 id="analysis-pane-heading" hidden>Analysis</h2>
   </div>
   <div id="history-pane" class="history-pane" role="tabpanel" aria-labelledby="history-tab">
   <div id="history" class="timeline-track" tabindex="0" role="group" aria-label="Move history"></div>

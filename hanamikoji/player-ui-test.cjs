@@ -77,7 +77,9 @@ class FakeContext{
 globalThis.Element=FakeElement;
 function $(id){if(!nodes.has(id))nodes.set(id,new FakeElement());return nodes.get(id);}
 function wireSidebar(){
-  $("timeline").replaceChildren($("history-tab"),$("analysis-tab"),$("history-pane"),$("position-pane"));
+  $("timeline").replaceChildren($("review-tabs"),$("review-split-headings"),$("history-pane"),$("position-pane"));
+  $("review-tabs").replaceChildren($("history-tab"),$("analysis-tab"));
+  $("review-split-headings").replaceChildren($("history-pane-heading"),$("analysis-pane-heading"));
   $("history-pane").replaceChildren($("history"));
   $("position-pane").replaceChildren($("position-caption"),$("replay-event"),$("position-judge"),$("position-status"),$("position-results"));
 }
@@ -893,6 +895,24 @@ module.exports=(async()=>{
   selectFrame(offerAt.round,offerAt.step);
   check(rows.every((n,i)=>$("analysis-rows").children[i]===n)&&list.every((n,i)=>$("history").children[i]===n),"Stepping preserves report and timeline DOM");
   check(analysis.open,"Report disclosure remains open");
+  // Portrait uses the same review nodes but exposes both independently
+  // scrolling panes; the saved desktop tab preference is unchanged.
+  const desktopViewport=[window.innerWidth,window.innerHeight];
+  window.innerWidth=390;window.innerHeight=844;windowEvents.resize();
+  check(fitShell.classList.contains("history-bottom")&&!fitShell.classList.contains("history-drawer")&&!timeline.hidden,"Portrait review docks below the board by default");
+  check(!$("history-pane").hidden&&!$("position-pane").hidden&&$("review-tabs").hidden&&!$("review-split-headings").hidden&&!$("analysis-pane-heading").hidden,"Portrait shows History and Analysis simultaneously");
+  check($("history-pane").getAttribute("role")==="region"&&$("position-pane").getAttribute("aria-labelledby")==="analysis-pane-heading","Split panes have independent accessible labels");
+  check($("position-results").querySelector(".position-candidates")&&$("position-status").textContent==="","Portrait uses the cached report without requesting another analysis");
+  selectFrame(finalAt.round,finalAt.step);
+  check(!timeline.hidden&&!$("history-pane").hidden&&!$("position-pane").hidden,"Selecting a move keeps both portrait panes open");
+  selectFrame(offerAt.round,offerAt.step);
+  check($("position-results").querySelector(".position-candidates"),"Selecting a move updates the adjacent analysis");
+  clicks("history-toggle");check(timeline.hidden&&!fitShell.classList.contains("history-bottom")&&$("position-results").children.length===0,"Hiding portrait review stops analysis");
+  clicks("history-toggle");check(!timeline.hidden&&$("position-results").querySelector(".position-candidates"),"Reopening portrait restores both panes");
+  window.innerWidth=800;window.innerHeight=390;windowEvents.resize();
+  check(timeline.hidden&&!fitShell.classList.contains("history-bottom"),"Landscape retains its separate narrow layout preference");
+  [window.innerWidth,window.innerHeight]=desktopViewport;windowEvents.resize();
+  check(!timeline.hidden&&fitShell.classList.contains("history-docked")&&!$("review-tabs").hidden&&$("position-pane").hidden&&$("review-split-headings").hidden,"Desktop restores the selected History tab after rotation");
   const help=$("analysis-report-help");help.tag="button";
   pointerClick(help);
   check(document.activeElement===help&&analysis.open,"Report help keeps focus without changing disclosure");
@@ -904,6 +924,9 @@ module.exports=(async()=>{
   clicks("replay-live");check(!$("analysis-export").disabled,"Returning live retains report");
   start("0.1","0.2");
   check($("replay-live").hidden&&$("review-analysis").hidden&&!analysis.open&&$("analysis-results").hidden&&$("analysis-rows").children.length===0,"New game hides and clears review and report");
+  window.innerWidth=390;window.innerHeight=844;windowEvents.resize();
+  check(!timeline.hidden&&fitShell.classList.contains("history-bottom")&&!$("history-pane").hidden&&$("position-pane").hidden&&$("analysis-pane-heading").hidden,"Unfinished games show only History across the portrait panel");
+  [window.innerWidth,window.innerHeight]=desktopViewport;windowEvents.resize();
   start("local","0.1");play(1);selectFrame(1,0);const oldHand=cardIds("hand");
   check($("status").textContent==="Start · You start","First-person replay start agrees with subject");
   await tick();await remaining();
