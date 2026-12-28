@@ -893,7 +893,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 /* A real, non-overlapping gutter for each branch. The first move and
    all later moves share the same horizontal origin, including nested lines. */
 #history .timeline-variation{
- --branch-indent:16px;
+ --branch-indent:14px;
  position:relative;margin:0;width:auto;min-width:max-content;
  border:0;border-radius:0;background:transparent;padding:0;
 }
@@ -922,7 +922,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 @media(hover:none){#history .history-delete-move{color:var(--muted);pointer-events:auto}}
 #history .history-branch-hook{
  position:relative;display:grid;place-items:center;min-width:0;width:100%;
- padding:0;border:0;border-radius:3px;background:transparent;
+ padding:0 0 0 2px;border:0;border-radius:3px;background:transparent;
  color:var(--gold);font-size:.83rem;line-height:1;font-weight:700;
 }
 #history .history-branch-hook:hover,#history .history-branch-hook:focus-visible{background:#40536f;outline-offset:-1px}
