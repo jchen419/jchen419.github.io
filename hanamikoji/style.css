@@ -520,6 +520,10 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .analysis-table td:nth-child(2)>.analysis-detail{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .analysis-table td{overflow-wrap:anywhere}
 .analysis-table th,.analysis-table td{vertical-align:top;text-align:left;padding:7px 10px;border-bottom:1px solid #465b7799}
+/* Anchor exact results to the right edge only in the four-column report.
+   Align flex-based move groups and certificate lines as well as text. */
+.analysis-table:has(#analysis-judge-heading:not([hidden])) :is(th:last-child,td:nth-child(4)){text-align:right}
+.analysis-table:has(#analysis-judge-heading:not([hidden])) :is(.analysis-proof-alternative,.analysis-certificate-line){justify-content:flex-end}
 .analysis-table th{position:sticky;top:0;background:#1d2b40;color:#b7c6da;font-size:.7rem;font-weight:600;z-index:1}
 .analysis-table td:first-child{white-space:nowrap}
 .analysis-table .analysis-current{background:#30435a}

@@ -2028,10 +2028,11 @@ module.exports=(async()=>{
     const result={round:1,step:7,seat:pos.state.phase==="choose"?1-pos.state.pending.actor:pos.state.turn,legalChoices:exact.candidates.length,judges:[],minimax:exact,proof:{status:"checked",candidates:[{key:win.key,guaranteedWin:true,guaranteedSurvival:true}]}};
     const D=globalThis.HanamikojiMoveDisplay.create((i,tooltips=true)=>{const n=document.createElement("span");n.className="counter";if(tooltips)n.title=E.suits[i].label;return n;});
     $("position-judge").value="none";
-    const panel=globalThis.HanamikojiPositionPanel.create({moveDisplay:D,reportResult:()=>result});
+    let fixtureResult=result;
+    const panel=globalThis.HanamikojiPositionPanel.create({moveDisplay:D,reportResult:()=>fixtureResult});
     panel.update({node,caption:"Guarantee fixture"});
     const row=candidateRows().find(r=>r.classList.contains("position-recorded")),outcomes=row.children[1].children.filter(n=>n.className.includes("position-outcome")||n.className.includes("position-proof"));
-    check(outcomes.length===1&&outcomes[0].textContent==="Guaranteed win"&&outcomes[0].title.includes("Perfect info minimax: Win")&&outcomes[0].title.includes("every possible opponent Secret"),"A guaranteed minimax win has one label and preserves both explanations");
+    check(outcomes.length===1&&outcomes[0].textContent==="Win"&&outcomes[0].title.includes("Perfect info minimax: Win")&&outcomes[0].title.includes("every possible opponent Secret"),"A guaranteed minimax win has one compact Win label and preserves both explanations");
     // Tree changes must update highlights even with the same node, judge
     // and cached result. Distinguish all existing branches from the real move.
     const others=exact.candidates.filter(c=>c.key!==win.key).slice(0,2);
@@ -2046,6 +2047,10 @@ module.exports=(async()=>{
     node.children.splice(1);
     panel.update({node,caption:"Guarantee fixture"});
     check(originalMarker().length===1&&!markedContinuation().length,"No nonexistent variation is highlighted");
+    fixtureResult={...result,minimax:{status:"unresolved"}};
+    panel.update({node:{...node,id:9001},caption:"Proof-only fixture"});
+    const proofWin=candidateRows().find(r=>r.classList.contains("position-recorded")).querySelector(".position-proof");
+    check(proofWin?.textContent==="Win"&&proofWin.title.includes("every possible opponent Secret"),"A proof-only win has the same compact label and retains its guarantee tooltip");
     panel.reset();
   }
   console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural, migration, minimax variation/export, online lobby/rematch/series/watch, turn links, stable rendering and review reload tests.");

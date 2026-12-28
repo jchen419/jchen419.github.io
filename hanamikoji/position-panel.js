@@ -105,7 +105,7 @@
         const proofTitle=safe?(guaranteed?"Wins":"Cannot lose")+" at this scoring for every possible opponent Secret and immediate response checked.":"";
         const combinedWin=guaranteed&&c?.outcome==="Win";
         if(c){
-          const outcome=el("span",combinedWin?"Guaranteed win":c.outcome,"position-outcome "+c.outcome.toLowerCase());
+          const outcome=el("span",c.outcome,"position-outcome "+c.outcome.toLowerCase());
           value.append(el("span",c.scores[p].points+"–"+c.scores[1-p].points,"candidate-number"),outcome);
           value.title="Perfect info minimax: "+c.outcome+" in the recorded deal, through this round only";
           if(combinedWin)outcome.title=value.title+". "+proofTitle;
@@ -120,7 +120,7 @@
         if(safe){
           descriptions.push(proofTitle);
           if(!combinedWin){
-            const badge=el("span",guaranteed?"Guaranteed win":"Safe","position-proof candidate-sub");badge.title=proofTitle;
+            const badge=el("span",guaranteed?"Win":"Safe","position-proof candidate-sub");badge.title=proofTitle;
             value.append(badge);
           }
         }
