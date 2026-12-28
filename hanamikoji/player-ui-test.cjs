@@ -380,6 +380,7 @@ module.exports=(async()=>{
       footer.fire("click");
       const groups=$("replay-event").querySelectorAll(".history-cards");
       check(eq(groups.map(g=>g.children.map(c=>c.title)),revealed.map(suitNames))&&groups.every(g=>g.classList.contains("move-group")),"Reveal caption retains five revealed groups");
+      check(!$("replay-event").textContent.endsWith("."),"Reveal caption omits its final period");
       clicks("replay-live");
     }
     if(end.phase==="roundEnd"){
@@ -1095,7 +1096,8 @@ module.exports=(async()=>{
   check(portraitWidth()===originalPortraitWidth&&$("position-run").disabled,"A scored variation endpoint preserves portrait width and has no decision");
   check(press("Home").defaultPrevented&&line()[0].getAttribute("aria-current")==="step"&&selectedHistory()===line()[0]&&!/^\d+\s*\/\s*\d+/.test($("status").textContent),"Home goes to the continuation root");
   check(press("PageDown").defaultPrevented&&line().at(-1).getAttribute("aria-current")==="step","PageDown reaches variation end without leaving it");
-  check(press("PageUp").defaultPrevented&&line()[0].getAttribute("aria-current")==="step","PageUp reaches variation root without leaving it");
+  check(press("PageUp").defaultPrevented&&selectedHistory()===winningBranchRow(0)&&selectedHistory().dataset.branchHead==="true","PageUp reaches the first divergent hook, not the recorded prefix");
+  check(press("PageUp").defaultPrevented&&selectedHistory()===line()[0],"Repeated PageUp at the earliest hook reaches the line origin");
   press("ArrowRight");
   check(eq(exported.players,["local","local"])&&!exported.online&&exported.neuralMoves.length===0,"Exported branch is an independent local match without bot provenance");
   check(eq(record(exported).initialHands,sourceReport.initialHands)&&eq(record(exported).draws,sourceReport.draws)&&exported.state.removed===source.state.removed,"Export preserves exact deal");
@@ -1176,6 +1178,12 @@ module.exports=(async()=>{
   press("ArrowLeft");check(selectedHistory()===manualRow(),"Left returns to the manual parent");
   playOnBoard(afterManual,manualChild2);
   check(branch().length===countBeforeManual+3&&$("history").querySelectorAll(".timeline-variation").some(g=>g.querySelector(".timeline-variation")),"Playing another move creates a nested sibling branch");
+  const nestedId=selectedHistory().dataset.variationId;
+  check(selectedHistory().dataset.branchHead==="true","Nested alternative has its own hook");
+  check(press("PageUp").defaultPrevented&&selectedHistory()===manualRow(),"PageUp from a nested hook reaches the enclosing hook");
+  check(press("PageUp").defaultPrevented&&selectedHistory()===line()[0],"PageUp from the enclosing hook reaches the line origin");
+  check(press("PageUp").defaultPrevented&&selectedHistory()===line()[0],"PageUp at the line origin stays on the current line");
+  branch().find(b=>b.dataset.variationId===nestedId).fire("click");
   press("ArrowLeft");playOnBoard(afterManual,manualChild1);
   check(branch().length===countBeforeManual+3&&selectedHistory().dataset.variationId===child1Id,"Playing an explored move reuses the same node");
   check(storage.get(S.key)===savedBeforeExport&&JSON.stringify(current().state)===recorded,"Manual alternatives leave the original match and autosave untouched");
@@ -1353,8 +1361,8 @@ module.exports=(async()=>{
   applyBranch(nextAfter,nextMove);playOnBoard(nextDeal,nextMove);
   check(eq(cardIds("hand"),sorted(nextAfter.hands[0]))&&eq(cardIds("spectator-hand"),sorted(nextAfter.hands[1])),"Next round draws the actual next card of the recorded deal");
   const nextMoveId=selectedHistory().dataset.variationId;
-  press("PageUp");check(selectedHistory().dataset.variationId===nextStartId,"PgUp reaches the current hypothetical round start");
-  press("PageUp");check(positionIs(1,0),"Repeated PgUp reaches previous round start");
+  press("PageUp");check(selectedHistory().dataset.variationId===multiRootId,"PgUp follows the branch hook across hypothetical round boundaries");
+  press("PageUp");check(positionIs(1,0),"Repeated PgUp reaches the original branch position");
   press("PageDown");check(selectedHistory().dataset.variationId===endId,"PgDn reaches the first hypothetical round result");
   press("PageDown");check(selectedHistory().dataset.variationId===nextMoveId,"Repeated PgDn reaches the next round's explored endpoint");
   press("ArrowLeft");check(selectedHistory().dataset.variationId===nextStartId,"Left revisits the hypothetical next round start");

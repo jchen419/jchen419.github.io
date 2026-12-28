@@ -1047,7 +1047,7 @@
     if(!frame)return;
     const v=orient(frame.human,viewer),event=v.events.at(-1),caption=$("replay-event");
     caption.replaceChildren();
-    if(event)caption.append(...Array.from(historyEntry(event,v,false,frame.bot,!inVariation()||!!activeNode()?.recorded,event.kind!=="score").childNodes));
+    if(event)caption.append(...Array.from(historyEntry(event,v,false,frame.bot,!inVariation()||!!activeNode()?.recorded,true).childNodes));
     else caption.textContent=subject(v.starter)+" started.";
     if(state.phase!=="gameOver"||sidebarTab!=="analysis"||$("timeline").hidden){positionPanel.update(null);return;}
     const p=branchActor(frame.human),node=p!==null?(activeNode()??treeFor(at.round)?.recorded.get(at.step)):null;
@@ -2754,10 +2754,16 @@
       e.preventDefault();
       if(inVariation()){
         let i=key==="Home"?0:variation.nodes.length-1;
-        if(page){
-          const round=activeNode().round,ns=variation.nodes,first=ns.findIndex(n=>n.round===round),last=ns.findLastIndex(n=>n.round===round);
-          if(key==="PageUp")i=variation.index===first&&first>0?ns.findIndex(n=>n.round===ns[first-1].round):first;
-          else i=variation.index===last&&last<ns.length-1?ns.findLastIndex(n=>n.round===ns[last+1].round):last;
+        if(key==="PageUp"){
+          // Match the hook rows rendered by variationTimeline: every
+          // hypothetical child of a recorded node starts a branch, while
+          // only non-first children of hypothetical nodes start nested ones.
+          // Search strictly backward on the active line, never into siblings.
+          const previous=variation.nodes.findLastIndex((n,j)=>j<variation.index&&!n.recorded&&n.parent&&(n.parent.recorded||n.parent.children[0]!==n));
+          i=Math.max(0,previous);
+        }else if(key==="PageDown"){
+          const round=activeNode().round,ns=variation.nodes,last=ns.findLastIndex(n=>n.round===round);
+          i=variation.index===last&&last<ns.length-1?ns.findLastIndex(n=>n.round===ns[last+1].round):last;
         }
         selectVariation(i,focusHistory);return;
       }
