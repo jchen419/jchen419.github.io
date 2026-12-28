@@ -325,6 +325,21 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .player-name-score .player-number::before{content:"·";margin-inline-end:4px}
 .player-name-score .player-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .top-actions{flex-wrap:wrap;min-width:0}
+/* Keep the portrait header on one line at ordinary phone widths.
+   Retain the attribution in wider and landscape layouts, and allow
+   wrapping rather than clipping on exceptionally narrow screens. */
+@media(max-width:600px) and (orientation:portrait){
+ .topbar .byline{display:none}
+}
+@media(max-width:450px) and (orientation:portrait){
+ .topbar .top-actions{gap:1px}
+ .topbar .top-actions .secondary{padding-inline:2px}
+}
+@media(max-width:384px) and (orientation:portrait){
+ .topbar .brand h1{font-size:1.3rem}
+ .topbar .top-actions{gap:0}
+ .topbar .top-actions .secondary{padding-inline:1px}
+}
 .online-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:9px 0}
 #online-connection{font-weight:750;color:var(--accent)}
 #online-connection:empty,#online-message:empty{display:none}
