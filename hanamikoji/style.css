@@ -861,7 +861,8 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #history .timeline-item.replay-selected{box-shadow:inset 2px 0 var(--gold)}
 #history .timeline-turn{border:0}
 #history .timeline-number,#history .timeline-player{flex:none;text-align:center;font-size:.72rem;line-height:1.2;align-self:center}
-#history .timeline-number{width:16px;order:0;text-align:right}
+#history .timeline-item:has(>.timeline-number){padding-left:2px}
+#history .timeline-number{width:.75rem;order:0;text-align:left}
 #history .timeline-player{width:17px;order:1}
 #history .timeline-number+.timeline-player{margin-inline:-2px -1px}
 /* Card counts identify actions; preserve separate pairs for Competition.
@@ -880,7 +881,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 #history .timeline-item .move-pair-divider{font-size:.68rem}
 #history .timeline-item::after,#history .timeline-fallback{order:4}
 /* Align the response with the offered circles, in cards → recipient order. */
-#history .timeline-response{padding-left:41px;min-height:25px;color:#c0cce0}
+#history .timeline-response{padding-left:calc(24px + .75rem);min-height:25px;color:#c0cce0}
 #history .timeline-response .timeline-choice{order:4;font-size:.77rem;flex:none}
 #history .timeline-response .timeline-player{order:5;width:auto}
 #history .timeline-response::after,#history .timeline-response .timeline-fallback{order:6}
