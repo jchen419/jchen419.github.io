@@ -509,12 +509,14 @@ html,body{overflow-x:hidden;overflow-y:auto}
    exact analysis fills the remaining width instead. */
 .analysis-table{border-collapse:collapse;table-layout:fixed;width:100%;min-width:440px;font-size:.75rem}
 .analysis-table:has(#analysis-judge-heading:not([hidden])){min-width:660px}
-/* A full Competition move fits in approximately 13rem. Transfer half
-   of the excess allocation to Round / move, leaving the combined width
-   and the exact-analysis column unchanged. */
-.analysis-table th:first-child{width:6.25rem;width:calc(6.25rem + max(0px,13% - 6.5rem));white-space:nowrap}
-.analysis-table th:nth-child(2){width:26%;width:calc(26% - max(0px,13% - 6.5rem))}
+/* Fixed table tracks: the unconstrained judge (or exact) column takes
+   all remaining space. The Played move track fits four counters in
+   two boxed pairs, plus their separator and the cell's padding. */
+.analysis-table th:first-child{width:7.5rem;white-space:nowrap}
+.analysis-table th:nth-child(2){width:9.5rem}
 .analysis-table:has(#analysis-judge-heading:not([hidden])) th:last-child{width:15rem}
+.analysis-table .analysis-table-move{display:flex;width:100%}
+.analysis-table .analysis-table-move>span:first-child{flex-basis:100%}
 .analysis-table td{overflow-wrap:anywhere}
 .analysis-table th,.analysis-table td{vertical-align:top;text-align:left;padding:7px 10px;border-bottom:1px solid #465b7799}
 .analysis-table th{position:sticky;top:0;background:#1d2b40;color:#b7c6da;font-size:.7rem;font-weight:600;z-index:1}
@@ -849,15 +851,14 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .position-move{display:flex;align-items:center;flex-wrap:wrap;gap:2px;min-width:0}
 .position-move>span:first-child{flex-basis:100%;font-weight:600}
 .position-move .move-group{padding-inline:1px}
-.position-candidates .position-move .move-group{border:0;background:transparent;padding:0}
 .position-move .history-cards{gap:1px}
 .position-move .move-pair-divider{font-size:.68rem}
 .position-outcome,.position-value{display:block}
 .position-outcome.win{color:#b7e4d0}.position-outcome.loss{color:#ffc7c7}
 .position-proof{color:#b7e4d0;overflow-wrap:anywhere}
 .position-candidates .candidate-interactive:hover{background:#27382f}
-.position-candidates .position-recorded{background:#394e68}
-.position-candidates .position-recorded:hover{background:#435b75}
+.position-candidates .position-recorded>td{background:#394e68}
+.position-candidates .position-recorded:hover>td{background:#435b75}
 /* Pulse the cell backgrounds over the normal row state. No persistent
    outline or color remains, including when the recommendation was played. */
 .position-jump-target>td{animation:position-jump-pulse .9s ease-in-out}

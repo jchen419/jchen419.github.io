@@ -140,10 +140,16 @@
         const name=match.seatName?.(d.seat)??(report.players.every(x=>x==="local")||report.players.every(x=>!["local","remote"].includes(x))?"Player "+d.playerNumber:d.seat===0?"You":"Opponent");
         const version=root.HanamikojiIO.controllerLabel(d.controller,d.actualController);
         const move=el("td");move.append(el("span",name+(version?" · "+version:""),"analysis-detail"),moveContent(d.playedDisplay,"analysis-table-move"));
-        if(!showJudges&&d.legalChoices===1)move.append(el("span","Forced move","analysis-badge forced"));
         const proof=el("td"),judges=el("td"),exact=proofContent(d);
         const mm=minimaxContent(d);if(mm)proof.append(mm);
         if(exact)proof.append(exact);
+        // Checked minimax already identifies forced moves in its outcome
+        // badge. Only supply a standalone badge if there is no judge
+        // column and minimax could not supply that information.
+        if(!showJudges&&d.legalChoices===1&&d.minimax?.status!=="checked"){
+          const badge=el("span","Forced move","analysis-badge forced");badge.title="Only one distinct legal move by suit.";
+          proof.append(badge);
+        }
         if(showJudges)judges.append(judgesContent(d));
         tr.append(when,move);
         if(showJudges)tr.append(judges);

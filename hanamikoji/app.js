@@ -1084,7 +1084,12 @@
     if(!analysisVisible){positionPanel.update(null);return;}
     const p=branchActor(frame.human),node=p!==null?(activeNode()??treeFor(at.round)?.recorded.get(at.step)):null;
     const info=Review.turnInfo(frame.human.events),label="R"+at.round+" · "+info.label;
-    positionPanel.update({node,caption:label+(p===null?"":" · P"+playerNumber(p)+(frame.human.phase==="choose"?" to choose":" to play")),blocked:node?.state?null:frame.human.phase==="scoring"?"Reveal position; no decision.":"Round complete."});
+    // The next move is determined by the selected line, not by the
+    // analysis cache or by the existence of unrelated sibling branches.
+    // In the original game retain the actual recorded next move.
+    const next=inVariation()?variation.nodes[variation.index+1]:null;
+    const playedKey=next&&next.parent===node?next.key:node?.recorded?node.children.find(c=>c.recorded)?.key??null:null;
+    positionPanel.update({node,playedKey,caption:label+(p===null?"":" · P"+playerNumber(p)+(frame.human.phase==="choose"?" to choose":" to play")),blocked:node?.state?null:frame.human.phase==="scoring"?"Reveal position; no decision.":"Round complete."});
   }
   function syncSidebarTabs(){
     const available=state.phase==="gameOver"&&!animating&&!privacyLocked(),split=historyPortrait();

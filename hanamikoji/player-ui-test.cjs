@@ -1081,8 +1081,7 @@ module.exports=(async()=>{
   check($("position-status").textContent===""&&$("position-results").textContent.includes("Unique winning move")&&closed===1,"Position reuses report's pre-decision exact analysis");
   const rank=()=>$("position-results").querySelector(".position-candidates"),candidateRows=()=>rank().children[1].children;
   check(rank().children[0].children[0].children.length===2&&candidateRows().length===5,"Compact two-column candidates");
-  const descendantsHaveNoTitles=n=>!n.title&&n.children.every(descendantsHaveNoTitles);
-  check(candidateRows().every(row=>row.title==="Review variation"&&row.children.every(descendantsHaveNoTitles)),"Variation tooltip belongs to the whole row, not to individual moves, counters or outcomes");
+  check(candidateRows().every(row=>row.title==="Review variation"&&row.children[1].title.startsWith("Perfect info minimax:")&&row.querySelectorAll(".counter").every(n=>n.title)),"Candidate rows keep a general review tooltip and their specific outcome and suit tooltips");
   const reviewButton=candidateRows()[0].querySelector(".candidate-review"),branch=()=>$("history").querySelectorAll(".timeline-variation-step");
   function allHistoryRows(visible=false){
     const out=[];function walk(n,hidden=false){hidden=hidden||n.hidden;if((!visible||!hidden)&&(n.dataset?.step!==undefined||n.dataset?.variationId!==undefined))out.push(n);for(const c of n.children??[])walk(c,hidden);}
@@ -1100,7 +1099,8 @@ module.exports=(async()=>{
   const exportLine=c=>M.exportContinuation(source,{round:1,step:7},c??ordered[0]);
   const branchCode=exportLine(),exported=I.restore(branchCode);
   check(branch().length===0&&positionIs(1,7),"Export API does not open a branch");
-  check(candidateRows().filter(r=>r.classList.contains("position-recorded")).length===1&&$("position-results").querySelectorAll(".candidate-export").length===0,"Recorded move marked; no per-row export links");
+  const playedCandidates=candidateRows().filter(r=>r.classList.contains("position-recorded"));
+  check(playedCandidates.length===1&&playedCandidates[0].children[0].textContent.includes("Played")&&$("position-results").querySelectorAll(".candidate-export").length===0,"Recorded move retains its highlight class and Played label; no per-row export links");
   // Exercise the real portrait-fit handler with deterministic desktop geometry.
   // Full-height player rows at every phase; a longer history branch must not change the portrait-height budget.
   const oldViewport=[window.innerWidth,window.innerHeight],oldStyle=globalThis.getComputedStyle;
@@ -1352,7 +1352,7 @@ module.exports=(async()=>{
   check(body.children.at(-1)===winningRow,"Ascending outcome places unique win last");
   header[1].children[0].fire("click");
   check(body.children[0]===winningRow,"Descending outcome restores winning move first");
-  check(winningRow.title==="Review variation"&&winningRow.children.every(descendantsHaveNoTitles)&&winningRow.querySelector(".candidate-review").getAttribute("aria-description").includes("rank "),"Neural details do not override the whole-row tooltip");
+  check(winningRow.title==="Review variation"&&winningRow.children[1].title.includes("Perfect info minimax:")&&winningRow.children[1].children.find(c=>c.className.includes("position-value")).title.includes("rank ")&&winningRow.querySelector(".candidate-review").getAttribute("aria-description").includes("rank "),"Row review tooltip coexists with detailed neural and minimax tooltips");
   winningRow.fire("click",{target:winningRow.children[1]});
   check(!$("position-pane").hidden,"Clicking the outcome cell opens the variation and keeps Analysis open");clicks("history-tab");
   press("ArrowRight");press("ArrowRight");
@@ -1379,13 +1379,18 @@ module.exports=(async()=>{
   clicks("analysis-tab");
   check(positionStatus.textContent==="Analyzing…","Reopening Analysis resumes automatic evaluation");
   for(let i=0;i<300&&positionStatus.textContent==="Analyzing…";i++){if(timers.size)await tick();else await Promise.resolve();}
-  check(positionStatus.textContent===""&&closed===beforeHypotheticalAnalysis+1&&rank()&&!$("position-results").textContent.includes("Played"),"Automatic hypothetical analysis has no played move");
+  check(positionStatus.textContent===""&&closed===beforeHypotheticalAnalysis+1&&rank(),"Automatic hypothetical analysis resolves");
+  const markedContinuation=()=>candidateRows().filter(r=>r.classList.contains("position-recorded"));
+  const nextInLine=line().find(n=>Number(n.dataset.lineIndex)===Number(selectedHistory().dataset.lineIndex)+1);
+  check(markedContinuation().length===(nextInLine?1:0),"Hypothetical positions mark the next move only when the active line contains one");
+  if(nextInLine)check(markedContinuation()[0].children[0].textContent.includes("Played"),"Existing hypothetical continuation displays Played");
   check(originalReportRows.every((r,i)=>r===$("analysis-rows").children[i]),"Position analysis does not rebuild the match report");
   const analyzedId=selectedHistory().dataset.variationId;
   const priorLine=line().filter(n=>Number(n.dataset.lineIndex)<=Number(selectedHistory().dataset.lineIndex)).map(n=>n.title);
   rank().querySelector(".candidate-review").fire("click");
   check(selectedHistory().dataset.variationId!==analyzedId&&!$("position-pane").hidden&&priorLine.every((title,i)=>line()[i].title===title),"Exploring a hypothetical candidate extends the existing line and keeps Analysis open");
   press("ArrowLeft");clicks("analysis-tab");check(selectedHistory().dataset.variationId===analyzedId&&positionStatus.textContent===""&&rank()&&closed===beforeHypotheticalAnalysis+1,"Returning to hypothetical node reuses its analysis");
+  check(markedContinuation().length===1&&markedContinuation()[0].children[0].textContent.includes("Played"),"Cached hypothetical analysis marks the newly chosen continuation");
   press(" ");check(positionStatus.textContent.includes("paused during playback")&&timers.size===1,"Autoplay defers analysis and schedules only the playback timer");
   press(" ");check(positionStatus.textContent===""&&rank()&&timers.size===0&&closed===beforeHypotheticalAnalysis+1,"Pausing autoplay restores cached analysis immediately");
   $("replay-analysis").open=true;$("replay-analysis").fire("toggle");
@@ -1963,6 +1968,7 @@ module.exports=(async()=>{
   check($("game-mode").textContent==="Variation"&&Number(selectedHistory().dataset.variationId)===Number(cachedPosition),"Reload selects the saved variation position");
   check(eq(branch().map(n=>n.title),cachedRows)&&$("replay-analysis").open&&!$("position-pane").hidden,"Reload retains all variation branches and selected tab");
   check(!$("analysis-export").disabled&&$("position-judge").value==="0.6"&&$("position-status").textContent===""&&rank(),"Cached exact and judge analysis restored without recomputation");
+  check(markedContinuation().length===1&&markedContinuation()[0].children[0].textContent.includes("Played"),"Restored variation and cached analysis retain the selected Played continuation");
   check(observed.length===beforeReloadCalls&&workers.length===beforeReloadWorkers&&closed===beforeReloadClosed&&timers.size===0,"Reload never starts a bot, solver or autoplay");
   $("position-judge").value="none";$("position-judge").fire("change");
   check(!$("analysis-export").disabled&&$("analysis-rows").textContent.includes("Unique winning move")&&closed===beforeReloadClosed,"Inactive cached report survives reload");
@@ -2013,5 +2019,27 @@ module.exports=(async()=>{
   check(positionIs(1,0)&&branch().length===0&&storage.get(S.key)===multiSave,"Deleted multi-round subtree stays deleted after reload");
   reloadApp({...cachedReview,[S.key]:multiSave});
   check(branch().length===0&&$("analysis-export").disabled&&!$("replay-analysis").open,"Mismatched saved review cannot attach to another match");
+  // Presentation-only guarantee fixture: both independent evaluators
+  // identify the same winning candidate. Preserve the stronger guarantee
+  // without displaying a second, redundant Win label.
+  {
+    const pos=M.capture(source,sourceReport,7),win=exact.candidates.find(c=>c.outcome==="Win");
+    const node={id:9000,treeRound:1,round:1,step:7,recorded:true,state:pos.state,children:[{recorded:true,key:win.key}]};
+    const result={round:1,step:7,seat:pos.state.phase==="choose"?1-pos.state.pending.actor:pos.state.turn,legalChoices:exact.candidates.length,judges:[],minimax:exact,proof:{status:"checked",candidates:[{key:win.key,guaranteedWin:true,guaranteedSurvival:true}]}};
+    const D=globalThis.HanamikojiMoveDisplay.create((i,tooltips=true)=>{const n=document.createElement("span");n.className="counter";if(tooltips)n.title=E.suits[i].label;return n;});
+    $("position-judge").value="none";
+    const panel=globalThis.HanamikojiPositionPanel.create({moveDisplay:D,reportResult:()=>result});
+    panel.update({node,caption:"Guarantee fixture"});
+    const row=candidateRows().find(r=>r.classList.contains("position-recorded")),outcomes=row.children[1].children.filter(n=>n.className.includes("position-outcome")||n.className.includes("position-proof"));
+    check(outcomes.length===1&&outcomes[0].textContent==="Guaranteed win"&&outcomes[0].title.includes("Perfect info minimax: Win")&&outcomes[0].title.includes("every possible opponent Secret"),"A guaranteed minimax win has one label and preserves both explanations");
+    // A changed continuation must update even when the node, judge and
+    // cached result are identical, without consulting the solver again.
+    const other=exact.candidates.find(c=>c.key!==win.key);
+    panel.update({node,caption:"Guarantee fixture",playedKey:other.key});
+    check(candidateRows().filter(r=>r.classList.contains("position-recorded")).length===1&&candidateRows().find(r=>r.classList.contains("position-recorded")).querySelector(".candidate-review").getAttribute("aria-label").endsWith(": "+candidateLabel(other)),"Changing the selected line moves the Played marker to its candidate");
+    panel.update({node,caption:"Guarantee fixture",playedKey:null});
+    check(!candidateRows().some(r=>r.classList.contains("position-recorded")),"A line with no next move never invents a Played marker");
+    panel.reset();
+  }
   console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural, migration, minimax variation/export, online lobby/rematch/series/watch, turn links, stable rendering and review reload tests.");
 })();

@@ -62,7 +62,7 @@
         rank=new Map((j?.rank??[]).map((c,i)=>[keyOf(c.display),{...c,rank:i+1}])),
         proofs=new Map((result.proof?.candidates??[]).map(c=>[c.key,c]));
       const moves=legal(node).map((m,i)=>({m,c:exact.get(m.key),r:rank.get(keyOf(m.display)),proof:proofs.get(m.key),i}));
-      const recorded=node.recorded?node.children.find(c=>c.recorded)?.key:null;
+      const recorded=current?.playedKey!==undefined?current.playedKey:node.recorded?node.children.find(c=>c.recorded)?.key:null;
       const table=el("table",undefined,"position-candidates"),head=el("thead"),hr=el("tr"),tb=el("tbody"),rows=[];
       const moveHead=el("th"),outcomeHead=el("th"),headers=[];
       let sort=mm?"outcome":j?"value":"move",direction=sort==="move"?1:-1;
@@ -88,27 +88,36 @@
         const {m,c,r,proof}=row,tr=el("tr",undefined,"candidate-interactive"),td=el("td"),value=el("td"),b=el("button",undefined,"candidate-review");
         const label=m.display.label+" "+m.display.groups.map(g=>g.map(i=>E().suits[i].label).join(" ")).join(" / ");
         b.type="button";tr.title="Review variation";
-        b.setAttribute("aria-label",tr.title+": "+label);b.append(notation(m.display,false));
-        // Keep the supplementary evaluator details available to assistive
-        // technology without overriding the single row-wide hover tooltip.
+        b.setAttribute("aria-label",tr.title+": "+label);b.append(notation(m.display));
+        // Specific evaluator tooltips take precedence over the generic
+        // row tooltip. Retain their descriptions for keyboard users too.
         const descriptions=[];
         const choose=()=>{if(current?.node===node&&!job)onChoose(node,c??m);};
         b.addEventListener("click",choose);tr.addEventListener("click",e=>{if(!e.target?.closest?.("button"))choose();});
         td.append(b);
         if(m.key===recorded){td.append(el("span","Played","candidate-sub"));tr.classList.add("position-recorded");}
+        const guaranteed=!!proof?.guaranteedWin, safe=guaranteed||!!proof?.guaranteedSurvival;
+        const proofTitle=safe?(guaranteed?"Wins":"Cannot lose")+" at this scoring for every possible opponent Secret and immediate response checked.":"";
+        const combinedWin=guaranteed&&c?.outcome==="Win";
         if(c){
-          value.append(el("span",c.scores[p].points+"–"+c.scores[1-p].points,"candidate-number"),el("span",c.outcome,"position-outcome "+c.outcome.toLowerCase()));
-          descriptions.push("Perfect info minimax: "+c.outcome+" in the recorded deal, through this round only");
+          const outcome=el("span",combinedWin?"Guaranteed win":c.outcome,"position-outcome "+c.outcome.toLowerCase());
+          value.append(el("span",c.scores[p].points+"–"+c.scores[1-p].points,"candidate-number"),outcome);
+          value.title="Perfect info minimax: "+c.outcome+" in the recorded deal, through this round only";
+          if(combinedWin)outcome.title=value.title+". "+proofTitle;
+          descriptions.push(value.title);
         }else if(!j)value.append(el("span","—","candidate-sub"));
         if(r){
           const score=el("span",valueText(j,r.score),"candidate-sub position-value");
-          descriptions.push(j.name+" · value "+valueText(j,r.score)+" · rank "+r.rank+"/"+j.rank.length+(r.outcome?" · modeled win / continue / loss: "+[r.outcome.win,r.outcome.continuation,r.outcome.loss].map(x=>Math.round(1000*x)/10+"%").join(" / "):"")+" · judge-specific value");
+          score.title=j.name+" · rank "+r.rank+"/"+j.rank.length+(r.outcome?" · modeled win / continue / loss: "+[r.outcome.win,r.outcome.continuation,r.outcome.loss].map(x=>Math.round(1000*x)/10+"%").join(" / "):"")+" · judge-specific value";
+          descriptions.push(score.title);
           value.append(score);
         }
-        if(proof?.guaranteedWin||proof?.guaranteedSurvival){
-          const badge=el("span",proof.guaranteedWin?"Guaranteed win":"Safe","position-proof candidate-sub");
-          descriptions.push((proof.guaranteedWin?"Wins":"Cannot lose")+" at this scoring for every possible opponent Secret and immediate response checked.");
-          value.append(badge);
+        if(safe){
+          descriptions.push(proofTitle);
+          if(!combinedWin){
+            const badge=el("span",guaranteed?"Guaranteed win":"Safe","position-proof candidate-sub");badge.title=proofTitle;
+            value.append(badge);
+          }
         }
         if(descriptions.length)b.setAttribute("aria-description",descriptions.join(". "));
         tr.append(td,value);rows.push({...row,tr});
@@ -120,7 +129,7 @@
     }
     function render(){
       const node=current?.node??null,version=judge.value,result=node?lookup(node):null;
-      const stamp=[node,version,result,current?.caption,current?.blocked,job,error];
+      const stamp=[node,version,result,current?.caption,current?.blocked,current?.playedKey,job,error];
       if(lastRender&&stamp.every((x,i)=>x===lastRender[i]))return;lastRender=stamp;
       caption.textContent=current?.caption??"Select a position.";
       body.replaceChildren();

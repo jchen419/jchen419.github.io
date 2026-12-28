@@ -195,6 +195,10 @@ async function main(){
   $("position-judge").value="none";$("position-judge").fire("change");
   const proofsOnly=await panel.run();check(proofsOnly.summary.judges.length===0&&loaded.length===3&&$("analysis-settings-title").textContent==="Judge: None","Proofs-only report runs no judges");
   check($("analysis-judge-heading").hidden&&$("analysis-disagree-option").hidden&&$("analysis-disagree-option").disabled&&$("analysis-rows").children.every(r=>r.children.length===3),"Proofs-only report omits judge column and disagreement filter");
+  check(proofsOnly.decisions.some(d=>d.legalChoices===1)&&proofsOnly.decisions.every((d,i)=>{
+    const row=$("analysis-rows").children[i];
+    return !descendants(row.children[1]).some(n=>n.className==="analysis-badge forced")&&(d.legalChoices!==1||descendants(row.children[2]).some(n=>n.className==="analysis-badge forced"));
+  }),"Without a judge, forced badges belong to Exact analysis, not Played move");
   const finalLabels=proofsOnly.decisions.map((d,i)=>({d,i})).filter(x=>x.d.proof.status==="checked"&&x.d.proof.classification==="no-proof-found").map(({d,i})=>({d,label:$("analysis-rows").children[i].children[2].children[0].children[0]}));
   check(finalLabels.length>0,"Fixture covers no proven mistake");
   for(const {d,label} of finalLabels){
@@ -305,6 +309,10 @@ async function main(){
   const fullReport=await mmPanel.run();
   check(fullReport.summary.minimaxChecked===fullReport.summary.decisions&&statValue("Perfect info minimax")===undefined,"Complete minimax coverage card omitted without changing report data");
   check(statValue("Minimax mistakes")==="1","Minimax mistakes stay visible with complete coverage");
+  check(fullReport.decisions.filter(d=>d.legalChoices===1).every(d=>{
+    const row=$("analysis-rows").children[fullReport.decisions.indexOf(d)];
+    return !descendants(row.children[1]).some(n=>n.className==="analysis-badge forced")&&descendants(row.children[2]).filter(n=>n.className?.startsWith("analysis-badge")&&n.textContent.startsWith("Forced move · ")).length===1;
+  }),"Checked forced decisions have just one badge, in Exact analysis");
   check(fullReport.decisions.some(d=>d.minimax.classification==="all-lose"&&d.legalChoices>1)&&fullReport.decisions.some(d=>d.minimax.classification==="optimal"&&d.legalChoices>1),"Full coverage fixture includes both excluded non-forced classifications");
   check($("analysis-rows").textContent.includes("All moves lose"),"Lost positions remain visible in the unfiltered report");
   $("analysis-filter").value="minimax";$("analysis-filter").fire("change");
