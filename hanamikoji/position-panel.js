@@ -1,0 +1,176 @@
+"use strict";
+// On-demand position analysis. Its cache belongs to the current saved
+// variation tree; it never edits the original match report.
+(function(root){
+  const A=()=>root.HanamikojiAnalysis,E=()=>root.Hanamikoji;
+  const versions=["none","0.1","0.2","0.3","0.4","0.5","0.6"];
+  const keyOf=d=>JSON.stringify([d.label,d.groups]);
+  const actor=s=>s?.phase==="act"?s.turn:s?.phase==="choose"?1-s.pending.actor:null;
+  function create({moveDisplay,onChoose=()=>{},onChange=()=>{},findNode=()=>null,reportResult=()=>null,
+    judgeLoader=v=>A().browserJudge(v),minimaxFactory=()=>root.HanamikojiMinimax?.createClient(),yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
+    const $=id=>document.getElementById("position-"+id),el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
+    const judge=$("judge"),runButton=$("run"),cancelButton=$("cancel"),caption=$("caption"),status=$("status"),body=$("results");
+    if(!versions.includes(judge.value))judge.value="0.5";
+    let current=null,job=null,error="",lastRender=null;
+    const cache=new Map(),id=(node,version=judge.value)=>node.treeRound+":"+node.id+":"+version;
+    const legal=node=>{const v=E().view(node.state,actor(node.state));return A().legal(v).map(m=>({key:A().key(v,m),display:A().moveDisplay(v,m)}));};
+    function valid(node,result){
+      if(!node?.state||actor(node.state)===null||!result||!Array.isArray(result.judges)||result.round!==node.round||result.step!==node.step||result.seat!==actor(node.state))return false;
+      const moves=legal(node),keys=new Map(moves.map(m=>[m.key,keyOf(m.display)]));
+      if(result.legalChoices!==moves.length)return false;
+      if(result.minimax?.status==="checked"){
+        const cs=result.minimax.candidates;
+        if(!Array.isArray(cs)||cs.length!==keys.size||new Set(cs.map(c=>c.key)).size!==keys.size||
+          !cs.every(c=>keys.get(c.key)===keyOf(c.display)&&[-1,0,1].includes(c.value)&&Array.isArray(c.scores)&&c.scores.length===2&&c.scores.every(s=>Number.isFinite(s.points))&&Array.isArray(c.line)&&c.line.length>0))return false;
+      }
+      return true;
+    }
+    function lookup(node){
+      const k=id(node),saved=cache.get(k);
+      if(saved)return saved.result;
+      if(node.recorded){
+        const result=reportResult(node.round,node.step,judge.value);
+        if(valid(node,result)){cache.set(k,{node,version:judge.value,result,derived:true});return result;}
+      }
+      return null;
+    }
+    function cancel(refresh=true){
+      const old=job;job=null;old?.client?.close();
+      if(refresh){lastRender=null;render();}
+    }
+    const valueText=(j,n)=>{const v=(j.scoreKind==="neural-value"||j.scoreKind==="expected-value"?2*n-1:n).toFixed(3);return v==="-0.000"?"0.000":v;};
+    function compare(a,b){for(let i=0;i<Math.min(a.length,b.length);i++)if(a[i]!==b[i])return a[i]-b[i];return a.length-b.length;}
+    const order=d=>[d.label==="Take"?0:E().actions.findIndex(a=>a?.name===d.label),...d.groups.flatMap(g=>g.concat(-1))];
+    function notation(d){return moveDisplay.move(d,"position-move");}
+    function candidates(node,result){
+      const mm=result.minimax?.status==="checked"?result.minimax:null,j=result.judges.find(x=>x.rank),p=result.seat,
+        exact=new Map((mm?.candidates??[]).map(c=>[c.key,c])),
+        rank=new Map((j?.rank??[]).map((c,i)=>[keyOf(c.display),{...c,rank:i+1}])),
+        proofs=new Map((result.proof?.candidates??[]).map(c=>[c.key,c]));
+      const moves=legal(node).map((m,i)=>({m,c:exact.get(m.key),r:rank.get(keyOf(m.display)),proof:proofs.get(m.key),i}));
+      const recorded=node.recorded?node.children.find(c=>c.recorded)?.key:null;
+      const table=el("table",undefined,"position-candidates"),head=el("thead"),hr=el("tr"),tb=el("tbody"),rows=[];
+      const moveHead=el("th"),outcomeHead=el("th"),headers=[];
+      let sort=mm?"outcome":j?"value":"move",direction=sort==="move"?1:-1;
+      function sortRows(){
+        const key=x=>sort==="move"?order(x.m.display):sort==="value"?x.r?[x.r.score,-x.r.rank]:null:x.c?[x.c.value,x.c.scores[p].points,-x.c.scores[1-p].points]:null;
+        tb.replaceChildren(...rows.slice().sort((a,b)=>{
+          const x=key(a),y=key(b);return x===null?(y===null?a.i-b.i:1):y===null?-1:direction*compare(x,y)||a.i-b.i;
+        }).map(x=>x.tr));
+        for(const [name,button] of headers){button.setAttribute("aria-pressed",String(sort===name));button.dataset.direction=sort===name?(direction===1?"asc":"desc"):"";}
+        for(const th of [moveHead,outcomeHead])th.removeAttribute("aria-sort");
+        (sort==="move"?moveHead:outcomeHead).setAttribute("aria-sort",direction===1?"ascending":"descending");
+      }
+      function sortable(th,name,label){
+        const b=el("button",label,"position-sort");b.type="button";b.title="Sort by "+label+". Click again to reverse.";
+        b.addEventListener("click",()=>{direction=sort===name?-direction:name==="move"?1:-1;sort=name;sortRows();});th.append(b);headers.push([name,b]);
+      }
+      sortable(moveHead,"move","Move");
+      if(mm)sortable(outcomeHead,"outcome","Outcome");
+      else if(!j)outcomeHead.textContent="Outcome";
+      if(j)sortable(outcomeHead,"value",judge.value==="0.6"?"v0.6 value":"Value");
+      hr.append(moveHead,outcomeHead);head.append(hr);table.append(head,tb);
+      for(const row of moves){
+        const {m,c,r,proof}=row,tr=el("tr",undefined,"candidate-interactive"),td=el("td"),value=el("td"),b=el("button",undefined,"candidate-review");
+        const label=m.display.label+" "+m.display.groups.map(g=>g.map(i=>E().suits[i].label).join(" ")).join(" / ");
+        b.type="button";b.title=c?.line?.length?"Review optimal variation":"Explore this move";
+        b.setAttribute("aria-label",b.title+": "+label);b.append(notation(m.display));
+        const choose=()=>{if(current?.node===node&&!job)onChoose(node,c??m);};
+        b.addEventListener("click",choose);tr.addEventListener("click",e=>{if(!e.target?.closest?.("button"))choose();});
+        td.append(b);
+        if(m.key===recorded){td.append(el("span","Played","candidate-sub"));tr.classList.add("position-recorded");}
+        if(c){
+          value.append(el("span",c.scores[p].points+"–"+c.scores[1-p].points,"candidate-number"),el("span",c.outcome,"position-outcome "+c.outcome.toLowerCase()));
+          value.title="Perfect info minimax: "+c.outcome+" in the recorded deal, through this round only";
+        }else if(!j)value.append(el("span","—","candidate-sub"));
+        if(r){
+          const score=el("span",valueText(j,r.score),"candidate-sub position-value");score.title=j.name+" · rank "+r.rank+"/"+j.rank.length+(r.outcome?" · modeled win / continue / loss: "+[r.outcome.win,r.outcome.continuation,r.outcome.loss].map(x=>Math.round(1000*x)/10+"%").join(" / "):"")+" · judge-specific value";
+          value.append(score);
+        }
+        if(proof?.guaranteedWin||proof?.guaranteedSurvival){
+          const badge=el("span",proof.guaranteedWin?"Guaranteed win":"Safe","position-proof candidate-sub");
+          badge.title=(proof.guaranteedWin?"Wins":"Cannot lose")+" at this scoring for every possible opponent Secret and immediate response checked.";
+          value.append(badge);
+        }
+        tr.append(td,value);rows.push({...row,tr});
+      }
+      sortRows();return table;
+    }
+    function render(){
+      const node=current?.node??null,version=judge.value,result=node?lookup(node):null;
+      const stamp=[node,version,result,current?.caption,current?.blocked,job,error];
+      if(lastRender&&stamp.every((x,i)=>x===lastRender[i]))return;lastRender=stamp;
+      caption.textContent=current?.caption??"Select a position.";
+      body.replaceChildren();
+      const blocked=!!current?.blocked,ready=!!node&&!blocked;
+      judge.disabled=!!job;
+      runButton.hidden=!!result||!!job;runButton.disabled=!ready||!!job;
+      cancelButton.hidden=!job;
+      status.textContent=error||(job?"Analyzing…":blocked?current.blocked:!node?"":result?"":"");
+      status.classList.toggle("analysis-error",!!error);
+      if(!ready||!result||job)return;
+      const mm=result.minimax,j=result.judges[0];
+      if(result.legalChoices===1)body.append(el("span","Forced move","analysis-badge forced"));
+      else if(j?.recommendedDisplay){
+        const recommendation=el("div",undefined,"position-recommendation");
+        recommendation.append(el("span",j.name+" recommends","analysis-detail"),notation(j.recommendedDisplay));body.append(recommendation);
+      }
+      const summary=el("div",undefined,"position-minimax");
+      summary.append(el("div","Perfect info minimax","analysis-detail analysis-minimax-heading"));
+      if(mm?.status==="checked"){
+        const label=mm.counts.win===1?"Unique winning move":mm.counts.win>1?"Winning moves available":mm.counts.continue===1?"Unique surviving move":mm.counts.continue>1?"Can continue":"All moves lose";
+        summary.append(el("span",label,"analysis-badge "+(mm.counts.win?"agree":"")),el("div",mm.counts.win+" win · "+mm.counts.continue+" continue · "+mm.counts.loss+" loss","analysis-detail"));
+      }else{
+        const detail=el("span",mm?.status==="unresolved"?"Unresolved":"Unavailable","analysis-detail");detail.title=mm?.reason??"";summary.append(detail);
+      }
+      body.append(summary,el("div","Candidates ("+result.legalChoices+")","position-candidate-heading"),candidates(node,result));
+    }
+    function update(next){
+      if(next?.node!==current?.node||next?.blocked!==current?.blocked){cancel(false);error="";}
+      current=next;render();
+    }
+    async function run(){
+      if(!current?.node||current.blocked||job||lookup(current.node))return;
+      const node=current.node,version=judge.value,token={node,version,client:null};job=token;error="";render();
+      const active=()=>job===token&&current?.node===node&&judge.value===version;
+      try{
+        await yieldControl();if(!active())return;
+        const judges=version==="none"?[]:[await judgeLoader(version)];
+        if(!active())return;
+        token.client=minimaxFactory();
+        const result=await A().analyzePosition(node.state,{judges,minimax:token.client?.solve??null,cancelled:()=>!active()});
+        if(!active()||!result)return;
+        cache.set(id(node,version),{node,version,result});
+        onChange();
+        return result;
+      }catch(e){if(active())error=e.message||String(e);}
+      finally{token.client?.close();if(job===token){job=null;lastRender=null;render();}}
+    }
+    function reset(){cancel(false);cache.clear();current=null;error="";lastRender=null;render();}
+    function prune(){
+      let changed=false;
+      for(const [k,entry] of cache)if(findNode(entry.node.treeRound,entry.node.id)!==entry.node){cache.delete(k);changed=true;}
+      if(changed)onChange();
+    }
+    function snapshotState(){
+      const selected=current?.node?id(current.node):null;
+      const entries=[...cache.entries()].filter(([,e])=>!e.derived&&findNode(e.node.treeRound,e.node.id)===e.node);
+      entries.sort((a,b)=>Number(b[0]===selected)-Number(a[0]===selected));
+      return {version:1,judge:judge.value,entries:entries.map(([,e])=>({treeRound:e.node.treeRound,id:e.node.id,judge:e.version,result:e.result}))};
+    }
+    function restoreState(data){
+      if(data?.version!==1||!versions.includes(data.judge)||!Array.isArray(data.entries))return false;
+      judge.value=data.judge;
+      for(const e of data.entries){
+        try{const node=findNode(e.treeRound,e.id);if(versions.includes(e.judge)&&valid(node,e.result))cache.set(id(node,e.judge),{node,version:e.judge,result:e.result});}catch{}
+      }
+      lastRender=null;return true;
+    }
+    judge.addEventListener("change",()=>{cancel(false);error="";lastRender=null;render();onChange();});
+    runButton.addEventListener("click",run);cancelButton.addEventListener("click",()=>cancel());
+    render();
+    return Object.freeze({update,run,reset,cancel,prune,snapshotState,restoreState,refresh:()=>{lastRender=null;render();}});
+  }
+  root.HanamikojiPositionPanel=Object.freeze({create});
+  if(typeof module==="object"&&module.exports)module.exports=root.HanamikojiPositionPanel;
+})(globalThis);

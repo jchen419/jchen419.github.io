@@ -99,6 +99,10 @@
       const values=rows.flatMap(r=>r.outcomes);
       return {move:describe(v,m),display:moveDisplay(v,m),key:key(v,m),guaranteedWin:values.every(x=>x===1),guaranteedSurvival:values.every(x=>x>=0),possibleOutcomes:[...new Set(values)].sort(),rows};
     });
+    if(played==null){
+      candidates.sort((a,b)=>compareDisplays(a.display,b.display));
+      return {status:"checked",possibleSecrets:secrets.map(s=>s===null?null:engine.suits[s].label),candidates};
+    }
     const chosen=candidates.find(c=>c.key===key(v,played));check(chosen,"Actual move missing from proof candidates");
     const witness=outcomes(played,actualSecret),canLose=witness.includes(-1),canContinue=witness.includes(0);
     const win=candidates.find(c=>c.key!==chosen.key&&c.guaranteedWin);
@@ -122,24 +126,25 @@
     if(typeof judge.analyze==="function"){a=await judge.analyze(observation,rng);m=a.move;}
     else if(typeof judge.decide==="function")m=await judge.decide(observation,rng);
     else m=await (v.phase==="choose"?judge.choose(observation,rng):judge.move(observation,rng));
-    const mk=key(v,m),pk=key(v,played);check(ms.some(x=>key(v,x)===mk),"Judge returned an illegal move: "+judge.name);
-    const result={name:judge.name,recommended:describe(v,m),recommendedDisplay:moveDisplay(v,m),agrees:mk===pk,mode:a?.mode??judge.mode??"recommendation only"};
+    const mk=key(v,m),pk=played==null?null:key(v,played);check(ms.some(x=>key(v,x)===mk),"Judge returned an illegal move: "+judge.name);
+    const result={name:judge.name,recommended:describe(v,m),recommendedDisplay:moveDisplay(v,m),...(pk!==null?{agrees:mk===pk}:{}),mode:a?.mode??judge.mode??"recommendation only"};
     if(Array.isArray(a?.rank)){
       const r=a.rank.find(x=>key(v,x.m)===mk),p=a.rank.find(x=>key(v,x.m)===pk);
       // Scores are judge-specific utility units, not necessarily win probabilities.
-      if(Number.isFinite(r?.score)&&Number.isFinite(p?.score)){
-        result.recommendedScore=r.score;result.playedScore=p.score;result.rawScoreDifference=r.score-p.score;
+      if(Number.isFinite(r?.score)){
+        if(pk===null)result.recommendedScore=r.score;
+        else if(Number.isFinite(p?.score)){result.recommendedScore=r.score;result.playedScore=p.score;result.rawScoreDifference=r.score-p.score;}
       }
       if(["neural-value","expected-value"].includes(a.scoreKind)){
         // Neural rankings are exhaustive at the suit-equivalent move level.
         // Retain full precision and distinguish modeled final outcomes from
         // the independent adversarial proof certificates.
         const keys=a.rank.map(x=>key(v,x.m)),legalKeys=new Set(ms.map(x=>key(v,x)));
-        check(keys.length===legalKeys.size&&new Set(keys).size===keys.length&&keys.every(k=>legalKeys.has(k))&&keys[0]===mk&&p&&r,"Incomplete neural ranking");
+        check(keys.length===legalKeys.size&&new Set(keys).size===keys.length&&keys.every(k=>legalKeys.has(k))&&keys[0]===mk&&(pk===null||p)&&r,"Incomplete neural ranking");
         result.scoreKind=a.scoreKind;
-        result.playedRank=keys.indexOf(pk)+1;
+        if(pk!==null)result.playedRank=keys.indexOf(pk)+1;
         result.rank=a.rank.map(x=>({move:describe(v,x.m),display:moveDisplay(v,x.m),score:x.score,...(x.outcome?{outcome:{...x.outcome}}:{})}));
-        if(r.outcome&&p.outcome){result.recommendedOutcome={...r.outcome};result.playedOutcome={...p.outcome};}
+        if(r.outcome&&(pk===null||p?.outcome)){result.recommendedOutcome={...r.outcome};if(p?.outcome)result.playedOutcome={...p.outcome};}
       }
     }
     return result;
@@ -200,6 +205,24 @@
       riskedImmediateLoss:checked.filter(d=>d.proof.classification==="risked-immediate-loss").length,
       judges:judges.map((judge,i)=>({name:judge.name,agreements:decisions.filter(d=>d.legalChoices>1&&d.judges[i].agrees).length,disagreements:decisions.filter(d=>d.legalChoices>1&&!d.judges[i].agrees).length}))},decisions};
   }
+  // Single-position analysis deliberately has no played move. The exact
+  // solver receives the known hypothetical deal; judges see only E.view.
+  async function analyzePosition(state,{judges=[],seed=20261217,cancelled=()=>false,minimax=null}={}){
+    const s=clone(state),p=s.phase==="act"?s.turn:s.phase==="choose"?1-s.pending.actor:null;
+    check(p!==null,"No decision at this position");
+    const v=E().view(s,p),ms=legal(v),secret=s.secret[1-p];
+    check(v.revealedSecrets===null&&v.revealedDiscards===null&&v.revealedDeal===null&&v.revealedUnused===null,"Unexpected revealed information");
+    const result={round:s.round,step:s.events.length,seat:p,legalChoices:ms.length,moves:ms.map(m=>({key:key(v,m),display:moveDisplay(v,m)})),proof:finalProof(v,ms,null,secret.length?E().suitOf(secret[0]):null),judges:[]};
+    if(minimax){
+      result.minimax=await minimax(root.HanamikojiMinimax.fromState(s),null);
+      if(cancelled())return null;
+    }
+    for(const judge of judges){
+      if(cancelled())return null;
+      result.judges.push(ms.length===1?{name:judge.name,recommended:describe(v,ms[0]),recommendedDisplay:moveDisplay(v,ms[0]),mode:"forced"}:await judgeDecision(v,ms,null,judge,decisionSeed(seed,s.round,s.events.length,p)));
+    }
+    return cancelled()?null:result;
+  }
   function analyzeGame(code,options){return analyzeMatch(root.HanamikojiIO.restore(code),options);}
   function neuralJudge(bot){
     return {name:"Neural v0.6",decide:bot.decide,...(typeof bot.analyze==="function"?{analyze:bot.analyze}:{mode:"recommendation only (older solver)"})};
@@ -213,7 +236,7 @@
     const b=root["HanamikojiBotV"+version.replace(".","")];
     check(b,"Unknown judge: "+version);return b;
   }
-  const api=Object.freeze({analyzeGame,analyzeMatch,completed,snapshotKey,browserJudge,neuralJudge,finalProof,legal,key,describe,moveDisplay});
+  const api=Object.freeze({analyzeGame,analyzeMatch,analyzePosition,completed,snapshotKey,browserJudge,neuralJudge,finalProof,legal,key,describe,moveDisplay});
   root.HanamikojiAnalysis=api;
   if(typeof module==="object"&&module.exports)module.exports=api;
 })(globalThis);

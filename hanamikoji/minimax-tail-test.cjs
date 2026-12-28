@@ -30,7 +30,7 @@ function encode(s,m){
   return [actor(s),m.action,pack(m.cards),m.action===4?pack(m.cards.slice(0,2)):0,m.action===4?pack(m.cards.slice(2)):0,0];
 }
 function follow(s,line){for(const l of line){const v=E.view(s,actor(s)),m=legal(s).find(m=>eq(A.moveDisplay(v,m),l.display));check(m!==undefined,"Illegal decoded move");s=step(s,m);}return s;}
-let checked=0,changed=0,lossImproved=0,two=0,one=0,seats=[0,0],priorityCases=0,favorCases=0,maxTailLeaves=0;
+let checked=0,changed=0,lossImproved=0,two=0,one=0,seats=[0,0],priorityCases=0,favorCases=0,maxTailLeaves=0,positions=0,sample=null;
 const rng=S.rng(827192);
 for(let game=0;game<180;game++){
   let s=E.newGame(rng,game%2);
@@ -50,7 +50,15 @@ for(let game=0;game<180;game++){
         originals.push({key:A.key(v,m),states,displays});
       }
       const originalState=JSON.stringify(s);
-      const result=M.decode({state:s},{status:"checked",rows:raw,nodes:123},originals[0].key);
+      const position=M.fromState(s),encoded={status:"checked",rows:raw,nodes:123};
+      // The hypothetical solver reconstructs the exact remaining draw
+      // order, without consulting the recorded match or a fake played move.
+      const future=position.draws.flatMap((d,p)=>d.slice(s.draws[p].length).map((suit,i)=>({suit,turn:2*(s.draws[p].length+i)+(p===s.starter?0:1)}))).sort((a,b)=>a.turn-b.turn).map(x=>x.suit);
+      check(eq(future,s.deck.slice().reverse().map(E.suitOf))&&eq(position.draws.map(d=>d.length),[4,4]),"Position input preserves exact hypothetical draws");
+      const result=M.decode(position,encoded,originals[0].key),unplayed=M.decode(position,encoded,null);
+      check(eq(unplayed.candidates,result.candidates)&&unplayed.best===result.best&&!Object.hasOwn(unplayed,"played")&&!Object.hasOwn(unplayed,"playedKey"),"Unplayed position has exact candidates without fabricated played-move evaluation");
+      positions++;
+      if(!sample&&moves.length>1)sample={state:copy(s),raw:encoded};
       check(result.nodes===123&&result.candidates.length===moves.length,"Candidate count and node budget unchanged");
       for(const c of result.candidates){
         const i=originals.findIndex(o=>o.key===c.key),o=originals[i],row=raw[i],n=row[1],start=Math.max(1,n-2),tail=o.states[start];
@@ -91,3 +99,15 @@ for(let game=0;game<180;game++){
 check(checked>0&&changed>0&&lossImproved>0&&one>0&&two>0&&seats.every(Boolean)&&priorityCases>0&&favorCases>0,"Coverage of improved losses, both actors, both suffix depths and outcome/favor tie breaks");
 check(maxTailLeaves<=6,"At most six terminal outcomes for any two-decision suffix");
 console.log("Passed minimax variation tail regression",{checked,changed,lossImproved,two,one,seats,priorityCases,favorCases,maxTailLeaves});
+module.exports=(async()=>{
+  check(sample&&positions>0,"Unplayed positions covered");
+  let observed=0,solved=0;
+  const result=await A.analyzePosition(sample.state,{judges:[{name:"Position test judge",analyze(v){
+    observed++;
+    check(v.player===actor(sample.state)&&v.revealedSecrets===null&&v.revealedDiscards===null&&v.revealedDeal===null&&v.revealedUnused===null,"Position judge receives only its acting-seat observation");
+    const ms=A.legal(v),rank=ms.map((m,i)=>({m,score:1-i/ms.length}));
+    return {move:ms[0],mode:"greedy",scoreKind:"neural-value",rank};
+  }}],minimax:async(pos,key)=>{solved++;check(key===null&&eq(M.input(pos),M.input(M.fromState(sample.state))),"Analyze position supplies the exact deal with no played key");return M.decode(pos,sample.raw,key);}});
+  check(observed===1&&solved===1&&result.minimax.status==="checked"&&result.judges[0].rank.length===result.legalChoices&&!Object.hasOwn(result.judges[0],"agrees")&&!Object.hasOwn(result.judges[0],"playedRank"),"Position analysis evaluates all candidates without recording a played move");
+  console.log("Passed "+positions+" unplayed-position minimax checks and observation-only position analysis.");
+})().catch(e=>{console.error(e);throw e;});

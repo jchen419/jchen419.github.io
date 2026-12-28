@@ -160,7 +160,7 @@
   let restoringReview=false,reviewSaveError=false,analysisSaveError=false,lastReviewText=null,lastAnalysisText=null;
   let branchSelection=[],branchJob=null,branchError="",branchOpponentDefaultPending=true;
   const openHistoryRounds=new Map();
-  let historySelectedRound=null;
+  let historySelectedRound=null,sidebarTab="history";
   let replayPlaying=false,replayTimer=null,replayMotion=null;
   const replayInterval=700;
   const Review=globalThis.HanamikojiReplay,reviewScroll=new Map();
@@ -173,7 +173,9 @@
   const reviewStamp=()=>[state,state.events.length,archive,viewer,players,neuralMoves.length,...subjectNames()];
   const sameStamp=(a,b)=>!!a&&a.length===b.length&&a.every((x,i)=>x===b[i]);
   const moveDisplay=globalThis.HanamikojiMoveDisplay.create(counter);
-  const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay,moveDisplay,onVariation:startVariation,activeVariation:()=>inVariation()?variation:null,onVariationExport:openVariationExport,onRankingOpen:()=>restoreReviewScroll("analysis-ranking-wrap"),onRankingScroll:()=>rememberReviewScroll("analysis-ranking-wrap"),onReportChange:report=>{paintFindings(report);persistAnalysis();}});
+  const analysisPanel=globalThis.HanamikojiAnalysisPanel.create({select:openReplay,moveDisplay,onReportChange:report=>{paintFindings(report);positionPanel.refresh();persistAnalysis();}});
+  const positionPanel=globalThis.HanamikojiPositionPanel.create({moveDisplay,onChoose:startPositionVariation,findNode:(round,id)=>variationTrees.get(round)?.nodes.get(id),
+    reportResult:(round,step,version)=>analysisPanel.positionResult(round,step,version),onChange:()=>{persistReview();persistAnalysis();}});
   // Keep review data out of the portable match and network snapshots.
   // Exact autosave identity prevents stale review data attaching to a
   // different match. A watched game never replaces the player's save.
@@ -197,7 +199,7 @@
         lastReviewText=lastAnalysisText=null;reviewSaveError=analysisSaveError=false;return;
       }
       const packLine=line=>line?{round:line.d.round,line:variationTrees.get(line.d.round)?.packLine(line)}:null;
-      const data={version:1,match:savedMatchIdentity,viewer,at:replayAt,trees:[...variationTrees.values()].map(t=>t.snapshot()),active:packLine(variation),preferred:variation===preferredLine?null:packLine(preferredLine),rounds:[...openHistoryRounds],opponent:branchOpponentDefaultPending?null:$("variation-opponent").value,historyPreference:{...historyPreference},analysisOpen:$("replay-analysis").open};
+      const data={version:1,match:savedMatchIdentity,viewer,at:replayAt,trees:[...variationTrees.values()].map(t=>t.snapshot()),active:packLine(variation),preferred:variation===preferredLine?null:packLine(preferredLine),rounds:[...openHistoryRounds],opponent:branchOpponentDefaultPending?null:$("variation-opponent").value,historyPreference:{...historyPreference},sidebarTab,analysisOpen:$("replay-analysis").open};
       const encoded=JSON.stringify(data);
       if(encoded!==lastReviewText){localStorage.setItem(reviewKey,encoded);lastReviewText=encoded;}
       reviewSaveError=false;
@@ -208,13 +210,22 @@
     if(restoringReview||watching||state.phase!=="gameOver")return;
     try{
       if(!canSaveReview())return;
-      const data=analysisPanel.snapshotState();if(!data)return;
-      // Inactive reports are expendable if browser quota is tight.
-      // The active report is written first and never silently discarded.
+      const data=analysisPanel.snapshotState();
+      // reset/hide intentionally clears the report's match binding before
+      // replacing the active game. Never overwrite its completed review
+      // save with an empty position cache in that interval.
+      if(!data)return;
+      const position=positionPanel.snapshotState();
+      // Keep the active report and selected position first; older cached
+      // positions/reports may be discarded if the browser quota is tight.
       for(;;){
-        const encoded=JSON.stringify({version:1,match:savedMatchIdentity,data});
+        const encoded=JSON.stringify({version:1,match:savedMatchIdentity,data,position});
         try{if(encoded!==lastAnalysisText){localStorage.setItem(analysisKey,encoded);lastAnalysisText=encoded;}analysisSaveError=false;break;}
-        catch(error){if(data.entries.length<=1)throw error;data.entries.pop();}
+        catch(error){
+          if(position.entries.length>1)position.entries.pop();
+          else if(data?.entries.length>1)data.entries.pop();
+          else throw error;
+        }
       }
     }catch{analysisSaveError=true;}
     updateReviewSaveWarning();
@@ -253,6 +264,7 @@
         for(const [round,open] of raw.rounds??[])if(records.some(r=>r.round===round)&&typeof open==="boolean")openHistoryRounds.set(round,open);
         if(["manual",...branchVersions].includes(raw.opponent)){$("variation-opponent").value=raw.opponent;branchOpponentDefaultPending=false;}
         for(const key of ["desktop","narrow"])if(typeof raw.historyPreference?.[key]==="boolean")historyPreference[key]=raw.historyPreference[key];
+        sidebarTab=raw.sidebarTab==="analysis"?"analysis":"history";
         $("replay-analysis").open=!!raw.analysisOpen;
         if(active){expandAncestors(active.nodes[active.index]);openHistoryRounds.set(active.d.round,true);}
         treeRevision++;
@@ -260,13 +272,13 @@
     }catch{variationTrees.clear();variation=preferredLine=replayAt=null;openHistoryRounds.clear();reviewSaveError=true;}
     try{
       const raw=JSON.parse(localStorage.getItem(analysisKey)||"null");
-      if(raw?.version===1&&raw.match===savedMatchIdentity)analysisPanel.restoreState(reviewMatch(),raw.data);
+      if(raw?.version===1&&raw.match===savedMatchIdentity){analysisPanel.restoreState(reviewMatch(),raw.data);positionPanel.restoreState(raw.position);}
     }catch{analysisSaveError=true;}
   }
   function renderRestoredReview(){
     try{render();}catch(error){
       if(!restoringReview)throw error;
-      analysisPanel.reset();replayStamp=null;render();
+      analysisPanel.reset();positionPanel.reset();replayStamp=null;render();
     }finally{restoringReview=false;}
     markReplay(true);persistReview();persistAnalysis();
   }
@@ -754,12 +766,6 @@
     if(!canSendTurnLink())return;
     showExport("Copy turn link","Send this link to your opponent.","",()=>shareBase()+Online.turn(online,state,archive),"TURN LINK");
   }
-  function openVariationExport(d,c){
-    if(privacyLocked()||state.phase!=="gameOver"||!d.minimax?.candidates?.includes(c)||replayAt?.round!==d.round||replayAt?.step!==d.step+1)return;
-    const match={players,state,archive,replay,decisionSeed,neuralMoves};
-    showExport("Export variation","Includes the recorded history before the branch and the complete variation to scoring. Both players are local; later recorded rounds are omitted.","",
-      ()=>rootMinimax().exportContinuation(match,d,c));
-  }
   const latestPosition=()=>replay.locations().at(-1);
   const atSame=(a,b)=>!!a&&!!b&&a.round===b.round&&a.step===b.step;
   const inVariation=()=>variation?.index!=null;
@@ -861,7 +867,7 @@
       if(affected(preferredLine))preferredLine=null;
       render();markReplay(false);
     }
-    focusBoard();
+    positionPanel.prune();focusBoard();
   }
   function branchDeleteButton(node){
     const b=el("button","history-delete-move","×");
@@ -903,7 +909,8 @@
   }
   function renderHistory(v){
     const list=$("history");
-    if(privacyLocked()){historyStamp=null;list.replaceChildren();show("review-analysis",false);$("replay-prev").disabled=$("replay-next").disabled=true;return;}
+    syncSidebarTabs();
+    if(privacyLocked()){historyStamp=null;list.replaceChildren();show("review-analysis",false);return;}
     // Analysis is a post-match tool. Keep it available when reviewing any
     // position of a finished match, but out of the layout during play.
     show("review-analysis",state.phase==="gameOver"&&!animating);
@@ -967,10 +974,7 @@
   }
   function markReplay(scroll){
     const list=$("history"),target=historyMotionTarget(),at=target?.at??visiblePosition(),node=target?target.node:activeNode();
-    const locs=replay.locations(),i=locs.findIndex(p=>atSame(p,visiblePosition()));
-    $("replay-prev").disabled=privacyLocked()||i<=0;
-    $("replay-next").disabled=privacyLocked()||i<0||i>=locs.length-1;
-    if(inVariation()){$("replay-prev").disabled=variation.index===0&&i<=0;$("replay-next").disabled=variation.index===variation.nodes.length-1;}
+
     let active=null;
     for(const b of list.querySelectorAll("[data-step]")){
       const selected=(!node||node.recorded)&&atSame({round:Number(b.dataset.round),step:Number(b.dataset.step)},at);
@@ -990,7 +994,7 @@
     historySelectedRound=historyRound??null;
     const block=Array.from(list.children[0]?.children??[]).find(n=>Number(n.dataset.round)===historyRound);
     if(active&&block&&(scroll||roundChanged)&&block.children[0].getAttribute("aria-expanded")!=="true")setHistoryRoundOpen(block,true);
-    if(scroll&&active&&!$("timeline").hidden){
+    if(scroll&&active&&!$("timeline").hidden&&sidebarTab==="history"){
       const a=active.getBoundingClientRect(),r=list.getBoundingClientRect();
       if(a.top<r.top)list.scrollTop+=a.top-r.top-4;
       else if(a.bottom>r.bottom)list.scrollTop+=a.bottom-r.bottom+4;
@@ -1014,14 +1018,46 @@
   function updateAnalysis(at,frame){
     if(!at||!frame||privacyLocked())return;
     const stamp=[...reviewStamp(),at.round,at.step];
-    if(sameStamp(replayStamp,stamp)){analysisPanel.markCandidates();return;}
-    replayStamp=stamp;
+    if(!sameStamp(replayStamp,stamp)){
+      replayStamp=stamp;
+      analysisPanel.update(reviewMatch(),at,frame.canReveal);
+    }
+    updatePositionAnalysis();
+  }
+  function updatePositionAnalysis(){
+    if(privacyLocked()){positionPanel.update(null);return;}
+    if(animating||replayMotion||branchJob||replayPlaying){
+      positionPanel.update({caption:"Position analysis",blocked:"Pause playback to analyze."});return;
+    }
+    const at=visiblePosition(),frame=replayAt?replayFrame():replay.get(at.round,at.step,viewer,spectator());
+    if(!frame)return;
     const v=orient(frame.human,viewer),event=v.events.at(-1),caption=$("replay-event");
     caption.replaceChildren();
-    if(event)caption.append(...Array.from(historyEntry(event,v,false,frame.bot).childNodes));
+    if(event)caption.append(...Array.from(historyEntry(event,v,false,frame.bot,!inVariation()||!!activeNode()?.recorded).childNodes));
     else caption.textContent=subject(v.starter)+" started.";
-    analysisPanel.update({players,state,archive,replay,decisionSeed,neuralMoves,seatName,playerNumber},at,frame.canReveal);
-    analysisPanel.markCandidates();
+    if(state.phase!=="gameOver"||sidebarTab!=="analysis"||$("timeline").hidden){positionPanel.update(null);return;}
+    const p=branchActor(frame.human),node=p!==null?(activeNode()??treeFor(at.round)?.recorded.get(at.step)):null;
+    const info=Review.turnInfo(frame.human.events),label="R"+at.round+" · "+info.label;
+    positionPanel.update({node,caption:label+(p===null?"":" · P"+playerNumber(p)+(frame.human.phase==="choose"?" to choose":" to play")),blocked:node?.state?null:frame.human.phase==="scoring"?"Reveal position; no decision.":"Round complete."});
+  }
+  function syncSidebarTabs(){
+    const available=state.phase==="gameOver"&&!animating&&!privacyLocked();
+    if(!available)sidebarTab="history";
+    show("analysis-tab",available);
+    for(const tab of ["history","analysis"]){
+      const b=$(tab+"-tab"),selected=sidebarTab===tab;
+      setAttr(b,"aria-selected",String(selected));b.tabIndex=selected?0:-1;
+    }
+    show("history-pane",sidebarTab==="history");
+    show("position-pane",sidebarTab==="analysis");
+    syncBranchOpponent();
+  }
+  function setSidebarTab(tab,keyboard=false){
+    if(tab==="analysis"&&(state.phase!=="gameOver"||privacyLocked()||animating))return;
+    sidebarTab=tab;syncSidebarTabs();updatePositionAnalysis();
+    if(tab==="history")markReplay(true);
+    persistReview();
+    if(keyboard)$(tab+"-tab").focus({preventScroll:true});else focusBoard();
   }
   function replayFrame(at=replayAt,index=inVariation()?variation.index:null){
     const node=index===null?null:variation.nodes[index];
@@ -1048,7 +1084,7 @@
   }
   function syncBranchOpponent(){
     const control=$("variation-opponent"),available=state.phase==="gameOver"&&!privacyLocked();
-    show("variation-opponent-control",available);
+    show("variation-opponent-control",available&&sidebarTab==="history");
     if(available&&branchOpponentDefaultPending){control.value=defaultBranchVersion();branchOpponentDefaultPending=false;}
     const version=branchVersion();
     setTitle(control,version?"Play variations against v"+version:"Play both sides manually");
@@ -1200,7 +1236,7 @@
     try{
       expandAncestors(node);
       renderPlayback();renderReplayStatus(after,true);
-      renderHistory(ownView());markReplay(true);
+      renderHistory(ownView());markReplay(true);updatePositionAnalysis();
       if(animateTransition(before,after,motion))return done;
     }catch{}
     finish();return null;
@@ -1282,13 +1318,25 @@
     variation={...context,nodes,index:null};
     selectVariation(index,focusHistory,automatic,keepJob);
   }
-  function startVariation(d,c,index=1){
-    if(privacyLocked()||state.phase!=="gameOver"||!rootMinimax())return;
-    const tree=treeFor(d.round),origin=tree?.recorded.get(d.step);
-    if(!origin?.state)return;
-    const context={d,c,origin},before=tree.revision,nodes=tree.addLine(origin,c.line,context);
+  function startPositionVariation(node,c){
+    if(!replayAt||!canExplore(replayFrame())||!node?.state)return;
+    const at=visiblePosition(),tree=variationTrees.get(node.treeRound);
+    if(!tree||tree.nodes.get(node.id)!==node||(activeNode()??tree.recorded.get(at.step))!==node)return;
+    const context=inVariation()&&node!==variation.origin?
+      {d:variation.d,c:variation.c,origin:variation.origin,manual:variation.manual,human:variation.human}:
+      {d:{round:node.round,step:node.step},c:{display:c.display},origin:node};
+    const before=tree.revision;
+    let suffix;
+    if(c.line?.length)suffix=tree.addLine(node,c.line,context);
+    else{
+      const v=E.view(node.state,branchActor(node.state)),m=globalThis.HanamikojiAnalysis.legal(v).find(m=>globalThis.HanamikojiAnalysis.key(v,m)===c.key);
+      if(m===undefined)return;
+      const child=tree.append(node,m,context,"manual").node;
+      suffix=[node,...tree.tail(child)];
+    }
+    const ancestors=tree.ancestors(node),prefix=ancestors.slice(ancestors.indexOf(context.origin),-1);
     if(tree.revision!==before)treeRevision++;
-    activateLine(context,nodes,index);focusBoard();
+    activateLine(context,prefix.concat(suffix),prefix.length+1);focusBoard();
   }
   function selectTreeNode(node,focusHistory=false){
     if(privacyLocked()||state.phase!=="gameOver")return;
@@ -1337,8 +1385,8 @@
     clearBranchInput();stopReplayPlayback(false);variation=null;preferredLine=null;branchOpponentDefaultPending=true;variationTrees.clear();treeRevision++;replayAt=null;historyStamp=null;replayStamp=null;findingsReport=null;reviewScroll.clear();
     openHistoryRounds.clear();historySelectedRound=null;
     $("history").replaceChildren();$("history").scrollTop=0;$("history").scrollLeft=0;
-    $("replay-event").replaceChildren();$("replay-analysis").open=false;analysisPanel.reset();
-    show("replay-live",false);show("review-analysis",false);
+    $("replay-event").replaceChildren();$("replay-analysis").open=false;sidebarTab="history";positionPanel.reset();analysisPanel.reset();
+    show("replay-live",false);show("review-analysis",false);show("analysis-tab",false);show("history-pane",true);show("position-pane",false);
   }
   function stepReplay(delta,focusHistory=false,automatic=false){
     if(!automatic)stopReplayPlayback(false);
@@ -1449,7 +1497,7 @@
           if(node)expandAncestors(node);
           renderPlayback();
           renderReplayStatus(next,true);
-          renderHistory(ownView());markReplay(true);
+          renderHistory(ownView());markReplay(true);updatePositionAnalysis();
           if(animateTransition(before,next,replayMotion))return;
           clearReplayMotion();
         }catch{clearReplayMotion();}
@@ -2651,8 +2699,8 @@
     $("import-text").value="";$("import-status").textContent="";
     finishImport("import-dialog",freshResult);
   });
-  $("replay-prev").addEventListener("click",()=>stepReplay(-1));
-  $("replay-next").addEventListener("click",()=>stepReplay(1));
+  $("history-tab").addEventListener("click",()=>setSidebarTab("history"));
+  $("analysis-tab").addEventListener("click",()=>setSidebarTab("analysis"));
   $("replay-live").addEventListener("click",()=>{if(inVariation())hideVariation();else returnToLive();});
   // The history list uses native vertical scrolling, independently of
   // the board and without changing the selected position.
@@ -2660,8 +2708,8 @@
   $("variation-opponent").addEventListener("change",()=>{branchOpponentDefaultPending=false;if(replayAt&&!replayMotion&&!privacyLocked())renderReplay();else syncBranchOpponent();persistReview();});
   $("analysis-table-wrap").addEventListener("scroll",()=>rememberReviewScroll("analysis-table-wrap"));
   $("analysis-report-help").addEventListener("click",e=>{e.preventDefault();$("analysis-report-help").focus({preventScroll:true});});
-  for(const id of ["replay-analysis","analysis-results"])$(id).addEventListener("toggle",()=>{
-    restoreReviewScroll("analysis-table-wrap");restoreReviewScroll("analysis-ranking-wrap");persistReview();persistAnalysis();
+  $("replay-analysis").addEventListener("toggle",()=>{
+    restoreReviewScroll("analysis-table-wrap");persistReview();persistAnalysis();
   });
   $("analysis-settings").addEventListener("toggle",persistAnalysis);
   $("analysis-filter").addEventListener("change",persistAnalysis);
@@ -2673,7 +2721,11 @@
     // Backward navigation can enter review from live play. Forward
     // navigation and line endpoints use review/history focus (or a result
     // screen), leaving ordinary page scrolling available elsewhere.
-    const key=e.key,onTimeline=e.target===$("history")||$("history").contains(e.target)||e.target===$("replay-prev")||e.target===$("replay-next");
+    const key=e.key;
+    if((e.target===$("history-tab")||e.target===$("analysis-tab"))&&!$("analysis-tab").hidden&&["ArrowLeft","ArrowRight"].includes(key)){
+      e.preventDefault();setSidebarTab(sidebarTab==="history"?"analysis":"history",true);return;
+    }
+    const onTimeline=$("timeline").contains(e.target),focusHistory=onTimeline&&sidebarTab==="history";
     const atResult=!animating&&(state.phase==="roundEnd"||state.phase==="gameOver");
     const backward=key==="ArrowLeft"||key==="ArrowUp",forward=key==="ArrowRight"||key==="ArrowDown";
     const endpoint=key==="Home"||key==="End",page=key==="PageUp"||key==="PageDown";
@@ -2685,7 +2737,7 @@
       const at=Review.jump(replay.locations(),visiblePosition(),key==="ArrowLeft"?"PageUp":"NextRound");
       if(at)openReplay(at.round,at.step);
     }else if(backward||forward){
-      e.preventDefault();if(key==="ArrowUp"||key==="ArrowDown")stepHistoryRows(backward?-1:1,onTimeline);else stepReplay(backward?-1:1,onTimeline);
+      e.preventDefault();if(key==="ArrowUp"||key==="ArrowDown")stepHistoryRows(backward?-1:1,focusHistory);else stepReplay(backward?-1:1,focusHistory);
     }else if(endpoint||page){
       e.preventDefault();
       if(inVariation()){
@@ -2695,10 +2747,10 @@
           if(key==="PageUp")i=variation.index===first&&first>0?ns.findIndex(n=>n.round===ns[first-1].round):first;
           else i=variation.index===last&&last<ns.length-1?ns.findLastIndex(n=>n.round===ns[last+1].round):last;
         }
-        selectVariation(i,onTimeline);return;
+        selectVariation(i,focusHistory);return;
       }
       const at=Review.jump(replay.locations(),visiblePosition(),key);
-      if(at){openReplay(at.round,at.step);if(onTimeline)markReplay(true)?.focus({preventScroll:true});}
+      if(at){openReplay(at.round,at.step);if(focusHistory)markReplay(true)?.focus({preventScroll:true});}
     }
   },true);
   document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>$(b.dataset.close).close()));
@@ -2724,7 +2776,7 @@
     if(boardPanel){fitPortraits();measureLanterns();}
     if(open)markReplay(true);
     else focusBoard();
-    persistReview();
+    syncSidebarTabs();updatePositionAnalysis();persistReview();
   }
   function closeHistoryDrawer(){
     if(historyDesktop()||$("timeline").hidden)return false;

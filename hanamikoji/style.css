@@ -453,9 +453,6 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .analysis-note{margin:6px 0;line-height:1.4}
 #analysis-status{min-height:1.2em;margin:4px 0;overflow-wrap:anywhere}
 #analysis-status.analysis-error{color:#ffc0c0}
-#analysis-selected{margin:5px 0;min-width:0}
-.analysis-selected-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;background:#18283b;padding:8px;border:1px solid #40546e;border-radius:7px}
-@container (min-width:460px){.analysis-selected-grid.has-proof{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}
 .analysis-badge{display:inline-block;font-size:.7rem;line-height:1.3;padding:2px 6px;border-radius:4px;background:#30425a;color:#d9e3f0}
 .analysis-badge.proven{background:#593033;color:#ffc7c7}
 .analysis-badge.risk{background:#493c28;color:#f7d59c}
@@ -484,26 +481,13 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .analysis-judge-score{font-variant-numeric:tabular-nums}
 .analysis-judge+.analysis-judge{margin-top:5px}
 .analysis-judge>.analysis-judge-outcomes{flex:1 1 100%;font-variant-numeric:tabular-nums}
-.analysis-ranking{flex:1 1 100%;min-width:0;font-size:.72rem}.analysis-selected-grid>.analysis-ranking{grid-column:1/-1}
-.analysis-ranking-body{margin-top:5px}
-.analysis-ranking-wrap{max-width:100%;height:var(--analysis-table-height,350px);overflow:auto;scrollbar-width:thin;scrollbar-gutter:stable}
-.analysis-ranking-table{border-collapse:collapse;width:100%;font-size:.72rem;font-variant-numeric:tabular-nums}
-.analysis-ranking-table th,.analysis-ranking-table td{padding:4px;text-align:left;border-bottom:1px solid #465b7799;vertical-align:top}
-.analysis-ranking-table th{position:sticky;top:0;background:#18283b;color:#b7c6da;z-index:1}
-.analysis-sort-button{display:inline-flex;align-items:center;gap:4px;text-align:left;font:inherit;font-weight:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
-.analysis-sort-button::after{--sort-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 1.5V12.5M2.5 5L6 1.5 9.5 5M2.5 9L6 12.5 9.5 9'/%3E%3C/svg%3E");content:"";width:12px;height:14px;flex:none;color:#9eafc2;background:currentColor;-webkit-mask:var(--sort-icon) center/contain no-repeat;mask:var(--sort-icon) center/contain no-repeat}
-.analysis-ranking-table th[aria-sort] .analysis-sort-button{color:var(--ink)}
-.analysis-ranking-table th[aria-sort=ascending] .analysis-sort-button::after{--sort-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5V1.5M2.5 5L6 1.5 9.5 5'/%3E%3C/svg%3E");color:var(--accent)}
-.analysis-ranking-table th[aria-sort=descending] .analysis-sort-button::after{--sort-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 1.5V12.5M2.5 9L6 12.5 9.5 9'/%3E%3C/svg%3E");color:var(--accent)}
-.analysis-sort-button:hover,.analysis-sort-button:focus-visible{color:var(--accent)}
-.analysis-ranking-table .analysis-current{background:#30435a}
 .replay-analysis details>summary{cursor:pointer;color:var(--accent)}
 .analysis-proof details{margin-top:4px}
 .analysis-results{border-top:1px solid #465b7799;margin-top:9px;padding-top:8px}
 #analysis-results .analysis-controls{align-items:center}
 #analysis-results .analysis-controls label{flex:1 1 160px;flex-direction:row;align-items:center;gap:6px;max-width:100%}
 #analysis-filter{flex:1 1 0;width:auto;max-width:100%;min-width:0}
-.analysis-results>summary{position:relative;z-index:2;font-weight:600}
+#replay-analysis>summary{position:relative;z-index:2;font-weight:600}
 .analysis-report-help{display:inline-block;vertical-align:middle;margin-inline-start:3px}
 .report-help-button{display:inline-grid;place-items:center;width:17px;height:17px;padding:0;border:1px solid #8294a8;border-radius:50%;background:transparent;color:var(--muted);font-size:.72rem;font-weight:700;line-height:1;vertical-align:middle}
 .report-help-button:hover,.report-help-button:focus-visible{color:var(--ink);background:#40536f;outline-offset:2px}
@@ -513,31 +497,6 @@ html,body{overflow-x:hidden;overflow-y:auto}
  box-shadow:0 5px 18px #0b1426aa;font-size:.75rem;font-weight:400;line-height:1.4;cursor:default;z-index:3
 }
 .analysis-report-help:hover>.analysis-report-tip,.analysis-report-help:focus-within>.analysis-report-tip{display:block}
-/* The full report retains its existing contents and disclosure. Allocate
-   space to it only once it is available, and stack on narrower boards.
-   The position column is its own container for the proof layout. */
-.analysis-columns{--analysis-table-height:350px}
-.analysis-columns,.analysis-position,.analysis-columns>.analysis-results{min-width:0}
-.analysis-position{container-type:inline-size}
-@container review-analysis (min-width:880px){
- .analysis-columns:has(>#analysis-results:not([hidden])){display:grid;grid-template-columns:minmax(0,44fr) minmax(0,56fr);align-items:start;gap:12px}
- .analysis-columns>#analysis-results{margin:0;border-top:0;padding-top:0;border-inline-start:1px solid #465b7799;padding-inline-start:12px}
- /* With Candidates expanded, the left column establishes the row height.
-    The report's header and controls keep their natural height; its table
-    uses the remaining space. A short left pane without
-    candidates retains the ordinary report layout. */
- .analysis-columns:has(.analysis-ranking[open]):has(>#analysis-results[open]:not([hidden])){align-items:stretch}
- /* The selected grid's bottom edge, not the surrounding margin, defines
-    the shared baseline. Use the outer named container because the left
-    position pane also has its own narrower container. */
- .analysis-columns:has(.analysis-ranking[open]):has(>#analysis-results[open]:not([hidden])) #analysis-selected{margin-bottom:0}
- .analysis-columns:has(.analysis-ranking[open])>#analysis-results[open]:not([hidden]){position:relative;contain:size;min-height:0}
- .analysis-columns:has(.analysis-ranking[open])>#analysis-results[open]:not([hidden])>.analysis-report-content{
-   position:absolute;inset:calc(1.35em + 4px) 0 0 12px;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:auto
- }
- .analysis-columns:has(.analysis-ranking[open])>#analysis-results[open]:not([hidden])>.analysis-report-content>*{flex:none}
- .analysis-columns:has(.analysis-ranking[open])>#analysis-results[open]:not([hidden])>.analysis-report-content>.analysis-table-wrap{height:auto;flex:1 1 0;min-height:96px}
-}
 .analysis-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:5px;margin:8px 0}
 .analysis-stat{min-width:0;padding:5px 7px;border:1px solid #40546e;border-radius:5px;background:#18283b}
 .analysis-stat strong{display:block;font-size:1rem;font-variant-numeric:tabular-nums}
@@ -787,35 +746,20 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .grouped .board-panel .board{will-change:transform}
 
 /* Exact analysis is independent of the optional judge columns. */
-.analysis-minimax{min-width:0;overflow-wrap:anywhere}.analysis-selected-grid.has-minimax>.analysis-minimax{grid-column:1/-1}.analysis-minimax+.analysis-proof,.analysis-proof+.analysis-minimax{margin-top:5px}
+.analysis-minimax{min-width:0;overflow-wrap:anywhere}.analysis-minimax+.analysis-proof,.analysis-proof+.analysis-minimax{margin-top:5px}
 
 .analysis-minimax-heading{font-weight:600;margin-bottom:3px}
 
 
 
-/* Compact candidate comparison. The move itself opens the variation;
-   the only extra column is a small independent export control. */
-.analysis-ranking-body>p+p{margin-top:2px}
-.analysis-ranking-wrap{margin-top:5px}
-.analysis-ranking-table{table-layout:auto}
-.analysis-ranking-table th,.analysis-ranking-table td{vertical-align:middle;padding:5px 4px}
-.analysis-ranking-table .analysis-table-move{display:flex;align-items:center;flex-wrap:wrap;gap:2px}
-.analysis-ranking-table .analysis-table-move>span:first-child{flex-basis:100%}
-.analysis-ranking-table .analysis-table-move .move-group{padding-inline:1px}
-.analysis-ranking-table .analysis-table-move .history-cards{gap:1px}
-.candidate-number,.candidate-sub{display:block;line-height:1.35;white-space:nowrap}
+/* Position analysis shares the existing sidebar width, never the board's
+   fitted height or width. Keep all suit counters at the standard 22px. */
+.candidate-number,.candidate-sub{display:block;line-height:1.35}
 .candidate-sub{color:var(--muted);font-size:.68rem}
-/* Only the row has hover/selection styling. The plain move button
-   still supports keyboard access. */
 .candidate-review{display:inline-flex;max-width:100%;align-items:center;padding:0;border:0;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer;box-shadow:none}
+.candidate-review:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
 .candidate-interactive{cursor:pointer}
 .candidate-interactive:hover{background:#344960}
-.candidate-interactive.analysis-current:hover{background:#30435a}
-.candidate-review:hover{background:transparent;box-shadow:none}
-.candidate-review:focus-visible{outline:1px solid var(--accent);outline-offset:2px}
-.candidate-export-cell{width:1%;white-space:nowrap}
-.candidate-export{padding:3px 2px;white-space:nowrap}
-
 /* Vertical history: the board determines the row height. The history list
    scrolls independently; expanding rounds or variations never resizes cards.
    Scope all layout overrides to #timeline / #history so candidate previews
@@ -837,12 +781,39 @@ html,body{overflow-x:hidden;overflow-y:auto}
  min-height:0;min-width:0;contain:size;overflow:hidden;
  padding:6px 3px;background:#17253bf0;z-index:6;
 }
-.history-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;padding:1px 3px 4px;border-bottom:1px solid #40516a}
-.history-heading h2{font-size:.91rem}
+.review-tabs{display:flex;align-items:flex-end;flex:none;gap:3px;padding:0 2px;border-bottom:1px solid #526780}
+.review-tabs>button{flex:1 1 0;min-width:0;margin-bottom:-1px;padding:6px 2px;border:1px solid #40516a;border-bottom:1px solid #526780;border-radius:6px 6px 0 0;background:#1d2c40;color:var(--muted);font-size:.81rem;font-weight:600}
+.review-tabs>button[aria-selected="true"]{color:var(--gold);background:#17253b;border-color:#526780;border-bottom-color:#17253b}
+.review-tabs>button:hover{color:var(--ink)}
+.history-pane{display:flex;flex-direction:column;gap:6px;flex:1;min-height:0;min-width:0}
+#position-pane{display:flex;flex-direction:column;align-items:stretch;gap:6px;flex:1;min-height:0;min-width:0;overflow:auto;scrollbar-width:thin;scrollbar-gutter:stable;overscroll-behavior:contain;padding:2px 3px 3px}
+.position-caption{font-weight:650;color:var(--accent);font-size:.76rem;line-height:1.4;margin:0}
+#position-pane #replay-event{font-size:.72rem;line-height:1.4;margin:0;overflow-wrap:anywhere}
+#position-pane .position-judge{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--muted);font-size:.73rem}
+.position-judge select{flex:1;min-width:0;padding:3px 5px;border:1px solid #526780;border-radius:4px;background:#24364d;color:var(--ink);font:inherit}
+#position-run,#position-cancel{font-size:.76rem;padding:6px 2px;white-space:normal}
+#position-status:empty,#position-results:empty{display:none}
+#position-results{display:flex;flex-direction:column;gap:6px;min-width:0}
+.position-minimax,.position-recommendation{min-width:0;overflow-wrap:anywhere}
+.position-candidate-heading{font-size:.75rem;font-weight:600;color:var(--accent)}
+.position-candidates{width:100%;table-layout:fixed;border-collapse:collapse;font-size:.73rem;font-variant-numeric:tabular-nums}
+.position-candidates th,.position-candidates td{padding:5px 2px;border-bottom:1px solid #40516a;text-align:left;vertical-align:middle}
+.position-candidates th{position:sticky;top:0;z-index:1;background:#17253b;color:var(--muted);vertical-align:bottom}
+.position-candidates th:last-child{width:60px}
+.position-sort{display:block;width:100%;font:inherit;border:0;background:none;color:inherit;padding:0;text-align:left}
+.position-sort[aria-pressed=true]{color:var(--accent)}
+.position-sort[data-direction=asc]::after{content:" ↑"}.position-sort[data-direction=desc]::after{content:" ↓"}
+.position-move{display:flex;align-items:center;flex-wrap:wrap;gap:2px;min-width:0}
+.position-move>span:first-child{flex-basis:100%;font-weight:600}
+.position-move .move-group{padding-inline:1px}
+.position-move .history-cards{gap:1px}
+.position-move .move-pair-divider{font-size:.68rem}
+.position-outcome,.position-value{display:block}
+.position-outcome.win{color:#b7e4d0}.position-outcome.loss{color:#ffc7c7}
+.position-proof{color:#b7e4d0;overflow-wrap:anywhere}
+.position-recorded{background:#26394f}
 .history-opponent{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:0 4px;color:var(--muted);font-size:.73rem;flex:none}
 .history-opponent select{font:inherit;color:var(--ink);min-width:0;max-width:70%;padding:3px 5px;border:1px solid #526780;border-radius:4px;background:#24364d}
-.history-nav{display:flex;gap:4px}
-#timeline .timeline-nav{padding:0 9px;min-height:26px;font-size:1.18rem;line-height:1}
 #history.timeline-track{
  flex:1;min-height:0;width:100%;display:block;
  overflow:auto;scrollbar-width:thin;

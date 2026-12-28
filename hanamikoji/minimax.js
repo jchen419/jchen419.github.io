@@ -22,6 +22,18 @@
       draws:[0,1].map(p=>r.draws[p].slice(0,chronological.slice(0,seen).filter((_,i)=>(r.starter+i)%2===p).length))};
     return {state:clone(s),draws:r.draws.map(d=>d.map(E().suitOf))};
   }
+  // Hypothetical nodes already contain the complete physical state. Derive
+  // the four draws per seat from draws already made and the retained deck.
+  function fromState(state){
+    const s=clone(state);
+    check(s.phase==="act"||s.phase==="choose","Expected a decision position");
+    const draws=s.draws.map(d=>d.map(E().suitOf));
+    let seen=draws[0].length+draws[1].length;
+    check(seen+s.deck.length===8,"Inconsistent remaining draw order");
+    for(const id of s.deck.slice().reverse())draws[(s.starter+seen++)%2].push(E().suitOf(id));
+    check(draws.every(d=>d.length===4),"Incomplete round draw sequence");
+    return {state:s,draws};
+  }
   function input({state:s,draws}){
     const gs=s.pending?.groups??[];
     return [pack(s.hands[0]),pack(s.hands[1]),margin(s),mask(s.used[0]),mask(s.used[1]),s.turn,gs.length,
@@ -110,12 +122,14 @@
       candidates.push({key:k,display:line[0].display,value:z,outcome:outcome(z),line,scores:E().score(s.owners),owners:s.owners.slice(),winner:s.winner});
     }
     check(!legal.size&&candidates.length>0,"Incomplete minimax candidates");
-    const played=candidates.find(c=>c.key===playedKey);check(played,"Recorded candidate missing");
+    const played=playedKey==null?null:candidates.find(c=>c.key===playedKey);
+    check(playedKey==null||played,"Recorded candidate missing");
     const best=Math.max(...candidates.map(c=>c.value)),counts={win:0,continue:0,loss:0};
     for(const c of candidates)counts[c.outcome.toLowerCase()]++;
     candidates.sort((a,b)=>b.value-a.value||compareDisplay(a.display,b.display));
-    return {status:"checked",playedKey,played:played.value,best,counts,candidates,nodes:raw.nodes,
-      classification:played.value<best?(best===1?"missed-win":"avoidable-loss"):best===1&&counts.win===1?"unique-win":best===0&&counts.continue===1?"unique-survival":best===-1?"all-lose":"optimal"};
+    const classification=played&&played.value<best?(best===1?"missed-win":"avoidable-loss"):best===1&&counts.win===1?"unique-win":best===0&&counts.continue===1?"unique-survival":best===-1?"all-lose":played?"optimal":"position";
+    // A hypothetical position has no played move or missed-move finding.
+    return {status:"checked",...(played?{playedKey,played:played.value}:{}),best,counts,candidates,nodes:raw.nodes,classification};
   }
   function compareDisplay(a,b){
     const order=x=>x.label==="Take"?0:E().actions.findIndex(z=>z?.name===x.label);
@@ -226,7 +240,7 @@
     }
     return {solve,close};
   }
-  const api=Object.freeze({capture,input,decode,frames,exportContinuation,run,createClient,outcome});
+  const api=Object.freeze({capture,fromState,input,decode,frames,exportContinuation,run,createClient,outcome});
   root.HanamikojiMinimax=api;
   if(typeof module==="object"&&module.exports)module.exports=api;
 })(globalThis);

@@ -76,6 +76,12 @@ class FakeContext{
 }
 globalThis.Element=FakeElement;
 function $(id){if(!nodes.has(id))nodes.set(id,new FakeElement());return nodes.get(id);}
+function wireSidebar(){
+  $("timeline").replaceChildren($("history-tab"),$("analysis-tab"),$("history-pane"),$("position-pane"));
+  $("history-pane").replaceChildren($("variation-opponent-control"),$("history"));
+  $("position-pane").replaceChildren($("position-caption"),$("replay-event"),$("position-judge"),$("position-run"),$("position-cancel"),$("position-status"),$("position-results"));
+}
+wireSidebar();
 const fitShell=$("test-shell"),fitMedia={matches:false},windowEvents={};
 $("test-topbar").className="topbar";$("test-statusbar").className="statusbar";fitShell.append($("test-topbar"),$("test-statusbar"));
 globalThis.document={documentElement:$("test-root"),body:new FakeElement("body"),getElementById:$,createElement:tag=>new FakeElement(tag),createTextNode:text=>({textContent:text}),activeElement:null,
@@ -90,7 +96,7 @@ globalThis.Worker=class{
   reply(){const {id,view,check}=this.msg;this.onmessage({data:check?{id,ready:true}:{id,move:view.phase==="act"?E.legalMoves(view)[0]:0}});}
 };
 const old=JSON.parse(S.encode("0.1",E.newGame(S.rng(18),0),[],null,[],6));old.schema=1;old.level="0.1";delete old.players;storage.set(S.legacyKey,JSON.stringify(old));
-require("./game-analysis.js");require("./move-display.js");require("./analysis-panel.js");
+require("./game-analysis.js");require("./move-display.js");require("./analysis-panel.js");require("./position-panel.js");
 const lobbies=[];
 globalThis.HanamikojiLobby={create(callback){
   const l={callback,room:null,code:null,started:false,stopped:false,advertise(room,code,occupied,count,allowed,names){this.room=room;this.code=room===null?null:code;this.occupied=occupied;this.count=count;this.allowSpectating=allowed;this.names=names;},start(){this.started=true;},stop(){this.stopped=true;}};
@@ -98,7 +104,7 @@ globalThis.HanamikojiLobby={create(callback){
 }};
 require("./app.js");
 const current=()=>I.restore(storage.get(S.key));
-const clicks=id=>$(id).fire("click"),reconnectRoom=()=>$("online-rooms").querySelector(".online-room-reconnect").click(),cardIds=id=>$(id).children.filter(n=>n.dataset?.cardId!==undefined).map(n=>Number(n.dataset.cardId)).sort((a,b)=>a-b);
+const clicks=id=>id==="replay-prev"?press("ArrowLeft",{target:$("history")}):id==="replay-next"?press("ArrowRight",{target:$("history")}):$(id).fire("click"),reconnectRoom=()=>$("online-rooms").querySelector(".online-room-reconnect").click(),cardIds=id=>$(id).children.filter(n=>n.dataset?.cardId!==undefined).map(n=>Number(n.dataset.cardId)).sort((a,b)=>a-b);
 function pointerClick(node){
   node.focus();
   const event={target:node,detail:1,preventDefault(){this.defaultPrevented=true;}};
@@ -243,12 +249,12 @@ module.exports=(async()=>{
   selectFrame(1,0);
   const past=r.replay.get(1,0,1).human;
   check(eq(cardIds("hand"),sorted(past.hand))&&cardIds("spectator-hand").length===0&&cardIds("bot-secret").length===0,"Active replay respects second player's perspective");
-  check($("review-analysis").hidden&&$("analysis-run").disabled&&$("analysis-selected").textContent.includes("after scoring"),"Analysis hidden during replay of an unfinished match");
+  check($("review-analysis").hidden&&$("analysis-run").disabled&&$("analysis-tab").hidden&&$("position-run").disabled,"Analysis hidden during replay of an unfinished match");
   check(!$("replay-live").hidden&&$("game-mode").textContent==="Replay","Replay indicated in status bar");
   check(!$("spectator-hand").hidden,"Historical upper area remains visible");
   clicks("replay-live");$("replay-analysis").open=true;play(3);
   check($("handover-dialog").open&&current().state.phase==="choose","Offer requires handover to chooser");
-  check($("review-analysis").hidden&&!$("replay-analysis").open&&$("analysis-selected").children.length===0,"Private handoff resets review");
+  check($("review-analysis").hidden&&!$("replay-analysis").open&&$("position-results").children.length===0,"Private handoff resets review");
   check($("handover-title").textContent==="Player 1 — choose a card"&&$("handover-detail").textContent.includes("Player 2 played Gift"),"Gift handoff identifies the offer and choice");
   clicks("handover-continue");check($("upper-offer").children[0]===$("choice-panel"),"Opponent offer is placed in upper area");const offer=$("choice-panel").children[2].children[0];check(!offer.disabled,"Local opponent may choose");offer.fire("click");
   check(!$("handover-dialog").open&&current().state.turn===0,"Same player choosing then acting needs no second handover");
@@ -836,7 +842,7 @@ module.exports=(async()=>{
   clicks("playback-toggle");clicks("new-game");check(timers.size===0&&$("new-game-dialog").open,"Opening New game pauses replay");$("new-game-dialog").close();check(boardFocused(),"Closing New game restores board focus");
   clicks("import-toggle");check(document.activeElement===$("import-text"),"Import keeps text field focus inside dialog");$("import-dialog").close();check(boardFocused(),"Canceling Import restores board focus");
   clicks("online-toggle");check(lobbies.length===1&&$("online-rooms").children[0].textContent.includes("123"),"First lobby opening shows the cached room list without reconnecting");$("online-host").focus();$("online-dialog").close();check(boardFocused(),"Closing online controls restores board focus");
-  $("replay-prev").tag="button";pointerClick($("replay-prev"));check(boardFocused(),"Pointer timeline navigation restores board focus");
+  pointerClick(historyButton(locations[1].round,locations[1].step));check(boardFocused(),"Pointer timeline navigation restores board focus");
   $("animation-toggle").tag="button";const motionBeforeFocus=$("animation-toggle").getAttribute("aria-pressed");pointerClick($("animation-toggle"));check(boardFocused(),"Pointer status toggle restores board focus");pointerClick($("animation-toggle"));check($("animation-toggle").getAttribute("aria-pressed")===motionBeforeFocus,"Animation setting restored");
   $("analysis-title").tag="summary";pointerClick($("analysis-title"));check(boardFocused(),"Pointer disclosure returns focus to board");
   $("analysis-filter").tag="select";pointerClick($("analysis-filter"));check(document.activeElement===$("analysis-filter"),"Form controls retain native focus");
@@ -880,19 +886,19 @@ module.exports=(async()=>{
   run.focus();clicks("analysis-run");check(document.activeElement===$("analysis-settings-title"),"Focus moved before disabling Analyze");
   settings.contains=contains;analysis.open=false;
   for(let i=0;i<300&&$("analysis-export").disabled;i++){if(timers.size)await tick();else await Promise.resolve();}
-  check(!$("analysis-export").disabled&&!$("analysis-results").hidden&&$("analysis-results").open,"Report completes while Analysis is collapsed and opens its Match report");
-  analysis.open=true;$("analysis-results").open=true;
+  check(!$("analysis-export").disabled&&!$("analysis-results").hidden,"Report completes while Match report is collapsed");
+  analysis.open=true;
   const rows=$("analysis-rows").children.slice(),list=$("history").children.slice();
   check(rows.length>0,"Match report rendered");
   selectFrame(offerAt.round,offerAt.step);
   check(rows.every((n,i)=>$("analysis-rows").children[i]===n)&&list.every((n,i)=>$("history").children[i]===n),"Stepping preserves report and timeline DOM");
-  check(analysis.open&&$("analysis-results").open,"Disclosures remain open");
+  check(analysis.open,"Report disclosure remains open");
   const help=$("analysis-report-help");help.tag="button";
   pointerClick(help);
-  check(document.activeElement===help&&$("analysis-results").open,"Report help keeps focus without changing disclosure");
+  check(document.activeElement===help&&analysis.open,"Report help keeps focus without changing disclosure");
   check(!press(" ").defaultPrevented,"Report help retains native Space activation");
-  help.fire("click");check($("analysis-results").open,"Report help activation leaves report expanded");
-  table.scrollLeft=30;table.fire("scroll");$("analysis-results").open=false;table.scrollLeft=0;$("analysis-results").open=true;$("analysis-results").fire("toggle");
+  help.fire("click");check(analysis.open,"Report help activation leaves report expanded");
+  table.scrollLeft=30;table.fire("scroll");analysis.open=false;table.scrollLeft=0;analysis.open=true;analysis.fire("toggle");
   check(table.scrollLeft===30,"Report table restores scroll");
   check(["ArrowRight","ArrowUp","ArrowDown","PageUp","PageDown","h"].every(key=>!press(key,{target:{closest:()=>true}}).defaultPrevented),"Editing controls keep native arrows, page keys and text entry");
   clicks("replay-live");check(!$("analysis-export").disabled,"Returning live retains report");
@@ -1004,16 +1010,19 @@ module.exports=(async()=>{
   let closed=0;
   globalThis.HanamikojiMinimax={...M,createClient:()=>({solve:async(pos,key)=>pos.state.events.length===7?M.decode(pos,{status:"checked",rows:variationRows,nodes:0},key):{status:"unresolved",reason:"UI fixture"},close(){closed++;}})};
   paste(variationCode);const recorded=JSON.stringify(current().state),recordedMode=$("game-mode").textContent;
-  selectFrame(1,8);$("analysis-judge1").value="none";$("analysis-judge1").fire("change");
+  selectFrame(1,7);$("analysis-judge1").value="none";$("analysis-judge1").fire("change");
   $("replay-analysis").open=true;clicks("analysis-run");
   for(let i=0;i<300&&$("analysis-export").disabled;i++){if(timers.size)await tick();else await Promise.resolve();}
   check(!$("analysis-export").disabled&&closed===1,"Minimax report completes without a judge and closes worker");
-  check($("analysis-selected").textContent.includes("Unique winning move"),"Unique winning Competition displayed");
+  check($("analysis-rows").textContent.includes("Unique winning move"),"Unique winning Competition displayed in report");
   $("analysis-filter").value="minimax";$("analysis-filter").fire("change");
   check($("analysis-rows").children.length===1&&$("analysis-rows").children[0].children.length===3&&$("analysis-rows").textContent.includes("Unique winning move"),"Minimax findings filter selects the detailed unique-win entry");
-  check($("analysis-selected").textContent.includes("Perfect info minimax"),"New minimax heading");
-  const rank=$("analysis-selected").querySelector(".analysis-ranking");check(rank.children[0].textContent==="Candidates (5)"&&rank.open===true,"Minimax candidates expanded by default");rank.fire("toggle");
-  const reviewButton=rank.querySelector(".candidate-review"),branch=()=>$("history").querySelectorAll(".timeline-variation-step");
+  $("position-judge").value="none";$("position-judge").fire("change");clicks("analysis-tab");
+  check($("history-pane").hidden&&!$("position-pane").hidden&&$("analysis-tab").getAttribute("aria-selected")==="true","Actual tab switch keeps position analysis in sidebar");
+  check($("position-run").hidden&&$("position-results").textContent.includes("Unique winning move")&&closed===1,"Position reuses report's pre-decision exact analysis");
+  const rank=()=>$("position-results").querySelector(".position-candidates"),candidateRows=()=>rank().children[1].children;
+  check(rank().children[0].children[0].children.length===2&&candidateRows().length===5,"Compact two-column candidates");
+  const reviewButton=candidateRows()[0].querySelector(".candidate-review"),branch=()=>$("history").querySelectorAll(".timeline-variation-step");
   function allHistoryRows(visible=false){
     const out=[];function walk(n,hidden=false){hidden=hidden||n.hidden;if((!visible||!hidden)&&(n.dataset?.step!==undefined||n.dataset?.variationId!==undefined))out.push(n);for(const c of n.children??[])walk(c,hidden);}
     walk($("history"));return out;
@@ -1023,13 +1032,14 @@ module.exports=(async()=>{
   check(reviewButton&&reviewButton.querySelectorAll(".timeline-item").length===0&&reviewButton.querySelectorAll(".counter").length>0,"Candidate shows only the move, not the full line");
   const savedBeforeExport=storage.get(S.key),source=current(),record=A=>globalThis.HanamikojiAnalysis.completed(A).records[0];
   const sourceReport=record(source),expectedPrefix=source.state.events.slice(0,7);
-  const exportLine=(row=rank.querySelector(".analysis-ranking-table").children[1].children[0])=>{row.querySelector(".candidate-export").fire("click");check($("export-dialog").open&&$("export-title").textContent==="Export variation"&&!$("export-copy").disabled,"Direct candidate export opens standard copy dialog");const code=$("export-text").value;$("export-dialog").close();return code;};
+  const exact=M.decode(M.capture(source,sourceReport,7),{status:"checked",rows:variationRows,nodes:0},null);
+  const ordered=exact.candidates.slice().sort((a,b)=>b.value-a.value||b.scores[0].points-a.scores[0].points||a.scores[1].points-b.scores[1].points);
+  const candidateLabel=c=>c.display.label+" "+c.display.groups.map(g=>g.map(i=>E.suits[i].label).join(" ")).join(" / ");
+  const chooseCandidate=c=>{const b=$("position-results").querySelectorAll(".candidate-review").find(b=>b.getAttribute("aria-label").endsWith(": "+candidateLabel(c)));check(b,"Candidate available "+candidateLabel(c));b.fire("click");};
+  const exportLine=c=>M.exportContinuation(source,{round:1,step:7},c??ordered[0]);
   const branchCode=exportLine(),exported=I.restore(branchCode);
-  check(boardFocused(),"Closing variation export restores board focus");
-  check(branch().length===0&&positionIs(1,8),"Export need not open the branch");
-  const candidateRows=rank.querySelector(".analysis-ranking-table").children[1].children,playedCandidate=candidateRows.find(r=>r.classList.contains("analysis-current"));
-  const assertCandidate=(row,rows=candidateRows)=>check(rows.filter(r=>r.classList.contains("analysis-current")).length===1&&row.classList.contains("analysis-current")&&row.getAttribute("aria-current")==="true","Exactly the viewed candidate is highlighted");
-  assertCandidate(playedCandidate);
+  check(branch().length===0&&positionIs(1,7),"Export API does not open a branch");
+  check(candidateRows().filter(r=>r.classList.contains("position-recorded")).length===1&&$("position-results").querySelectorAll(".candidate-export").length===0,"Recorded move marked; no per-row export links");
   // Exercise the real portrait-fit handler with deterministic desktop geometry.
   // Full-height player rows at every phase; a longer history branch must not change the portrait-height budget.
   const oldViewport=[window.innerWidth,window.innerHeight],oldStyle=globalThis.getComputedStyle;
@@ -1049,10 +1059,10 @@ module.exports=(async()=>{
   reviewButton.fire("click");check(boardFocused(),"Opening variation returns keyboard focus to board");
   check(press(" ").defaultPrevented&&timers.size===1,"Space immediately starts variation autoplay");press(" ");check(timers.size===0,"Space immediately pauses variation autoplay");
   check(portraitWidth()===originalPortraitWidth,"Opening a variation preserves portrait width");
-  assertCandidate(candidateRows[0]);
-  candidateRows[1].querySelector(".candidate-review").fire("click");assertCandidate(candidateRows[1]);
-  check(portraitWidth()===originalPortraitWidth&&playedCandidate.textContent.includes("Played"),"Changing variation keeps card size and the Played label");
-  reviewButton.fire("click");assertCandidate(candidateRows[0]);
+  check(!$("position-pane").hidden&&$("position-caption").textContent.includes("to choose"),"Candidate advances to the next decision without leaving Analysis tab");
+  press("Home");chooseCandidate(ordered[1]);
+  check(portraitWidth()===originalPortraitWidth,"Changing variation keeps card size");
+  press("Home");chooseCandidate(ordered[0]);
   window.innerHeight+=40;windowEvents.resize();check(portraitWidth()!==originalPortraitWidth,"Resizing the browser still refits an active variation");
   window.innerHeight-=40;windowEvents.resize();check(portraitWidth()===originalPortraitWidth,"The expanded sidebar does not consume the refitted portrait budget");
   check($("status").textContent.includes("Competition")&&!/^\d+\s*\/\s*\d+/.test($("status").textContent)&&$("board-panel").dataset.phase==="choose"&&recordedMode!=="Variation"&&$("game-mode").textContent==="Variation"&&document.title==="Hanamikoji · Variation","Branch shows candidate offer in Variation mode");
@@ -1064,7 +1074,7 @@ module.exports=(async()=>{
   const winningBranchRow=i=>branch().find(b=>b.dataset.variationId===winningIds[i]);
   check(allHistoryRows().indexOf(winningBranchRow(0))===allHistoryRows().indexOf(historyButton(1,10))+1,"Shared-prefix variation is inserted directly after the first differing recorded move");
   const continuationTitles=branch().map(b=>b.title);
-  check(rank.textContent.includes("Select a move to review an optimal variation on the board.")&&reviewButton.title==="Review variation on the board"&&reviewButton.getAttribute("aria-label").startsWith("Review variation: ")&&rank.querySelector(".candidate-export").getAttribute("aria-label").startsWith("Export variation: "),"Candidate instruction and controls use variation terminology");
+  check(reviewButton.title==="Review optimal variation"&&reviewButton.getAttribute("aria-label").startsWith("Review optimal variation: "),"Candidate controls use variation terminology");
   check(continuationTitles.every(t=>t.startsWith("Variation · "))&&$("history").querySelector(".timeline-variation").getAttribute("aria-label")==="Variation"&&$("history").querySelectorAll(".history-branch-hook").length===2,"Only actual branch starts have hook controls");
   // Exercise both grammatical persons independently of this fixture's seats.
   {
@@ -1083,7 +1093,7 @@ module.exports=(async()=>{
   check(branch().every(b=>b.title===b.getAttribute("aria-label")&&!b.title.endsWith(".")&&!I.itemNames.some(name=>b.title.includes(name))&&!b.title.includes("fallback")),"Continuation tooltips and accessible names use suit labels and no actual-controller provenance");
   check(exportLine()===branchCode,"Candidate export is unchanged while reviewing");
   check(press("End").defaultPrevented&&line().at(-1).getAttribute("aria-current")==="step"&&$("replay-live").textContent==="Original →"&&$("board-panel").dataset.phase==="gameOver","End goes to the final continuation position without returning to the original line");
-  check(portraitWidth()===originalPortraitWidth,"A scored variation endpoint preserves portrait width");assertCandidate(candidateRows[0]);
+  check(portraitWidth()===originalPortraitWidth&&$("position-run").disabled,"A scored variation endpoint preserves portrait width and has no decision");
   check(press("Home").defaultPrevented&&line()[0].getAttribute("aria-current")==="step"&&selectedHistory()===line()[0]&&!/^\d+\s*\/\s*\d+/.test($("status").textContent),"Home goes to the continuation root");
   check(press("PageDown").defaultPrevented&&line().at(-1).getAttribute("aria-current")==="step","PageDown reaches variation end without leaving it");
   check(press("PageUp").defaultPrevented&&line()[0].getAttribute("aria-current")==="step","PageUp reaches variation root without leaving it");
@@ -1112,13 +1122,13 @@ module.exports=(async()=>{
   if(!branchWasAnimated)press("a");
   check(timers.size===0&&$("playback-toggle").disabled&&$("playback-step").disabled,"Continuation playback stops at its end");
   winningBranchRow(2).fire("click");
-  check(/\bwon\b|\bwins\b/.test($("status").textContent)&&$("board-panel").dataset.phase==="gameOver"&&$("replay-next").disabled,"Branch reaches terminal result");
+  check(/\bwon\b|\bwins\b/.test($("status").textContent)&&$("board-panel").dataset.phase==="gameOver"&&$("playback-step").disabled,"Branch reaches terminal result");
   check(JSON.stringify(current().state)===recorded,"Variation cannot change autosaved game");
   clicks("replay-live");check(positionIs(1,8)&&$("game-mode").textContent==="Replay"&&document.title==="Hanamikoji · Replay"&&branch().length===8,"Original restores historical decision and retains both branches");
   check(JSON.stringify(current().state)===recorded,"Exiting variation leaves match unchanged");
   check(boardFocused(),"Original returns keyboard focus to board");
-  assertCandidate(playedCandidate);check(portraitWidth()===originalPortraitWidth,"Returning to the original restores the played highlight without resizing portraits");
-  rank.querySelector(".candidate-review").fire("click");
+  check(portraitWidth()===originalPortraitWidth,"Returning to the original does not resize portraits");
+  selectFrame(1,7);chooseCandidate(ordered[0]);
   selectFrame(1,9);check(positionIs(1,9)&&branch().length===8,"Selecting another recorded move retains both variations");
   check(portraitWidth()===originalPortraitWidth,"A retained variation row does not shrink the original board");
   clicks("export-toggle");check($("export-title").textContent==="Export game"&&eq(I.restore($("export-text").value).players,source.players)&&eq(I.restore($("export-text").value).state.events,source.state.events),"Main Export still exports the actual match");$("export-dialog").close();
@@ -1137,13 +1147,13 @@ module.exports=(async()=>{
   clicks("replay-live");check(branch().length===8&&positionIs(1,8),"Original retains the variation tree and restores recorded decision");
   check(JSON.stringify(current().state)===recorded,"Hiding continuation never changes the match");
   // A different candidate leads to another round; export must end there.
-  const rankAgain=$("analysis-selected").querySelector(".analysis-ranking");check(rankAgain.open===true,"Candidates remain expanded by default on return to recorded decision");rankAgain.fire("toggle");
-  rankAgain.querySelectorAll(".candidate-review")[1].fire("click");
-  const continuing=I.restore(exportLine(rankAgain.querySelector(".analysis-ranking-table").children[1].children[1]));
+  selectFrame(1,7);check(candidateRows().length===5,"Candidates return instantly at cached position");chooseCandidate(ordered[1]);
+  const continuing=I.restore(exportLine(ordered[1]));
   check(continuing.state.phase==="roundEnd"&&continuing.state.winner===null&&continuing.state.events.length===13,"Continuing branch exports the scored nonterminal round");
   check(press("End").defaultPrevented&&line().at(-1).getAttribute("aria-current")==="step"&&$("board-panel").dataset.phase==="roundEnd"&&$("replay-live").textContent==="Original →","End respects a nonterminal continuation endpoint");
   check(storage.get(S.key)===savedBeforeExport,"Exporting multiple alternatives never changes saved game");
   check($("result-panel").hidden&&!$("status").textContent.includes("No further recorded deal"),"A draw beyond the recorded match stops quietly without inventing another deal");
+  clicks("history-tab");
   // Direct board play: create a new manual branch, then nested alternatives.
   const interactiveWasAnimated=$("animation-toggle").getAttribute("aria-pressed")==="true";
   if(interactiveWasAnimated)press("a");
@@ -1247,45 +1257,45 @@ module.exports=(async()=>{
   check(!$("analysis-export").disabled,"Combined report completes");
   const disagreementMarkers=$("history").querySelectorAll("[data-step]").filter(b=>b.dataset.finding==="disagree");
   check(disagreementMarkers.length>0&&disagreementMarkers.every(b=>b.title.includes("Judge disagreement")&&!b.title.includes(". · ")&&b.getAttribute("aria-label")===b.title),"Judge-only timeline disagreements have accessible descriptions");
-  const merged=$("analysis-selected").querySelectorAll(".analysis-ranking");
-  check(merged.length===1&&merged[0].children[0].textContent==="Candidates (5)","Minimax and neural rankings share one disclosure");
-  check(merged[0].open===true,"Combined candidates expanded by default");
-  merged[0].fire("toggle");
-  const combined=merged[0].querySelector(".analysis-ranking-table"),v=current().replay.get(1,7,0,true).human;
+  selectFrame(1,7);$("position-judge").value="0.6";$("position-judge").fire("change");clicks("analysis-tab");
+  const combined=rank(),v=current().replay.get(1,7,0,true).human;
   const rr=combinedAnalysis.legal(v).slice().reverse(),position=M.capture(current(),combinedAnalysis.completed(current()).records[0],7);
-  const mm=M.decode(position,{status:"checked",rows:variationRows,nodes:0},combinedAnalysis.key(v,rr[0]));
-  check(eq(combined.children[0].children[0].children.map(n=>n.textContent),["Move","Outcome","v0.6 Value",""]),"Combined candidate columns");
+  const mm=M.decode(position,{status:"checked",rows:variationRows,nodes:0},null);
+  check(combined.children[0].children[0].children.length===2&&combined.children[1].children.every(r=>r.children.length===2),"Combined candidates keep exactly two columns");
   const defaultOrder=mm.candidates.slice().sort((a,b)=>b.value-a.value||b.scores[0].points-a.scores[0].points||a.scores[1].points-b.scores[1].points);
-  check(combined.children[0].children[0].children[1].getAttribute("aria-sort")==="descending","Default outcome sort indicator");
-  check(combined.children[1].children.every((row,i)=>{
-    const c=defaultOrder[i],r=rr.findIndex(m=>eq(combinedAnalysis.moveDisplay(v,m),c.display));
-    return row.children[1].children[1].textContent===c.outcome&&row.children[1].children[0].textContent===c.scores[0].points+"–"+c.scores[1].points&&row.children[2].children[1].textContent==="Rank "+(r+1)&&row.children[2].children[0].textContent===(2*neuralScore(r,rr.length)-1).toFixed(3);
-  }),"Neural values match the same canonical minimax moves, not their row indices");
+  const renderedValue=row=>row.children[1].children.find(c=>c.className.includes("position-value"))?.textContent;
+  check(combined.children[1].children.every(row=>{
+    const name=row.querySelector(".candidate-review").getAttribute("aria-label"),c=defaultOrder.find(c=>name.endsWith(": "+candidateLabel(c))),r=rr.findIndex(m=>eq(combinedAnalysis.moveDisplay(v,m),c.display));
+    return row.children[1].children[1].textContent===c.outcome&&row.children[1].children[0].textContent===c.scores[0].points+"–"+c.scores[1].points&&renderedValue(row)===(2*neuralScore(r,rr.length)-1).toFixed(3);
+  }),"Neural values beneath outcome match canonical minimax move identity");
   const header=combined.children[0].children[0].children,body=combined.children[1],originalRows=body.children.slice(),winningRow=originalRows[0];
-  check(["1.000","0.000","-1.000"].every(value=>body.children.some(row=>row.children[2].children[0].textContent===value)),"Neural values span the centered display scale, without leading plus signs");
-  const playedRow=body.children.find(row=>row.classList.contains("analysis-current"));
-  const judgeScore=$("analysis-selected").querySelector(".analysis-judge-score");
-  const playedValue=playedRow.children[2].children[0].textContent;
-  check(judgeScore.textContent==="Neural value: "+playedValue+(playedRow.children[2].children[1].textContent==="Rank 1"?"":" → 1.000"),"Judge summary uses the same centered value as the candidate row");
-  check(judgeScore.title.includes("−1 to 1"),"Neural value tooltip documents centered scale");
-  header[2].children[0].fire("click");
-  check(body.children.every((row,i)=>row.children[2].children[1].textContent==="Rank "+(i+1))&&header[2].getAttribute("aria-sort")==="descending","Descending value follows ascending neural rank even for ties");
-  header[2].children[0].fire("click");
-  check(body.children.every((row,i)=>row.children[2].children[1].textContent==="Rank "+(body.children.length-i))&&header[2].getAttribute("aria-sort")==="ascending","Ascending value reverses neural rank even for ties");
+  check(["1.000","0.000","-1.000"].every(value=>body.children.some(row=>renderedValue(row)===value)),"Neural values span the centered display scale");
+  header[1].children[1].fire("click");
+  check(body.children.every((row,i)=>!i||Number(renderedValue(body.children[i-1]))>=Number(renderedValue(row))),"Value sort descending");
+  header[1].children[1].fire("click");
+  check(body.children.every((row,i)=>!i||Number(renderedValue(body.children[i-1]))<=Number(renderedValue(row))),"Value sort ascending");
   header[1].children[0].fire("click");
-  check(body.children.every((row,i)=>row===originalRows[i])&&header[1].getAttribute("aria-sort")==="descending","Outcome sort restores outcome and points ordering");
+  check(body.children[0]===winningRow,"Outcome sort restores winning move first");
   header[1].children[0].fire("click");
-  check(body.children.at(-1)===winningRow,"Ascending outcome places the unique win last");
+  check(body.children.at(-1)===winningRow,"Ascending outcome places unique win last");
   winningRow.querySelector(".candidate-review").fire("click");
-  assertCandidate(winningRow,body.children);
-  header[2].children[0].fire("click");assertCandidate(winningRow,body.children);
-  check(exportLine(winningRow)===branchCode,"Review/export follows the original candidate after sorting");
   press("ArrowRight");press("ArrowRight");
-  $("replay-analysis").open=true;$("analysis-results").open=true;$("analysis-results").fire("toggle");
+  const beforeHypotheticalAnalysis=closed,originalReportRows=$("analysis-rows").children.slice();
+  check(!$("position-run").hidden&&!$("position-run").disabled&&selectedHistory().dataset.variationId!==undefined,"Hypothetical node offers on-demand analysis");
+  clicks("position-run");
+  for(let i=0;i<300&&!$("position-cancel").hidden;i++){if(timers.size)await tick();else await Promise.resolve();}
+  check($("position-run").hidden&&closed===beforeHypotheticalAnalysis+1&&rank()&&!$("position-results").textContent.includes("Played"),"Hypothetical analysis has no played move");
+  check(originalReportRows.every((r,i)=>r===$("analysis-rows").children[i]),"Position analysis does not rebuild the match report");
+  const analyzedId=selectedHistory().dataset.variationId;
+  const priorLine=line().filter(n=>Number(n.dataset.lineIndex)<=Number(selectedHistory().dataset.lineIndex)).map(n=>n.title);
+  rank().querySelector(".candidate-review").fire("click");
+  check(selectedHistory().dataset.variationId!==analyzedId&&!$("position-pane").hidden&&priorLine.every((title,i)=>line()[i].title===title),"Exploring a hypothetical candidate extends the existing line without leaving Analysis");
+  press("ArrowLeft");check(selectedHistory().dataset.variationId===analyzedId&&$("position-run").hidden&&closed===beforeHypotheticalAnalysis+1,"Returning to hypothetical node reuses its analysis");
+  $("replay-analysis").open=true;$("replay-analysis").fire("toggle");
   const reviewKeys=[S.key,"hanamikoji.review.v1","hanamikoji.analysis.v1"],savedReview=()=>Object.fromEntries(reviewKeys.filter(k=>storage.has(k)).map(k=>[k,storage.get(k)]));
   const cachedReview=savedReview(),cachedPosition=selectedHistory().dataset.variationId,cachedRows=branch().map(n=>n.title);
   check(cachedReview[reviewKeys[1]]&&cachedReview[reviewKeys[2]]&&JSON.parse(cachedReview[reviewKeys[2]]).data.entries.length===2,"Both selected and inactive judge reports saved immediately");
-  check(cachedPosition!==undefined,"Capture a selected hypothetical position");
+  check(cachedPosition!==undefined&&JSON.parse(cachedReview[reviewKeys[2]]).position.entries.length>0,"Save the analyzed hypothetical position");
   globalThis.HanamikojiNeural=actualNeural;
 
   // A genuine multi-round variation, including automatically forced actions.
@@ -1843,6 +1853,7 @@ module.exports=(async()=>{
     for(const [k,v] of savedSession)sessionData.set(k,v);
     storage.set("hanamikoji.animations","off");
     for(const listeners of [docEvents,docCaptureEvents,windowEvents])for(const key of Object.keys(listeners))delete listeners[key];
+    wireSidebar();
     $("test-topbar").className="topbar";$("test-statusbar").className="statusbar";
     fitShell.replaceChildren($("test-topbar"),$("test-statusbar"));
     document.body=new FakeElement("body");document.documentElement=$("test-root");document.activeElement=null;document.hidden=false;
@@ -1853,11 +1864,11 @@ module.exports=(async()=>{
   const beforeReloadCalls=observed.length,beforeReloadWorkers=workers.length,beforeReloadClosed=closed;
   reloadApp(cachedReview);
   check($("game-mode").textContent==="Variation"&&Number(selectedHistory().dataset.variationId)===Number(cachedPosition),"Reload selects the saved variation position");
-  check(eq(branch().map(n=>n.title),cachedRows)&&$("replay-analysis").open&&$("analysis-results").open,"Reload retains all variation branches and analysis disclosure");
-  check(!$("analysis-export").disabled&&$("analysis-judge1").value==="0.6"&&$("analysis-selected").textContent.includes("Unique winning move"),"Cached exact and judge analysis restored without recomputation");
+  check(eq(branch().map(n=>n.title),cachedRows)&&$("replay-analysis").open&&!$("position-pane").hidden,"Reload retains all variation branches and selected tab");
+  check(!$("analysis-export").disabled&&$("analysis-judge1").value==="0.6"&&$("position-judge").value==="0.6"&&$("position-run").hidden&&rank(),"Cached exact and judge analysis restored without recomputation");
   check(observed.length===beforeReloadCalls&&workers.length===beforeReloadWorkers&&closed===beforeReloadClosed&&timers.size===0,"Reload never starts a bot, solver or autoplay");
   $("analysis-judge1").value="none";$("analysis-judge1").fire("change");
-  check(!$("analysis-export").disabled&&$("analysis-selected").textContent.includes("Unique winning move")&&closed===beforeReloadClosed,"Inactive cached report survives reload");
+  check(!$("analysis-export").disabled&&$("analysis-rows").textContent.includes("Unique winning move")&&closed===beforeReloadClosed,"Inactive cached report survives reload");
   const reviewedBeforeWatch=savedReview(),reviewedBranch=selectedHistory().dataset.variationId;
   importRoom("https://example.test/#room="+watchedRoom);
   probes.at(-1).callback({availability:"watch",code:"123"},null);

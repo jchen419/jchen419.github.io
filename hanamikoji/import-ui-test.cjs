@@ -32,7 +32,7 @@ storage.set(S.key,I.exportGame("human",E.newGame(S.rng(17),0),[],[],0,leftMeta))
 storage.set("hanamikoji.leftRoom",leftMeta.room+":0");
 storage.set("hanamikoji.leftRoomCode","009");
 storage.set("hanamikoji.playerName","Hana");storage.set("hanamikoji.opponentNames",JSON.stringify([[leftMeta.room+":0","Ren"]]));
-require("./game-analysis.js");require("./move-display.js");require("./analysis-panel.js");require("./app.js");
+require("./game-analysis.js");require("./move-display.js");require("./analysis-panel.js");require("./position-panel.js");require("./app.js");
 check(document.title==="Hanamikoji · Replay"&&$("status").textContent.includes("Left room 009"),"Reloading a left room does not reconnect or discard the match");
 check($("bottom-name").textContent==="Hana"&&$("top-name").textContent==="Ren","Names restored in offline review");
 $("online-toggle").fire("click");check(!$("online-rooms").children.length&&$("online-player-name").value==="Hana","Saved name restores in Lobby");$("online-dialog").close();
@@ -58,7 +58,7 @@ function checkStart(m){
   checkUnrevealed(frame.human.deckSize+1);
 }
 paste(fixture.fragment);checkStart(finished);check(document.title==="Hanamikoji · Replay","Imported completed match enters Replay");
-$("replay-next").fire("click");check(visible()&&selected(1,1)&&$("status").textContent.startsWith("Move 1 · "),"Replay advances after import");
+history.querySelectorAll("[data-step]").find(n=>Number(n.dataset.round)===1&&Number(n.dataset.step)===1).fire("click");check(visible()&&selected(1,1)&&$("status").textContent.startsWith("Move 1 · "),"Replay advances after import");
 checkUnrevealed(finished.replay.get(1,1).human.deckSize+1);live();checkUnused(finished.state.removed);
 const initial=E.newGame(S.rng(81234),0),activeCode=I.exportGame("0.5",initial,[],[],314);
 paste(activeCode);check(!visible()&&$("review-analysis").hidden&&selected(1,0),"Unfinished import returns to play");checkUnrevealed(8);
@@ -67,7 +67,7 @@ $("new-game").fire("click");$("player-1").value="local";$("player-2").value="0.1
 const archived=finished.archive[0],roundEnd=S.restore(JSON.stringify({schema:2,players:["local","0.5"],decisionSeed:0,selectedAction:null,selected:[],rounds:[JSON.parse(S.encode(finished.level,finished.state,finished.archive,null,[],0)).rounds[0]]}));
 check(roundEnd.state.phase==="roundEnd","Nonterminal round fixture");
 paste(I.exportGame("0.5",roundEnd.state,[],[],0));check(!visible()&&$("review-analysis").hidden,"Round-end import remains resumable");checkUnused(archived.revealedUnused);
-$("replay-prev").fire("click");check(visible()&&selected(1,12),"Pre-score frame remains reviewable");checkUnrevealed(1);live();checkUnused(archived.revealedUnused);
+history.querySelectorAll("[data-step]").find(n=>Number(n.dataset.round)===1&&Number(n.dataset.step)===12).fire("click");check(visible()&&selected(1,12),"Pre-score frame remains reviewable");checkUnrevealed(1);live();checkUnused(archived.revealedUnused);
 location.hash="#"+fixture.fragment;location.href="file:///hanamikoji/index.html"+location.hash;windowEvents.hashchange();
 check(importDialog.open&&!visible(),"Game URL asks for confirmation");$("import-submit").fire("click");checkStart(finished);live();
 const meta={room:"a".repeat(32),seat:0,mode:"live"},humanCode=I.exportGame("human",finished.state,finished.archive,[],0,meta);

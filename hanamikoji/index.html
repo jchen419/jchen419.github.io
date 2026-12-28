@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
-<link rel="stylesheet" href="style.css?v=3.12.8">
+<link rel="stylesheet" href="style.css?v=3.13.0">
 <script defer src="engine.js?v=2.0.1"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -25,18 +25,19 @@
 <script defer src="forced-action.js?v=2.1.0"></script>
 <script defer src="selection.js?v=2.0.1"></script>
 <script defer src="neural/adapter.js?v=3.3.0"></script>
-<script defer src="game-analysis.js?v=3.2.6"></script>
-<script defer src="minimax.js?v=4"></script>
+<script defer src="game-analysis.js?v=3.3.0"></script>
+<script defer src="minimax.js?v=5"></script>
 <script defer src="move-display.js?v=3.5.6"></script>
-<script defer src="analysis-panel.js?v=3.5.17"></script>
+<script defer src="analysis-panel.js?v=4"></script>
 <script defer src="variation-tree.js?v=4"></script>
-<script defer src="app.js?v=3.12.8"></script>
+<script defer src="position-panel.js?v=1"></script>
+<script defer src="app.js?v=3.13.0"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v3.12.8">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v3.13.0">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button><button id="online-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="online-dialog">Lobby</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -153,41 +154,45 @@
   <p id="export-provenance" class="muted small" hidden></p>
   <div class="controls"><p id="export-status" role="status"></p><button id="export-copy" class="primary" type="button">Copy</button></div>
 </dialog>
-<section id="timeline" class="timeline panel" aria-labelledby="history-title" hidden>
-  <div class="history-heading"><h2 id="history-title">History</h2><div class="history-nav">
-    <button id="replay-prev" class="secondary timeline-nav" type="button" title="Previous position on the current line (Left arrow)" aria-label="Previous position on the current line" aria-keyshortcuts="ArrowLeft">‹</button>
-    <button id="replay-next" class="secondary timeline-nav" type="button" title="Next position on the current line (Right arrow)" aria-label="Next position on the current line" aria-keyshortcuts="ArrowRight">›</button>
-  </div></div>
+<section id="timeline" class="timeline panel" aria-label="Review sidebar" hidden>
+  <div class="review-tabs" role="tablist" aria-label="Review">
+    <button id="history-tab" role="tab" type="button" aria-selected="true" aria-controls="history-pane">History</button>
+    <button id="analysis-tab" role="tab" type="button" aria-selected="false" aria-controls="position-pane" tabindex="-1" hidden>Analysis</button>
+  </div>
+  <div id="history-pane" class="history-pane" role="tabpanel" aria-labelledby="history-tab">
   <label id="variation-opponent-control" class="history-opponent" for="variation-opponent" hidden>Play vs <select id="variation-opponent" title="Opponent for interactive variations"><option value="0.1">v0.1</option><option value="0.2">v0.2</option><option value="0.3">v0.3</option><option value="0.4">v0.4</option><option value="0.5">v0.5</option><option value="0.6" selected>v0.6</option><option value="manual">Manual</option></select></label>
   <div id="history" class="timeline-track" tabindex="0" role="group" aria-label="Move history"></div>
-</section>
-  <section id="review-analysis" class="panel replay-analysis" aria-label="Recorded move and analysis" hidden>
-    <details id="replay-analysis" aria-labelledby="analysis-title">
-      <summary id="analysis-title">Analysis</summary>
-    <div class="analysis-columns">
-    <div class="analysis-position">
+  </div>
+  <div id="position-pane" role="tabpanel" aria-labelledby="analysis-tab" hidden>
+    <p id="position-caption" class="position-caption"></p>
     <p id="replay-event" class="replay-event"></p>
+    <label class="position-judge" for="position-judge">Judge<select id="position-judge"><option value="none">None</option><option value="0.1">v0.1</option><option value="0.2">v0.2</option><option value="0.3">v0.3</option><option value="0.4">v0.4</option><option value="0.5" selected>v0.5</option><option value="0.6">v0.6</option></select></label>
+    <button id="position-run" class="primary" type="button">Analyze position</button>
+    <button id="position-cancel" class="secondary" type="button" hidden>Cancel</button>
+    <p id="position-status" role="status" class="analysis-detail"></p>
+    <div id="position-results" aria-label="Position analysis"></div>
+  </div>
+</section>
+  <section id="review-analysis" class="panel replay-analysis" aria-label="Match report" hidden>
+    <details id="replay-analysis" aria-labelledby="analysis-title">
+      <summary id="analysis-title">Match report <span class="analysis-report-help"><button id="analysis-report-help" class="report-help-button" type="button" aria-label="About outcome certificates and minimax" aria-describedby="analysis-report-help-text">?</button><span id="analysis-report-help-text" class="analysis-report-tip" role="tooltip">Outcome certificate: 1 = win, 0 = another round, −1 = loss, from the perspective of the player making the move. For Gift and Competition, the outcomes follow the displayed order of cards or pairs: each value is the result if the opponent takes that card or pair. Moves requiring no further response have a single outcome. Guarantees are checked against all possible opponent Secrets and responses, not just the actual Secret. Observation-based guarantees are only checked for the final action and its response, if any. No proven mistake means no missed guarantee was established, not that the move was optimal. Perfect info minimax is separate and covers every decision, assuming both players have perfect information.</span></span></summary>
     <details id="analysis-settings" class="analysis-settings" open>
       <summary id="analysis-settings-title">Judge: None</summary>
     <div class="analysis-controls">
       <label for="analysis-judge1">Judge<select id="analysis-judge1"><option value="none">None</option><option value="0.1">Classic · v0.1</option><option value="0.2">Action-aware · v0.2</option><option value="0.3">Search · v0.3</option><option value="0.4">Information-set · v0.4</option><option value="0.5" selected>Adaptive search · v0.5</option><option value="0.6">Neural · v0.6</option></select></label>
       <label id="analysis-judge2-label" for="analysis-judge2" hidden>Second judge<select id="analysis-judge2"><option value="none" selected>None</option><option value="0.1">Classic · v0.1</option><option value="0.2">Action-aware · v0.2</option><option value="0.3">Search · v0.3</option><option value="0.4">Information-set · v0.4</option><option value="0.5">Adaptive search · v0.5</option><option value="0.6">Neural · v0.6</option></select></label>
-      <div class="analysis-buttons"><button id="analysis-add-judge" class="secondary" type="button" aria-controls="analysis-judge2-label" aria-expanded="false">Add judge</button><button id="analysis-run" class="primary" type="button">Analyze match</button><button id="analysis-cancel" class="secondary" type="button" hidden>Cancel</button></div>
+      <div class="analysis-buttons"><button id="analysis-add-judge" class="secondary" hidden type="button" aria-controls="analysis-judge2-label" aria-expanded="false">Add judge</button><button id="analysis-run" class="primary" type="button">Analyze match</button><button id="analysis-cancel" class="secondary" type="button" hidden>Cancel</button></div>
     </div>
     <p class="muted small analysis-note">Completed rounds only. Perfect info minimax evaluates every decision using both hands and the fixed draw order. Final-action guarantees and optional judges use only information available at the time; disagreement is not proof of a mistake.</p>
     <p id="analysis-status" class="muted small" role="status" aria-live="polite"></p>
     </details>
-    <div id="analysis-selected" aria-label="Selected move analysis"></div>
-    </div>
-    <details id="analysis-results" class="analysis-results" hidden>
-      <summary>Match report <span class="analysis-report-help"><button id="analysis-report-help" class="report-help-button" type="button" aria-label="About outcome certificates and minimax" aria-describedby="analysis-report-help-text">?</button><span id="analysis-report-help-text" class="analysis-report-tip" role="tooltip">Outcome certificate: 1 = win, 0 = another round, −1 = loss, from the perspective of the player making the move. For Gift and Competition, the outcomes follow the displayed order of cards or pairs: each value is the result if the opponent takes that card or pair. Moves requiring no further response have a single outcome. Guarantees are checked against all possible opponent Secrets and responses, not just the actual Secret. Observation-based guarantees are only checked for the final action and its response, if any. No proven mistake means no missed guarantee was established, not that the move was optimal. Perfect info minimax is separate and covers every decision, assuming both players have perfect information.</span></span></summary>
+    <div id="analysis-results" class="analysis-results" hidden>
       <div class="analysis-report-content">
       <div id="analysis-stats" class="analysis-stats"></div>
       <p id="analysis-summary-note" class="muted small"></p>
       <div class="analysis-controls"><label for="analysis-filter">Show<select id="analysis-filter"><option value="all">All decisions</option><option id="analysis-disagree-option" value="disagree">Judge disagreements</option><option value="minimax">Minimax findings</option></select></label><button id="analysis-export" class="secondary" type="button" disabled>Export JSON</button></div>
       <div id="analysis-table-wrap" class="analysis-table-wrap" tabindex="0" role="region" aria-label="Analysis of recorded moves"><table class="analysis-table"><thead><tr><th scope="col">Round / move</th><th scope="col">Actual move</th><th id="analysis-judge-heading" scope="col">Judge recommendation</th><th scope="col">Exact analysis</th></tr></thead><tbody id="analysis-rows"></tbody></table></div>
       </div>
-    </details>
     </div>
     </details>
   </section>
