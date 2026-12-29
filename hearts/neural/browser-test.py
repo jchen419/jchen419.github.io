@@ -41,7 +41,7 @@ with sync_playwright() as pw:
         page.locator('#player-settings summary').click()
         page.locator('#new').click()
         assert 'Cannot start neural match' in page.locator('#error').inner_text()
-        assert 'Playing South' in page.locator('#mode').inner_text()
+        assert page.locator('#seat0 .seat-title').inner_text() == 'You'
         page.close()
     # Use a fresh document to avoid redeclaring the app's top-level lexical variables.
     page = browser.new_page(viewport={'width': 1200, 'height': 900})
@@ -56,7 +56,7 @@ with sync_playwright() as pw:
     page.locator('#new').click()
     page.locator('#pause').click()
     assert 'Spectator' in page.locator('#mode').inner_text()
-    assert page.locator('.seat-title').filter(has_text='Neural v0.1').count() == 4
+    assert page.evaluate("controllers.every(c=>c==='neural')")
     # Verify a complete round's actual controller actions against the loaded model.
     for _ in range(100):
         if page.locator('#next').is_visible():
@@ -71,7 +71,7 @@ with sync_playwright() as pw:
         if expected:
             assert page.evaluate('''x => x.phase==='pass' ?
                 (game.phase==='pass' ? game.observe(x.p).selected.includes(x.c) : game.observe(x.p).sent.includes(x.c)) :
-                game.history.length===x.n+1 && game.history[x.n]===x.c''', expected)
+                game.history[x.n]===x.c && (game.history.length===x.n+1 || (game.phase!=='play' && game.raw.reduce((a,b)=>a+b,0)===26 && game.history.length===52))''', expected)
     assert page.locator('#next').is_visible()
     assert page.locator('#history tbody tr').count() == 1
     assert not page.locator('#error').inner_text()

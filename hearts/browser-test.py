@@ -5,7 +5,7 @@ import os
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM') or None, args=['--no-sandbox'])
-    page = browser.new_page(viewport={'width': 1200, 'height': 950})
+    page = browser.new_page(viewport={'width': 1200, 'height': 700})
     page.set_default_timeout(5000)
     errors = []
     page.on('pageerror', lambda exc: errors.append(str(exc)))
@@ -24,7 +24,8 @@ with sync_playwright() as pw:
             page.locator('#player-settings summary').click()
 
     def start(human, width=1200):
-        page.set_viewport_size({'width': width, 'height': 950})
+        page.set_viewport_size({'width': width, 'height': 700 if width>=760 else 844})
+        page.locator('#speed').select_option('900')
         settings()
         page.locator('#seed').fill('12345')
         for p in range(4):
@@ -54,7 +55,7 @@ with sync_playwright() as pw:
                 axis = 1 if i in (0, 3) else 0
                 assert max(c['box'][axis] for c in cards) - min(c['box'][axis] for c in cards) < .02
         assert page.evaluate('''() => [...document.querySelectorAll('.card-face')].every(e => Math.abs(e.offsetHeight/e.offsetWidth-1.4)<.07)''')
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight')
 
     assert not page.locator('#player-settings').evaluate('(el) => el.open')
     page.locator('#help').click()
@@ -63,6 +64,9 @@ with sync_playwright() as pw:
     assert not page.locator('#help-dialog').is_visible()
     assert page.locator('.history-panel').bounding_box()['x'] > page.locator('.table').bounding_box()['x'] + page.locator('.table').bounding_box()['width'] - 1
 
+    assert page.locator('#seat0 .seat-title').inner_text() == 'You'
+    assert 'South' not in page.locator('body').inner_text()
+    assert not page.locator('.seat-meta, .seat-controller, #broken').count()
     # Actual pointer clicks on every exposed card, including rotated side hands.
     # One full human round at each desktop seat, plus two representative mobile seats.
     for human, width in [(0, 1200), (1, 1200), (2, 1200), (3, 1200), (0, 390), (3, 390)]:
@@ -103,15 +107,45 @@ with sync_playwright() as pw:
             now = geometry()
             assert [h['box'] for h in now] == fixed
             count = sum(len(h['cards']) for h in now)
-            assert previous_count - count in (0, 1)
+            if previous_count - count > 1:
+                assert count == 0
+                assert page.evaluate("game.phase !== 'play' && game.raw.reduce((a,b)=>a+b,0)===26 && game.history.length===52")
+            else:
+                assert previous_count - count in (0, 1)
             previous_count = count
             check_rows()
         assert previous_count == 0 and page.locator('#next').is_visible()
         assert page.locator('#history tbody tr').count() == 1
+        assert 'Round complete' in page.locator('#status').inner_text()
+        assert page.locator('#trick').is_hidden()
+        assert page.locator('.center').evaluate('''el => {const a=el.getBoundingClientRect(), b=el.closest('.board').getBoundingClientRect();return Math.abs((a.top+a.bottom)-(b.top+b.bottom))<2}''')
         page.locator('#next').click()
         assert 'Round 2' in page.locator('#round').inner_text()
         print(f'Human seat {human}, width {width}: full round OK', flush=True)
 
+    # Find a reproducible deal whose last penalty trick precedes trick 13.
+    # The accelerated UI must settle exactly as the full, normally played engine does.
+    assert page.evaluate('''() => {
+        cancel();paused=true;
+        for(let seed=1;seed<=1000;seed++){
+            const rng=new E.Rng(seed),deck=E.deal(rng),reference=new E.Game(),moves=[];
+            reference.start(deck);
+            while(reference.actor>=0){
+                const c=E.randomCard(reference.observe(reference.actor),rng);
+                const finalPoints=reference.phase==='play'&&reference.trick.length===3&&reference.tricks<12&&reference.raw.reduce((a,b)=>a+b,0)+reference.trick.concat(c).reduce((a,v)=>a+E.penalty(v),0)===26;
+                if(finalPoints){
+                    game=new E.Game();game.start(deck);for(const m of moves)game.act(m);
+                    lastTrick=null;roundLog=[];historyOffset=0;
+                    const prior=game.history.length;
+                    reference.act(c);while(reference.actor>=0)reference.act(E.randomCard(reference.observe(reference.actor),rng));
+                    apply(c);render();
+                    return prior<51&&game.history.length===52&&game.phase===reference.phase&&game.raw.join()===reference.raw.join()&&game.scores.join()===reference.scores.join()&&roundLog.length===1&&lastTrick.points>0;
+                }
+                reference.act(c);moves.push(c);
+            }
+        }
+        return false;
+    }''')
     # Invalid settings must not replace the current game.
     start(0)
     settings()
@@ -122,6 +156,11 @@ with sync_playwright() as pw:
     start(-1)
     assert 'Spectator' in page.locator('#mode').inner_text()
     assert page.locator('.hand .card:not(.back)').count() == 52
+    assert page.locator('#seat0 .seat-title').inner_text() == 'South'
+    # At Slow speed a full pass exchange must still finish without artificial delays.
+    page.locator('#pause').click()
+    page.wait_for_function("game.phase === 'play'", timeout=800)
+    page.locator('#pause').click()
     for _ in range(100):
         if page.locator('#next').is_visible():
             break
@@ -136,8 +175,20 @@ with sync_playwright() as pw:
     assert page.locator('.table').evaluate('(el) => getComputedStyle(el).backgroundColor') == 'rgb(12, 144, 58)'
     assert page.locator('.hand-slot').count() == 52
     assert page.locator('.history-panel').bounding_box()['y'] >= page.locator('.table').bounding_box()['y'] + page.locator('.table').bounding_box()['height']
-    page.set_viewport_size({'width': 320, 'height': 950})
-    check_rows()
+    # Long match history uses page controls, not a scrolling panel.
+    page.evaluate('''() => {roundLog=Array.from({length:30},(_,i)=>({round:i+1,raw:[6,6,7,7],scores:[i,i,i,i]}));historyOffset=0;renderHistory()}''')
+    assert page.locator('#history-prev').is_enabled()
+    assert page.locator('#history tbody tr').last.locator('td').first.inner_text() == '30'
+    page.locator('#history-prev').click()
+    assert int(page.locator('#history tbody tr').last.locator('td').first.inner_text()) < 30
+    page.locator('#history-next').click()
+    assert page.locator('#history tbody tr').last.locator('td').first.inner_text() == '30'
+    for width, height in [(320,568),(667,375),(1024,600),(1366,768)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        page.wait_for_timeout(30)
+        check_rows()
+        assert page.evaluate('''() => [...document.querySelectorAll('.hand')].every(el=>{const a=el.getBoundingClientRect(),b=el.closest('.board').getBoundingClientRect();return a.left>=b.left-1&&a.right<=b.right+1&&a.top>=b.top-1&&a.bottom<=b.bottom+1})''')
+        assert page.evaluate("document.querySelector('#history').scrollHeight <= document.querySelector('#history').clientHeight+1")
     assert not errors, errors
     browser.close()
 print('Browser UI smoke test OK (four seat orientations, exposed clicks, fixed hand areas, dialog, history panel, spectator, mobile)')
