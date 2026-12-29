@@ -1,6 +1,6 @@
 'use strict';
 const E=Hearts,$=id=>document.getElementById(id),names=['South','West','North','East'],directions=['Hold','Left','Across','Right'],suits=['♣','♦','♠','♥'],ranks='23456789TJQKA';
-let game,controllers,dealRng,botRng,human=-1,paused=false,timer=null,selection=[],lastTrick=null,roundLog=[],passedNotice=false,historyOffset=0,activeSeed=0,journal=[],queued=null,queueRejected=false,matchLog=[],historyMode='rounds';
+let game,controllers,dealRng,botRng,human=-1,paused=false,timer=null,selection=[],lastTrick=null,roundLog=[],passedNotice=false,historyOffset=0,activeSeed=0,seedPending=false,journal=[],queued=null,queueRejected=false,matchLog=[],historyMode='rounds';
 let neural=null,neuralError='Weights missing. Run neural/export-weights.py with your trained checkpoint.';
 try{if(globalThis.HeartsWeights!=null)neural=HeartsNeural.load(globalThis.HeartsWeights);}catch(e){neuralError=e.message;}
 const neuralLabel=neural?'Neural v0.1 · '+BigInt(neural.meta.games).toLocaleString()+' matches':'Neural unavailable';
@@ -20,13 +20,15 @@ function randomSeed(exclude=0){
   let seed;do{seed=crypto.getRandomValues(new Uint32Array(1))[0];}while(!seed||seed===exclude||seed===activeSeed);return seed;
 }
 function start(){
-  const cs=names.map((_,p)=>$('controller'+p).value),hs=cs.flatMap((c,p)=>c==='human'?[p]:[]),seed=Number($('seed').value);
+  const cs=names.map((_,p)=>$('controller'+p).value),hs=cs.flatMap((c,p)=>c==='human'?[p]:[]),enteredSeed=Number($('seed').value);
   if(hs.length>1){$('error').textContent='Choose at most one human seat; use zero for spectator mode.';return;}
-  if(!Number.isInteger(seed)||seed<1||seed>4294967295){$('error').textContent='Enter an integer seed from 1 to 4294967295.';return;}
+  if(!Number.isInteger(enteredSeed)||enteredSeed<1||enteredSeed>4294967295){$('error').textContent='Enter an integer seed from 1 to 4294967295.';return;}
   if(cs.includes('neural')&&!neural){$('error').textContent='Cannot start neural match: '+neuralError;return;}
+  // An edited or rerolled seed is a one-match override; otherwise use fresh deals.
+  const seed=game&&!seedPending&&enteredSeed===activeSeed?randomSeed():enteredSeed;
   if(game&&game.phase==='end')matchLog.push(completedMatch());
   $('player-settings').open=false;cancel();$('error').textContent='';controllers=cs;human=hs.length?hs[0]:-1;dealRng=new E.Rng(seed);botRng=names.map((_,p)=>new E.Rng((seed^Math.imul(p+1,0x9e3779b9))>>>0));
-  game=new E.Game();activeSeed=seed;journal=[];paused=false;roundLog=[];historyOffset=0;nextRound();
+  game=new E.Game();activeSeed=seed;seedPending=false;$('seed').value=String(seed);journal=[];paused=false;roundLog=[];historyOffset=0;nextRound();
 }
 function nextRound(){
   if(game.phase!=='between')return;
@@ -161,8 +163,9 @@ function renderHistory(){
   $('history-prev').disabled=start===0;$('history-next').disabled=historyOffset===0;
   for(const [id,word] of [['history-prev','Earlier'],['history-next','Later']]){const label=word+(matches?' matches':' rounds');$(id).setAttribute('aria-label',label);$(id).title=label;}
   const table=node('table',undefined,matches?'match-history':'round-history'),cols=node('colgroup'),head=node('tr');cols.append(node('col',undefined,'round-column'));for(let p=0;p<4;p++)cols.append(node('col',undefined,'player-column'));table.append(cols);for(const v of [matches?'Game':'Round',...names.map((_,p)=>playerName(p))])head.append(node('th',v));const th=node('thead');th.append(head);table.append(th);
-  if(matches){const tr=node('tr',undefined,'wins-row'),wins=[0,0,0,0];for(const row of rows)for(const p of E.winners(row.scores))wins[p]++;tr.append(node('td','Wins'));wins.forEach(v=>tr.append(node('td',String(v))));th.append(tr);}
-  const body=node('tbody');rows.slice(start,end).forEach((row,i)=>{const tr=node('tr'),winners=matches?E.winners(row.scores):[];tr.append(node('td',matches?String(start+i+1):String(row.round)+(row.raw.includes(26)?' ☾':'')));if(matches)tr.title='Seed '+row.seed;row.scores.forEach((v,p)=>tr.append(node('td',String(v),winners.includes(p)?'history-win':undefined)));body.append(tr);});table.append(body);history.replaceChildren(table);
+  const body=node('tbody');rows.slice(start,end).forEach((row,i)=>{const tr=node('tr'),winners=matches?E.winners(row.scores):[];tr.append(node('td',matches?String(start+i+1):String(row.round)+(row.raw.includes(26)?' ☾':'')));if(matches)tr.title='Seed '+row.seed;row.scores.forEach((v,p)=>tr.append(node('td',String(v),winners.includes(p)?'history-win':undefined)));body.append(tr);});table.append(body);
+  if(matches){const tr=node('tr',undefined,'wins-row'),wins=[0,0,0,0];for(const row of rows)for(const p of E.winners(row.scores))wins[p]++;tr.append(node('td','Wins'));wins.forEach(v=>tr.append(node('td',String(v))));const foot=node('tfoot');foot.append(tr);table.append(foot);}
+  history.replaceChildren(table);
 }
 $('history-prev').onclick=()=>{historyOffset=Math.min(Math.max(0,historyRows().length-1),historyOffset+historyCapacity());renderHistory();};
 $('history-next').onclick=()=>{historyOffset=Math.max(0,historyOffset-historyCapacity());renderHistory();};
@@ -171,11 +174,30 @@ new ResizeObserver(()=>{if(game)renderHistory();}).observe($('history'));
 names.forEach((name,p)=>{const label=node('label'),caption=node('span',name),s=node('select');caption.id='controller-name'+p;label.append(caption);s.id='controller'+p;for(const c of ['human','heuristic','random','neural']){const opt=node('option',c);opt.value=c;s.append(opt);}s.value=p===0?'human':'heuristic';label.append(s);$('controllers').append(label);});
 $('help').onclick=()=>{cancel();$('help-dialog').showModal();};$('help-dialog').onclose=schedule;
 $('neural-status').textContent=neuralLabel;
-$('seed').value=String(randomSeed());$('reroll-seed').onclick=()=>{$('seed').value=String(randomSeed(Number($('seed').value)));};$('new').onclick=start;$('speed').onchange=()=>{saveMatch();schedule();};$('pause').onclick=()=>{paused=!paused;render();schedule();};$('step').onclick=()=>{paused=true;advance();render();};$('confirm').onclick=()=>{if(game.phase!=='pass'||game.actor!==human||selection.length!==3)return;for(const c of selection.slice())apply(c);selection=[];render();schedule();};$('next').onclick=nextRound;
+$('seed').value=String(randomSeed());$('seed').oninput=()=>{seedPending=true;};$('reroll-seed').onclick=()=>{$('seed').value=String(randomSeed(Number($('seed').value)));seedPending=true;};$('new').onclick=start;$('speed').onchange=()=>{saveMatch();schedule();};$('pause').onclick=()=>{paused=!paused;render();schedule();};$('step').onclick=()=>{paused=true;advance();render();};$('confirm').onclick=()=>{if(game.phase!=='pass'||game.actor!==human||selection.length!==3)return;for(const c of selection.slice())apply(c);selection=[];render();schedule();};$('next').onclick=nextRound;
 function positionSettings(){
   const settings=$('player-settings');if(!settings.open)return;
   const b=settings.querySelector('summary').getBoundingClientRect(),width=Math.min(410,innerWidth-12),left=Math.max(6,Math.min(b.left,innerWidth-width-6)),top=b.bottom+4;
   const panel=settings.querySelector('.settings-panel');panel.style.setProperty('--popup-left',left+'px');panel.style.setProperty('--popup-top',top+'px');panel.style.setProperty('--popup-height',Math.max(0,innerHeight-top-6)+'px');
 }
 $('player-settings').addEventListener('toggle',positionSettings);window.addEventListener('resize',positionSettings);
+// Dismiss settings on an outside click without swallowing the clicked control.
+document.addEventListener('click',e=>{
+  const settings=$('player-settings');
+  if(settings.open&&!settings.contains(e.target))settings.open=false;
+});
+const helpDialog=$('help-dialog');
+helpDialog.addEventListener('click',e=>{
+  if(e.target!==helpDialog)return;
+  const b=helpDialog.getBoundingClientRect();
+  if(e.clientX<b.left||e.clientX>=b.right||e.clientY<b.top||e.clientY>=b.bottom)helpDialog.close();
+});
+document.addEventListener('keydown',e=>{
+  if(e.defaultPrevented||e.repeat||e.ctrlKey||e.altKey||e.metaKey)return;
+  const settings=$('player-settings');
+  if(e.key==='Escape'&&settings.open&&!helpDialog.open){settings.open=false;return;}
+  if(helpDialog.open||settings.open||e.target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))return;
+  const key=e.key.toLowerCase(),button=key==='p'?$('pause'):key==='n'?$('next'):null;
+  if(button&&!button.disabled&&!button.hidden){e.preventDefault();button.click();}
+});
 if(!restoreMatch())start();

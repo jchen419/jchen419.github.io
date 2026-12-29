@@ -121,7 +121,7 @@ with sync_playwright() as pw:
     step()
     assert page.locator('#next').is_visible()
     restart()
-    page.locator('#next').click()
+    page.keyboard.press('n')
     restart()
     assert 'Round 2' in page.locator('#round').inner_text()
     # Finish a real match via the live action journal, then inspect the completed
@@ -142,18 +142,22 @@ with sync_playwright() as pw:
     page.locator('#history-view').select_option('matches')
     assert page.locator('#history tbody tr').count()==1
     assert page.locator('#history tbody tr td').all_inner_texts()==['1']+list(map(str,scores))
-    assert page.locator('#history .wins-row td').all_inner_texts()==['Wins']+['1' if x==min(scores) else '0' for x in scores]
+    assert page.locator('#history tfoot .wins-row td').all_inner_texts()==['Wins']+['1' if x==min(scores) else '0' for x in scores]
+    assert page.locator('#history table').evaluate("el => el.lastElementChild.tagName === 'TFOOT'")
     restart()
     assert page.evaluate('matchLog.length')==0 and page.locator('#history tbody tr').count()==1
     # Starting a match archives the terminal match exactly once, but not abandoned games.
     page.locator('#new').click()
     page.locator('#pause').click()
     assert page.evaluate('matchLog.length')==1 and page.locator('#history tbody tr').count()==1
-    assert page.evaluate('activeSeed')==12345
+    assert page.evaluate('activeSeed')!=12345
+    fresh_seed=page.evaluate('activeSeed')
     restart()
+    assert page.evaluate('activeSeed')==fresh_seed
     page.locator('#new').click()
     page.locator('#pause').click()
     assert page.evaluate('matchLog.length')==1
+    assert page.evaluate('activeSeed')!=fresh_seed
     # A different lineup has its own history. Switching back restores the previous record.
     page.locator('#player-settings summary').click()
     page.locator('#controller1').select_option('heuristic')

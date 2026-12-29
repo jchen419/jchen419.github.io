@@ -75,8 +75,24 @@ with sync_playwright() as pw:
     assert not page.locator('#player-settings').evaluate('(el) => el.open')
     page.locator('#help').click()
     assert page.locator('#help-dialog').is_visible()
+    page.locator('#help-dialog h2').click()
+    assert page.locator('#help-dialog').is_visible()
+    page.mouse.click(2, 2)
+    assert not page.locator('#help-dialog').is_visible()
+    page.locator('#help').click()
     page.keyboard.press('Escape')
     assert not page.locator('#help-dialog').is_visible()
+    settings()
+    page.locator('#seed').click()
+    assert page.locator('#player-settings').evaluate('(el) => el.open')
+    page.locator('h1').click()
+    assert not page.locator('#player-settings').evaluate('(el) => el.open')
+    page.keyboard.press('p')
+    assert page.locator('#pause').inner_text()=='Resume'
+    page.keyboard.press('P')
+    assert page.locator('#pause').inner_text()=='Pause'
+    page.keyboard.press('n')
+    assert 'Round 1' in page.locator('#round').inner_text()
     assert page.locator('.history-panel').bounding_box()['x'] > page.locator('.table').bounding_box()['x'] + page.locator('.table').bounding_box()['width'] - 1
 
     assert page.locator('#seat0 .seat-title').inner_text() == 'You'
@@ -92,6 +108,18 @@ with sync_playwright() as pw:
     page.locator('#player-settings summary').click()
     page.locator('#new').click()
     assert page.evaluate('activeSeed')==new_seed
+    page.locator('#new').click()
+    auto_seed=page.evaluate('activeSeed')
+    assert auto_seed!=new_seed
+    settings()
+    page.locator('#seed').fill(str(auto_seed))
+    # Explicitly enter even the same seed to replay its deal.
+    page.locator('#seed').dispatch_event('input')
+    page.keyboard.press('p')
+    assert page.locator('#pause').inner_text()=='Pause'
+    page.locator('#player-settings summary').click()
+    page.locator('#new').click()
+    assert page.evaluate('activeSeed')==auto_seed
     assert 'South' not in page.locator('body').inner_text()
     assert not page.locator('.seat-meta, .seat-controller, #broken').count()
     # Actual pointer clicks on every exposed card, including rotated side hands.
@@ -149,7 +177,7 @@ with sync_playwright() as pw:
         assert 'Round complete' in page.locator('#status').inner_text()
         assert page.locator('#trick').is_hidden()
         assert page.locator('.center').evaluate('''el => {const a=el.getBoundingClientRect(), b=el.closest('.board').getBoundingClientRect();return Math.abs((a.top+a.bottom)-(b.top+b.bottom))<2}''')
-        page.locator('#next').click()
+        page.keyboard.press('n')
         assert 'Round 2' in page.locator('#round').inner_text()
         print(f'Human seat {human}, width {width}: full round OK', flush=True)
 
