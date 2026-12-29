@@ -1,0 +1,129 @@
+"""Test saved-match restart and queued cards; optional HEARTS_URL tests real reloads."""
+import json
+import os
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parent
+URL = os.environ.get('HEARTS_URL')
+KEY = 'hearts.match.v1'
+HTML = (ROOT / 'index.html').read_text(encoding='utf-8')
+HTML = HTML.replace('<link rel="stylesheet" href="style.css">', '<style>' + (ROOT / 'style.css').read_text(encoding='utf-8') + '</style>')
+for name in ['engine.js', 'neural/inference.js', 'neural/weights.js', 'app.js']:
+    HTML = HTML.replace('<script src="' + name + '"></script>', '<script>' + (ROOT / name).read_text(encoding='utf-8') + '</script>')
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM') or None, args=['--no-sandbox'])
+    context = browser.new_context(viewport={'width': 1200, 'height': 700})
+    errors = []
+    def fresh(saved=None):
+        page = context.new_page()
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        if URL:
+            page.goto(URL)
+        else:
+            # The inline test environment has no storage origin. Transfer exactly
+            # the saved localStorage value to a new document and run normal startup.
+            initial = json.dumps(saved)
+            shim = f'<script>Object.defineProperty(window,"localStorage",{{value:new class{{v={initial};getItem(k){{return this.v}}setItem(k,v){{this.v=v}}}}}})</script>'
+            page.set_content(shim + HTML)
+        return page
+
+    page = fresh()
+    def state():
+        return page.evaluate('''() => JSON.stringify({game,controllers,seed:activeSeed,deal:dealRng.s,bots:botRng.map(r=>r.s),journal,paused,selection,lastTrick,queued,queueRejected,passedNotice,roundLog,speed:$('speed').value})''')
+    def restart():
+        global page
+        before = state()
+        if URL:
+            page.reload()
+        else:
+            saved = page.evaluate('(key)=>localStorage.getItem(key)', KEY)
+            page.close()
+            page = fresh(saved)
+        assert state() == before, 'restored match differs'
+        assert not page.locator('#save-status').is_visible()
+    def step():
+        page.locator('#step').evaluate('(e)=>e.click()')
+    def click_card(c):
+        name = page.evaluate('(c)=>cardName(c)', c)
+        page.get_by_role('button', name=name, exact=True).click()
+
+    page.locator('#player-settings summary').click()
+    page.locator('#seed').fill('12345')
+    for p in range(1,4):
+        page.locator('#controller'+str(p)).select_option('random')
+    page.locator('#player-settings summary').click()
+    page.locator('#new').click()
+    page.locator('#pause').click()
+    page.locator('#speed').select_option('900')
+    page.locator('#seat0 button.card').nth(0).click()
+    page.locator('#seat0 button.card').nth(1).click()
+    restart()
+    assert page.locator('#seat0 .selected').count()==2
+    page.locator('#seat0 button.card').nth(2).click()
+    page.locator('#confirm').click()
+    step()
+    restart()  # Mid-exchange, including random bot state.
+    while page.evaluate("game.phase==='pass'"):
+        step()
+    # Reach the first completed trick; normal hand clicks still play immediately.
+    while not page.evaluate('!!lastTrick'):
+        if page.evaluate('game.actor===human'):
+            click_card(page.evaluate('E.legal(game.observe(human))[0]'))
+        else:
+            step()
+    # Predict the upcoming human legal set using an isolated copy solely in the test.
+    def future_choices():
+        return page.evaluate('''() => {const g=Object.assign(new E.Game(),JSON.parse(JSON.stringify(game))),r=botRng.map(x=>new E.Rng(x.s));while(g.phase==='play'&&g.actor!==human){const p=g.actor;playMove(g,E.randomCard(g.observe(p),r[p]));}return g.phase==='play'?[E.legal(g.observe(human)),g.observe(human).hand]:[[],[]]}''')
+    legal, hand = future_choices()
+    assert legal and len(hand)>1
+    # Replace a queued choice, cancel it, then save a legal queued choice.
+    click_card(hand[0]); assert page.locator('#seat0 .queued').count()==1
+    click_card(hand[1]); assert page.evaluate('queued')==hand[1]
+    click_card(hand[1]); assert page.evaluate('queued') is None
+    c = legal[0]
+    click_card(c)
+    assert 'queued' in page.locator('#status').inner_text()
+    restart()
+    assert page.evaluate('queued')==c and page.locator('#seat0 .queued').count()==1
+    # Let the normal animation timer reach the human turn, without stepping.
+    page.locator('#pause').click()
+    page.wait_for_function('(c)=>game.played[0].includes(c)', arg=c, timeout=8000)
+    page.locator('#pause').click()
+    assert page.evaluate('(c)=>game.played[0].includes(c)',c)
+    assert page.locator('#seat0 .queued').count()==0
+    # Find a later animation with a legal-set restriction for the upcoming turn.
+    for _ in range(100):
+        if page.evaluate('!!lastTrick && game.phase===\'play\''):
+            legal,hand=future_choices()
+            if legal and set(hand)-set(legal): break
+        if page.evaluate('!lastTrick && game.actor===human'):
+            page.evaluate('choose(E.legal(game.observe(human))[0])')
+        else:
+            step()
+    else: raise AssertionError('No illegal queue fixture found')
+    c=next(x for x in hand if x not in legal)
+    click_card(c)
+    for _ in range(5):
+        if page.evaluate('queued===null'):break
+        step()
+    assert page.evaluate('(c)=>queueRejected && game.actor===human && game.observe(human).hand.includes(c)',c)
+    assert 'not legal' in page.locator('#status').inner_text()
+    restart()
+    # Finish the round and reload its completed-trick animation and scored history.
+    while page.evaluate("game.phase==='play'"):
+        if page.evaluate('!lastTrick && game.actor===human'):
+            page.evaluate('choose(E.legal(game.observe(human))[0])')
+        else:step()
+    assert page.evaluate('!!lastTrick && roundLog.length===1')
+    restart()
+    step()
+    assert page.locator('#next').is_visible()
+    restart()
+    page.locator('#next').click()
+    restart()
+    assert 'Round 2' in page.locator('#round').inner_text()
+    assert not errors, errors
+    browser.close()
+print('Saved-match and queued-play tests OK ('+('real reload' if URL else 'fresh document with stored snapshot')+')')

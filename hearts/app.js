@@ -1,18 +1,18 @@
 'use strict';
 const E=Hearts,$=id=>document.getElementById(id),names=['South','West','North','East'],directions=['Hold','Left','Across','Right'],suits=['♣','♦','♠','♥'],ranks='23456789TJQKA';
-let game,controllers,dealRng,botRng,human=-1,paused=false,timer=null,selection=[],lastTrick=null,roundLog=[],passedNotice=false,historyOffset=0;
+let game,controllers,dealRng,botRng,human=-1,paused=false,timer=null,selection=[],lastTrick=null,roundLog=[],passedNotice=false,historyOffset=0,activeSeed=0,journal=[],queued=null,queueRejected=false;
 let neural=null,neuralError='Weights missing. Run neural/export-weights.py with your trained checkpoint.';
 try{if(globalThis.HeartsWeights!=null)neural=HeartsNeural.load(globalThis.HeartsWeights);}catch(e){neuralError=e.message;}
 const neuralLabel=neural?'Neural v0.1 · '+BigInt(neural.meta.games).toLocaleString()+' matches':'Neural unavailable';
 const node=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x;};
 const playerName=p=>p===human?'You':names[p];
 const cardName=c=>({T:'10',J:'Jack',Q:'Queen',K:'King',A:'Ace'}[ranks[E.rank(c)]]||ranks[E.rank(c)])+' of '+['clubs','diamonds','spades','hearts'][E.suit(c)];
-function card(c,click,disabled=false,selected=false,received=false){
-  const x=node(click?'button':'span',undefined,'card'+(E.suit(c)%2?' red':'')+(selected?' selected':'')+(received?' received':''));
+function card(c,click,disabled=false,selected=false,received=false,isQueued=false){
+  const x=node(click?'button':'span',undefined,'card'+(E.suit(c)%2?' red':'')+(selected?' selected':'')+(received?' received':'')+(isQueued?' queued':''));
   const value=ranks[E.rank(c)]==='T'?'10':ranks[E.rank(c)],symbol=suits[E.suit(c)],face=node('span',undefined,'card-face');
   for(const cls of ['card-corner','card-corner bottom']){const corner=node('span',undefined,cls);corner.append(node('span',value),node('span',symbol));face.append(corner);}
   face.append(node('span',symbol,'card-pip'));face.setAttribute('aria-hidden','true');x.append(face);x.title=cardName(c);x.setAttribute('aria-label',cardName(c));
-  if(click){x.type='button';x.disabled=disabled;x.onclick=click;if(game.phase==='pass')x.setAttribute('aria-pressed',String(selected));}return x;
+  if(click){x.type='button';x.disabled=disabled;x.onclick=click;x.setAttribute('aria-pressed',String(selected||isQueued));if(isQueued)x.title+=' (queued; click to cancel)';}return x;
 }
 function backCard(){const x=node('span',undefined,'card back');x.append(node('span',undefined,'card-face'));x.setAttribute('aria-label','Face-down card');return x;}
 function cancel(){if(timer!==null){clearTimeout(timer);timer=null;}}
@@ -22,44 +22,104 @@ function start(){
   if(!Number.isInteger(seed)||seed<1||seed>4294967295){$('error').textContent='Enter an integer seed from 1 to 4294967295.';return;}
   if(cs.includes('neural')&&!neural){$('error').textContent='Cannot start neural match: '+neuralError;return;}
   $('player-settings').open=false;cancel();$('error').textContent='';controllers=cs;human=hs.length?hs[0]:-1;dealRng=new E.Rng(seed);botRng=names.map((_,p)=>new E.Rng((seed^Math.imul(p+1,0x9e3779b9))>>>0));
-  game=new E.Game();paused=false;roundLog=[];historyOffset=0;nextRound();
+  game=new E.Game();activeSeed=seed;journal=[];paused=false;roundLog=[];historyOffset=0;nextRound();
 }
-function nextRound(){if(game.phase!=='between')return;cancel();selection=[];lastTrick=null;passedNotice=false;game.start(E.deal(dealRng));render();schedule();}
+function nextRound(){
+  if(game.phase!=='between')return;
+  cancel();selection=[];lastTrick=null;passedNotice=false;queued=null;queueRejected=false;
+  game.start(E.deal(dealRng));journal.push([]);render();schedule();
+}
+// Shared by live play and saved-match replay. The score-neutral tail is deterministic.
+function playMove(g,c){
+  const p=g.actor,play=g.phase==='play',cards=play?g.trick.concat(c):null,leader=g.leader;
+  g.act(c);
+  if(!play||cards.length!==4)return null;
+  const trick={cards,leader,winner:(leader+E.winningIndex(cards))%4,points:cards.reduce((a,x)=>a+E.penalty(x),0)};
+  if(g.phase==='play'&&g.raw.reduce((a,b)=>a+b,0)===26){while(g.phase==='play')g.act(E.legal(g.observe(g.actor))[0]);}
+  return trick;
+}
 function apply(c){
-  if(game.phase==='pass'){game.act(c);if(game.phase==='play'){passedNotice=human>=0;selection=[];}}
-  else {const before=game.observe(game.actor);game.act(c);if(game.seats[game.seats.length-1]===human)passedNotice=false;
-    if(before.n===3){const cards=before.trick.concat(c),leader=(game.history.length?game.seats[game.seats.length-4]:0),winner=(leader+E.winningIndex(cards))%4;lastTrick={cards,leader,winner,points:cards.reduce((a,x)=>a+E.penalty(x),0)};
-      // Once the last penalty trick is awarded, all remaining legal plays are score-neutral.
-      // Finish them through the same engine, without further policy calls or animation.
-      if(game.phase==='play'&&game.raw.reduce((sum,v)=>sum+v,0)===26){
-        while(game.phase==='play')game.act(E.legal(game.observe(game.actor))[0]);
-      }
-      if(game.phase!=='play'){roundLog.push({round:game.round+1,raw:game.raw.slice(),scores:game.scores.slice()});historyOffset=0;}}
-  }
+  const wasPass=game.phase==='pass',p=game.actor;
+  const trick=playMove(game,c);journal[journal.length-1].push(c);
+  if(wasPass){if(game.phase==='play'){passedNotice=human>=0;selection=[];}return;}
+  if(p===human){passedNotice=false;queued=null;queueRejected=false;}
+  if(trick){lastTrick=trick;if(game.phase!=='play'){
+    roundLog.push({round:game.round+1,raw:game.raw.slice(),scores:game.scores.slice()});historyOffset=0;queued=null;queueRejected=false;
+  }}
+}
+function flushQueued(){
+  if(queued===null||lastTrick||game.phase!=='play'||game.actor!==human)return;
+  const c=queued;queued=null;
+  if(E.legal(game.observe(human)).includes(c))apply(c);else queueRejected=true;
 }
 function advance(){
-  cancel();if(lastTrick){lastTrick=null;render();schedule();return;}
+  cancel();if(lastTrick){lastTrick=null;flushQueued();render();schedule();return;}
   if(game.phase==='between'||game.phase==='end'||game.actor===human)return;
   const p=game.actor,o=game.observe(p);let c;
   try{c=controllers[p]==='neural'?neural.choose(o):controllers[p]==='random'?E.randomCard(o,botRng[p]):E.heuristic(o);}
   catch(e){paused=true;$('error').textContent='Bot decision failed: '+e.message+' (match paused; no fallback).';render();return;}
-  apply(c);render();schedule();
+  apply(c);flushQueued();render();schedule();
 }
 function schedule(){cancel();if(paused||$('help-dialog').open)return;if(lastTrick||((game.phase==='pass'||game.phase==='play')&&game.actor!==human)){const ms=Number($('speed').value);timer=setTimeout(advance,lastTrick?Math.max(500,ms*2):game.phase==='pass'?0:ms);}}
 function choose(c){
-  if(lastTrick||game.actor!==human)return;
-  if(game.phase==='pass'){if(selection.includes(c))selection=selection.filter(x=>x!==c);else if(selection.length<3)selection.push(c);render();return;}
-  if(!E.legal(game.observe(human)).includes(c))return;apply(c);render();schedule();
+  if(human<0||!game.observe(human).hand.includes(c))return;
+  if(game.phase==='pass'){
+    if(game.actor!==human)return;
+    if(selection.includes(c))selection=selection.filter(x=>x!==c);else if(selection.length<3)selection.push(c);render();return;
+  }
+  if(game.phase!=='play')return;
+  if(lastTrick||game.actor!==human){queued=queued===c?null:c;queueRejected=false;render();return;}
+  if(!E.legal(game.observe(human)).includes(c))return;
+  apply(c);render();schedule();
+}
+const SAVE_KEY='hearts.match.v1';
+function saveMatch(){
+  try{
+    localStorage.setItem(SAVE_KEY,JSON.stringify({version:1,seed:activeSeed,controllers,journal,botStates:botRng.map(r=>r.s),speed:$('speed').value,paused,selection,queued,queueRejected,passedNotice,showTrick:!!lastTrick}));
+    $('save-status').hidden=true;
+  }catch(e){$('save-status').hidden=false;}
+}
+// Replay saved cards against regenerated deals instead of trusting arbitrary serialized engine state.
+function restoreMatch(){
+  let data;
+  try{data=localStorage.getItem(SAVE_KEY);}catch(e){return false;}
+  if(!data)return false;
+  const check=(ok)=>{if(!ok)throw Error('Invalid saved match');};
+  const uint=x=>Number.isInteger(x)&&x>0&&x<=4294967295;
+  const isCard=x=>Number.isInteger(x)&&x>=0&&x<52;
+  try{
+    const d=JSON.parse(data);
+    check(d.version===1&&uint(d.seed)&&Array.isArray(d.controllers)&&d.controllers.length===4&&d.controllers.every(c=>['human','random','heuristic','neural'].includes(c)));
+    const hs=d.controllers.flatMap((c,p)=>c==='human'?[p]:[]);check(hs.length<=1);const h=hs.length?hs[0]:-1;
+    check(Array.isArray(d.botStates)&&d.botStates.length===4&&d.botStates.every(uint));
+    check(Array.isArray(d.journal)&&d.journal.length>0&&d.journal.length<=100000);
+    check(['70','350','900'].includes(d.speed)&&[d.paused,d.queueRejected,d.passedNotice,d.showTrick].every(v=>typeof v==='boolean'));
+    const rng=new E.Rng(d.seed),g=new E.Game(),log=[];let trick=null;
+    for(const moves of d.journal){
+      check(Array.isArray(moves)&&moves.length<=64&&moves.every(isCard));g.start(E.deal(rng));trick=null;
+      for(const c of moves){check(g.actor>=0);trick=playMove(g,c);}
+      if(g.phase==='end'||g.phase==='between')log.push({round:g.round+1,raw:g.raw.slice(),scores:g.scores.slice()});
+    }
+    check(!d.showTrick||trick!==null);
+    check(Array.isArray(d.selection)&&d.selection.length<=3&&new Set(d.selection).size===d.selection.length&&d.selection.every(isCard));
+    if(d.selection.length)check(h>=0&&g.phase==='pass'&&g.actor===h&&d.selection.every(c=>E.legal(g.observe(h)).includes(c)));
+    check(d.queued===null||(isCard(d.queued)&&h>=0&&g.phase==='play'&&g.observe(h).hand.includes(d.queued)));
+    game=g;dealRng=rng;botRng=d.botStates.map(x=>new E.Rng(x));activeSeed=d.seed;controllers=d.controllers;human=h;journal=d.journal;roundLog=log;historyOffset=0;
+    paused=d.paused;selection=d.selection;queued=d.queued;queueRejected=d.queueRejected;passedNotice=d.passedNotice;lastTrick=d.showTrick?trick:null;
+    controllers.forEach((c,p)=>$('controller'+p).value=c);$('seed').value=String(activeSeed);$('speed').value=d.speed;
+    if(controllers.includes('neural')&&!neural){paused=true;$('error').textContent='Saved match paused: '+neuralError;}
+    flushQueued();render();schedule();return true;
+  }catch(e){console.warn('Unable to restore Hearts match:',e);return false;}
 }
 function render(){
   const terminal=game.phase==='end',win=E.winners(game.scores),canHuman=!lastTrick&&game.actor===human&&human>=0,pass=game.phase==='pass';
   $('round').textContent='Round '+(game.round+1)+(pass?' · Pass '+directions[game.direction].toLowerCase():'');$('mode').textContent=human<0?'Spectator':'';
   for(let p=0;p<4;p++)$('controller-name'+p).textContent=playerName(p);
   for(let p=0;p<4;p++){const o=game.observe(p),visible=human<0||human===p,el=$('seat'+p);el.replaceChildren();el.classList.toggle('active',!lastTrick&&game.actor===p);const info=node('div',undefined,'seat-info'),title=node('div',playerName(p),'seat-title'+(win.includes(p)?' winner':''));info.append(title);el.append(info);
-    const hand=node('div',undefined,'hand'),allowed=canHuman&&p===human?E.legal(o):[];
+    const hand=node('div',undefined,'hand'),allowed=canHuman&&p===human?E.legal(o):[],waiting=game.phase==='play'&&!canHuman;
     for(const c of o.hand){
       const slot=node('div',undefined,'hand-slot');
-      if(visible){const interactive=p===human;slot.append(card(c,interactive?()=>choose(c):null,interactive&&(!allowed.includes(c)||(pass&&selection.length===3&&!selection.includes(c))),p===human&&selection.includes(c),p===human&&passedNotice&&o.received.includes(c)));}
+      if(visible){const interactive=p===human;slot.append(card(c,interactive?()=>choose(c):null,interactive&&!waiting&&(!allowed.includes(c)||(pass&&selection.length===3&&!selection.includes(c))),p===human&&selection.includes(c),p===human&&passedNotice&&o.received.includes(c),p===human&&queued===c));}
       else slot.append(backCard());
       hand.append(slot);
     }el.append(hand);
@@ -72,9 +132,11 @@ function render(){
   else if(game.phase==='between')msg='Round complete'+(game.raw.includes(26)?' · '+playerName(game.raw.indexOf(26))+' shot the moon!':'.');
   else if(pass)msg=canHuman?'Pass '+directions[game.direction].toLowerCase()+' ('+selection.length+'/3).':playerName(game.actor)+' is passing.';
   else msg=canHuman?'Your turn.':playerName(game.actor)+' to play.';
+  if(queued!==null)msg+=' · '+ranks[E.rank(queued)].replace('T','10')+suits[E.suit(queued)]+' queued';
+  else if(queueRejected&&canHuman)msg='Queued card is not legal. Choose another.';
   $('status').textContent=msg;$('confirm').hidden=!(canHuman&&pass);$('confirm').disabled=selection.length!==3;$('next').hidden=game.phase!=='between'||!!lastTrick;
   $('pause').textContent=paused?'Resume':'Pause';$('step').disabled=!lastTrick&&(game.actor<0||game.actor===human);$('pause').disabled=terminal&&!lastTrick;
-  renderHistory();
+  renderHistory();saveMatch();
 }
 function historyCapacity(){return Math.max(1,Math.floor(($('history').clientHeight-24)/24));}
 function renderHistory(){
@@ -82,7 +144,7 @@ function renderHistory(){
   historyOffset=Math.min(historyOffset,Math.max(0,roundLog.length-1));
   const end=roundLog.length-historyOffset,start=Math.max(0,end-capacity);
   $('history-prev').disabled=start===0;$('history-next').disabled=historyOffset===0;
-  const table=node('table'),head=node('tr');for(const v of ['Round',...names.map((_,p)=>playerName(p))])head.append(node('th',v));const th=node('thead');th.append(head);table.append(th);
+  const table=node('table'),cols=node('colgroup'),head=node('tr');cols.append(node('col',undefined,'round-column'));for(let p=0;p<4;p++)cols.append(node('col',undefined,'player-column'));table.append(cols);for(const v of ['Round',...names.map((_,p)=>playerName(p))])head.append(node('th',v));const th=node('thead');th.append(head);table.append(th);
   const body=node('tbody');for(const row of roundLog.slice(start,end)){const tr=node('tr');tr.append(node('td',String(row.round)+(row.raw.includes(26)?' ☾':'')));row.scores.forEach(v=>tr.append(node('td',String(v))));body.append(tr);}table.append(body);history.replaceChildren(table);
 }
 $('history-prev').onclick=()=>{historyOffset=Math.min(Math.max(0,roundLog.length-1),historyOffset+historyCapacity());renderHistory();};
@@ -91,4 +153,11 @@ new ResizeObserver(()=>{if(game)renderHistory();}).observe($('history'));
 names.forEach((name,p)=>{const label=node('label'),caption=node('span',name),s=node('select');caption.id='controller-name'+p;label.append(caption);s.id='controller'+p;for(const c of ['human','heuristic','random','neural']){const opt=node('option',c);opt.value=c;s.append(opt);}s.value=p===0?'human':'heuristic';label.append(s);$('controllers').append(label);});
 $('help').onclick=()=>{cancel();$('help-dialog').showModal();};$('help-dialog').onclose=schedule;
 $('neural-status').textContent=neuralLabel;
-$('seed').value=String(crypto.getRandomValues(new Uint32Array(1))[0]||1);$('new').onclick=start;$('speed').onchange=schedule;$('pause').onclick=()=>{paused=!paused;render();schedule();};$('step').onclick=()=>{paused=true;advance();render();};$('confirm').onclick=()=>{if(game.phase!=='pass'||game.actor!==human||selection.length!==3)return;for(const c of selection.slice())apply(c);selection=[];render();schedule();};$('next').onclick=nextRound;start();
+$('seed').value=String(crypto.getRandomValues(new Uint32Array(1))[0]||1);$('new').onclick=start;$('speed').onchange=()=>{saveMatch();schedule();};$('pause').onclick=()=>{paused=!paused;render();schedule();};$('step').onclick=()=>{paused=true;advance();render();};$('confirm').onclick=()=>{if(game.phase!=='pass'||game.actor!==human||selection.length!==3)return;for(const c of selection.slice())apply(c);selection=[];render();schedule();};$('next').onclick=nextRound;
+function positionSettings(){
+  const settings=$('player-settings');if(!settings.open)return;
+  const b=settings.querySelector('summary').getBoundingClientRect(),width=Math.min(410,innerWidth-12),left=Math.max(6,Math.min(b.left,innerWidth-width-6)),top=b.bottom+4;
+  const panel=settings.querySelector('.settings-panel');panel.style.setProperty('--popup-left',left+'px');panel.style.setProperty('--popup-top',top+'px');panel.style.setProperty('--popup-height',Math.max(0,innerHeight-top-6)+'px');
+}
+$('player-settings').addEventListener('toggle',positionSettings);window.addEventListener('resize',positionSettings);
+if(!restoreMatch())start();

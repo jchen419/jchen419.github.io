@@ -17,11 +17,14 @@ with sync_playwright() as pw:
         html = html.replace('<link rel="stylesheet" href="style.css">', '<style>' + (root / 'style.css').read_text(encoding='utf-8') + '</style>')
         for name in ['engine.js', 'neural/inference.js', 'neural/weights.js', 'app.js']:
             html = html.replace('<script src="' + name + '"></script>', '<script>' + (root / name).read_text(encoding='utf-8') + '</script>')
-        page.set_content(html)
+        # Inline pages lack an origin in the development sandbox. Supply the storage API
+        # so gameplay tests exercise save writes without introducing a warning into layout.
+        page.set_content('<script>Object.defineProperty(window,"localStorage",{value:new class{getItem(k){return this[k]??null}setItem(k,v){this[k]=v}}})</script>'+html)
 
     def settings():
         if not page.locator('#player-settings').evaluate('(el) => el.open'):
             page.locator('#player-settings summary').click()
+        page.wait_for_function('''() => {const b=document.querySelector('#player-settings summary').getBoundingClientRect(),p=document.querySelector('.settings-panel').getBoundingClientRect();return Math.abs(p.top-b.bottom-4)<1 && p.left<=b.left+1 && p.right>=b.right-1 && p.left>=0 && p.right<=innerWidth+1}''')
 
     def start(human, width=1200):
         page.set_viewport_size({'width': width, 'height': 700 if width>=760 else 844})
@@ -100,7 +103,7 @@ with sync_playwright() as pw:
             if page.locator('#next').is_visible():
                 break
             allowed = page.locator(f'#seat{human} button.card:enabled')
-            if allowed.count():
+            if page.evaluate('!lastTrick && game.actor===human') and allowed.count():
                 allowed.first.evaluate('(el) => el.click()')
             else:
                 step()
@@ -178,6 +181,8 @@ with sync_playwright() as pw:
     # Long match history uses page controls, not a scrolling panel.
     page.evaluate('''() => {roundLog=Array.from({length:30},(_,i)=>({round:i+1,raw:[6,6,7,7],scores:[i,i,i,i]}));historyOffset=0;renderHistory()}''')
     assert page.locator('#history-prev').is_enabled()
+    widths=page.locator('#history th').evaluate_all('(els) => els.slice(1).map(e=>e.getBoundingClientRect().width)')
+    assert max(widths)-min(widths)<.1
     assert page.locator('#history tbody tr').last.locator('td').first.inner_text() == '30'
     page.locator('#history-prev').click()
     assert int(page.locator('#history tbody tr').last.locator('td').first.inner_text()) < 30

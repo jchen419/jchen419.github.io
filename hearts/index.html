@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hearts</title><link rel="stylesheet" href="style.css"></head>
 <body><main>
-<header><h1>Hearts <small>v0.4.2</small></h1><div class="controls" aria-label="Match settings">
+<header><h1>Hearts <small>v0.4.3</small></h1><div class="controls" aria-label="Match settings">
   <details id="player-settings"><summary>Players &amp; seed</summary><div class="settings-panel"><div id="controllers"></div><label>Seed <input id="seed" type="number" min="1" max="4294967295" step="1"></label><p>Selections take effect when you start a new match.</p></div></details>
   <label class="speed-label">Speed <select id="speed"><option value="900">Slow</option><option value="350" selected>Normal</option><option value="70">Fast</option></select></label><button id="new">New match</button><button id="pause">Pause</button><button id="step">Step</button><button id="help" type="button">How to play</button>
 </div></header>
-<p id="error" role="alert"></p><section class="summary"><span id="round"></span><span id="mode"></span><span id="neural-status"></span></section>
+<p id="error" role="alert"></p><section class="summary"><span id="round"></span><span id="mode"></span><span id="neural-status"></span><span id="save-status" hidden>Autosave unavailable</span></section>
 <div class="workspace">
   <section class="table" aria-label="Card table"><div class="board">
     <div id="seat2" class="seat north"></div><div id="seat1" class="seat west"></div>
@@ -14,5 +14,5 @@
   </div></section>
   <aside class="history-panel" aria-label="Match history"><div class="history-header"><h2>Match history</h2><div class="history-nav"><button id="history-prev" aria-label="Earlier rounds">‹</button><button id="history-next" aria-label="Later rounds">›</button></div></div><div id="history"></div></aside>
 </div>
-<dialog id="help-dialog" aria-labelledby="help-title"><h2 id="help-title">How to play</h2><p>The lowest cumulative score wins when anyone reaches 100. Tied winners share the victory.</p><p>Choose three cards to pass left, right or across; every fourth round is a hold. The 2♣ leads the first trick. Follow suit if possible. On the first trick, discard a non-point card if possible.</p><p>Hearts cost 1 point each; Q♠ costs 13. Hearts cannot be led until a heart has been played, unless you hold only hearts. Q♠ does not break hearts.</p><p>Capturing all 26 points adds 26 to each opponent, unless that would immediately end the match in a loss for the shooter; then subtract 26 from the shooter instead.</p><p>Select three cards and confirm to pass; click a legal card to play. Pause stops automatic play, and Step advances one bot action or clears a finished trick. The round ends automatically once all 26 points have been captured.</p><form method="dialog"><button>Close</button></form></dialog>
+<dialog id="help-dialog" aria-labelledby="help-title"><h2 id="help-title">How to play</h2><p>The lowest cumulative score wins when anyone reaches 100. Tied winners share the victory.</p><p>Choose three cards to pass left, right or across; every fourth round is a hold. The 2♣ leads the first trick. Follow suit if possible. On the first trick, discard a non-point card if possible.</p><p>Hearts cost 1 point each; Q♠ costs 13. Hearts cannot be led until a heart has been played, unless you hold only hearts. Q♠ does not break hearts.</p><p>Capturing all 26 points adds 26 to each opponent, unless that would immediately end the match in a loss for the shooter; then subtract 26 from the shooter instead.</p><p>Select three cards and confirm to pass; click a legal card to play. While waiting, click a card to queue it for your next turn; click it again to cancel. Pause stops automatic play, and Step advances one bot action or clears a finished trick. The round ends automatically once all 26 points have been captured.</p><form method="dialog"><button>Close</button></form></dialog>
 </main><script src="engine.js"></script><script src="neural/inference.js"></script><script src="neural/weights.js"></script><script src="app.js"></script></body></html>
