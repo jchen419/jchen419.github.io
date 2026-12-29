@@ -856,6 +856,27 @@ module.exports=(async()=>{
   $("analysis-filter").tag="select";$("analysis-filter").fire("pointerdown");pointerClick($("analysis-filter"));check(document.activeElement===$("analysis-filter"),"Form controls retain native focus while picking");
   $("analysis-filter").fire("change");check(boardFocused(),"Pointer-committed filter returns focus to board");
   $("analysis-filter").focus();$("analysis-filter").fire("keydown",{key:"ArrowDown"});$("analysis-filter").fire("change");check(document.activeElement===$("analysis-filter"),"Keyboard select changes retain native focus");
+  // A native picker may close without ever dispatching change.
+  const judgePicker=$("position-judge");judgePicker.tag="select";
+  let pickerVisible=true;
+  judgePicker.matches=s=>s===":open"&&pickerVisible;
+  judgePicker.fire("pointerdown");pointerClick(judgePicker);runFrame(0);
+  check(document.activeElement===judgePicker,"Pointer-opened judge picker retains focus while open");
+  const openJudge=judgePicker.value;
+  pickerVisible=false;runFrame(16);
+  check(boardFocused()&&judgePicker.value===openJudge,"Closing an unchanged picker restores board focus");
+  // Dismiss and press an arrow before the next animation frame.
+  pickerVisible=true;judgePicker.fire("pointerdown");pointerClick(judgePicker);runFrame(32);
+  pickerVisible=false;
+  check(press("ArrowLeft",{target:judgePicker}).defaultPrevented&&boardFocused()&&judgePicker.value===openJudge&&positionIs(locations[0].round,locations[0].step),"First arrow immediately after dismissal navigates the board");
+  selectFrame(locations[1].round,locations[1].step);
+  judgePicker.matches=()=>{throw Error("Unsupported :open");};
+  judgePicker.fire("pointerdown");pointerClick(judgePicker);
+  check(press("ArrowLeft",{target:judgePicker}).defaultPrevented&&boardFocused()&&judgePicker.value===openJudge&&positionIs(locations[0].round,locations[0].step),"Older browser fallback redirects first game key");
+  judgePicker.focus();
+  check(!press("ArrowUp",{target:judgePicker}).defaultPrevented,"A keyboard-focused judge select keeps native arrow navigation");
+  delete judgePicker.matches;
+  $("board-panel").focus();
   $("test-keyboard-button").tag="button";$("test-keyboard-button").focus();for(const f of docEvents.click??[])f({target:$("test-keyboard-button"),detail:0});check(document.activeElement===$("test-keyboard-button"),"Keyboard activation retains focus on ordinary commands");
   selectFrame(locations[0].round,locations[0].step);
   clicks("playback-toggle");
@@ -1095,7 +1116,7 @@ module.exports=(async()=>{
   const rank=()=>$("position-results").querySelector(".position-candidates"),candidateRows=()=>rank().children[1].children;
   check(rank().children[0].children[0].children.length===2&&candidateRows().length===5,"Compact two-column candidates");
   const expectedCandidateTitle=row=>row.classList.contains("position-recorded")?"Original move":row.classList.contains("position-explored")?"Reviewed variation":"Review variation";
-  check(candidateRows().every(row=>row.title===expectedCandidateTitle(row)&&row.children[1].title.startsWith("Perfect info minimax:")&&row.querySelectorAll(".counter").every(n=>n.title)),"Candidate rows keep a general review tooltip and their specific outcome and suit tooltips");
+  check(candidateRows().every(row=>row.title===expectedCandidateTitle(row)&&row.children[1].title.startsWith("Perfect info minimax:")&&row.querySelectorAll(".counter").every(n=>!n.title&&n.getAttribute("aria-label"))),"Candidate rows retain row and outcome tooltips and accessible suit names without circle tooltips");
   const reviewButton=candidateRows()[0].querySelector(".candidate-review"),branch=()=>$("history").querySelectorAll(".timeline-variation-step");
   function allHistoryRows(visible=false){
     const out=[];function walk(n,hidden=false){hidden=hidden||n.hidden;if((!visible||!hidden)&&(n.dataset?.step!==undefined||n.dataset?.variationId!==undefined))out.push(n);for(const c of n.children??[])walk(c,hidden);}

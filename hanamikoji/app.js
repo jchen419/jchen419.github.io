@@ -2690,14 +2690,58 @@
     if(!(e.detail>0)||editingText(e.target)||e.target?.closest?.("dialog")||$("analysis-report-help-text").contains(e.target))return;
     focusBoard();
   });
-  // Keep native select focus while its picker is open. Return to the board
-  // after a pointer-committed change; keyboard selection remains native.
+  // A native select can close without a change (same option, Escape, or
+  // another click). Watch :open while a pointer-opened picker is visible,
+  // without affecting a select reached deliberately through Tab.
+  let pointerSelect=null,selectWatch=null,selectWasOpen=false;
+  function pickerOpen(field){
+    try{return field.matches?.(":open")??null;}catch{return null;}
+  }
+  function stopSelectWatch(){
+    if(selectWatch!==null)window.cancelAnimationFrame(selectWatch);
+    selectWatch=null;pointerSelect=null;selectWasOpen=false;
+  }
+  function finishSelectWatch(){
+    const field=pointerSelect;stopSelectWatch();
+    if(document.activeElement===field)focusBoard();
+  }
+  function watchSelect(){
+    selectWatch=null;
+    if(!pointerSelect)return;
+    if(document.activeElement!==pointerSelect){stopSelectWatch();return;}
+    if(pickerOpen(pointerSelect)===true){
+      selectWasOpen=true;
+      selectWatch=window.requestAnimationFrame(watchSelect);
+    }else if(selectWasOpen)finishSelectWatch();
+  }
+  function scheduleSelectWatch(){
+    if(selectWatch===null)selectWatch=window.requestAnimationFrame(watchSelect);
+  }
   for(const id of ["position-judge","analysis-filter"]){
-    const field=$(id);let pointer=false;
-    field.addEventListener("pointerdown",()=>{pointer=true;});
-    field.addEventListener("keydown",()=>{pointer=false;});
-    field.addEventListener("blur",()=>{pointer=false;});
-    field.addEventListener("change",()=>{if(pointer){pointer=false;focusBoard();}});
+    const field=$(id);
+    field.addEventListener("pointerdown",()=>{
+      if(pointerSelect!==field){stopSelectWatch();pointerSelect=field;}
+      if(document.activeElement===field)scheduleSelectWatch();
+    });
+    field.addEventListener("focus",()=>{if(pointerSelect===field)scheduleSelectWatch();});
+    field.addEventListener("click",()=>{if(pointerSelect===field)scheduleSelectWatch();});
+    field.addEventListener("keydown",e=>{if(pointerSelect===field&&e.key==="Tab")stopSelectWatch();});
+    field.addEventListener("blur",()=>{if(pointerSelect===field)stopSelectWatch();});
+    field.addEventListener("change",()=>{if(pointerSelect===field)finishSelectWatch();});
+  }
+  // Also cover the first game key immediately after dismissal, before a
+  // frame is painted, or when the browser cannot expose :open. Treat that
+  // key as board input rather than changing the still-focused select.
+  const redirectedSelectKeys=new WeakSet();
+  function keyboardTarget(e){
+    if(redirectedSelectKeys.has(e))return $("board-panel");
+    if(pointerSelect&&pointerSelect===e.target&&!e.defaultPrevented&&!e.isComposing&&!e.altKey&&!e.metaKey&&!e.shiftKey&&
+      /^(Arrow(Left|Right|Up|Down)|Home|End|Page(Up|Down)| |[ahmn])$/i.test(e.key)&&
+      (!e.ctrlKey||["ArrowLeft","ArrowRight"].includes(e.key))&&pickerOpen(pointerSelect)!==true&&!document.querySelector("dialog[open]")){
+      finishSelectWatch();redirectedSelectKeys.add(e);
+      return $("board-panel");
+    }
+    return e.target;
   }
   document.addEventListener("visibilitychange",()=>{
     if(document.hidden){hideReportHelp();persistReview();persistAnalysis();stopReplayPlayback();if(branchJob){clearBranchInput();render();}clearFireworks();}
@@ -2708,7 +2752,8 @@
     if(e.defaultPrevented)return;
     if(e.key==="Escape"&&fireworks){clearFireworks();return;}
     if(e.key==="Escape"&&!document.querySelector("dialog[open]")&&closeHistoryDrawer()){e.preventDefault();return;}
-    if(e.defaultPrevented||e.repeat||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||editingText(e.target))return;
+    const target=keyboardTarget(e);
+    if(e.defaultPrevented||e.repeat||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||editingText(target))return;
     if(document.querySelector("dialog[open]"))return;
     const key=e.key.toLowerCase();
     if(key==="a"||key==="m"){
@@ -2723,14 +2768,14 @@
       return;
     }
     if(key!==" ")return;
-    if(!replayAt&&state.phase==="gameOver"&&($("result-panel").contains(e.target)||spectator()&&$("playback-toggle").contains(e.target))){
+    if(!replayAt&&state.phase==="gameOver"&&($("result-panel").contains(target)||spectator()&&$("playback-toggle").contains(target))){
       // Keep N as the rematch shortcut; Enter can still activate the button.
       e.preventDefault();return;
     }
     // Ordinary Tab-focused controls retain native Space activation.
     // History move rows are navigation targets: Space plays their line.
-    const historyMove=e.target?.dataset?.step!==undefined||e.target?.dataset?.variationId!==undefined;
-    if((e.target?.closest?.("button,summary")&&!historyMove)||$("analysis-table-wrap").contains(e.target))return;
+    const historyMove=target?.dataset?.step!==undefined||target?.dataset?.variationId!==undefined;
+    if((target?.closest?.("button,summary")&&!historyMove)||$("analysis-table-wrap").contains(target))return;
     if(replayAt&&!privacyLocked()||spectator()&&!watching&&(state.phase!=="gameOver"||animating)){
       e.preventDefault();const control=$("playback-toggle");if(!control.disabled)control.click();
     }
@@ -2836,17 +2881,18 @@
   for(const id of ["new-game-dialog","rules","import-dialog","export-dialog","online-dialog","handover-dialog"])
     $(id).addEventListener("close",focusBoard);
   document.addEventListener("keydown",e=>{
-    if(e.defaultPrevented||e.isComposing||e.metaKey||e.altKey||e.shiftKey||editingText(e.target)||privacyLocked()||document.querySelector("dialog[open]"))return;
+    const target=keyboardTarget(e);
+    if(e.defaultPrevented||e.isComposing||e.metaKey||e.altKey||e.shiftKey||editingText(target)||privacyLocked()||document.querySelector("dialog[open]"))return;
     // Backward navigation can enter review from live play. Forward
     // navigation and line endpoints use review/history focus (or a result
     // screen), leaving ordinary page scrolling available elsewhere.
     const key=e.key;
-    if(!historyPortrait()&&(e.target===$("history-tab")||e.target===$("analysis-tab"))&&!$("analysis-tab").hidden&&["ArrowLeft","ArrowRight"].includes(key)){
+    if(!historyPortrait()&&(target===$("history-tab")||target===$("analysis-tab"))&&!$("analysis-tab").hidden&&["ArrowLeft","ArrowRight"].includes(key)){
       e.preventDefault();setSidebarTab(sidebarTab==="history"?"analysis":"history",true);return;
     }
     // A deliberately focused report scrollport keeps native scrolling.
-    if($("analysis-table-wrap").contains(e.target))return;
-    const onTimeline=$("timeline").contains(e.target),focusHistory=onTimeline&&(historyPortrait()?$("history-pane").contains(e.target):sidebarTab==="history");
+    if($("analysis-table-wrap").contains(target))return;
+    const onTimeline=$("timeline").contains(target),focusHistory=onTimeline&&(historyPortrait()?$("history-pane").contains(target):sidebarTab==="history");
     const atResult=!animating&&(state.phase==="roundEnd"||state.phase==="gameOver");
     const backward=key==="ArrowLeft"||key==="ArrowUp",forward=key==="ArrowRight"||key==="ArrowDown";
     const endpoint=key==="Home"||key==="End",page=key==="PageUp"||key==="PageDown";
@@ -2881,6 +2927,9 @@
       if(at){openReplay(at.round,at.step);if(focusHistory)markReplay(true)?.focus({preventScroll:true});}
     }
   },true);
+  // A redirected key must never also perform the native select action,
+  // even when the current board position has no matching shortcut.
+  document.addEventListener("keydown",e=>{if(redirectedSelectKeys.has(e))e.preventDefault();});
   document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>$(b.dataset.close).close()));
   // Review docks beside the board on desktop and short landscape,
   // below it in phone portrait, and uses an optional overlay otherwise.
