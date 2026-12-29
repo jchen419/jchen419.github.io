@@ -65,6 +65,10 @@ with sync_playwright() as pw:
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight')
 
     assert not page.locator('#player-settings').evaluate('(el) => el.open')
+    assert page.locator('.controls').evaluate("e => e.firstElementChild.id==='help' && e.lastElementChild.id==='new'")
+    page.locator('#player-settings summary').dblclick()
+    assert page.evaluate('getSelection().toString()') == ''
+    assert not page.locator('#player-settings').evaluate('(el) => el.open')
     page.locator('#help').click()
     assert page.locator('#help-dialog').is_visible()
     page.keyboard.press('Escape')

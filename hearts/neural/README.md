@@ -1,4 +1,4 @@
-# Hearts neural v0.1 (app v0.4.4)
+# Hearts neural v0.1 (app v0.4.5)
 
 Native research implementation with compatible browser inference. No trained checkpoint is committed; export a trained model locally to enable the browser controller. The architecture and trainer remain experimental; see the user-run longer self-play results below.
 

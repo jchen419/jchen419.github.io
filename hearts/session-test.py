@@ -31,7 +31,7 @@ with sync_playwright() as pw:
 
     page = fresh()
     def state():
-        return page.evaluate('''() => JSON.stringify({game,controllers,seed:activeSeed,deal:dealRng.s,bots:botRng.map(r=>r.s),journal,paused,selection,lastTrick,queued,queueRejected,passedNotice,roundLog,speed:$('speed').value})''')
+        return page.evaluate('''() => JSON.stringify({game,controllers,seed:activeSeed,deal:dealRng.s,bots:botRng.map(r=>r.s),journal,paused,selection,lastTrick,queued,queueRejected,passedNotice,roundLog,matchLog,historyMode,speed:$('speed').value})''')
     def restart():
         global page
         before = state()
@@ -124,6 +124,62 @@ with sync_playwright() as pw:
     page.locator('#next').click()
     restart()
     assert 'Round 2' in page.locator('#round').inner_text()
+    # Finish a real match via the live action journal, then inspect the completed
+    # result before and after starting another match and reloading.
+    def finish_match():
+        return page.evaluate("""() => {
+            cancel();paused=true;
+            while(game.phase!=='end'){
+                if(game.phase==='between'){nextRound();continue;}
+                lastTrick=null;
+                const p=game.actor,o=game.observe(p);
+                const c=controllers[p]==='random'?E.randomCard(o,botRng[p]):controllers[p]==='heuristic'?E.heuristic(o):E.legal(o)[0];
+                apply(c);
+            }
+            render();return game.scores.slice();
+        }""")
+    scores=finish_match()
+    page.locator('#history-view').select_option('matches')
+    assert page.locator('#history tbody tr').count()==1
+    assert page.locator('#history tbody tr td').all_inner_texts()==['1']+list(map(str,scores))
+    assert page.locator('#history .wins-row td').all_inner_texts()==['Wins']+['1' if x==min(scores) else '0' for x in scores]
+    restart()
+    assert page.evaluate('matchLog.length')==0 and page.locator('#history tbody tr').count()==1
+    # Starting a match archives the terminal match exactly once, but not abandoned games.
+    page.locator('#new').click()
+    page.locator('#pause').click()
+    assert page.evaluate('matchLog.length')==1 and page.locator('#history tbody tr').count()==1
+    assert page.evaluate('activeSeed')==12345
+    restart()
+    page.locator('#new').click()
+    page.locator('#pause').click()
+    assert page.evaluate('matchLog.length')==1
+    # A different lineup has its own history. Switching back restores the previous record.
+    page.locator('#player-settings summary').click()
+    page.locator('#controller1').select_option('heuristic')
+    page.locator('#player-settings summary').click()
+    page.locator('#new').click()
+    page.locator('#pause').click()
+    assert page.locator('#history tbody tr').count()==0
+    page.locator('#player-settings summary').click()
+    page.locator('#controller1').select_option('random')
+    page.locator('#player-settings summary').click()
+    page.locator('#new').click()
+    page.locator('#pause').click()
+    assert page.locator('#history tbody tr').count()==1
+    # Every tied winner receives full win credit. This fixture is only in test storage.
+    page.evaluate("""() => {matchLog.push({controllers:controllers.slice(),seed:12345,scores:[45,45,80,102]});render();}""")
+    assert page.locator('#history tbody tr').count()==2
+    assert page.locator('#history .wins-row td').all_inner_texts()==['Wins']+[str(int(x==min(scores))+int(p<2)) for p,x in enumerate(scores)]
+    restart()
+    assert page.locator('#history tbody tr').count()==2
+    # The compact history fits the smallest portrait and short landscape layouts.
+    for width,height in [(320,568),(667,375),(1200,700)]:
+        page.set_viewport_size({'width':width,'height':height})
+        page.wait_for_timeout(50)
+        assert page.evaluate("document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("document.querySelector('#history').scrollHeight <= document.querySelector('#history').clientHeight+1")
+        assert page.locator('#history tbody tr').last.locator('td').first.inner_text()=='2'
     assert not errors, errors
     browser.close()
 print('Saved-match and queued-play tests OK ('+('real reload' if URL else 'fresh document with stored snapshot')+')')
