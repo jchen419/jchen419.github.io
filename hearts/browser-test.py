@@ -14,7 +14,7 @@ with sync_playwright() as pw:
         root = Path(__file__).resolve().parent
         html = (root / 'index.html').read_text()
         html = html.replace('<link rel="stylesheet" href="style.css">', '<style>' + (root / 'style.css').read_text() + '</style>')
-        for name in ['engine.js', 'app.js']:
+        for name in ['engine.js', 'neural/inference.js', 'neural/weights.js', 'app.js']:
             html = html.replace('<script src="' + name + '"></script>', '<script>' + (root / name).read_text() + '</script>')
         page.set_content(html)
     page.locator('#seed').fill('12345')

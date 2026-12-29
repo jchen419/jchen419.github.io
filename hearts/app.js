@@ -1,6 +1,9 @@
 'use strict';
 const E=Hearts,$=id=>document.getElementById(id),names=['South','West','North','East'],directions=['Hold','Left','Across','Right'],suits=['♣','♦','♠','♥'],ranks='23456789TJQKA';
 let game,controllers,dealRng,botRng,human=-1,paused=false,timer=null,selection=[],lastTrick=null,roundLog=[],passedNotice=false;
+let neural=null,neuralError='Weights missing. Run neural/export-weights.py with your trained checkpoint.';
+try{if(globalThis.HeartsWeights!=null)neural=HeartsNeural.load(globalThis.HeartsWeights);}catch(e){neuralError=e.message;}
+const neuralLabel=neural?'Neural v0.1 · '+BigInt(neural.meta.games).toLocaleString()+' matches':'Neural unavailable · '+neuralError;
 const node=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x;};
 const cardName=c=>({T:'10',J:'Jack',Q:'Queen',K:'King',A:'Ace'}[ranks[E.rank(c)]]||ranks[E.rank(c)])+' of '+['clubs','diamonds','spades','hearts'][E.suit(c)];
 function card(c,click,disabled=false,selected=false,received=false){
@@ -13,6 +16,7 @@ function start(){
   const cs=names.map((_,p)=>$('controller'+p).value),hs=cs.flatMap((c,p)=>c==='human'?[p]:[]),seed=Number($('seed').value);
   if(hs.length>1){$('error').textContent='Choose at most one human seat; use zero for spectator mode.';return;}
   if(!Number.isInteger(seed)||seed<1||seed>4294967295){$('error').textContent='Enter an integer seed from 1 to 4294967295.';return;}
+  if(cs.includes('neural')&&!neural){$('error').textContent='Cannot start neural match: '+neuralError;return;}
   cancel();$('error').textContent='';controllers=cs;human=hs.length?hs[0]:-1;dealRng=new E.Rng(seed);botRng=names.map((_,p)=>new E.Rng((seed^Math.imul(p+1,0x9e3779b9))>>>0));
   game=new E.Game();paused=false;roundLog=[];nextRound();
 }
@@ -27,7 +31,10 @@ function apply(c){
 function advance(){
   cancel();if(lastTrick){lastTrick=null;render();schedule();return;}
   if(game.phase==='between'||game.phase==='end'||game.actor===human)return;
-  const p=game.actor,o=game.observe(p),c=controllers[p]==='random'?E.randomCard(o,botRng[p]):E.heuristic(o);apply(c);render();schedule();
+  const p=game.actor,o=game.observe(p);let c;
+  try{c=controllers[p]==='neural'?neural.choose(o):controllers[p]==='random'?E.randomCard(o,botRng[p]):E.heuristic(o);}
+  catch(e){paused=true;$('error').textContent='Bot decision failed: '+e.message+' (match paused; no fallback).';render();return;}
+  apply(c);render();schedule();
 }
 function schedule(){cancel();if(paused)return;if(lastTrick||((game.phase==='pass'||game.phase==='play')&&game.actor!==human)){const ms=Number($('speed').value);timer=setTimeout(advance,lastTrick?Math.max(500,ms*2):ms);}}
 function choose(c){
@@ -38,7 +45,7 @@ function choose(c){
 function render(){
   const terminal=game.phase==='end',win=E.winners(game.scores),canHuman=!lastTrick&&game.actor===human&&human>=0,pass=game.phase==='pass';
   $('round').textContent='Round '+(game.round+1)+' · '+(pass?'Pass '+directions[game.direction].toLowerCase():'Tricks '+game.tricks+'/13')+' · '+directions[game.direction]+' pass';$('broken').textContent='Hearts '+(game.broken?'broken':'unbroken');$('mode').textContent=human<0?'Spectator · all hands visible':'Playing '+names[human];
-  for(let p=0;p<4;p++){const o=game.observe(p),visible=human<0||human===p,el=$('seat'+p);el.replaceChildren();el.classList.toggle('active',!lastTrick&&game.actor===p);el.append(node('div',names[p]+' · '+controllers[p]+(win.includes(p)?' ★':''),'seat-title'+(win.includes(p)?' winner':'')),node('div',game.scores[p]+' total · '+game.raw[p]+' captured','seat-meta'));
+  for(let p=0;p<4;p++){const o=game.observe(p),visible=human<0||human===p,el=$('seat'+p);el.replaceChildren();el.classList.toggle('active',!lastTrick&&game.actor===p);el.append(node('div',names[p]+' · '+(controllers[p]==='neural'?'Neural v0.1':controllers[p])+(win.includes(p)?' ★':''),'seat-title'+(win.includes(p)?' winner':'')),node('div',game.scores[p]+' total · '+game.raw[p]+' captured','seat-meta'));
     const hand=node('div',undefined,'hand'),allowed=canHuman&&p===human?E.legal(o):[];
     for(const c of o.hand){
       const slot=node('div',undefined,'hand-slot');
@@ -54,5 +61,6 @@ function render(){
   $('pause').textContent=paused?'Resume':'Pause';$('step').disabled=!lastTrick&&(game.actor<0||game.actor===human);$('pause').disabled=terminal&&!lastTrick;
   const history=$('history');history.replaceChildren();if(!roundLog.length){history.append(node('p','Scores appear after the first round.'));}else{const table=node('table'),head=node('tr');for(const v of ['Round',...names])head.append(node('th',v));const th=node('thead');th.append(head);table.append(th);const body=node('tbody');for(const row of roundLog){const tr=node('tr');tr.append(node('td',String(row.round)+(row.raw.includes(26)?' ☾':'')));row.scores.forEach((v,p)=>tr.append(node('td',v+' ('+(row.delta[p]>=0?'+':'')+row.delta[p]+')')));body.append(tr);}table.append(body);history.append(table);}
 }
-names.forEach((name,p)=>{const label=node('label',name),s=node('select');s.id='controller'+p;for(const c of ['human','heuristic','random']){const opt=node('option',c);opt.value=c;s.append(opt);}s.value=p===0?'human':'heuristic';label.append(s);$('controllers').append(label);});
+names.forEach((name,p)=>{const label=node('label',name),s=node('select');s.id='controller'+p;for(const c of ['human','heuristic','random','neural']){const opt=node('option',c);opt.value=c;s.append(opt);}s.value=p===0?'human':'heuristic';label.append(s);$('controllers').append(label);});
+$('neural-status').textContent=neuralLabel;
 $('seed').value=String(crypto.getRandomValues(new Uint32Array(1))[0]||1);$('new').onclick=start;$('speed').onchange=schedule;$('pause').onclick=()=>{paused=!paused;render();schedule();};$('step').onclick=()=>{paused=true;advance();render();};$('confirm').onclick=()=>{if(game.phase!=='pass'||game.actor!==human||selection.length!==3)return;for(const c of selection.slice())apply(c);selection=[];render();schedule();};$('next').onclick=nextRound;start();

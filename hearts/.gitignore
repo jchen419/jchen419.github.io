@@ -6,3 +6,5 @@ __pycache__/
 
 /neural/neural-train
 *.bin.tmp
+/neural/browser-reference
+/neural/browser-reference.exe

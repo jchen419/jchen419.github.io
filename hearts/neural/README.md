@@ -1,6 +1,6 @@
-# Hearts neural v0.1 (app v0.3.1)
+# Hearts neural v0.1 (app v0.4.0)
 
-Native research implementation. **Not a browser controller yet.** No trained checkpoint is committed. The architecture and trainer are experimental; initial results do not exceed the frozen heuristic.
+Native research implementation with compatible browser inference. No trained checkpoint is committed; export a trained model locally to enable the browser controller. The architecture and trainer remain experimental; see the user-run longer self-play results below.
 
 ## Build and run
 
@@ -18,6 +18,36 @@ cp initial.bin pure.bin
 `train FILE GAMES SEED THREADS [BATCH EPSILON LAMBDA LR GUIDE IMITATION]` starts from random weights if FILE does not exist, or resumes the supplied checkpoint for GAMES **additional** matches. Defaults: batch=16 matches, epsilon=.10, lambda=.95, lr=.001, guide=0, imitation=0. Epsilon is the probability of a uniform legal random action; guide is the additional probability of choosing the frozen heuristic rather than neural greedy. Their sum must not exceed one. Imitation is an optional nonnegative masked heuristic cross-entropy weight. With guide=imitation=0 the algorithm is pure neural self-play (apart from epsilon exploration). The heuristic is a teacher only if explicitly enabled. The same behavior policy applies independently at all four seats. Checkpoints save every 20 optimizer steps and at the end; resume uses the stored match counter and requires the same seed. Same binary, thread count, batch boundaries and hyperparameters give deterministic training and resume; changing thread count/batch partition or compiler can change floating-point accumulation. Hyperparameters are specified at each invocation and logged, not stored in checkpoints. Avoid simultaneous writes to one checkpoint. The 1000-round safety limit raises an error, never fabricates a win.
 
 `arena FILE BLOCKS SEED heuristic|random|mixed|net [OPPONENT]` plays four matches per seed block, rotating the evaluated bot across all seats; `mixed` uses two heuristic opponents and one random opponent across the table. `net` requires another checkpoint. Deals and per-seat RNGs are separated. Reported wins include shared victories in full. Sole/shared wins, final score, rank, seat wins, block-mean standard error and approximate 95% interval, and native nonforced-action latency are also printed. Use independently chosen seed blocks; intervals are approximate, not guarantees, and comparisons on common blocks are correlated. No search, epsilon, guide, or imitation is active at evaluation time.
+
+
+## Browser deployment (app v0.4.0)
+
+From `hearts/`, export the chosen compatible training checkpoint:
+
+```sh
+python3 neural/export-weights.py pure-1m.bin
+# Optional alternate destination (for testing; the app reads neural/weights.js):
+python3 neural/export-weights.py pure-2m.bin /tmp/candidate.js
+```
+
+The default output is `hearts/neural/weights.js` (resolved relative to the exporter, independent of the working directory). The committed placeholder contains no trained model. The exporter validates the checkpoint header, size, all float arrays and nonnegative Adam second moments, then atomically replaces the output. Its single Base64 assignment wraps an inference payload with magic `HEARTSW1`, the unchanged 7 uint32 architecture fields and 3 uint64 metadata fields (seed, matches, steps), followed by the original 104,564 little-endian float32 weights. Adam moments are excluded. The payload is 418,316 bytes; the JavaScript file is about 545 KiB. Keep your original .bin checkpoints local. Commit the exported weights.js to publish a model, bump the app patch version for a model update, and include [skip pages] unless deployment is intended. A compatible later checkpoint replaces the same file; no training or browser rebuild is required.
+
+Refresh the browser, choose neural for any seats, and click New match. The summary reports Neural v0.1 and the checkpoint's training match count. Heuristic remains the default. Missing/incompatible weights cannot start a neural match; a runtime inference error pauses play instead of silently substituting another policy. The browser reads the script at page load, so refresh after replacing it (hard refresh if cached). Use only your own trusted exported weights script. The implementation is JavaScript, not WASM: the sparse encoder and float32 forward pass mirror net.hpp using Math.fround and ascending card order, with forced moves bypassing inference. Inputs are the same detached acting-seat observation as the baseline policies. No opponent controller labels, hidden hands, search, or exploration enter decisions.
+
+### Validate your exported weights
+
+```sh
+cd hearts
+g++ -std=c++17 -O3 -march=native -ffp-contract=off -Wall -Wextra -Wpedantic neural/browser-reference.cpp -o neural/browser-reference
+node neural/test.cjs
+# Optional explicit alternate script:
+node neural/test.cjs /tmp/candidate.js
+# Optional Chromium smoke tests (pip install playwright; playwright install chromium):
+python3 neural/browser-test.py
+python3 neural/browser-test.py neural/weights.js
+```
+
+Run the Node parity test with Node 18+ and a compiler supporting the listed flags (omit -march=native if necessary). It sends the exported payload to the C++ reference, compares the encoded features, every legal action logit, greedy choice and game outcomes over 12 seeded complete matches, and checks missing/corrupt weights and hidden-deal invariance. The smoke test uses an intentionally biased synthetic network by default, or the specified weights file; it verifies missing/incompatible weights, actual neural actions, human hand privacy and spectator play. It loads the real page scripts inline in headless Chromium. The development checks used a deterministic initialized checkpoint and synthetic fixture, not the user's trained model; they do not independently establish its strength. Run these tests with the actual trained export before publishing. Do not use the synthetic test model as a playing-strength candidate.
 
 ## Longer local training experiment
 
