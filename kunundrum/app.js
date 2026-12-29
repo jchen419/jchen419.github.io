@@ -8,7 +8,7 @@ const {encodeBoard,decodeBoard,encodeRoute,decodeRouteCode,readShareUrl,makeShar
 
 const $ = id => document.getElementById(id);
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const APP_VERSION = '4.24.0'; // Single source of truth; the header reads it.
+const APP_VERSION = '4.24.1'; // Single source of truth; the header reads it.
 const versionLabel = document.getElementById('app-version');
 if (versionLabel) versionLabel.textContent = 'v' + APP_VERSION;
 const brandLink = document.querySelector('.brand');
@@ -557,7 +557,7 @@ function renderMeta() {
   const hasNext=finished&&!!nextLevel();
   if(finished)boardCompleted=true;
   $('use-saved').hidden=!(importedRoute||(board.solution&&(boardCompleted||(currentPresetId&&bestScores[currentPresetId])))); // imported route, or the saved route of a completed board (a catalog board stays completed via the stored best score)
-  const hasRandom=finished&&!currentPresetId&&!!board.solution; // a generated board (the only non-catalog board that carries a route)
+  const hasRandom=finished&&!hasNext&&(!!currentPresetId||!!board.solution); // final catalog puzzle or non-catalog board with a saved solution
   completed.innerHTML=finished?`${best===null?'Complete':starsHtml(starCount(state().score,best))}${hasNext?'<button class="next-puzzle" id="next-puzzle" type="button" title="Go to the next puzzle (N)">Next puzzle <span class="chev">›</span></button>':''}${hasRandom?`<button class="next-puzzle" id="new-random" type="button" title="Generate a new random board (N)"${generatingRandom||!window.KunIsolation.available()?' disabled':''}>${generatingRandom?'Generating...':'New random <span class="chev">›</span>'}</button>`:''}`:'';
   completed.className=`completion-inline${isComplete(state())?' done':''}`;
 }
