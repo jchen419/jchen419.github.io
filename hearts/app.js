@@ -10,7 +10,7 @@ const cardName=c=>({T:'10',J:'Jack',Q:'Queen',K:'King',A:'Ace'}[ranks[E.rank(c)]
 function card(c,click,disabled=false,selected=false,received=false,isQueued=false){
   const x=node(click?'button':'span',undefined,'card'+(E.suit(c)%2?' red':'')+(selected?' selected':'')+(received?' received':'')+(isQueued?' queued':''));
   const value=ranks[E.rank(c)]==='T'?'10':ranks[E.rank(c)],symbol=suits[E.suit(c)],face=node('span',undefined,'card-face');
-  for(const cls of ['card-corner','card-corner bottom']){const corner=node('span',undefined,cls);corner.append(node('span',value),node('span',symbol));face.append(corner);}
+  for(const cls of ['card-corner','card-corner bottom']){const corner=node('span',undefined,cls);corner.append(node('span',value,'card-rank'),node('span',symbol,'card-suit'));face.append(corner);}
   face.append(node('span',symbol,'card-pip'));face.setAttribute('aria-hidden','true');x.append(face);x.title=cardName(c);x.setAttribute('aria-label',cardName(c));
   if(click){x.type='button';x.disabled=disabled;x.onclick=click;x.setAttribute('aria-pressed',String(selected||isQueued));if(isQueued)x.title+=' (queued; click to cancel)';}return x;
 }
@@ -119,7 +119,7 @@ function render(){
     const hand=node('div',undefined,'hand'),allowed=canHuman&&p===human?E.legal(o):[],waiting=game.phase==='play'&&!canHuman;
     for(const c of o.hand){
       const slot=node('div',undefined,'hand-slot');
-      if(visible){const interactive=p===human;slot.append(card(c,interactive?()=>choose(c):null,interactive&&!waiting&&(!allowed.includes(c)||(pass&&selection.length===3&&!selection.includes(c))),p===human&&selection.includes(c),p===human&&passedNotice&&o.received.includes(c),p===human&&queued===c));}
+      if(visible){const interactive=p===human;slot.append(card(c,interactive?()=>choose(c):null,interactive&&!waiting&&(!allowed.includes(c)||(pass&&selection.length===3&&!selection.includes(c))),p===human&&pass&&selection.includes(c),p===human&&passedNotice&&o.received.includes(c),p===human&&queued===c));}
       else slot.append(backCard());
       hand.append(slot);
     }el.append(hand);

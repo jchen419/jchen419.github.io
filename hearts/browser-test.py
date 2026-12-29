@@ -58,6 +58,10 @@ with sync_playwright() as pw:
                 axis = 1 if i in (0, 3) else 0
                 assert max(c['box'][axis] for c in cards) - min(c['box'][axis] for c in cards) < .02
         assert page.evaluate('''() => [...document.querySelectorAll('.card-face')].every(e => Math.abs(e.offsetHeight/e.offsetWidth-1.4)<.07)''')
+        assert page.evaluate("""() => [...document.querySelectorAll('.hand-slot .card-corner:not(.bottom)')].every(e => {
+            const suit=e.querySelector('.card-suit'),rank=e.querySelector('.card-rank');
+            return parseFloat(getComputedStyle(suit).fontSize)>parseFloat(getComputedStyle(rank).fontSize) && e.offsetLeft+e.offsetWidth<=e.closest('.card').offsetWidth+1;
+        })""")
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight')
 
     assert not page.locator('#player-settings').evaluate('(el) => el.open')
@@ -88,6 +92,7 @@ with sync_playwright() as pw:
             card = hand.nth(i)
             card.click()
             assert card.get_attribute('aria-pressed') == 'true'
+            assert card.evaluate('e=>new DOMMatrix(getComputedStyle(e).transform).m42 <= -9')
             card.click()
             assert card.get_attribute('aria-pressed') == 'false'
         for i in (0, 5, 12):
@@ -97,6 +102,8 @@ with sync_playwright() as pw:
         while page.evaluate("game.phase === 'pass'"):
             step()
         assert page.locator(f'#seat{human} .received').count() == 3
+        assert page.locator(f'#seat{human} .selected, #seat{human} .queued').count() == 0
+        assert page.locator(f'#seat{human} .received .card-face').evaluate_all("els=>els.every(e=>getComputedStyle(e).borderTopWidth==='1px' && getComputedStyle(e).outlineStyle==='none')")
         fixed = [h['box'] for h in geometry()]
         previous_count = 52
         for _ in range(90):
