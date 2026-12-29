@@ -478,7 +478,6 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .analysis-judge{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 6px;min-width:0}
 .analysis-judge>.analysis-badge{flex:none;white-space:nowrap}
 .analysis-judge>.analysis-detail{display:inline;min-width:0}
-.analysis-judge-name{font-weight:600}
 .analysis-recommendation,.analysis-table-move{color:#f8e9d2;font-weight:600}
 /* Align the first flex item's text baseline with the surrounding sentence.
    Keep the counters centered within the move group. */

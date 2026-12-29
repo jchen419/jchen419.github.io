@@ -1422,7 +1422,7 @@
     clearBranchInput();stopReplayPlayback(false);variation=null;preferredLine=null;variationTrees.clear();treeRevision++;replayAt=null;historyStamp=null;replayStamp=null;findingsReport=null;reviewScroll.clear();
     openHistoryRounds.clear();historySelectedRound=null;
     $("history").replaceChildren();$("history").scrollTop=0;$("history").scrollLeft=0;
-    $("replay-event").replaceChildren();$("replay-analysis").open=false;$("analysis-report-help-text").hidden=true;sidebarTab="history";positionPanel.reset();analysisPanel.reset();exactCache.clear();
+    $("replay-event").replaceChildren();$("replay-analysis").open=false;hideReportHelp();sidebarTab="history";positionPanel.reset();analysisPanel.reset();exactCache.clear();
     show("replay-live",false);show("review-analysis",false);show("analysis-tab",false);show("analysis-pane-heading",false);show("history-pane",true);show("position-pane",false);
   }
   function stepReplay(delta,focusHistory=false,automatic=false){
@@ -2683,15 +2683,24 @@
   }
   // Dismiss without intercepting the underlying click, including controls.
   document.addEventListener("click",()=>{if(fireworks)clearFireworks();},true);
-  // Let pointer-clicked commands hand focus back to the game. Do not move
-  // focus on Tab/keyboard activation, native form editing, or modal controls.
+  // Pointer interaction returns keyboard control to the board, including
+  // clicks on scrollable panes and the non-button part of a candidate row.
+  // Deliberate Tab activation, text editing and open dialogs remain native.
   document.addEventListener("click",e=>{
-    if(!(e.detail>0))return;
-    const control=e.target?.closest?.("button,summary");
-    if(control&&control!==$("analysis-report-help")&&!control.closest("dialog"))focusBoard();
+    if(!(e.detail>0)||editingText(e.target)||e.target?.closest?.("dialog")||$("analysis-report-help-text").contains(e.target))return;
+    focusBoard();
   });
+  // Keep native select focus while its picker is open. Return to the board
+  // after a pointer-committed change; keyboard selection remains native.
+  for(const id of ["position-judge","analysis-filter"]){
+    const field=$(id);let pointer=false;
+    field.addEventListener("pointerdown",()=>{pointer=true;});
+    field.addEventListener("keydown",()=>{pointer=false;});
+    field.addEventListener("blur",()=>{pointer=false;});
+    field.addEventListener("change",()=>{if(pointer){pointer=false;focusBoard();}});
+  }
   document.addEventListener("visibilitychange",()=>{
-    if(document.hidden){$("analysis-report-help-text").hidden=true;persistReview();persistAnalysis();stopReplayPlayback();if(branchJob){clearBranchInput();render();}clearFireworks();}
+    if(document.hidden){hideReportHelp();persistReview();persistAnalysis();stopReplayPlayback();if(branchJob){clearBranchInput();render();}clearFireworks();}
     else resumeConnections();
     updatePositionAnalysis();
   });
@@ -2700,11 +2709,11 @@
     if(e.key==="Escape"&&fireworks){clearFireworks();return;}
     if(e.key==="Escape"&&!document.querySelector("dialog[open]")&&closeHistoryDrawer()){e.preventDefault();return;}
     if(e.defaultPrevented||e.repeat||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||editingText(e.target))return;
+    if(document.querySelector("dialog[open]"))return;
     const key=e.key.toLowerCase();
     if(key==="a"||key==="m"){
       e.preventDefault();$(key==="a"?"animation-toggle":"music-toggle").click();return;
     }
-    if(document.querySelector("dialog[open]"))return;
     if(key==="h"&&!privacyLocked()){
       e.preventDefault();setHistoryOpen($("timeline").hidden);focusBoard();return;
     }
@@ -2713,13 +2722,17 @@
       if(!result.hidden&&button&&!button.disabled){e.preventDefault();playAgain(spectator());}
       return;
     }
-    // Preserve native Space activation for candidate and history disclosure buttons.
-    if(key===" "&&(e.target===$("analysis-report-help")||e.target?.dataset?.variationInput==="true"||e.target===$("history-toggle")||e.target?.closest?.(".timeline-round-heading")||e.target?.closest?.(".history-branch-hook")||e.target?.closest?.(".history-delete-move")||e.target?.closest?.(".candidate-review,.candidate-export")))return;
-    if(key===" "&&(replayAt&&!privacyLocked()||spectator()&&!watching&&(state.phase!=="gameOver"||animating))){
+    if(key!==" ")return;
+    if(!replayAt&&state.phase==="gameOver"&&($("result-panel").contains(e.target)||spectator()&&$("playback-toggle").contains(e.target))){
+      // Keep N as the rematch shortcut; Enter can still activate the button.
+      e.preventDefault();return;
+    }
+    // Ordinary Tab-focused controls retain native Space activation.
+    // History move rows are navigation targets: Space plays their line.
+    const historyMove=e.target?.dataset?.step!==undefined||e.target?.dataset?.variationId!==undefined;
+    if((e.target?.closest?.("button,summary")&&!historyMove)||$("analysis-table-wrap").contains(e.target))return;
+    if(replayAt&&!privacyLocked()||spectator()&&!watching&&(state.phase!=="gameOver"||animating)){
       e.preventDefault();const control=$("playback-toggle");if(!control.disabled)control.click();
-    }else if(key===" "&&!replayAt&&state.phase==="gameOver"&&($("result-panel").contains(e.target)||spectator()&&$("playback-toggle").contains(e.target))){
-      // Space is no longer the rematch shortcut, even on a focused button.
-      e.preventDefault();
     }
   });
   $("export-toggle").addEventListener("click",openExport);
@@ -2741,8 +2754,8 @@
     $("import-text").value="";$("import-status").textContent="";
     finishImport("import-dialog",freshResult);
   });
-  $("history-tab").addEventListener("click",()=>setSidebarTab("history"));
-  $("analysis-tab").addEventListener("click",()=>setSidebarTab("analysis"));
+  $("history-tab").addEventListener("click",e=>setSidebarTab("history",e.detail===0));
+  $("analysis-tab").addEventListener("click",e=>setSidebarTab("analysis",e.detail===0));
   $("replay-live").addEventListener("click",()=>{if(inVariation())hideVariation();else returnToLive();});
   // The history list uses native vertical scrolling, independently of
   // the board and without changing the selected position.
@@ -2761,7 +2774,8 @@
   // coordinates are clamped to the visible viewport, including on zoomed
   // or short mobile screens, rather than the summary's available space.
   const reportHelp=$("analysis-report-help"),reportTip=$("analysis-report-help-text");
-  function hideReportHelp(){reportTip.hidden=true;}
+  let reportHelpPinned=false;
+  function hideReportHelp(){reportTip.hidden=true;reportHelpPinned=false;}
   function placeReportHelp(){
     if(reportTip.hidden)return;
     if($("review-analysis").hidden||document.hidden){hideReportHelp();return;}
@@ -2790,7 +2804,7 @@
   }
   function showReportHelp(){reportTip.hidden=false;placeReportHelp();}
   function leaveReportHelp(e){
-    if(reportHelp.contains(e.relatedTarget)||reportTip.contains(e.relatedTarget)||document.activeElement===reportHelp)return;
+    if(reportHelpPinned||reportHelp.contains(e.relatedTarget)||reportTip.contains(e.relatedTarget)||document.activeElement===reportHelp)return;
     hideReportHelp();
   }
   reportTip.hidden=true;
@@ -2798,8 +2812,13 @@
   reportHelp.addEventListener("pointerleave",leaveReportHelp);
   reportTip.addEventListener("pointerleave",leaveReportHelp);
   reportHelp.addEventListener("focus",showReportHelp);
-  reportHelp.addEventListener("blur",e=>{if(!reportTip.contains(e.relatedTarget))hideReportHelp();});
-  reportHelp.addEventListener("click",e=>{e.preventDefault();reportHelp.focus({preventScroll:true});showReportHelp();});
+  reportHelp.addEventListener("blur",e=>{if(!reportHelpPinned&&!reportTip.contains(e.relatedTarget))hideReportHelp();});
+  reportHelp.addEventListener("click",e=>{
+    e.preventDefault();
+    if(e.detail>0){reportHelpPinned=true;focusBoard();}
+    else reportHelp.focus({preventScroll:true});
+    showReportHelp();
+  });
   document.addEventListener("pointerdown",e=>{
     if(!reportHelp.contains(e.target)&&!reportTip.contains(e.target))hideReportHelp();
   },true);
@@ -2825,6 +2844,8 @@
     if(!historyPortrait()&&(e.target===$("history-tab")||e.target===$("analysis-tab"))&&!$("analysis-tab").hidden&&["ArrowLeft","ArrowRight"].includes(key)){
       e.preventDefault();setSidebarTab(sidebarTab==="history"?"analysis":"history",true);return;
     }
+    // A deliberately focused report scrollport keeps native scrolling.
+    if($("analysis-table-wrap").contains(e.target))return;
     const onTimeline=$("timeline").contains(e.target),focusHistory=onTimeline&&(historyPortrait()?$("history-pane").contains(e.target):sidebarTab==="history");
     const atResult=!animating&&(state.phase==="roundEnd"||state.phase==="gameOver");
     const backward=key==="ArrowLeft"||key==="ArrowUp",forward=key==="ArrowRight"||key==="ArrowDown";

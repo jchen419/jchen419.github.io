@@ -11,7 +11,7 @@
     const $=id=>document.getElementById("position-"+id),el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
     const judge=$("judge"),pane=$("pane"),caption=$("caption"),status=$("status"),body=$("results");
     if(!versions.includes(judge.value))judge.value="0.5";
-    let current=null,job=null,error="",lastRender=null,judgeLocked=false,selectedVersion=judge.value;
+    let current=null,job=null,error="",lastRender=null,judgeLocked=false,selectedVersion=judge.value,temporary=null;
     const cache=root.HanamikojiReviewCache.lru({weight:e=>root.HanamikojiReviewCache.bytes(JSON.stringify(e.result))}),id=(node,version=judge.value)=>node.treeRound+":"+node.id+":"+version;
     const legal=node=>{const v=E().view(node.state,actor(node.state));return A().legal(v).map(m=>({key:A().key(v,m),display:A().moveDisplay(v,m)}));};
     function valid(node,result){
@@ -30,9 +30,10 @@
       if(saved)return saved.result;
       if(node.recorded){
         const result=reportResult(node.round,node.step,judge.value);
-        if(valid(node,result)){cache.set(k,{node,version:judge.value,result,derived:true});return result;}
+        if(valid(node,result)&&result.minimax?.status!=="unavailable"){cache.set(k,{node,version:judge.value,result,derived:true});return result;}
       }
-      return null;
+      // Keep partial output visible for this visit, not as a durable hit.
+      return temporary?.key===k?temporary.result:null;
     }
     function closeClient(token){
       const client=token?.client;
@@ -188,7 +189,7 @@
     }
     function synchronize(){
       if(selectedVersion!==judge.value){
-        selectedVersion=judge.value;cancel(false);error="";pane.scrollTop=0;
+        selectedVersion=judge.value;cancel(false);temporary=null;error="";pane.scrollTop=0;
       }
       const node=current?.node,ready=!!node&&!current.blocked;
       const result=ready?lookup(node):null;
@@ -201,7 +202,7 @@
     }
     function update(next){
       if(next?.node!==current?.node||next?.blocked!==current?.blocked||next?.caption!==current?.caption){
-        cancel(false);error="";pane.scrollTop=0;
+        cancel(false);temporary=null;error="";pane.scrollTop=0;
       }
       current=next;synchronize();
     }
@@ -217,13 +218,14 @@
         const result=await A().analyzePosition(node.state,{judges,minimax:token.client?.solve??null,cancelled:()=>!active()});
         if(!active())return;
         if(!result)throw Error("No analysis result");
-        cache.set(id(node,version),{node,version,result});
+        if(result.minimax?.status==="unavailable")temporary={key:id(node,version),result};
+        else cache.set(id(node,version),{node,version,result});
         onChange();
         return result;
       }catch(e){if(active())error="Analysis unavailable: "+(e.message||String(e));}
       finally{closeClient(token);if(job===token){job=null;render();}}
     }
-    function reset(){cancel(false);cache.clear();current=null;error="";lastRender=null;pane.scrollTop=0;render();}
+    function reset(){cancel(false);cache.clear();temporary=null;current=null;error="";lastRender=null;pane.scrollTop=0;render();}
     function prune(){
       let changed=false;
       for(const [k,entry] of cache)if(findNode(entry.node.treeRound,entry.node.id)!==entry.node){cache.delete(k);changed=true;}
@@ -239,7 +241,7 @@
       if(data?.version!==1||!versions.includes(data.judge)||!Array.isArray(data.entries))return false;
       judge.value=data.judge;selectedVersion=data.judge;
       for(const e of [...data.entries].sort((a,b)=>Number(a.treeRound+":"+a.id+":"+a.judge===data.selected)-Number(b.treeRound+":"+b.id+":"+b.judge===data.selected)||(a.used??0)-(b.used??0))){
-        try{const node=findNode(e.treeRound,e.id);if(versions.includes(e.judge)&&valid(node,e.result))cache.set(id(node,e.judge),{node,version:e.judge,result:e.result},e.used);}catch{}
+        try{const node=findNode(e.treeRound,e.id);if(versions.includes(e.judge)&&valid(node,e.result)&&e.result.minimax?.status!=="unavailable")cache.set(id(node,e.judge),{node,version:e.judge,result:e.result},e.used);}catch{}
       }
       lastRender=null;return true;
     }

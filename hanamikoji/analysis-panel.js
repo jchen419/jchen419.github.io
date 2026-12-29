@@ -4,6 +4,7 @@
   const proofLabels={"missed-guaranteed-win":"Missed guaranteed win · loss possible","missed-immediate-win":"Missed guaranteed win · continuation possible","risked-immediate-loss":"Risked immediate loss","no-proof-found":"No proven mistake"};
   const finding=d=>d.proof.status==="checked"&&d.proof.classification!=="no-proof-found";
   const minimaxLabels={"unique-win":"Unique winning move","unique-survival":"Unique surviving move","missed-win":"Missed forced win","avoidable-loss":"Avoidable loss","all-lose":"All moves lose",optimal:"Optimal move"};
+  const transientFailure=r=>r.decisions.some(d=>d.minimax?.status==="unavailable");
   const minimaxFinding=d=>d.minimax?.status==="checked"&&d.legalChoices>1&&!["optimal","all-lose"].includes(d.minimax.classification);
   function create({select,moveDisplay,onReportChange=()=>{},minimaxFactory=()=>root.HanamikojiMinimax?.createClient(),judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
     const A=root.HanamikojiAnalysis,$=id=>document.getElementById(id),get=id=>$("analysis-"+id);
@@ -103,7 +104,9 @@
       if(!d.judges.length)box.append(el("span",d.proof.status==="checked"?"No judge selected":"No analysis for this move","analysis-detail"));
       for(const j of d.judges){
         const b=el("div",undefined,"analysis-judge");
-        b.append(el("span",j.name,"analysis-detail analysis-judge-name"),el("span",j.agrees?"Agrees":"Disagrees","analysis-badge "+(j.agrees?"agree":"risk")));
+        const badge=el("span",j.agrees?"Agrees":"Disagrees","analysis-badge "+(j.agrees?"agree":"risk"));
+        badge.title=j.name;
+        b.append(badge);
         if(!j.agrees)b.append(moveContent(j.recommendedDisplay,"analysis-recommendation"));
         if(Number.isFinite(j.rawScoreDifference)){
           const score=formatScore(j,j.playedScore)+(j.agrees?"":" → "+formatScore(j,j.recommendedScore));
@@ -217,12 +220,14 @@
     async function run(){
       if(!match||!completedCount||busy)return;
       const k=cacheKey(),existing=cache.get(k);
-      if(existing){if(report!==existing)chooseReport();return existing;}
+      if(existing&&!transientFailure(existing)){if(report!==existing)chooseReport();return existing;}
       // Keep focus on the report disclosure when a keyboard-activated
       // retry button disappears while the computation is running.
       if(document.activeElement===runButton)get("title").focus?.({preventScroll:true});
       const job={canceled:false,client:null};busy=job;const source=match,selectedVersions=versions();
-      report=null;renderReport();say(selectedVersions.length?"Loading judge…":"Preparing exact analysis…");controls();
+      // Reopen an incomplete report to retry. Keep previous results
+      // visible; the shared exact cache reuses successful minimax solves.
+      report=existing??null;renderReport();say(selectedVersions.length?"Loading judge…":"Preparing exact analysis…");controls();
       const active=()=>busy===job&&!job.canceled;
       try{
         await yieldControl();
@@ -237,7 +242,7 @@
         }});
         if(!active()||!result)return;
         cache.set(k,result);report=result;say("");renderReport();return result;
-      }catch(e){if(active()){report=null;say("Analysis unavailable: "+(e.message||String(e)),true);renderReport();}}
+      }catch(e){if(active()){report=existing??null;say("Analysis unavailable: "+(e.message||String(e)),true);renderReport();}}
       finally{job.client?.close();if(active()){busy=null;controls();}}
     }
     runButton.addEventListener("click",()=>run());
@@ -255,7 +260,7 @@
     // No pending computations are serialized; cached reports are restored.
     function snapshotState(){
       if(!match||!signature)return null;
-      const entries=[...cache].map(([k,value])=>[k,value,cache.used(k)]),key=cacheKey();
+      const entries=[...cache].filter(([,value])=>!transientFailure(value)).map(([k,value])=>[k,value,cache.used(k)]),key=cacheKey();
       entries.sort((a,b)=>Number(b[0]===key)-Number(a[0]===key)||b[2]-a[2]);
       return {version:1,signature,primary:primary.value,secondary:"none",filter:get("filter").value,entries};
     }
@@ -270,7 +275,7 @@
         if(typeof key!=="string"||key.split(",").some(v=>v&&!versions.includes(v))||!value||!Array.isArray(value.decisions)||!Array.isArray(value.summary?.judges)||!Array.isArray(value.neuralProvenance)||!Array.isArray(value.skippedRounds)||!Array.isArray(value.players))continue;
         if(JSON.stringify(value.players)!==JSON.stringify(m.players)||value.decisions.length!==records.reduce((n,r)=>n+r.events.filter(e=>e.kind!=="score").length,0))continue;
         if(!value.decisions.every(d=>records.find(r=>r.round===d.round)?.events[d.step]?.player===d.seat&&d.playedDisplay&&d.proof&&Array.isArray(d.judges)))continue;
-        restored.set(key,{value,used});
+        if(!transientFailure(value))restored.set(key,{value,used});
       }
       cache.clear();
       // Restore least-recently used reports first; keep the selected report last.
@@ -290,7 +295,7 @@
         const vs=key?key.split(","):[],index=vs.indexOf(version);
         if(wanted&&index<0)continue;
         const d=value.decisions.find(d=>d.round===round&&d.step===step);
-        if(d){cache.get(key);return {...d,judges:wanted&&d.judges[index]?[d.judges[index]]:[]};}
+        if(d&&d.minimax?.status!=="unavailable"){cache.get(key);return {...d,judges:wanted&&d.judges[index]?[d.judges[index]]:[]};}
       }
       return null;
     }

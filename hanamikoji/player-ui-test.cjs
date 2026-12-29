@@ -39,6 +39,7 @@ class FakeElement{
   closest(sel){
     if(sel==="button[data-step]")return this.dataset.step!==undefined?this:null;
     if(sel==="button,summary")return ["button","summary"].includes(this.tag)?this:null;
+    if(sel.startsWith("textarea,input"))return ["textarea","input","select"].includes(this.tag)?this:null;
     if(sel==="dialog")return this.tag==="dialog"?this:this.parentDialog??null;
     if(sel===".candidate-review,.candidate-export")return this.className.split(" ").some(c=>["candidate-review","candidate-export"].includes(c))?this:null;
     return null;
@@ -833,6 +834,10 @@ module.exports=(async()=>{
   clicks("playback-step");check(positionIs(locations[1].round,locations[1].step)&&timers.size===0,"Replay Step immediately advances one stored position");
   check(!press("n").defaultPrevented&&positionIs(locations[1].round,locations[1].step)&&timers.size===0,"N does not step during Replay");
   clicks("playback-step");check(positionIs(locations[2].round,locations[2].step)&&timers.size===0,"Step advances one stored position with animations off");
+  $("analysis-title").tag="summary";$("analysis-title").focus();
+  check(!press(" ").defaultPrevented&&timers.size===0,"Keyboard-focused report disclosure keeps Space");
+  $("analysis-table-wrap").focus();check(!press("ArrowRight").defaultPrevented&&positionIs(locations[2].round,locations[2].step),"Report scrollport keeps native arrows");
+  $("board-panel").focus();
   check(press(" ").defaultPrevented&&timers.size===1&&$("playback-step").disabled&&$("playback-label").textContent==="Pause","Space starts replay autoplay");
   await tick();check(positionIs(locations[3].round,locations[3].step)&&timers.size===1,"Autoplay advances one position and schedules another");
   press(" ");check(timers.size===0&&positionIs(locations[3].round,locations[3].step)&&!$("playback-step").disabled,"Replay pauses without changing position");
@@ -848,7 +853,9 @@ module.exports=(async()=>{
   pointerClick(historyButton(locations[1].round,locations[1].step));check(boardFocused(),"Pointer timeline navigation restores board focus");
   $("animation-toggle").tag="button";const motionBeforeFocus=$("animation-toggle").getAttribute("aria-pressed");pointerClick($("animation-toggle"));check(boardFocused(),"Pointer status toggle restores board focus");pointerClick($("animation-toggle"));check($("animation-toggle").getAttribute("aria-pressed")===motionBeforeFocus,"Animation setting restored");
   $("analysis-title").tag="summary";pointerClick($("analysis-title"));check(boardFocused(),"Pointer disclosure returns focus to board");
-  $("analysis-filter").tag="select";pointerClick($("analysis-filter"));check(document.activeElement===$("analysis-filter"),"Form controls retain native focus");
+  $("analysis-filter").tag="select";$("analysis-filter").fire("pointerdown");pointerClick($("analysis-filter"));check(document.activeElement===$("analysis-filter"),"Form controls retain native focus while picking");
+  $("analysis-filter").fire("change");check(boardFocused(),"Pointer-committed filter returns focus to board");
+  $("analysis-filter").focus();$("analysis-filter").fire("keydown",{key:"ArrowDown"});$("analysis-filter").fire("change");check(document.activeElement===$("analysis-filter"),"Keyboard select changes retain native focus");
   $("test-keyboard-button").tag="button";$("test-keyboard-button").focus();for(const f of docEvents.click??[])f({target:$("test-keyboard-button"),detail:0});check(document.activeElement===$("test-keyboard-button"),"Keyboard activation retains focus on ordinary commands");
   selectFrame(locations[0].round,locations[0].step);
   clicks("playback-toggle");
@@ -883,6 +890,8 @@ module.exports=(async()=>{
   check(!timeline.hidden&&fitShell.classList.contains("history-docked"),"Returning to desktop restores docked history");
   selectFrame(finalAt.round,finalAt.step);
   const analysis=$("replay-analysis"),table=$("analysis-table-wrap");
+  const originalMinimax=globalThis.HanamikojiMinimax;
+  globalThis.HanamikojiMinimax={...originalMinimax,createClient:()=>({solve:async()=>({status:"unresolved",reason:"UI fixture"}),close(){}})};
   $("position-judge").value="0.5";$("position-judge").fire("change");
   analysis.open=true;analysis.fire("toggle");
   check($("analysis-run").hidden&&!$("analysis-cancel").hidden,"Expanding Match report starts analysis automatically");
@@ -892,6 +901,9 @@ module.exports=(async()=>{
   analysis.open=true;
   const rows=$("analysis-rows").children.slice(),list=$("history").children.slice();
   check(rows.length>0,"Match report rendered");
+  const judgeRows=$("analysis-rows").querySelectorAll(".analysis-judge");
+  check(judgeRows.length>0&&judgeRows.every(r=>r.children[0].className.includes("analysis-badge")&&r.children[0].title&&!r.querySelector(".analysis-judge-name")),"Judge rows begin with colored badges and retain the judge name in their tooltip");
+  check($("analysis-rows").querySelectorAll(".forced").length>0,"Forced-move badges retained");
   selectFrame(offerAt.round,offerAt.step);
   check(rows.every((n,i)=>$("analysis-rows").children[i]===n)&&list.every((n,i)=>$("history").children[i]===n),"Stepping preserves report and timeline DOM");
   check(analysis.open,"Report disclosure remains open");
@@ -930,8 +942,8 @@ module.exports=(async()=>{
   check(!timeline.hidden&&fitShell.classList.contains("history-docked")&&!$("review-tabs").hidden&&$("position-pane").hidden&&$("review-split-headings").hidden,"Desktop restores the selected History tab after rotation");
   const help=$("analysis-report-help");help.tag="button";
   pointerClick(help);
-  check(document.activeElement===help&&analysis.open,"Report help keeps focus without changing disclosure");
-  check(!press(" ").defaultPrevented,"Report help retains native Space activation");
+  check(boardFocused()&&analysis.open&&!$("analysis-report-help-text").hidden,"Pointer help remains visible without taking board focus");
+  help.focus();check(!press(" ").defaultPrevented,"Keyboard-focused report help retains native Space activation");
   help.fire("click");check(analysis.open,"Report help activation leaves report expanded");
   const tip=$("analysis-report-help-text"),savedGeometry=[window.innerWidth,window.innerHeight];
   const box=(left,top,width,height)=>({left,top,width,height,right:left+width,bottom:top+height});
@@ -958,6 +970,7 @@ module.exports=(async()=>{
   check(table.scrollLeft===30,"Report table restores scroll");
   check(["ArrowRight","ArrowUp","ArrowDown","PageUp","PageDown","h"].every(key=>!press(key,{target:{closest:()=>true}}).defaultPrevented),"Editing controls keep native arrows, page keys and text entry");
   clicks("replay-live");check(!$("analysis-export").disabled,"Returning live retains report");
+  globalThis.HanamikojiMinimax=originalMinimax;
   start("0.1","0.2");
   check($("replay-live").hidden&&$("review-analysis").hidden&&!analysis.open&&$("analysis-results").hidden&&$("analysis-rows").children.length===0,"New game hides and clears review and report");
   window.innerWidth=390;window.innerHeight=844;windowEvents.resize();
@@ -2053,6 +2066,30 @@ module.exports=(async()=>{
     const proofWin=candidateRows().find(r=>r.classList.contains("position-recorded")).querySelector(".position-proof");
     check(proofWin?.textContent==="Win"&&proofWin.title.includes("every possible opponent Secret"),"A proof-only win has the same compact label and retains its guarantee tooltip");
     panel.reset();
+    // Unavailable exact analysis is visit-local, while an unresolved
+    // computational result remains a valid result and can be cached.
+    let attempts=0;
+    const retryPanel=globalThis.HanamikojiPositionPanel.create({moveDisplay:D,findNode:()=>node,yieldControl:async()=>{},minimaxFactory:()=>({solve:async()=>++attempts===1?{status:"unavailable",reason:"Temporary fixture"}:{status:"unresolved",reason:"Budget fixture"},close(){}})});
+    retryPanel.update({node,caption:"Temporary failure fixture"});
+    for(let i=0;i<60&&$("position-status").textContent==="Analyzing…";i++)await Promise.resolve();
+    check(attempts===1&&$("position-results").textContent.includes("Unavailable")&&retryPanel.snapshotState().entries.length===0,"Unavailable position remains visible without persisting the failure");
+    retryPanel.refresh();
+    check(attempts===1&&$("position-results").textContent.includes("Unavailable"),"Refresh does not create an automatic retry loop");
+    retryPanel.update(null);
+    retryPanel.update({node,caption:"Temporary failure fixture"});
+    for(let i=0;i<60&&$("position-status").textContent==="Analyzing…";i++)await Promise.resolve();
+    check(attempts===2&&$("position-results").textContent.includes("Unresolved")&&retryPanel.snapshotState().entries.length===1,"Revisiting retries temporary failure and caches legitimate unresolved output");
+    retryPanel.reset();
+    let reportAttempts=0;
+    const retryReport=globalThis.HanamikojiAnalysisPanel.create({moveDisplay:D,yieldControl:async()=>{},minimaxFactory:()=>{const attempt=++reportAttempts;return {solve:async(p,k)=>p.state.events.length===7?(attempt===1?{status:"unavailable",reason:"Temporary fixture"}:M.decode(p,{status:"checked",rows:variationRows,nodes:0},k)):{status:"unresolved",reason:"Budget fixture"},close(){}};}});
+    retryReport.update(source,{round:1,step:7},true);
+    await retryReport.run();
+    check(reportAttempts===1&&!$("analysis-export").disabled&&retryReport.snapshotState().entries.length===0&&!retryReport.positionResult(1,7,"none"),"Incomplete report stays visible but failed result is not persisted or reused by Candidates");
+    await retryReport.run();
+    check(reportAttempts===2&&retryReport.snapshotState().entries.length===1&&retryReport.positionResult(1,7,"none")?.minimax.status==="checked","Reopening incomplete report retries and caches the recovered result");
+    await retryReport.run();
+    check(reportAttempts===2,"Completed report uses its cache");
+    retryReport.reset();
   }
   console.log("Passed player configuration, privacy, playback, animation, victory celebration, local neural, migration, minimax variation/export, online lobby/rematch/series/watch, turn links, stable rendering and review reload tests.");
 })();
