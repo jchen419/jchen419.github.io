@@ -1,8 +1,18 @@
-# Hearts 0.1.0 — native foundation
+# Hearts 0.2.0 — playable browser app
 
-First milestone: a deterministic four-player C++17 engine, observation-only random and heuristic controllers, regression tests, and seat-rotated benchmarks. No browser UI or neural training yet.
+Four-player Hearts with human play, spectator mode, random and heuristic controllers, a native C++17 engine, regression tests, and seat-rotated benchmarks. Neural training is the next milestone.
 
-## Build and run
+## Play
+
+Open `index.html` directly in a browser, or serve the directory with `python3 -m http.server 8000` and open `http://localhost:8000/`. No dependencies, server-side game logic, WASM, or build step are needed. The browser engine is a JavaScript mirror of the native engine.
+
+- Choose one human seat (South by default), or set all seats to bots for spectator mode. Changing controller selectors takes effect on **New match**. Spectators see all four hands; a human sees only their own hand and public play.
+- Enter a seed to repeat a browser match with the same controllers and moves. Browser and native random generators differ; parity tests use identical explicit decks and moves, rather than assuming the same seed generates the same decks.
+- Select/deselect three cards and confirm to pass. Received cards have a gold outline until your first play. Click a highlighted legal card to play. A completed trick remains visible briefly before play continues.
+- Pause stops automatic bot actions and trick clearing. Step advances one bot card or clears the completed trick. Human actions remain available when paused. Next round is manual, including spectator games. The score history shows cumulative scores and signed round deltas; a moon icon marks a successful moon.
+- The app is intentionally a single local match: no online multiplayer, persistence, undo, or neural controller yet. Refreshing or starting a new match discards the current game.
+
+## Native build and tests
 
 ```sh
 cd hearts
@@ -13,7 +23,22 @@ g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic main.cpp -o hearts
 ./hearts arena 250 20261229 hh
 ```
 
-`arena BLOCKS SEED MODE` runs four matches per deal-seed block, moving the evaluated policy through all seats while reusing the deal stream and independent per-seat policy RNGs. `hr` = one heuristic vs three random; `rr` = all random; `hh` = all heuristic. Equal-policy modes repeat the same match for each evaluated seat, so the number of independent seed blocks is not the number of rows. Reported wins include ties in full; sole/shared wins are reported separately. Rank is 1 plus the number of strictly better scores. The 1000-round safety limit raises an error rather than silently assigning a result.
+`arena BLOCKS SEED MODE` runs four matches per deal-seed block, moving the evaluated policy through all seats while reusing the deal stream and independent per-seat policy RNGs. `hr` = one heuristic vs three random; `rr` = all random; `hh` = all heuristic. Equal-policy modes repeat the same match for each evaluated seat, so the number of independent seed blocks is not the number of rows. Wins include ties in full; sole/shared wins are reported separately. Rank is 1 plus the number of strictly better scores. A 1000-round safety limit raises an error rather than silently assigning a result.
+
+## Native/browser parity and interface tests
+
+```sh
+g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic parity.cpp -o parity-reference
+node test.cjs
+# Optional UI smoke test (Python Playwright and Chromium required):
+python -m pip install playwright
+python -m playwright install chromium
+python browser-test.py
+# To check real loading, optionally serve the directory and run:
+HEARTS_URL=http://localhost:8000/ python browser-test.py
+```
+
+`test.cjs` replays 24 complete native matches in JavaScript and compares every seat's observation, active seat, legal cards, heuristic recommendation, round points, scores, and winner mask. It also checks moon scoring, hidden-deal invariance, observation isolation, and rejection of illegal actions. `browser-test.py` loads the actual HTML/CSS/JS in headless Chromium (inline by default; set `HEARTS_URL` for real navigation or a file URL, and `CHROMIUM` to use a system Chromium executable). It exercises human passing and a full round, spectator play, pause/step, reset, and a narrow mobile viewport. The development sandbox blocked file and localhost navigation, so the release smoke test used inline loading; direct URL loading should be checked separately.
 
 ## Rules
 
@@ -23,8 +48,8 @@ g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic main.cpp -o hearts
 - Hearts cost 1 each, QS costs 13; no other penalties. Capturing all 26 adds 26 to all opponents, unless that would immediately end the match without the shooter among the winners, in which case subtract 26 from the shooter instead. Scores cannot become negative under this rule.
 - A match ends after a round when any score reaches 100 or more. Every player tied for the lowest score receives full victory credit (1); all others receive 0.
 
-## Architecture and next step
+## Architecture and roadmap
 
-`hearts.hpp` owns rules, state and policies; `main.cpp` provides the native CLI and tests. `Game::observe(seat)` returns a copy of a seat-relative observation: own hand and passes; public card history, tricks, points, hand sizes and void suits. It excludes opponent hands, private passes and controller identities. `legal` and policies operate only on this type. During passing, choices are serialized for implementation convenience, but hands are unchanged until every seat has selected three cards. Deals and controller randomness have independent streams in the arena. The simple heuristic prioritizes safe discards, losing tricks and avoiding point cards; it is not a strong human-level bot and does not yet reason explicitly about moon attempts or match standings.
+`hearts.hpp` owns the native rules, state and policies; `main.cpp` provides the CLI and tests. `engine.js` mirrors the engine and policies for browser play; `app.js` handles rendering and controller scheduling. `Game::observe(seat)` and `Game.observe(seat)` return detached, seat-relative observations: own hand and passes; public card history, tricks, points, hand sizes and void suits. Neither exposes opponents' private hands, private passes, future deals, or controller identities. Legal action generation and policies operate only on observations. Spectator rendering is separate from bot decision inputs. Passing choices are serialized for convenience but hands are unchanged until all selections are made. Deals and controller randomness have independent streams. The simple heuristic prioritizes safe discards, losing tricks and avoiding point cards; it is not a strong human-level bot and does not yet explicitly reason about moon attempts or match standings.
 
-Next: a playable browser interface with selectable human/random/heuristic controllers and spectator mode, using the same native rules via WASM or a separately parity-tested adapter. Then build the small action-value network and self-play trainer using the Hanamikoji native neural infrastructure as a reference. Keep training checkpoints out of the static app, and use independent seed blocks for model comparisons.
+Next: a compact action-value network and observation encoding, followed by parallel temporal-difference self-play, independent seeded evaluation, and browser neural inference. Use `hanamikoji/neural/hana3.cpp` and its README for proven C++ neural, checkpoint, training and WASM infrastructure. Keep training checkpoints out of the static app; evaluate candidate models against frozen and mixed opponents with independent seed blocks. All policies must remain seat-independent and observation-only. Every app change bumps VERSION and the visible version; commits default to `[skip pages]`.

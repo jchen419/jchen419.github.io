@@ -1,3 +1,5 @@
 /hearts
+/parity-reference
 *.o
 *.bin
+__pycache__/
