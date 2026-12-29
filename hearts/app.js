@@ -16,6 +16,9 @@ function card(c,click,disabled=false,selected=false,received=false,isQueued=fals
 }
 function backCard(){const x=node('span',undefined,'card back');x.append(node('span',undefined,'card-face'));x.setAttribute('aria-label','Face-down card');return x;}
 function cancel(){if(timer!==null){clearTimeout(timer);timer=null;}}
+function randomSeed(exclude=0){
+  let seed;do{seed=crypto.getRandomValues(new Uint32Array(1))[0];}while(!seed||seed===exclude||seed===activeSeed);return seed;
+}
 function start(){
   const cs=names.map((_,p)=>$('controller'+p).value),hs=cs.flatMap((c,p)=>c==='human'?[p]:[]),seed=Number($('seed').value);
   if(hs.length>1){$('error').textContent='Choose at most one human seat; use zero for spectator mode.';return;}
@@ -119,7 +122,7 @@ function render(){
   const terminal=game.phase==='end',win=E.winners(game.scores),canHuman=!lastTrick&&game.actor===human&&human>=0,pass=game.phase==='pass';
   $('round').textContent='Round '+(game.round+1)+(pass?' · Pass '+directions[game.direction].toLowerCase():'');$('mode').textContent=human<0?'Spectator':'';
   for(let p=0;p<4;p++)$('controller-name'+p).textContent=playerName(p);
-  for(let p=0;p<4;p++){const o=game.observe(p),visible=human<0||human===p,el=$('seat'+p);el.replaceChildren();el.classList.toggle('active',!lastTrick&&game.actor===p);const info=node('div',undefined,'seat-info'),title=node('div',playerName(p),'seat-title'+(win.includes(p)?' winner':''));info.append(title);el.append(info);
+  for(let p=0;p<4;p++){const o=game.observe(p),visible=human<0||human===p,el=$('seat'+p);el.replaceChildren();el.classList.toggle('active',!lastTrick&&game.actor===p);const info=node('div',undefined,'seat-info'),title=node('div',playerName(p),'seat-title'+(win.includes(p)?' winner':''));if(game.raw[p])title.append(node('span',' · '+game.raw[p],'seat-points'));info.append(title);el.append(info);
     const hand=node('div',undefined,'hand'),allowed=canHuman&&p===human?E.legal(o):[],waiting=game.phase==='play'&&!canHuman;
     for(const c of o.hand){
       const slot=node('div',undefined,'hand-slot');
@@ -168,7 +171,7 @@ new ResizeObserver(()=>{if(game)renderHistory();}).observe($('history'));
 names.forEach((name,p)=>{const label=node('label'),caption=node('span',name),s=node('select');caption.id='controller-name'+p;label.append(caption);s.id='controller'+p;for(const c of ['human','heuristic','random','neural']){const opt=node('option',c);opt.value=c;s.append(opt);}s.value=p===0?'human':'heuristic';label.append(s);$('controllers').append(label);});
 $('help').onclick=()=>{cancel();$('help-dialog').showModal();};$('help-dialog').onclose=schedule;
 $('neural-status').textContent=neuralLabel;
-$('seed').value=String(crypto.getRandomValues(new Uint32Array(1))[0]||1);$('new').onclick=start;$('speed').onchange=()=>{saveMatch();schedule();};$('pause').onclick=()=>{paused=!paused;render();schedule();};$('step').onclick=()=>{paused=true;advance();render();};$('confirm').onclick=()=>{if(game.phase!=='pass'||game.actor!==human||selection.length!==3)return;for(const c of selection.slice())apply(c);selection=[];render();schedule();};$('next').onclick=nextRound;
+$('seed').value=String(randomSeed());$('reroll-seed').onclick=()=>{$('seed').value=String(randomSeed(Number($('seed').value)));};$('new').onclick=start;$('speed').onchange=()=>{saveMatch();schedule();};$('pause').onclick=()=>{paused=!paused;render();schedule();};$('step').onclick=()=>{paused=true;advance();render();};$('confirm').onclick=()=>{if(game.phase!=='pass'||game.actor!==human||selection.length!==3)return;for(const c of selection.slice())apply(c);selection=[];render();schedule();};$('next').onclick=nextRound;
 function positionSettings(){
   const settings=$('player-settings');if(!settings.open)return;
   const b=settings.querySelector('summary').getBoundingClientRect(),width=Math.min(410,innerWidth-12),left=Math.max(6,Math.min(b.left,innerWidth-width-6)),top=b.bottom+4;

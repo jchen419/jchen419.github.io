@@ -62,6 +62,10 @@ with sync_playwright() as pw:
             const suit=e.querySelector('.card-suit'),rank=e.querySelector('.card-rank');
             return parseFloat(getComputedStyle(suit).fontSize)>parseFloat(getComputedStyle(rank).fontSize) && e.offsetLeft+e.offsetWidth<=e.closest('.card').offsetWidth+1;
         })""")
+        assert page.evaluate("""() => [0,1,2,3].every(p=>{
+            const el=document.querySelector('#seat'+p+' .seat-points');
+            return game.raw[p]===0?!el:el&&el.textContent===' · '+game.raw[p];
+        })""")
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight')
 
     assert not page.locator('#player-settings').evaluate('(el) => el.open')
@@ -76,6 +80,18 @@ with sync_playwright() as pw:
     assert page.locator('.history-panel').bounding_box()['x'] > page.locator('.table').bounding_box()['x'] + page.locator('.table').bounding_box()['width'] - 1
 
     assert page.locator('#seat0 .seat-title').inner_text() == 'You'
+    assert page.locator('h1 .title-heart').count()==1
+    assert page.locator('link[rel="icon"]').get_attribute('href')=='heart.svg'
+    settings()
+    before=page.evaluate('JSON.stringify({game,activeSeed,deal:dealRng.s,journal})')
+    old_seed=int(page.locator('#seed').input_value())
+    page.locator('#reroll-seed').click()
+    new_seed=int(page.locator('#seed').input_value())
+    assert 1<=new_seed<=4294967295 and new_seed!=old_seed
+    assert page.evaluate('JSON.stringify({game,activeSeed,deal:dealRng.s,journal})')==before
+    page.locator('#player-settings summary').click()
+    page.locator('#new').click()
+    assert page.evaluate('activeSeed')==new_seed
     assert 'South' not in page.locator('body').inner_text()
     assert not page.locator('.seat-meta, .seat-controller, #broken').count()
     # Actual pointer clicks on every exposed card, including rotated side hands.
