@@ -1,4 +1,4 @@
-# Hearts 0.4.0 — browser neural controller
+# Hearts 0.4.1 — browser neural controller
 
 Four-player Hearts with human play, spectator mode, random and heuristic controllers, a native C++17 engine, regression tests, and seat-rotated benchmarks. Native neural self-play and optional heuristic-guided training are available, and the browser can use a compatible exported neural model. The checked-in weights.js is initially a placeholder.
 
@@ -6,10 +6,10 @@ Four-player Hearts with human play, spectator mode, random and heuristic control
 
 Open `index.html` directly in a browser, or serve the directory with `python3 -m http.server 8000` and open `http://localhost:8000/`. No server-side game logic, WASM, or browser build step is needed. Neural play needs a compatible exported weights.js file. The browser engine is a JavaScript mirror of the native engine.
 
-- Choose one human seat (South by default), or set all seats to bots for spectator mode. Changing controller selectors takes effect on **New match**. Spectators see all four hands; a human sees only their own hand and public play.
+- Open **Players & seed** to choose one human seat (South by default), or set all seats to bots for spectator mode. Changing controller selectors takes effect on **New match**. Spectators see all four hands; a human sees only their own hand and public play.
 - Enter a seed to repeat a browser match with the same controllers and moves. Browser and native random generators differ; parity tests use identical explicit decks and moves, rather than assuming the same seed generates the same decks.
-- Select/deselect three cards and confirm to pass. Received cards have a gold outline until your first play. Hand areas retain their vertical positions as cards are played, but remaining cards close up horizontally and no blank card slots remain. Click a highlighted legal card to play. A completed trick remains visible briefly before play continues.
-- Pause stops automatic bot actions and trick clearing. Step advances one bot card or clears the completed trick. Human actions remain available when paused. Next round is manual, including spectator games. The score history shows cumulative scores and signed round deltas; a moon icon marks a successful moon.
+- Select/deselect three cards and confirm to pass. Received cards have a gold outline until your first play. Every hand is a single overlapping row oriented toward the center (the side hands are rotated). Card faces have a 5:7 width-to-height ratio, exposed rank and suit indices, and individually clickable strips. Hand areas retain their positions as cards are played, and remaining cards close up without gaps. Click a highlighted legal card to play. A completed trick remains visible briefly before play continues.
+- Pause stops automatic bot actions and trick clearing. Step advances one bot card or clears the completed trick. Human actions remain available when paused. Next round is manual, including spectator games. Match history is a right-side panel on wider screens and stacks below the table on narrow screens. It shows cumulative scores and signed round deltas; a moon icon marks a successful moon. **How to play** opens a modal rules dialog and suspends automatic play until it is closed.
 - The app is intentionally a single local match: no online multiplayer, persistence or undo yet. Refreshing or starting a new match discards the current game.
 
 ## Native build and tests
@@ -38,11 +38,11 @@ python browser-test.py
 HEARTS_URL=http://localhost:8000/ python browser-test.py
 ```
 
-`test.cjs` replays 24 complete native matches in JavaScript and compares every seat's observation, active seat, legal cards, heuristic recommendation, round points, scores, and winner mask. It also checks moon scoring, hidden-deal invariance, observation isolation, and rejection of illegal actions. `browser-test.py` loads the actual HTML/CSS/JS in headless Chromium (inline by default; set `HEARTS_URL` for real navigation or a file URL, and `CHROMIUM` to use a system Chromium executable). It exercises human passing and a full round, spectator play, pause/step, reset, and a narrow mobile viewport. The development sandbox blocked file and localhost navigation, so the release smoke test used inline loading; direct URL loading should be checked separately.
+`test.cjs` replays 24 complete native matches in JavaScript and compares every seat's observation, active seat, legal cards, heuristic recommendation, round points, scores, and winner mask. It also checks moon scoring, hidden-deal invariance, observation isolation, and rejection of illegal actions. `browser-test.py` loads the actual HTML/CSS/JS in headless Chromium (inline by default; set `HEARTS_URL` for real navigation or a file URL, and `CHROMIUM` to use a system Chromium executable). It exercises full human rounds from all four desktop seat orientations and two mobile seats, click targets of every overlapping card, fixed hand geometry and single-row alignment, spectator play, pause/step, reset, settings, the help dialog and the responsive history panel. The development sandbox blocked file and localhost navigation, so the release smoke test used inline loading; direct URL loading should be checked separately.
 
 ## Install or update the neural controller
 
-From `hearts/`, run `python3 neural/export-weights.py pure-1m.bin` (substitute your own checkpoint path). The default output is `neural/weights.js`. Refresh the page, select **neural** for the desired seats, and start a new match. The model match count is shown in the summary. A missing or incompatible file prevents starting a neural match, with an explicit message; random and heuristic games remain available. No fallback bot is silently substituted. New compatible weights replace only this file, with no browser build step. Keep the original training checkpoint local. See [neural/README.md](neural/README.md) for validation and deployment details.
+From `hearts/`, run `python3 neural/export-weights.py pure-1m.bin` (substitute your own checkpoint path). The default output is `neural/weights.js`. Refresh the page, open **Players & seed**, select **neural** for the desired seats, and start a new match. The model match count is shown in the summary. A missing or incompatible file prevents starting a neural match, with an explicit message; random and heuristic games remain available. No fallback bot is silently substituted. New compatible weights replace only this file, with no browser build step. Keep the original training checkpoint local. See [neural/README.md](neural/README.md) for validation and deployment details.
 
 ## Neural training (native)
 

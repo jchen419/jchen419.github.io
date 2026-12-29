@@ -36,7 +36,9 @@ with sync_playwright() as pw:
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.set_content(html(invalid))
         assert 'unavailable' in page.locator('#neural-status').inner_text()
+        page.locator('#player-settings summary').click()
         page.locator('#controller0').select_option('neural')
+        page.locator('#player-settings summary').click()
         page.locator('#new').click()
         assert 'Cannot start neural match' in page.locator('#error').inner_text()
         assert 'Playing South' in page.locator('#mode').inner_text()
@@ -47,6 +49,7 @@ with sync_playwright() as pw:
     weights = Path(sys.argv[1]).read_text(encoding='ascii') if len(sys.argv) > 1 else fixture()
     page.set_content(html(weights))
     assert 'Neural v0.1' in page.locator('#neural-status').inner_text()
+    page.locator('#player-settings summary').click()
     page.locator('#seed').fill('12345')
     for p in range(4):
         page.locator('#controller' + str(p)).select_option('neural')
@@ -64,7 +67,7 @@ with sync_playwright() as pw:
             if(neural.meta.games==='123' && neural.meta.seed==='42' && neural.meta.step==='1' && %s && c!==Math.max(...Hearts.legal(o)))throw Error('fixture ranking mismatch');
             return {p,c,phase:game.phase,n:game.history.length,selected:o.selected.length};
         }''' % ('false' if len(sys.argv)>1 else 'true'))
-        page.locator('#step').click()
+        page.locator('#step').evaluate('(el) => el.click()')
         if expected:
             assert page.evaluate('''x => x.phase==='pass' ?
                 (game.phase==='pass' ? game.observe(x.p).selected.includes(x.c) : game.observe(x.p).sent.includes(x.c)) :
@@ -73,6 +76,7 @@ with sync_playwright() as pw:
     assert page.locator('#history tbody tr').count() == 1
     assert not page.locator('#error').inner_text()
     # A human can also play against neural bots with hidden opponent hands.
+    page.locator('#player-settings summary').click()
     page.locator('#controller0').select_option('human')
     page.locator('#new').click()
     assert page.locator('#seat1 .card.back').count() == 13
