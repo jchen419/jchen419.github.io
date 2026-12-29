@@ -1081,7 +1081,8 @@ module.exports=(async()=>{
   check($("position-status").textContent===""&&$("position-results").textContent.includes("Unique winning move")&&closed===1,"Position reuses report's pre-decision exact analysis");
   const rank=()=>$("position-results").querySelector(".position-candidates"),candidateRows=()=>rank().children[1].children;
   check(rank().children[0].children[0].children.length===2&&candidateRows().length===5,"Compact two-column candidates");
-  check(candidateRows().every(row=>row.title==="Review variation"&&row.children[1].title.startsWith("Perfect info minimax:")&&row.querySelectorAll(".counter").every(n=>n.title)),"Candidate rows keep a general review tooltip and their specific outcome and suit tooltips");
+  const expectedCandidateTitle=row=>row.classList.contains("position-recorded")?"Original move":row.classList.contains("position-explored")?"Reviewed variation":"Review variation";
+  check(candidateRows().every(row=>row.title===expectedCandidateTitle(row)&&row.children[1].title.startsWith("Perfect info minimax:")&&row.querySelectorAll(".counter").every(n=>n.title)),"Candidate rows keep a general review tooltip and their specific outcome and suit tooltips");
   const reviewButton=candidateRows()[0].querySelector(".candidate-review"),branch=()=>$("history").querySelectorAll(".timeline-variation-step");
   function allHistoryRows(visible=false){
     const out=[];function walk(n,hidden=false){hidden=hidden||n.hidden;if((!visible||!hidden)&&(n.dataset?.step!==undefined||n.dataset?.variationId!==undefined))out.push(n);for(const c of n.children??[])walk(c,hidden);}
@@ -1352,7 +1353,7 @@ module.exports=(async()=>{
   check(body.children.at(-1)===winningRow,"Ascending outcome places unique win last");
   header[1].children[0].fire("click");
   check(body.children[0]===winningRow,"Descending outcome restores winning move first");
-  check(winningRow.title==="Review variation"&&winningRow.children[1].title.includes("Perfect info minimax:")&&winningRow.children[1].children.find(c=>c.className.includes("position-value")).title.includes("rank ")&&winningRow.querySelector(".candidate-review").getAttribute("aria-description").includes("rank "),"Row review tooltip coexists with detailed neural and minimax tooltips");
+  check(winningRow.title===expectedCandidateTitle(winningRow)&&winningRow.children[1].title.includes("Perfect info minimax:")&&winningRow.children[1].children.find(c=>c.className.includes("position-value")).title.includes("rank ")&&winningRow.querySelector(".candidate-review").getAttribute("aria-description").includes("rank "),"Row review tooltip coexists with detailed neural and minimax tooltips");
   winningRow.fire("click",{target:winningRow.children[1]});
   check(!$("position-pane").hidden,"Clicking the outcome cell opens the variation and keeps Analysis open");clicks("history-tab");
   press("ArrowRight");press("ArrowRight");
@@ -2039,14 +2040,14 @@ module.exports=(async()=>{
     node.children.push(...others.map(c=>({recorded:false,key:c.key})));
     node.preferred=node.children[2];
     panel.update({node,caption:"Guarantee fixture"});
-    check(originalMarker().length===1&&originalMarker()[0].querySelector(".candidate-review").getAttribute("aria-label").endsWith(": "+candidateLabel(win))&&originalMarker()[0].children[0].textContent.includes("Played"),"Actual played move remains marked when an alternative is preferred");
-    check(markedContinuation().length===2&&markedContinuation().every(r=>!r.children[0].textContent.includes("Played")&&others.some(c=>r.querySelector(".candidate-review").getAttribute("aria-label").endsWith(": "+candidateLabel(c)))),"Every explored alternative has its own highlight and no Played label");
+    check(originalMarker().length===1&&originalMarker()[0].querySelector(".candidate-review").getAttribute("aria-label").endsWith(": "+candidateLabel(win))&&originalMarker()[0].children[0].textContent.includes("Played")&&originalMarker()[0].title==="Original move","Actual played move remains marked when an alternative is preferred");
+    check(markedContinuation().length===2&&markedContinuation().every(r=>r.title==="Reviewed variation"&&!r.children[0].textContent.includes("Played")&&others.some(c=>r.querySelector(".candidate-review").getAttribute("aria-label").endsWith(": "+candidateLabel(c)))),"Every explored alternative has its own highlight and no Played label");
     node.children.splice(1,1);
     panel.update({node,caption:"Guarantee fixture"});
     check(originalMarker().length===1&&markedContinuation().length===1,"Deleting a branch removes only its explored highlight");
     node.children.splice(1);
     panel.update({node,caption:"Guarantee fixture"});
-    check(originalMarker().length===1&&!markedContinuation().length,"No nonexistent variation is highlighted");
+    check(originalMarker().length===1&&!markedContinuation().length&&candidateRows().every(r=>r.title===expectedCandidateTitle(r)),"Deleted variations return to the unexplored tooltip and highlight state");
     fixtureResult={...result,minimax:{status:"unresolved"}};
     panel.update({node:{...node,id:9001},caption:"Proof-only fixture"});
     const proofWin=candidateRows().find(r=>r.classList.contains("position-recorded")).querySelector(".position-proof");

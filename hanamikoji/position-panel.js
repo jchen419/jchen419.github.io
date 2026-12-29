@@ -86,8 +86,8 @@
       for(const row of moves){
         const {m,c,r,proof}=row,tr=el("tr",undefined,"candidate-interactive"),td=el("td"),value=el("td"),b=el("button",undefined,"candidate-review");
         const label=m.display.label+" "+m.display.groups.map(g=>g.map(i=>E().suits[i].label).join(" ")).join(" / ");
-        b.type="button";tr.title="Review variation";
-        b.setAttribute("aria-label",tr.title+": "+label);b.append(notation(m.display));
+        b.type="button";tr.title=m.key===recorded?"Original move":explored.has(m.key)?"Reviewed variation":"Review variation";
+        b.setAttribute("aria-label","Review variation: "+label);b.append(notation(m.display));
         // Specific evaluator tooltips take precedence over the generic
         // row tooltip. Retain their descriptions for keyboard users too.
         const descriptions=[];
