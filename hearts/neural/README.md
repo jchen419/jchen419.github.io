@@ -103,5 +103,20 @@ The user reported the following local arena results for the staged pure self-pla
 | pure-100k.bin | 19.5% | 18.2% | 1.3% | 85.106 | 2.879 | 0.011894 | 17.17–21.83% |
 | pure-250k.bin | 27.2% | 25.9% | 1.3% | 78.566 | 2.580 | 0.012990 | 24.65–29.75% |
 | pure-500k.bin | 38.9% | 37.6% | 1.3% | 71.830 | 2.284 | 0.014231 | 36.11–41.69% |
+| pure-1m.bin | 57.7% | 56.7% | 1.0% | 65.566 | 1.890 | 0.014702 | 54.82–60.58% |
 
 At 500k, seat wins were 93/112/97/87; 130,721 nonforced decisions averaged 0.001983 ms (p95 0.002515 ms) on the user's machine. The longer run strongly supports continuing the current approach: reported win rate, mean score, and mean rank all improve with training duration, and the 500k model exceeds the nominal symmetric heuristic reference of about 25% (slightly higher when ties receive full credit). The same evaluation seed is used across checkpoints, so these are correlated development results, not independent final holdouts. Next: preserve 500k, continue to 1M without changing hyperparameters, compare against frozen 500k and mixed opponents, then test a selected model on untouched seeds before browser integration. Do not infer general strength or a guaranteed monotonic learning curve from a single run.
+
+### One-million-match follow-up (user-run)
+
+The user reported the following 4,000-match evaluations (1,000 seed blocks each). In each row the focal model plays in rotation against three opponents; the reciprocal neural comparisons are different four-player configurations, not complementary win rates. Win credit includes shared wins in full.
+
+| Focal model | Opponents | Seed | Win | Sole | Shared | Mean score | Mean rank | Block SE | Approx. 95% interval |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1M | 3 x 500k | 20270103 | 32.825% | 31.475% | 1.350% | 67.4285 | 2.4295 | 0.007106 | 31.43–34.22% |
+| 500k | 3 x 1M | 20270103 | 19.075% | 18.125% | 0.950% | 66.9437 | 2.4975 | 0.005955 | 17.91–20.24% |
+| 1M | 3 heuristic | 20270104 | 57.050% | 55.425% | 1.625% | 65.7275 | 1.90025 | 0.007784 | 55.52–58.58% |
+| 1M | 2 heuristic, 1 random | 20270104 | 38.175% | 36.575% | 1.600% | 44.2578 | 2.0745 | 0.007682 | 36.67–39.68% |
+| 1M | 3 random | 20270104 | 92.375% | 91.875% | 0.500% | 24.3678 | 1.1000 | 0.004318 | 91.53–93.22% |
+
+Development-seed 1M vs heuristic seat wins: 157/132/148/140; fresh-seed wins: 608/560/557/557. Across the six reported 1M evaluations (including development seed and excluding the reciprocal 500k focal run), mean native nonforced decision latency was approximately 1.88–1.96 microseconds, p95 approximately 2.32–2.44 microseconds (user's machine; not a browser benchmark). The longer run provides evidence of improvement against both the frozen heuristic and the earlier neural checkpoint, with a closely matching heuristic result on a fresh seed. Mixed-field strength warrants further evaluation; the lower win rate may reflect opponents' ability to exploit the random seat, not necessarily a failure of the neural policy itself. Establish a heuristic mixed-field control before drawing conclusions. Preserve the 1M checkpoint; continue the same training configuration to 2M and optionally 5M, comparing against frozen models and reserving additional unused seeds for final selection. Browser integration can proceed with the unchanged architecture, but requires the actual compatible trained weights, validation and native/browser parity testing. These results were supplied by the user; the checkpoint bytes and training logs have not been independently verified.
