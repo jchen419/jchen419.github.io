@@ -35,6 +35,11 @@ with sync_playwright() as pw:
     for _ in range(9):
         page.locator('#step').click()
     assert page.locator('#seat0 .received').count() == 3
+    # After exchange, record stable card-slot and hand geometry. Remaining cards
+    # must retain their positions across every play, including completed tricks.
+    def geometry():
+        return page.evaluate("""() => ({hands: [...document.querySelectorAll('.hand')].map(el => {const b=el.getBoundingClientRect();return [b.x,b.y,b.width,b.height]}), cards: Object.fromEntries([...document.querySelectorAll('#seat0 .hand button')].map(el => {const b=el.parentElement.getBoundingClientRect();return [el.title,[b.x,b.y,b.width,b.height]]}))})""")
+    fixed = geometry()
     for _ in range(90):
         if page.locator('#next').is_visible():
             break
@@ -42,6 +47,9 @@ with sync_playwright() as pw:
             page.locator('#seat0 button.card:enabled').first.click()
         else:
             page.locator('#step').click()
+        now = geometry()
+        assert now['hands'] == fixed['hands'], (now['hands'], fixed['hands'])
+        assert all(fixed['cards'][c] == pos for c, pos in now['cards'].items())
     assert page.locator('#next').is_visible()
     assert page.locator('#history tbody tr').count() == 1
     page.locator('#next').click()
@@ -70,6 +78,8 @@ with sync_playwright() as pw:
     assert page.locator('#seat0 button.card').count() == 13
     page.set_viewport_size({'width': 390, 'height': 844})
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    assert page.locator('.table').evaluate('(el) => getComputedStyle(el).backgroundColor') == 'rgb(12, 144, 58)'
+    assert page.locator('.hand-slot').count() == 52
     assert not errors, errors
     browser.close()
 print('Browser UI smoke test OK (human pass/play, spectator, pause/step, reset, mobile width)')

@@ -3,3 +3,6 @@
 *.o
 *.bin
 __pycache__/
+
+/neural/neural-train
+*.bin.tmp

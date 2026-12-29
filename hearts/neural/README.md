@@ -1,0 +1,63 @@
+# Hearts neural v0.1 (app v0.3.0)
+
+Native research implementation. **Not a browser controller yet.** No trained checkpoint is committed. The architecture and trainer are experimental; initial results do not exceed the frozen heuristic.
+
+## Build and run
+
+From `hearts/`:
+
+```sh
+g++ -std=c++17 -O3 -march=native -ffp-contract=off -pthread -Wall -Wextra -Wpedantic neural/train.cpp -o neural/neural-train
+./neural/neural-train selftest
+./neural/neural-train init initial.bin 20261229
+cp initial.bin pure.bin
+./neural/neural-train train pure.bin 2560 20261229 4 16 .12 .95 .001 0 0
+./neural/neural-train arena pure.bin 250 20270102 heuristic
+```
+
+`train FILE GAMES SEED THREADS [BATCH EPSILON LAMBDA LR GUIDE IMITATION]` starts from random weights if FILE does not exist, or resumes the supplied checkpoint for GAMES **additional** matches. Defaults: batch=16 matches, epsilon=.10, lambda=.95, lr=.001, guide=0, imitation=0. Epsilon is the probability of a uniform legal random action; guide is the additional probability of choosing the frozen heuristic rather than neural greedy. Their sum must not exceed one. Imitation is an optional nonnegative masked heuristic cross-entropy weight. With guide=imitation=0 the algorithm is pure neural self-play (apart from epsilon exploration). The heuristic is a teacher only if explicitly enabled. The same behavior policy applies independently at all four seats. Checkpoints save every 20 optimizer steps and at the end; resume uses the stored match counter and requires the same seed. Same binary, thread count, batch boundaries and hyperparameters give deterministic training and resume; changing thread count/batch partition or compiler can change floating-point accumulation. Hyperparameters are specified at each invocation and logged, not stored in checkpoints. Avoid simultaneous writes to one checkpoint. The 1000-round safety limit raises an error, never fabricates a win.
+
+`arena FILE BLOCKS SEED heuristic|random|mixed|net [OPPONENT]` plays four matches per seed block, rotating the evaluated bot across all seats; `mixed` uses two heuristic opponents and one random opponent across the table. `net` requires another checkpoint. Deals and per-seat RNGs are separated. Reported wins include shared victories in full. Sole/shared wins, final score, rank, seat wins, block-mean standard error and approximate 95% interval, and native nonforced-action latency are also printed. Use independently chosen seed blocks; intervals are approximate, not guarantees, and comparisons on common blocks are correlated. No search, epsilon, guide, or imitation is active at evaluation time.
+
+## Observation and model
+
+`net.hpp` encodes the acting seat's `Observation` into 725 features, using sparse nonzero input rows. Card IDs and seat rotation follow `hearts.hpp`. In order, 13 binary planes of 52 cards: hand, selected passes, sent, received, four played-card masks by relative seat, four current-trick masks by relative seat, legal cards. Then 49 features: four cumulative scores /100, four captured point totals /26, four hand sizes /13, 16 public suit-void bits (seat then suit), four pass-direction one-hots, two phase flags (pass/play), four leader one-hots, four trick-length one-hots, hearts broken, tricks completed /13, four own suit counts /13, current trick points /26. No hidden opponent cards, future draws, controller labels, or absolute seat ID. Played-card planes summarize history; previous trick order is not explicitly encoded in this first model.
+
+Architecture: 725 -> 128 -> 64 -> 52, float32, leaky ReLU (.01), card-major final output rows. One sparse forward pass over hidden layers, then logits for legal cards; greedy picks the largest logit (ties lowest card ID); sigmoid maps each action's logit to a win-value estimate. Forced actions bypass the network. 104,564 trainable parameters, ~408 KiB of float32 weights. Passing selects three cards sequentially; actual exchange remains simultaneous. The same network handles pass and play.
+
+## Learning
+
+Generate whole matches with a frozen snapshot of the network. Store nonforced choice states and the executed action's sigmoid value separately for each player. For every seat, start the backward sweep at its own terminal reward (1 for sole or shared victory, otherwise 0). Train the selected action logit with binary cross entropy on the current target G; for the preceding choice use G <- (1-lambda) Q(executed action) + lambda G. This is a sampled, on-policy TD(lambda) return over that seat's decision-to-decision transitions, with no intermediate reward or discount. Bootstraps and gradients use the same frozen snapshot; forced decisions are skipped rather than treated as terminal. Optional heuristic imitation adds a masked softmax cross-entropy gradient on all legal actions; it is a warm-start aid, not part of the win objective. Values during imitation need not be calibrated probabilities. The training Brier diagnostic compares predicted action values to actual terminal win, not the TD target; compare only under comparable behavior policies.
+
+Each batch has fixed match tickets assigned to workers; deal/exploration RNG streams derive from the global seed and ticket. Workers accumulate gradients independently, joined and reduced in fixed worker order before one Adam update. No shared network writes occur during self-play. Model-only `choose()` needs the acting observation and can later be reused in WASM or mirrored in JavaScript.
+
+## Checkpoint format
+
+Little-endian binary: 8 ASCII bytes `HEARTS01`, seven uint32 fields (format 1, feature schema 1, input 725, hidden 128, hidden 64, output 52, parameter count 104564), three uint64 fields (seed, completed matches, Adam steps), then three float32 arrays of parameter count each (weights, Adam first moment, second moment). Weights are input-major W1, b1, hidden-major W2, b2, **card-major W3**, b3. Header, exact file length, finite floats and nonnegative second moments are validated. Save via temporary file and atomic rename. `.bin` checkpoints and trainer executable are gitignored. This is a training checkpoint, not yet the browser weight format.
+
+## First experiments (2026-12-29)
+
+Pure self-play, 2,560 matches, seed 20261229, 4 workers, batches of 16, epsilon .12, lambda .95, lr .001. A second experiment starts from the identical initialization, uses 2,048 matches with guide=.8, epsilon=.1 and imitation=1; a third continues that model for 2,048 pure self-play matches at lr .0002 and epsilon=.1. All other parameters unchanged. Reproduce:
+
+```sh
+cp initial.bin guided.bin
+./neural/neural-train train guided.bin 2048 20261229 4 16 .1 .95 .001 .8 1
+cp guided.bin refined.bin
+./neural/neural-train train refined.bin 2048 20261229 4 16 .1 .95 .0002 0 0
+for model in initial pure guided refined; do
+  for opponent in heuristic mixed random; do
+    ./neural/neural-train arena "$model.bin" 250 20270102 "$opponent"
+  done
+done
+```
+
+Independent evaluation: 250 deal blocks (1,000 matches) per model/opponent combination, seed 20270102. Full-credit win rates:
+
+| Model | vs 3 heuristic | vs mixed | vs 3 random | Mean score vs heuristic |
+| --- | ---: | ---: | ---: | ---: |
+| Random initialization | 4.0% | 1.3% | 25.9% | 106.47 |
+| Pure self-play 2,560 | 3.4% | 1.2% | 16.6% | 106.37 |
+| Guided 2,048 | 17.8% | 19.5% | 91.6% | 83.14 |
+| Guided + pure 2,048 | 14.2% | 16.0% | 90.3% | 87.23 |
+
+The guided model's heuristic-opponent approximate block-based 95% interval is 15.84–19.76%; further pure training regressed. The guided model remains below symmetric heuristic strength (~25% plus ties). Native guided nonforced decisions averaged ~0.0042 ms (p95 ~0.0033 ms) against heuristics on this development machine, not a browser benchmark. Pure training achieved roughly 146–199 matches/s with four workers in these short runs; no performance guarantee. Evaluation seed 20270101 was used for preliminary checks, so it is not the final reported seed. The reported experiment is evidence of a useful warm-start, not evidence that TD alone improved play. Do not deploy any of these weights as a strength upgrade. Next: investigate improved action encoding/inductive bias, target horizon, opponent mixtures and longer training, with frozen checkpoint comparisons and additional independent seed blocks.
