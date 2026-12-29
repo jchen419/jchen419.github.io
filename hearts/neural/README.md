@@ -1,4 +1,4 @@
-# Hearts neural v0.1 (app v0.3.0)
+# Hearts neural v0.1 (app v0.3.1)
 
 Native research implementation. **Not a browser controller yet.** No trained checkpoint is committed. The architecture and trainer are experimental; initial results do not exceed the frozen heuristic.
 
@@ -18,6 +18,37 @@ cp initial.bin pure.bin
 `train FILE GAMES SEED THREADS [BATCH EPSILON LAMBDA LR GUIDE IMITATION]` starts from random weights if FILE does not exist, or resumes the supplied checkpoint for GAMES **additional** matches. Defaults: batch=16 matches, epsilon=.10, lambda=.95, lr=.001, guide=0, imitation=0. Epsilon is the probability of a uniform legal random action; guide is the additional probability of choosing the frozen heuristic rather than neural greedy. Their sum must not exceed one. Imitation is an optional nonnegative masked heuristic cross-entropy weight. With guide=imitation=0 the algorithm is pure neural self-play (apart from epsilon exploration). The heuristic is a teacher only if explicitly enabled. The same behavior policy applies independently at all four seats. Checkpoints save every 20 optimizer steps and at the end; resume uses the stored match counter and requires the same seed. Same binary, thread count, batch boundaries and hyperparameters give deterministic training and resume; changing thread count/batch partition or compiler can change floating-point accumulation. Hyperparameters are specified at each invocation and logged, not stored in checkpoints. Avoid simultaneous writes to one checkpoint. The 1000-round safety limit raises an error, never fabricates a win.
 
 `arena FILE BLOCKS SEED heuristic|random|mixed|net [OPPONENT]` plays four matches per seed block, rotating the evaluated bot across all seats; `mixed` uses two heuristic opponents and one random opponent across the table. `net` requires another checkpoint. Deals and per-seat RNGs are separated. Reported wins include shared victories in full. Sole/shared wins, final score, rank, seat wins, block-mean standard error and approximate 95% interval, and native nonforced-action latency are also printed. Use independently chosen seed blocks; intervals are approximate, not guarantees, and comparisons on common blocks are correlated. No search, epsilon, guide, or imitation is active at evaluation time.
+
+## Longer local training experiment
+
+For Windows, WSL with GCC is recommended; on Linux/macOS use a C++17 compiler with pthread support. Omit `-march=native` if the compiler does not support it. The training checkpoint's replacement-by-rename behavior has been tested on Linux, not native Windows. No GPU or external ML library is required.
+
+Start from a new filename. The following fixed-hyperparameter pure self-play schedule saves snapshots at 10k, 100k, 250k, 500k and 1M complete matches. Run one stage at a time and inspect evaluation results before continuing. The `GAMES` argument is incremental, so the copy retains the optimizer state and training counter. Use a consistent thread count and batch size across stages. Four threads are an example; effective parallelism cannot exceed the batch size.
+
+```sh
+./neural/neural-train train pure-10k.bin 10000 20261229 4 16 .12 .95 .001 0 0
+./neural/neural-train arena pure-10k.bin 250 20270103 heuristic
+
+cp pure-10k.bin pure-100k.bin
+./neural/neural-train train pure-100k.bin 90000 20261229 4 16 .12 .95 .001 0 0
+./neural/neural-train arena pure-100k.bin 250 20270103 heuristic
+
+cp pure-100k.bin pure-250k.bin
+./neural/neural-train train pure-250k.bin 150000 20261229 4 16 .12 .95 .001 0 0
+./neural/neural-train arena pure-250k.bin 250 20270103 heuristic
+
+cp pure-250k.bin pure-500k.bin
+./neural/neural-train train pure-500k.bin 250000 20261229 4 16 .12 .95 .001 0 0
+./neural/neural-train arena pure-500k.bin 250 20270103 heuristic
+
+cp pure-500k.bin pure-1m.bin
+./neural/neural-train train pure-1m.bin 500000 20261229 4 16 .12 .95 .001 0 0
+./neural/neural-train arena pure-1m.bin 250 20270103 heuristic
+```
+
+These are proposed experiment settings, not proven optimal settings. If interrupted, use the last reported saved match count to calculate the remaining additional matches, and resume the same checkpoint with the original seed. Do not overwrite a partially trained stage with `cp`; the copy commands are for starting new stages only. The trainer saves every 20 updates (320 matches at batch size 16) and at the end. An abrupt stop may lose unsaved work; the previous complete checkpoint remains available, and a leftover `.tmp` is not a checkpoint to resume. Keep snapshots outside the deployed app; checkpoints are gitignored.
+
+The `arena` runs above reuse a development evaluation seed for comparable intermediate results. A symmetric heuristic field is around 25% wins (slightly above when ties count). A self-play win rate alone cannot establish strength; compare against the frozen heuristic, mixed opponents and earlier checkpoints (`arena NEW.bin 250 20270103 net OLD.bin`). Once a candidate is selected, use previously untouched evaluation seeds, e.g. `arena CANDIDATE.bin 1000 20270104 heuristic`, and repeat for mixed opponents. Do not treat a seed used for model selection as a final holdout. At the end of each stage record the printed win rate, final score, block-based standard error, training throughput and settings. A million matches can take roughly 1.4–1.9 hours at 146–199 matches/s (earlier short-run measurements with four workers); actual hardware, policy and match lengths can change throughput. Estimate your own remaining run time from the printed games/s. A million games is a sensible scale to test, not a guarantee of learning. If the first 100k matches show no meaningful improvement, preserve that checkpoint and consider testing a longer TD horizon (lambda closer to 1), exploration, a better action representation, or heuristic warm-start as separate controlled experiments rather than committing blindly to one setting.
 
 ## Observation and model
 

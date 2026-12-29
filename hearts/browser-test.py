@@ -35,11 +35,11 @@ with sync_playwright() as pw:
     for _ in range(9):
         page.locator('#step').click()
     assert page.locator('#seat0 .received').count() == 3
-    # After exchange, record stable card-slot and hand geometry. Remaining cards
-    # must retain their positions across every play, including completed tricks.
+    # Hand containers stay vertically fixed, but their card rows compact.
     def geometry():
-        return page.evaluate("""() => ({hands: [...document.querySelectorAll('.hand')].map(el => {const b=el.getBoundingClientRect();return [b.x,b.y,b.width,b.height]}), cards: Object.fromEntries([...document.querySelectorAll('#seat0 .hand button')].map(el => {const b=el.parentElement.getBoundingClientRect();return [el.title,[b.x,b.y,b.width,b.height]]}))})""")
+        return page.evaluate("""() => [...document.querySelectorAll('.hand')].map(el => {const b=el.getBoundingClientRect();return {y:b.y,height:b.height,cards:[...el.children].map(slot=>{const r=slot.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,n:slot.childElementCount}})}})""")
     fixed = geometry()
+    previous_count = 52
     for _ in range(90):
         if page.locator('#next').is_visible():
             break
@@ -48,8 +48,12 @@ with sync_playwright() as pw:
         else:
             page.locator('#step').click()
         now = geometry()
-        assert now['hands'] == fixed['hands'], (now['hands'], fixed['hands'])
-        assert all(fixed['cards'][c] == pos for c, pos in now['cards'].items())
+        assert [(h['y'], h['height']) for h in now] == [(h['y'], h['height']) for h in fixed]
+        count = sum(len(h['cards']) for h in now)
+        assert previous_count - count in (0, 1)
+        assert all(c['n'] == 1 for h in now for c in h['cards'])
+        previous_count = count
+    assert previous_count == 0
     assert page.locator('#next').is_visible()
     assert page.locator('#history tbody tr').count() == 1
     page.locator('#next').click()

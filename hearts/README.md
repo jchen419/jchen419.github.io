@@ -1,4 +1,4 @@
-# Hearts 0.3.0 — neural training foundation
+# Hearts 0.3.1 — neural training foundation
 
 Four-player Hearts with human play, spectator mode, random and heuristic controllers, a native C++17 engine, regression tests, and seat-rotated benchmarks. Native neural self-play and optional heuristic-guided training are now available; the browser still uses the frozen baseline controllers.
 
@@ -8,7 +8,7 @@ Open `index.html` directly in a browser, or serve the directory with `python3 -m
 
 - Choose one human seat (South by default), or set all seats to bots for spectator mode. Changing controller selectors takes effect on **New match**. Spectators see all four hands; a human sees only their own hand and public play.
 - Enter a seed to repeat a browser match with the same controllers and moves. Browser and native random generators differ; parity tests use identical explicit decks and moves, rather than assuming the same seed generates the same decks.
-- Select/deselect three cards and confirm to pass. Received cards have a gold outline until your first play. After the pass exchange, every card retains its original slot for the rest of the round; played cards leave gaps. Click a highlighted legal card to play. A completed trick remains visible briefly before play continues.
+- Select/deselect three cards and confirm to pass. Received cards have a gold outline until your first play. Hand areas retain their vertical positions as cards are played, but remaining cards close up horizontally and no blank card slots remain. Click a highlighted legal card to play. A completed trick remains visible briefly before play continues.
 - Pause stops automatic bot actions and trick clearing. Step advances one bot card or clears the completed trick. Human actions remain available when paused. Next round is manual, including spectator games. The score history shows cumulative scores and signed round deltas; a moon icon marks a successful moon.
 - The app is intentionally a single local match: no online multiplayer, persistence, undo, or neural controller yet. Refreshing or starting a new match discards the current game.
 

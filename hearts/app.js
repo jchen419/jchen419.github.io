@@ -1,6 +1,6 @@
 'use strict';
 const E=Hearts,$=id=>document.getElementById(id),names=['South','West','North','East'],directions=['Hold','Left','Across','Right'],suits=['♣','♦','♠','♥'],ranks='23456789TJQKA';
-let game,controllers,dealRng,botRng,human=-1,paused=false,timer=null,selection=[],lastTrick=null,roundLog=[],passedNotice=false,handSlots=[];
+let game,controllers,dealRng,botRng,human=-1,paused=false,timer=null,selection=[],lastTrick=null,roundLog=[],passedNotice=false;
 const node=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x;};
 const cardName=c=>({T:'10',J:'Jack',Q:'Queen',K:'King',A:'Ace'}[ranks[E.rank(c)]]||ranks[E.rank(c)])+' of '+['clubs','diamonds','spades','hearts'][E.suit(c)];
 function card(c,click,disabled=false,selected=false,received=false){
@@ -16,10 +16,9 @@ function start(){
   cancel();$('error').textContent='';controllers=cs;human=hs.length?hs[0]:-1;dealRng=new E.Rng(seed);botRng=names.map((_,p)=>new E.Rng((seed^Math.imul(p+1,0x9e3779b9))>>>0));
   game=new E.Game();paused=false;roundLog=[];nextRound();
 }
-function rememberHands(){handSlots=names.map((_,p)=>game.observe(p).hand);}
-function nextRound(){if(game.phase!=='between')return;cancel();selection=[];lastTrick=null;passedNotice=false;game.start(E.deal(dealRng));rememberHands();render();schedule();}
+function nextRound(){if(game.phase!=='between')return;cancel();selection=[];lastTrick=null;passedNotice=false;game.start(E.deal(dealRng));render();schedule();}
 function apply(c){
-  if(game.phase==='pass'){game.act(c);if(game.phase==='play'){passedNotice=human>=0;selection=[];rememberHands();}}
+  if(game.phase==='pass'){game.act(c);if(game.phase==='play'){passedNotice=human>=0;selection=[];}}
   else {const before=game.observe(game.actor),oldScores=game.scores.slice();game.act(c);if(game.seats[game.seats.length-1]===human)passedNotice=false;
     if(before.n===3){const cards=before.trick.concat(c),leader=(game.history.length?game.seats[game.seats.length-4]:0),winner=(leader+E.winningIndex(cards))%4;lastTrick={cards,leader,winner,points:cards.reduce((a,x)=>a+E.penalty(x),0)};
       if(game.phase!=='play')roundLog.push({round:game.round+1,raw:game.raw.slice(),scores:game.scores.slice(),delta:game.scores.map((v,p)=>v-oldScores[p])});}
@@ -41,10 +40,10 @@ function render(){
   $('round').textContent='Round '+(game.round+1)+' · '+(pass?'Pass '+directions[game.direction].toLowerCase():'Tricks '+game.tricks+'/13')+' · '+directions[game.direction]+' pass';$('broken').textContent='Hearts '+(game.broken?'broken':'unbroken');$('mode').textContent=human<0?'Spectator · all hands visible':'Playing '+names[human];
   for(let p=0;p<4;p++){const o=game.observe(p),visible=human<0||human===p,el=$('seat'+p);el.replaceChildren();el.classList.toggle('active',!lastTrick&&game.actor===p);el.append(node('div',names[p]+' · '+controllers[p]+(win.includes(p)?' ★':''),'seat-title'+(win.includes(p)?' winner':'')),node('div',game.scores[p]+' total · '+game.raw[p]+' captured','seat-meta'));
     const hand=node('div',undefined,'hand'),allowed=canHuman&&p===human?E.legal(o):[];
-    for(let i=0;i<13;i++){
-      const slot=node('div',undefined,'hand-slot'),c=handSlots[p][i];
-      if(visible&&o.hand.includes(c)){const interactive=p===human;slot.append(card(c,interactive?()=>choose(c):null,interactive&&(!allowed.includes(c)||(pass&&selection.length===3&&!selection.includes(c))),p===human&&selection.includes(c),p===human&&passedNotice&&o.received.includes(c)));}
-      else if(!visible&&i<o.hand.length)slot.append(node('span','·','card back'));
+    for(const c of o.hand){
+      const slot=node('div',undefined,'hand-slot');
+      if(visible){const interactive=p===human;slot.append(card(c,interactive?()=>choose(c):null,interactive&&(!allowed.includes(c)||(pass&&selection.length===3&&!selection.includes(c))),p===human&&selection.includes(c),p===human&&passedNotice&&o.received.includes(c)));}
+      else slot.append(node('span','·','card back'));
       hand.append(slot);
     }el.append(hand);
   }
