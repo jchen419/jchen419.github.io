@@ -92,3 +92,16 @@ Independent evaluation: 250 deal blocks (1,000 matches) per model/opponent combi
 | Guided + pure 2,048 | 14.2% | 16.0% | 90.3% | 87.23 |
 
 The guided model's heuristic-opponent approximate block-based 95% interval is 15.84–19.76%; further pure training regressed. The guided model remains below symmetric heuristic strength (~25% plus ties). Native guided nonforced decisions averaged ~0.0042 ms (p95 ~0.0033 ms) against heuristics on this development machine, not a browser benchmark. Pure training achieved roughly 146–199 matches/s with four workers in these short runs; no performance guarantee. Evaluation seed 20270101 was used for preliminary checks, so it is not the final reported seed. The reported experiment is evidence of a useful warm-start, not evidence that TD alone improved play. Do not deploy any of these weights as a strength upgrade. Next: investigate improved action encoding/inductive bias, target horizon, opponent mixtures and longer training, with frozen checkpoint comparisons and additional independent seed blocks.
+
+## Longer pure self-play results (2026-12-29, user-run)
+
+The user reported the following local arena results for the staged pure self-play checkpoints (see the longer local training experiment above). Each evaluation used `arena CHECKPOINT 250 20270103 heuristic`: 250 shared deal-seed blocks, 1,000 matches, one neural seat against three frozen heuristic seats. Checkpoint names indicate cumulative match counts. Results are transcribed from the supplied arena output; checkpoints and training logs have not been independently inspected.
+
+| Checkpoint | Win | Sole | Shared | Mean score | Mean rank | Block SE | Approx. 95% interval |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| pure-10k.bin | 3.8% | 3.7% | 0.1% | 104.096 | 3.770 | 0.006195 | 2.59–5.01% |
+| pure-100k.bin | 19.5% | 18.2% | 1.3% | 85.106 | 2.879 | 0.011894 | 17.17–21.83% |
+| pure-250k.bin | 27.2% | 25.9% | 1.3% | 78.566 | 2.580 | 0.012990 | 24.65–29.75% |
+| pure-500k.bin | 38.9% | 37.6% | 1.3% | 71.830 | 2.284 | 0.014231 | 36.11–41.69% |
+
+At 500k, seat wins were 93/112/97/87; 130,721 nonforced decisions averaged 0.001983 ms (p95 0.002515 ms) on the user's machine. The longer run strongly supports continuing the current approach: reported win rate, mean score, and mean rank all improve with training duration, and the 500k model exceeds the nominal symmetric heuristic reference of about 25% (slightly higher when ties receive full credit). The same evaluation seed is used across checkpoints, so these are correlated development results, not independent final holdouts. Next: preserve 500k, continue to 1M without changing hyperparameters, compare against frozen 500k and mixed opponents, then test a selected model on untouched seeds before browser integration. Do not infer general strength or a guaranteed monotonic learning curve from a single run.
