@@ -267,3 +267,18 @@ Seat wins respectively: 184/188/174/176, 242/255/257/265, 265/262/262/260. Nonfo
 The pool model has the highest reported heuristic-field win rate so far (72.2% vs the parent's 69.8%), but a slightly higher mean score and overlapping marginal confidence intervals. A paired interval for the difference cannot be computed from these aggregate outputs. The reciprocal neural evaluations slightly favor the parent but do not establish that either model is stronger; they are different four-player configurations. There is no demonstrated general strength or robustness improvement yet, nor a duration/sample-matched estimate of the pool's causal effect.
 
 Preserve both models. Before spending more training compute, evaluate parent and pool against identical frozen heuristic, mixed and 2M fields on a previously unused seed, with 1000 blocks each, and compare with the duration-matched pure 2.35M checkpoint if available. Keep a separate unused confirmation seed. Pool training has fewer expected learner seats per episode, so report learner sample counts and elapsed training time for future experiments. If no meaningful robustness advantage appears, do not simply extend this continuation: investigate action-conditioned parameter sharing and card-relative features in a separately versioned model, retaining the existing v0.1 architecture and checkpoint as a baseline. A same-budget architecture experiment should aim to preserve inexpensive observation-only inference; no architectural gain has yet been established.
+
+### Fresh-seed pool comparison (user-run)
+
+Following the requested parent-then-pool evaluation sequence, the user reported these four arena runs on seed 20270106, 1,000 blocks and 4,000 matches per configuration.
+
+| Focal model | Opponents | Win | Sole | Shared | Mean score | Mean rank | Block SE | Approx. 95% interval |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2.25M decay | 3 heuristic | 68.825% | 67.525% | 1.300% | 55.4768 | 1.57225 | 0.007110 | 67.43–70.22% |
+| 2.25M decay | 2 heuristic, 1 random | 49.400% | 47.500% | 1.900% | 38.7107 | 1.84250 | 0.007844 | 47.86–50.94% |
+| 2.35M pool | 3 heuristic | 68.500% | 66.900% | 1.600% | 56.7272 | 1.59425 | 0.007294 | 67.07–69.93% |
+| 2.35M pool | 2 heuristic, 1 random | 49.250% | 47.500% | 1.750% | 40.1238 | 1.87050 | 0.007803 | 47.72–50.78% |
+
+Seat wins in row order: 683/680/691/699, 510/495/484/487, 695/705/664/676, 485/487/501/497. Nonforced decision counts: 496741, 373444, 493255, 376537. Mean native inference latency: 2.197, 2.186, 2.218, 2.197 microseconds; p95: 2.745, 2.725, 2.765, 2.735 microseconds. The figures are user-reported, with model identities inferred from the specified command order; the trained checkpoints and logs have not been independently inspected.
+
+On these shared fresh deals, pool training shows no useful advantage in either opponent field. The development-seed heuristic improvement did not replicate; the parent has slightly better win rate, mean score and mean rank in both fields (mixed sole-win rates tie). Differences are small, and aggregate block standard errors do not supply a paired difference interval. This is not proof of equivalence or evidence that every historical-pool strategy would fail. Retain decay-2250k.bin as the reference v0.1 checkpoint, preserve the other branches, and stop extending the current schedule. Next investigate a separately versioned v0.2 model with shared card-action scoring and card-relative features. Keep v0.1 inference and checkpoints available; benchmark under comparable learner-sample and compute budgets against fixed heuristic, mixed, and neural fields, with a separate untouched confirmation seed. No architecture change has yet been implemented or validated.
