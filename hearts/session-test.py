@@ -172,8 +172,13 @@ with sync_playwright() as pw:
     assert page.locator('#history table').evaluate("el => el.lastElementChild.tagName === 'TFOOT'")
     restart()
     assert page.evaluate('matchLog.length')==0 and page.locator('#history tbody tr').count()==1
-    # Starting a match archives the terminal match exactly once, but not abandoned games.
-    page.locator('#new').click()
+    # N cannot skip the terminal trick animation, but can archive and start
+    # a new match once the completed match is visible.
+    page.keyboard.press('n')
+    assert page.evaluate("game.phase==='end' && matchLog.length===0")
+    step()
+    assert page.evaluate("game.phase==='end' && !lastTrick")
+    page.keyboard.press('N')
     page.locator('#pause').click()
     assert page.evaluate('matchLog.length')==1 and page.locator('#history tbody tr').count()==1
     assert page.evaluate('activeSeed')!=12345
@@ -210,6 +215,50 @@ with sync_playwright() as pw:
         assert page.evaluate("document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth")
         assert page.evaluate("document.querySelector('#history').scrollHeight <= document.querySelector('#history').clientHeight+1")
         assert page.locator('#history tbody tr').last.locator('td').first.inner_text()=='2'
+    # Find legal forced-turn fixtures using only actual game actions. Verify
+    # that autoplay uses the normal timer, pause prevents it, and Step works.
+    def forced_fixture(kind):
+        return page.evaluate("""kind => {
+            cancel();paused=true;
+            for(let seed=1;seed<=200;seed++){
+                const g=new E.Game(),rng=new E.Rng(seed),moves=[];
+                g.start(E.deal(rng));
+                while(g.actor>=0){
+                    const o=g.observe(g.actor),lm=E.legal(o);
+                    const wanted=kind==='zero'?lm.length===1&&lm[0]===0:
+                        kind==='follow'?lm.length===1&&o.hand.length>1&&lm[0]!==0:
+                        kind==='last'?lm.length===1&&g.tricks===12:lm.length>1;
+                    if(g.phase==='play'&&g.actor===0&&wanted){
+                        game=g;human=0;controllers=['human','random','random','random'];
+                        lastTrick=null;queued=null;queueRejected=false;selection=[];roundLog=[];
+                        journal=[moves];$('speed').value='70';render();schedule();
+                        return lm[0];
+                    }
+                    const c=E.randomCard(o,rng);playMove(g,c);moves.push(c);
+                }
+            }
+            throw Error('No forced-turn fixture: '+kind);
+        }""",kind)
+
+    c=forced_fixture('zero')
+    assert c==0 and page.locator('#step').is_enabled()
+    page.wait_for_timeout(150)
+    assert page.evaluate('game.actor===human && game.history.length===0')
+    page.locator('#pause').click()
+    page.wait_for_function('(c)=>game.played[0].includes(c)',arg=c,timeout=2000)
+    assert page.evaluate('(c)=>journal[0].includes(c)',c)
+    for kind in ['follow','last']:
+        c=forced_fixture(kind)
+        assert page.locator('#step').is_enabled()
+        step()
+        assert page.evaluate('(c)=>paused && game.played[0].includes(c) && journal[0].at(-1)===c',c)
+    c=forced_fixture('choice')
+    assert page.locator('#step').is_disabled()
+    before=page.evaluate('JSON.stringify(game)')
+    page.locator('#pause').click()
+    page.keyboard.press('n')
+    page.wait_for_timeout(150)
+    assert page.evaluate('JSON.stringify(game)')==before
     assert not errors, errors
     browser.close()
 print('Saved-match and queued-play tests OK ('+('real reload' if URL else 'fresh document with stored snapshot')+')')

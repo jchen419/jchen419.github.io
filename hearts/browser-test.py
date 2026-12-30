@@ -307,6 +307,28 @@ with sync_playwright() as pw:
                     return a.left>=b.left-1&&a.right<=b.right+1&&a.top>=b.top-1&&a.bottom<=b.bottom+1;
                 });
             }""")
+    # Pass arrows point from the board center to the correct absolute recipient.
+    # Test all human seats, spectator mode and hold rounds at both viewport sizes.
+    for width,height in [(1200,700),(320,568)]:
+        page.set_viewport_size({'width':width,'height':height})
+        assert page.evaluate("""() => {
+            cancel();paused=true;
+            const arrow=$('pass-arrow'),rng=new E.Rng(71);
+            for(let h=-1;h<4;h++)for(let round=0;round<4;round++){
+                game=new E.Game();game.round=round-1;game.start(E.deal(rng));
+                human=h;lastTrick=null;selection=[];queued=null;render();
+                if(game.phase!=='pass'){if(!arrow.hidden)return false;continue;}
+                const target=((h>=0?h:game.actor)+game.direction)%4;
+                if(arrow.hidden||Number(arrow.dataset.target)!==target)return false;
+                const matrix=new DOMMatrix(getComputedStyle(arrow).transform);
+                const vectors=[[0,1],[-1,0],[0,-1],[1,0]];
+                if(Math.abs(-matrix.c-vectors[target][0])>.01||Math.abs(-matrix.d-vectors[target][1])>.01)return false;
+                const a=arrow.getBoundingClientRect(),b=$('status').getBoundingClientRect();
+                if(a.width<25||a.height<25||a.bottom>b.top+1)return false;
+            }
+            return true;
+        }""")
+        assert page.locator('#history table').evaluate('e=>parseFloat(getComputedStyle(e).fontSize)>=13')
     assert not errors, errors
     browser.close()
 print('Browser UI smoke test OK (four seat orientations, exposed clicks, fixed hand areas, dialog, history panel, spectator, mobile)')

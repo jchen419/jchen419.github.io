@@ -69,15 +69,23 @@ function flushQueued(){
   const c=queued;queued=null;
   if(E.legal(game.observe(human)).includes(c))apply(c);else queueRejected=true;
 }
+// Human card play is automatic only when there is exactly one legal choice.
+// Use the normal scheduler so pause, step and the completed-trick animation
+// continue to work; passing still requires deliberate selection/confirmation.
+function forcedHumanCard(){
+  if(human<0||game.phase!=='play'||game.actor!==human)return null;
+  const cards=E.legal(game.observe(human));return cards.length===1?cards[0]:null;
+}
+function canAdvance(){return !!lastTrick||(game.actor>=0&&(game.actor!==human||forcedHumanCard()!==null));}
 function advance(){
   cancel();if(lastTrick){lastTrick=null;flushQueued();render();schedule();return;}
-  if(game.phase==='between'||game.phase==='end'||game.actor===human)return;
+  const forced=forcedHumanCard();if(game.actor<0||(game.actor===human&&forced===null))return;
   const p=game.actor,o=game.observe(p);let c;
-  try{c=controllers[p]==='neural'?neural.choose(o):controllers[p]==='neural2'?neural2.choose(o):controllers[p]==='random'?E.randomCard(o,botRng[p]):E.heuristic(o);}
+  try{c=p===human?forced:controllers[p]==='neural'?neural.choose(o):controllers[p]==='neural2'?neural2.choose(o):controllers[p]==='random'?E.randomCard(o,botRng[p]):E.heuristic(o);}
   catch(e){paused=true;$('error').textContent='Bot decision failed: '+e.message+' (match paused; no fallback).';render();return;}
   apply(c);flushQueued();render();schedule();
 }
-function schedule(){cancel();if(paused||$('help-dialog').open)return;if(lastTrick||((game.phase==='pass'||game.phase==='play')&&game.actor!==human)){const ms=Number($('speed').value);timer=setTimeout(advance,lastTrick?Math.max(500,ms*2):game.phase==='pass'?0:ms);}}
+function schedule(){cancel();if(paused||$('help-dialog').open)return;if(canAdvance()){const ms=Number($('speed').value);timer=setTimeout(advance,lastTrick?Math.max(500,ms*2):game.phase==='pass'?0:ms);}}
 function choose(c){
   if(human<0||!game.observe(human).hand.includes(c))return;
   if(game.phase==='pass'){
@@ -170,6 +178,10 @@ function render(){
   const terminal=game.phase==='end',win=E.winners(game.scores),canHuman=!lastTrick&&game.actor===human&&human>=0,pass=game.phase==='pass';
   $('round').textContent='Round '+(game.round+1)+(pass?' · Pass '+directions[game.direction].toLowerCase():'');$('mode').textContent=human<0?'Spectator':'';
   for(let p=0;p<4;p++)$('controller-name'+p).textContent=playerName(p);
+  // The arrow points at the receiving seat from the center of the table.
+  // Keep the human's pass direction fixed even while other seats are selecting.
+  const arrow=$('pass-arrow');arrow.hidden=!pass;
+  if(pass){const target=((human>=0?human:game.actor)+game.direction)%4;arrow.setAttribute('data-target',String(target));arrow.title='Pass '+directions[game.direction].toLowerCase()+' to '+playerName(target);}
   const captured=!lastTrick&&(terminal||game.phase==='between')?capturedCards(game):null;
   for(let p=0;p<4;p++)renderSeat(p,win,canHuman,pass,captured);
   const messageOnly=!lastTrick&&(pass||game.phase!=='play');const t=$('trick');t.hidden=messageOnly;t.parentElement.classList.toggle('message-only',messageOnly);t.replaceChildren();const cards=lastTrick?lastTrick.cards:game.trick,leader=lastTrick?lastTrick.leader:game.leader;
@@ -179,11 +191,11 @@ function render(){
   else if(terminal)msg=win.map(playerName).join(' & ')+(win.length>1?' share the victory!':win[0]===human?' win!':' wins!');
   else if(game.phase==='between')msg='Round complete'+(game.raw.includes(26)?' · '+playerName(game.raw.indexOf(26))+' shot the moon!':'.');
   else if(pass)msg=canHuman?'Pass '+directions[game.direction].toLowerCase()+' ('+selection.length+'/3).':playerName(game.actor)+' is passing.';
-  else msg=canHuman?'Your turn.':playerName(game.actor)+' to play.';
+  else msg=canHuman?(forcedHumanCard()!==null?'Only one legal card.':'Your turn.'):playerName(game.actor)+' to play.';
   if(queued!==null)msg+=' · '+ranks[E.rank(queued)].replace('T','10')+suits[E.suit(queued)]+' queued';
   else if(queueRejected&&canHuman)msg='Queued card is not legal. Choose another.';
   $('status').textContent=msg;$('confirm').hidden=!(canHuman&&pass);$('confirm').disabled=selection.length!==3;$('next').hidden=game.phase!=='between'||!!lastTrick;
-  $('pause').textContent=paused?'Resume':'Pause';$('step').disabled=!lastTrick&&(game.actor<0||game.actor===human);$('pause').disabled=terminal&&!lastTrick;
+  $('pause').textContent=paused?'Resume':'Pause';$('step').disabled=!canAdvance();$('pause').disabled=terminal&&!lastTrick;
   renderHistory();saveMatch();
 }
 function completedMatch(){return {controllers:controllers.slice(),seed:activeSeed,scores:game.scores.slice()};}
@@ -237,7 +249,7 @@ document.addEventListener('keydown',e=>{
   const settings=$('player-settings');
   if(e.key==='Escape'&&settings.open&&!helpDialog.open){settings.open=false;return;}
   if(helpDialog.open||settings.open||e.target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))return;
-  const key=e.key.toLowerCase(),button=key==='p'?$('pause'):key==='n'?$('next'):null;
+  const key=e.key.toLowerCase(),button=key==='p'?$('pause'):key==='n'?(game.phase==='end'&&!lastTrick?$('new'):$('next')):null;
   if(button&&!button.disabled&&!button.hidden){e.preventDefault();button.click();}
 });
 if(!restoreMatch())start();
