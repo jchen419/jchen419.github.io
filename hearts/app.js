@@ -155,7 +155,7 @@ function historyRows(){
   const rows=game.phase==='end'?matchLog.concat(completedMatch()):matchLog;
   return rows.filter(row=>row.controllers.every((c,p)=>c===controllers[p]));
 }
-function historyCapacity(){const matches=historyMode==='matches',h=matches?19:24;return Math.max(1,Math.floor(($('history').clientHeight-h*(matches?2:1)-(matches?1:0))/h));}
+function historyCapacity(){const h=19;return Math.max(1,Math.floor(($('history').clientHeight-2*h-1)/h));}
 function renderHistory(){
   const history=$('history'),matches=historyMode==='matches',rows=historyRows(),capacity=historyCapacity();
   historyOffset=Math.min(historyOffset,Math.max(0,rows.length-1));
@@ -163,8 +163,9 @@ function renderHistory(){
   $('history-prev').disabled=start===0;$('history-next').disabled=historyOffset===0;
   for(const [id,word] of [['history-prev','Earlier'],['history-next','Later']]){const label=word+(matches?' matches':' rounds');$(id).setAttribute('aria-label',label);$(id).title=label;}
   const table=node('table',undefined,matches?'match-history':'round-history'),cols=node('colgroup'),head=node('tr');cols.append(node('col',undefined,'round-column'));for(let p=0;p<4;p++)cols.append(node('col',undefined,'player-column'));table.append(cols);for(const v of [matches?'Game':'Round',...names.map((_,p)=>playerName(p))])head.append(node('th',v));const th=node('thead');th.append(head);table.append(th);
-  const body=node('tbody');rows.slice(start,end).forEach((row,i)=>{const tr=node('tr'),winners=matches?E.winners(row.scores):[];tr.append(node('td',matches?String(start+i+1):String(row.round)+(row.raw.includes(26)?' ☾':'')));if(matches)tr.title='Seed '+row.seed;row.scores.forEach((v,p)=>tr.append(node('td',String(v),winners.includes(p)?'history-win':undefined)));body.append(tr);});table.append(body);
+  const body=node('tbody');rows.slice(start,end).forEach((row,i)=>{const tr=node('tr'),winners=matches?E.winners(row.scores):[];tr.append(node('td',matches?String(start+i+1):String(row.round)+(row.raw.includes(26)?' ☾':'')));if(matches)tr.title='Seed '+row.seed;const before=matches||start+i===0?[0,0,0,0]:rows[start+i-1].scores;row.scores.forEach((v,p)=>tr.append(node('td',String(matches?v:v-before[p]),winners.includes(p)?'history-win':undefined)));body.append(tr);});table.append(body);
   if(matches){const tr=node('tr',undefined,'wins-row'),wins=[0,0,0,0];for(const row of rows)for(const p of E.winners(row.scores))wins[p]++;tr.append(node('td','Wins'));wins.forEach(v=>tr.append(node('td',String(v))));const foot=node('tfoot');foot.append(tr);table.append(foot);}
+  else {const foot=node('tfoot'),tr=node('tr',undefined,'total-row'),totals=rows.length?rows[rows.length-1].scores:[0,0,0,0];tr.append(node('td','Total'));totals.forEach(v=>tr.append(node('td',String(v))));foot.append(tr);table.append(foot);}
   history.replaceChildren(table);
 }
 $('history-prev').onclick=()=>{historyOffset=Math.min(Math.max(0,historyRows().length-1),historyOffset+historyCapacity());renderHistory();};

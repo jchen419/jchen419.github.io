@@ -35,23 +35,38 @@ static void adam(Checkpoint& c,const Net& g,uint64_t samples,float lr){
     require(samples>0,"empty gradient batch");++c.step;double b1=1-std::pow(.9,double(c.step)),b2=1-std::pow(.999,double(c.step));
     for(int i=0;i<NP;++i){float x=g.w[i]/samples;c.m.w[i]=.9f*c.m.w[i]+.1f*x;c.v.w[i]=.999f*c.v.w[i]+.001f*x*x;c.net.w[i]-=lr*(c.m.w[i]/b1)/(std::sqrt(c.v.w[i]/b2)+1e-8);require(std::isfinite(c.net.w[i]),"nonfinite update");}
 }
-struct Config{uint64_t games=0,seed=1;int threads=1,batch=16;float epsilon=.10f,lambda=.95f,lr=.001f,guide=0,imitation=0;};
+struct Config{uint64_t games=0,seed=1;int threads=1,batch=16;float epsilon=.10f,lambda=.95f,lr=.001f,guide=0,imitation=0;std::vector<Net> pool;};
 struct Sample{Observation o;int card;float q;};
-struct Work{Net grad{};uint64_t samples=0,rounds=0;double brier=0;std::exception_ptr error;};
+struct Work{Net grad{};uint64_t samples=0,rounds=0,frozen_decisions=0;std::array<uint64_t,3> match_types{};std::array<uint64_t,4> learner_samples{};double brier=0;std::exception_ptr error;};
+// -1 denotes the current learner. Assignment uses its own stream, never the
+// deal or exploration streams, and is fixed for the entire match.
+static std::array<int,4> lineup(const Config& cfg,uint64_t ticket){
+    std::array<int,4> policy{{-1,-1,-1,-1}};
+    if(cfg.pool.empty())return policy;
+    Rng r(mix(mix(cfg.seed^mix(ticket))^0xb5ad4eceda1ce2a9ULL));
+    if(r.below(2)==0)return policy;
+    int n=1+r.below(2);std::array<int,4> seats{{0,1,2,3}};
+    for(int i=0;i<n;++i){std::swap(seats[i],seats[i+r.below(4-i)]);policy[seats[i]]=int(r.below(unsigned(cfg.pool.size())));}
+    return policy;
+}
+static uint64_t fingerprint(const Net& n){
+    uint64_t h=14695981039346656037ULL;for(float x:n.w){uint32_t b;std::memcpy(&b,&x,4);for(int j=0;j<4;++j){h^=(b>>(8*j))&255u;h*=1099511628211ULL;}}return h;
+}
 static float td(float q,float target,float lambda){return (1-lambda)*q+lambda*target;}
 static void episode(const Net& net,const Config& cfg,uint64_t ticket,Work& w){
     uint64_t s=mix(cfg.seed^mix(ticket));Rng decks(mix(s));std::array<Rng,4> rng={Rng(mix(s+1)),Rng(mix(s+2)),Rng(mix(s+3)),Rng(mix(s+4))};
+    const auto policy=lineup(cfg,ticket);++w.match_types[std::count_if(policy.begin(),policy.end(),[](int i){return i>=0;})];
     std::array<std::vector<Sample>,4> trace;Game g;
     while(g.phase()!=Phase::End){require(g.round()<1000,"match runaway");g.start(deal(decks));++w.rounds;
         while(g.actor()>=0){int p=g.actor();auto o=g.observe(p);Mask m=legal(o);int c;
-            if(count(m)==1)c=first(m);else{auto f=encode(o);auto a=forward(net,f);float u=unit(rng[p]);
+            if(count(m)==1)c=first(m);else if(policy[p]>=0){c=choose(cfg.pool[policy[p]],o);++w.frozen_decisions;}else{auto f=encode(o);auto a=forward(net,f);float u=unit(rng[p]);
                 if(u<cfg.epsilon)c=random_card(o,rng[p]);else if(u<cfg.epsilon+cfg.guide)c=heuristic(o);else c=greedy(net,a,m);
                 trace[p].push_back({o,c,sigmoid(logit(net,a,c))});}
             g.act(c);
         }
     }
-    unsigned win=g.winner_mask();for(int p=0;p<4;++p){float z=bool(win&(1u<<p)),target=z;auto& tr=trace[p];
-        for(auto it=tr.rbegin();it!=tr.rend();++it){auto f=encode(it->o);auto a=forward(net,f);backward(net,f,a,it->card,target,w.grad,legal(it->o),cfg.imitation>0?heuristic(it->o):-1,cfg.imitation);w.brier+=(it->q-z)*(it->q-z);++w.samples;target=td(it->q,target,cfg.lambda);}
+    unsigned win=g.winner_mask();for(int p=0;p<4;++p){if(policy[p]>=0){require(trace[p].empty(),"frozen seat trace");continue;}float z=bool(win&(1u<<p)),target=z;auto& tr=trace[p];
+        for(auto it=tr.rbegin();it!=tr.rend();++it){auto f=encode(it->o);auto a=forward(net,f);backward(net,f,a,it->card,target,w.grad,legal(it->o),cfg.imitation>0?heuristic(it->o):-1,cfg.imitation);w.brier+=(it->q-z)*(it->q-z);++w.samples;++w.learner_samples[p];target=td(it->q,target,cfg.lambda);}
     }
 }
 static void batch(Checkpoint& c,const Config& cfg,int n,Work& totals){
@@ -61,16 +76,16 @@ static void batch(Checkpoint& c,const Config& cfg,int n,Work& totals){
     catch(...){for(auto& t:th)t.join();throw;}
     for(auto& t:th)t.join();
     Net grad;uint64_t samples=0;
-    for(auto& w:work){if(w.error)std::rethrow_exception(w.error);for(int i=0;i<NP;++i)grad.w[i]+=w.grad.w[i];samples+=w.samples;totals.rounds+=w.rounds;totals.brier+=w.brier;}
+    for(auto& w:work){if(w.error)std::rethrow_exception(w.error);for(int i=0;i<NP;++i)grad.w[i]+=w.grad.w[i];samples+=w.samples;totals.rounds+=w.rounds;totals.brier+=w.brier;totals.frozen_decisions+=w.frozen_decisions;for(int i=0;i<3;++i)totals.match_types[i]+=w.match_types[i];for(int p=0;p<4;++p)totals.learner_samples[p]+=w.learner_samples[p];}
     adam(c,grad,samples,cfg.lr);totals.samples+=samples;c.games+=n;
 }
 static void train(const std::string& path,const Config& cfg){
     require(cfg.games>0&&cfg.threads>0&&cfg.threads<=64&&cfg.batch>0&&cfg.batch<=1024,"invalid training size");require(cfg.epsilon>=0&&cfg.guide>=0&&cfg.epsilon+cfg.guide<=1&&cfg.lambda>=0&&cfg.lambda<=1&&cfg.lr>0&&std::isfinite(cfg.lr)&&cfg.imitation>=0&&std::isfinite(cfg.imitation),"invalid hyperparameters");
     bool exists=std::filesystem::exists(path);auto c=exists?load(path):std::make_unique<Checkpoint>();if(!exists){c->seed=cfg.seed;c->net=init(cfg.seed);}require(c->seed==cfg.seed,"resume seed must match checkpoint");
     uint64_t start=c->games;require(cfg.games<=UINT64_MAX-start,"game counter overflow");auto t=Clock::now();auto total=std::make_unique<Work>();
-    std::cout<<"train seed="<<cfg.seed<<" start="<<start<<" games="<<cfg.games<<" threads="<<cfg.threads<<" batch="<<cfg.batch<<" epsilon="<<cfg.epsilon<<" lambda="<<cfg.lambda<<" lr="<<cfg.lr<<" guide="<<cfg.guide<<" imitation="<<cfg.imitation<<std::endl;
+    std::cout<<"train seed="<<cfg.seed<<" start="<<start<<" games="<<cfg.games<<" threads="<<cfg.threads<<" batch="<<cfg.batch<<" epsilon="<<cfg.epsilon<<" lambda="<<cfg.lambda<<" lr="<<cfg.lr<<" guide="<<cfg.guide<<" imitation="<<cfg.imitation<<" pool="<<cfg.pool.size()<<std::endl;
     while(c->games-start<cfg.games){int n=int(std::min<uint64_t>(cfg.batch,cfg.games-(c->games-start)));batch(*c,cfg,n,*total);
-        if(c->step%20==0||c->games-start==cfg.games){save(path,*c);std::cout<<"games="<<c->games<<" updates="<<c->step<<" samples="<<total->samples<<" brier="<<total->brier/total->samples<<" games/s="<<(c->games-start)/elapsed(t)<<std::endl;}
+        if(c->step%20==0||c->games-start==cfg.games){save(path,*c);std::cout<<"games="<<c->games<<" updates="<<c->step<<" samples="<<total->samples<<" brier="<<total->brier/total->samples<<" games/s="<<(c->games-start)/elapsed(t)<<" learner_samples/s="<<total->samples/elapsed(t)<<" frozen_decisions="<<total->frozen_decisions<<" matches_0f="<<total->match_types[0]<<" matches_1f="<<total->match_types[1]<<" matches_2f="<<total->match_types[2]<<std::endl;}
     }
 }
 // Four-seat blocks reuse the deck stream. Confidence intervals use block means.
@@ -97,13 +112,49 @@ static void tests(){
     auto ck=std::make_unique<Checkpoint>();ck->seed=19;ck->net=*n;Config cfg;cfg.seed=19;cfg.threads=2;cfg.batch=2;auto w=std::make_unique<Work>();batch(*ck,cfg,2,*w);require(w->samples>0&&ck->step==1&&ck->games==2,"training update");
     auto ck2=std::make_unique<Checkpoint>();ck2->seed=19;ck2->net=*n;auto w2=std::make_unique<Work>();batch(*ck2,cfg,2,*w2);require(ck2->net.w==ck->net.w,"deterministic batch");
     auto path=(std::filesystem::temp_directory_path()/("hearts-test-"+std::to_string(Clock::now().time_since_epoch().count())+".bin")).string();save(path,*ck);auto resumed=load(path);require(resumed->net.w==ck->net.w&&resumed->m.w==ck->m.w&&resumed->v.w==ck->v.w&&resumed->games==ck->games&&resumed->seed==ck->seed&&resumed->step==ck->step,"checkpoint round trip");batch(*resumed,cfg,2,*w);batch(*ck,cfg,2,*w2);require(resumed->net.w==ck->net.w,"deterministic resume");{std::ofstream o(path,std::ios::binary|std::ios::app);o.put('x');}bool rejected=false;try{load(path);}catch(const std::logic_error&){rejected=true;}std::filesystem::remove(path);require(rejected,"corrupt checkpoint rejected");
-    std::cout<<"neural selftest OK (hidden deals, mask, gradient, TD, deterministic training/resume, checkpoint validation)\n";
+    // Mixed episodes: reproducible assignment, balanced seat exposure, and learner-only traces.
+    cfg.pool.push_back(init(31));cfg.pool.push_back(init(32));auto frozen=std::array<uint64_t,2>{fingerprint(cfg.pool[0]),fingerprint(cfg.pool[1])};
+    std::array<int,3> types{};std::array<int,4> frozen_seats{};std::array<int,2> models{};uint64_t mixed_ticket=0;
+    for(uint64_t i=0;i<4096;++i){auto p=lineup(cfg,i);require(p==lineup(cfg,i),"lineup determinism");int k=0;for(int j=0;j<4;++j)if(p[j]>=0){require(p[j]<2,"pool index");++k;++frozen_seats[j];++models[p[j]];}require(k<=2,"too many frozen seats");++types[k];if(k==2)mixed_ticket=i;}
+    require(types[0]>1800&&types[0]<2300&&types[1]>800&&types[1]<1250&&types[2]>800&&types[2]<1250,"lineup frequencies");
+    for(int v:frozen_seats)require(v>600&&v<950,"seat assignment balance");
+    for(int v:models)require(v>1300&&v<1800,"pool sampling balance");
+    auto mixed=std::make_unique<Work>();episode(ck->net,cfg,mixed_ticket,*mixed);auto policies=lineup(cfg,mixed_ticket);
+    require(mixed->samples>0&&mixed->frozen_decisions>0&&mixed->match_types[2]==1,"mixed episode counts");
+    uint64_t learner_sum=0;for(int p=0;p<4;++p){require((mixed->learner_samples[p]>0)==(policies[p]<0),"learner-only samples");learner_sum+=mixed->learner_samples[p];}require(learner_sum==mixed->samples,"learner sample accounting");
+    auto m1=std::make_unique<Checkpoint>(*ck),m2=std::make_unique<Checkpoint>(*ck);auto t1=std::make_unique<Work>(),t2=std::make_unique<Work>();
+    batch(*m1,cfg,2,*t1);batch(*m2,cfg,2,*t2);require(m1->net.w==m2->net.w&&m1->m.w==m2->m.w&&m1->v.w==m2->v.w,"mixed deterministic batch");
+    save(path,*m2);auto mr=load(path);std::filesystem::remove(path);batch(*m1,cfg,2,*t1);batch(*mr,cfg,2,*t2);
+    require(m1->net.w==mr->net.w&&m1->m.w==mr->m.w&&m1->v.w==mr->v.w&&m1->games==mr->games&&m1->step==mr->step,"mixed deterministic resume");
+    require(fingerprint(cfg.pool[0])==frozen[0]&&fingerprint(cfg.pool[1])==frozen[1],"frozen weights changed");
+    std::cout<<"neural selftest OK (hidden deals, mask, gradient, TD, deterministic pure/mixed training/resume, frozen seats, checkpoint validation)\n";
 }
 int main(int argc,char** argv){try{
     std::string cmd=argc>1?argv[1]:"selftest";
     if(cmd=="selftest"&&argc<=2)tests();
-    else if(cmd=="train"&&argc>=6&&argc<=12){Config c;c.games=std::stoull(argv[3]);c.seed=std::stoull(argv[4]);c.threads=std::stoi(argv[5]);if(argc>6)c.batch=std::stoi(argv[6]);if(argc>7)c.epsilon=std::stof(argv[7]);if(argc>8)c.lambda=std::stof(argv[8]);if(argc>9)c.lr=std::stof(argv[9]);if(argc>10)c.guide=std::stof(argv[10]);if(argc>11)c.imitation=std::stof(argv[11]);train(argv[2],c);}
+    else if(cmd=="train"&&argc>=6){
+        Config c;c.games=std::stoull(argv[3]);c.seed=std::stoull(argv[4]);c.threads=std::stoi(argv[5]);
+        int end=6;while(end<argc&&std::string(argv[end])!="--pool")++end;require(end<=12,"too many training arguments");
+        if(end>6)c.batch=std::stoi(argv[6]);
+        if(end>7)c.epsilon=std::stof(argv[7]);
+        if(end>8)c.lambda=std::stof(argv[8]);
+        if(end>9)c.lr=std::stof(argv[9]);
+        if(end>10)c.guide=std::stof(argv[10]);
+        if(end>11)c.imitation=std::stof(argv[11]);
+        if(end<argc){
+            require(end+1<argc&&argc-end-1<=64,"pool needs 1–64 checkpoints");
+            for(int i=end+1;i<argc;++i){
+                require(std::filesystem::exists(argv[i]),"pool checkpoint not found");
+                require(!std::filesystem::exists(argv[2])||!std::filesystem::equivalent(argv[2],argv[i]),"pool must not contain learner output");
+                const std::string temp=std::string(argv[2])+".tmp";
+                require(!std::filesystem::exists(temp)||!std::filesystem::equivalent(temp,argv[i]),"pool must not contain learner temporary output");
+                auto opp=load(argv[i]);std::cout<<"pool["<<c.pool.size()<<"] path="<<std::quoted(argv[i])<<" games="<<opp->games<<" seed="<<opp->seed<<" fingerprint="<<std::hex<<fingerprint(opp->net)<<std::dec<<'\n';
+                c.pool.push_back(std::move(opp->net));
+            }
+        }
+        train(argv[2],c);
+    }
     else if(cmd=="arena"&&argc>=6&&argc<=7){auto n=load(argv[2]);auto opp=argc==7?load(argv[6]):nullptr;arena(n->net,std::stoi(argv[3]),std::stoull(argv[4]),argv[5],opp?&opp->net:nullptr);}
     else if(cmd=="init"&&argc==4){require(!std::filesystem::exists(argv[2]),"checkpoint already exists");auto n=std::make_unique<Checkpoint>();n->seed=std::stoull(argv[3]);n->net=init(n->seed);save(argv[2],*n);}
-    else {std::cerr<<"usage: neural-train selftest | init FILE SEED | train FILE GAMES SEED THREADS [BATCH EPSILON LAMBDA LR GUIDE IMITATION] | arena FILE BLOCKS SEED heuristic|random|mixed|net [OPPONENT]\n";return 2;}
+    else {std::cerr<<"usage: neural-train selftest | init FILE SEED | train FILE GAMES SEED THREADS [BATCH EPSILON LAMBDA LR GUIDE IMITATION] [--pool FILE ...] | arena FILE BLOCKS SEED heuristic|random|mixed|net [OPPONENT]\n";return 2;}
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

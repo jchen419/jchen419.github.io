@@ -174,6 +174,9 @@ with sync_playwright() as pw:
             check_rows()
         assert previous_count == 0 and page.locator('#next').is_visible()
         assert page.locator('#history tbody tr').count() == 1
+        round_scores=page.evaluate('game.scores')
+        assert page.locator('#history tbody tr td').all_inner_texts()[1:]==list(map(str,round_scores))
+        assert page.locator('#history tfoot .total-row td').all_inner_texts()==['Total']+list(map(str,round_scores))
         assert 'Round complete' in page.locator('#status').inner_text()
         assert page.locator('#trick').is_hidden()
         assert page.locator('.center').evaluate('''el => {const a=el.getBoundingClientRect(), b=el.closest('.board').getBoundingClientRect();return Math.abs((a.top+a.bottom)-(b.top+b.bottom))<2}''')
@@ -233,13 +236,32 @@ with sync_playwright() as pw:
     assert page.locator('.table').evaluate('(el) => getComputedStyle(el).backgroundColor') == 'rgb(12, 144, 58)'
     assert page.locator('.hand-slot').count() == 52
     assert page.locator('.history-panel').bounding_box()['y'] >= page.locator('.table').bounding_box()['y'] + page.locator('.table').bounding_box()['height']
+    # Round-history values are score changes, not captured points on a moon.
+    page.evaluate("""() => {
+        const a=[6,6,7,7],b=E.settle(a,[26,0,0,0]);
+        roundLog=[{round:1,raw:a,scores:a},{round:2,raw:[26,0,0,0],scores:b}];
+        historyOffset=0;renderHistory();
+    }""")
+    assert page.locator('#history tbody tr').last.locator('td').all_inner_texts()==['2 ☾','0','26','26','26']
+    assert page.locator('#history tfoot td').all_inner_texts()==['Total','6','32','33','33']
+    page.evaluate("""() => {
+        const a=[90,50,80,60],b=E.settle(a,[26,0,0,0]);
+        roundLog=[{round:1,raw:[6,6,7,7],scores:a},{round:2,raw:[26,0,0,0],scores:b}];
+        historyOffset=0;renderHistory();
+    }""")
+    assert page.locator('#history tbody tr').last.locator('td').all_inner_texts()==['2 ☾','-26','0','0','0']
+    assert page.locator('#history tfoot td').all_inner_texts()==['Total','64','50','80','60']
     # Long match history uses page controls, not a scrolling panel.
-    page.evaluate('''() => {roundLog=Array.from({length:30},(_,i)=>({round:i+1,raw:[6,6,7,7],scores:[i,i,i,i]}));historyOffset=0;renderHistory()}''')
+    page.evaluate('''() => {roundLog=Array.from({length:30},(_,i)=>({round:i+1,raw:[6,6,7,7],scores:[6*(i+1),6*(i+1),7*(i+1),7*(i+1)]}));historyOffset=0;renderHistory()}''')
     assert page.locator('#history-prev').is_enabled()
     widths=page.locator('#history th').evaluate_all('(els) => els.slice(1).map(e=>e.getBoundingClientRect().width)')
     assert max(widths)-min(widths)<.1
     assert page.locator('#history tbody tr').last.locator('td').first.inner_text() == '30'
+    assert page.locator('#history tbody tr').first.locator('td').all_inner_texts()[1:]==['6','6','7','7']
+    assert page.locator('#history tfoot td').all_inner_texts()==['Total','180','180','210','210']
     page.locator('#history-prev').click()
+    assert page.locator('#history tbody tr').first.locator('td').all_inner_texts()[1:]==['6','6','7','7']
+    assert page.locator('#history tfoot td').all_inner_texts()==['Total','180','180','210','210']
     assert int(page.locator('#history tbody tr').last.locator('td').first.inner_text()) < 30
     page.locator('#history-next').click()
     assert page.locator('#history tbody tr').last.locator('td').first.inner_text() == '30'

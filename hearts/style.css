@@ -28,8 +28,8 @@ dialog{color:#f3f7f5;background:var(--panel);border:1px solid #567178;border-rad
 
 /* A single compact selector replaces the history heading, keeping room for paging. */
 #history-view{font-size:12px;font-weight:700;padding:2px 4px;min-width:0;max-width:100%;line-height:18px}
-.history-nav{flex:none}#history .match-history th,#history .match-history td{height:19px;padding:1px 2px;line-height:16px}
-#history .wins-row td{font-weight:700;background:#263b42}#history .history-win{color:var(--accent);font-weight:700}
+.history-nav{flex:none}#history .match-history th,#history .match-history td,#history .round-history th,#history .round-history td{height:19px;padding:1px 2px;line-height:16px}
+#history .wins-row td,#history .total-row td{font-weight:700;background:#263b42}#history .history-win{color:var(--accent);font-weight:700}
 
 .title-heart{width:.87em;height:.87em;vertical-align:-.04em;display:inline-block}
 .seed-row{display:flex;align-items:center;gap:5px}.seed-row #seed{min-width:0;flex:0 1 150px}.seed-row #reroll-seed{flex:none;font-size:18px;line-height:1;padding:6px 8px;user-select:none}
