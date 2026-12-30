@@ -178,3 +178,17 @@ Starting from pure-2m.bin, the proposed experiment continued for 250,000 matches
 All evaluations used development seed 20270103. Seat wins respectively: 181/176/166/175, 202/174/179/167, 324/340/313/318. Native mean nonforced-action latency was 1.907, 1.943, and 1.955 microseconds, with p95 2.324, 2.384, and 2.405 microseconds. The decay checkpoint gained 11.8 percentage points against heuristics relative to 2M, with improved score and rank. Its reciprocal comparisons also strongly favor the new checkpoint, though these are different four-player configurations and not complementary rates. The evidence supports reducing the learning rate at the apparent plateau, but a same-length continuation at 0.001 and independent training replicates would be required to isolate the learning-rate effect. The checkpoint and logs have not been independently inspected.
 
 Next: preserve decay-2250k.bin, continue a further 250k matches at 0.0002 with the same other parameters, and benchmark against 2.25M, 2M and frozen heuristics. Do not change epsilon concurrently. Validate on a previously unused evaluation seed (e.g. 20270105 if unused for these models); retain separate untouched seeds for later final selection. Check mixed-field robustness as well as homogeneous heuristic opponents. Consider a further learning-rate reduction only if the new stage stalls. No architecture or weight-format changes are needed.
+
+### Intermediate learning-rate decay checkpoint: 2.1M (user-run)
+
+The user also reported an intermediate checkpoint, decay-2100k.bin, after the first 100,000 additional matches at learning rate 0.0002. All evaluations used development seed 20270103.
+
+| Focal model | Opponents | Blocks | Win | Sole | Shared | Mean score | Mean rank | Block SE | Approx. 95% interval |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2.1M decay | 3 heuristic | 250 | 67.100% | 65.400% | 1.700% | 55.861 | 1.599 | 0.014101 | 64.34–69.86% |
+| 2M | 3 x 2.1M decay | 1000 | 20.275% | 18.975% | 1.300% | 76.4183 | 2.65225 | 0.006133 | 19.07–21.48% |
+| 2.1M decay | 3 x 2M | 1000 | 32.175% | 30.800% | 1.375% | 63.911 | 2.286 | 0.006880 | 30.83–33.52% |
+
+Seat wins respectively: 170/168/168/165, 199/213/201/198, 314/339/322/312. Nonforced decision counts respectively: 125092, 433124, 441544. Mean native decision latency was 1.900, 1.962, and 1.944 microseconds; p95 2.334, 2.405, and 2.405 microseconds. Checkpoint bytes and training logs have not been independently inspected.
+
+The heuristic win rate increased from 58.0% to 67.1% in the first 100k matches and then to 69.8% in the next 150k, so approximately 77% of the observed gain occurred in the first stage. Against the same 2M opponent field, the 2.1M and 2.25M win rates are nearly identical (32.175% and 32.375%), while mean score and rank slightly favor 2.1M. The reverse configurations favor 2.25M, but the overall evidence of superiority over 2.1M is modest, not conclusive. These are correlated development-seed evaluations; per-block differences are unavailable. Preserve both checkpoints, directly compare them on new evaluation seeds, and prefer another short 100k continuation at 0.0002 rather than committing to a large training run. Use an additional untouched seed for final model selection or confirmation. If improvement stalls, test a lower learning rate in a separate short branch while keeping other parameters fixed.
