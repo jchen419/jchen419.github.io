@@ -205,3 +205,18 @@ cp decay-2250k.bin eps05-2350k.bin
 ```
 
 Compare both 2.35M branches on common previously unused evaluation seeds against frozen heuristic, 2M and 2.25M opponent fields, and include a mixed field. Lower exploration may improve greedy-policy refinement or reduce coverage and robustness; improvement is not assumed. If the experiment fails to yield a useful gain, prioritize a historical-opponent self-play mixture with independent seat policies rather than further scaling the same training schedule. Preserve the current checkpoints and retain the best independently validated model for browser deployment.
+
+### Reduced-exploration experiment: epsilon 0.05 (user-run)
+
+The user reported reciprocal arena evaluations comparing eps05-2350k.bin (the proposed 100k-match continuation from decay-2250k.bin at epsilon 0.05 and learning rate 0.0002) with its parent checkpoint. Both configurations used development seed 20270103, 1000 blocks, and 4000 matches.
+
+| Focal model | Opponents | Win | Sole | Shared | Mean score | Mean rank | Block SE | Approx. 95% interval |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2.25M decay | 3 x epsilon 0.05 | 26.300% | 24.925% | 1.375% | 69.9740 | 2.4710 | 0.006413 | 25.04–27.56% |
+| epsilon 0.05 | 3 x 2.25M decay | 25.900% | 24.575% | 1.325% | 70.5945 | 2.4735 | 0.006410 | 24.64–27.16% |
+
+Seat wins respectively: 280/276/238/258 and 265/270/245/256. Nonforced decision counts: 439329 and 435835. Mean native inference latency was 1.946 and 1.937 microseconds, p95 2.394 and 2.374 microseconds. Checkpoints and training logs have not been independently inspected.
+
+These reciprocal configurations provide no persuasive evidence of a useful strength gain over the parent, although they do not establish equivalence or isolate the effect of epsilon relative to a duration-matched continuation at epsilon 0.12. No new heuristic or mixed-field results were provided. Retain 2.25M as the reference; deprioritize additional epsilon/LR tuning at this plateau.
+
+Proposed next experiment (not yet implemented): optional historical-opponent self-play. Preserve pure self-play as the default. In half of training matches retain all four current-policy seats; in the other half use one or two randomly assigned frozen-policy seats sampled from the preserved 500k, 1M, 2M and 2.25M checkpoints. Each seat acts independently on its own observation. Collect learning traces and gradients only from current-policy seats; frozen opponents are greedy and never updated. Keep the current learner's architecture, objective, optimizer state, epsilon 0.12 and learning rate 0.0002 unchanged for the initial experiment. Use deterministic ticket-derived opponent assignments and report the number of learner decisions as well as matches, since mixed episodes produce fewer learner samples. Compare a short continuation against the existing pure-self-play continuation, using common evaluation seeds, frozen homogeneous and mixed opponent fields, and a previously unused holdout before selecting a deployment model. No runtime search or browser changes are necessary for this experiment.
