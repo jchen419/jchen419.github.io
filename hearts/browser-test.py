@@ -15,7 +15,7 @@ with sync_playwright() as pw:
         root = Path(__file__).resolve().parent
         html = (root / 'index.html').read_text(encoding='utf-8')
         html = html.replace('<link rel="stylesheet" href="style.css">', '<style>' + (root / 'style.css').read_text(encoding='utf-8') + '</style>')
-        for name in ['engine.js', 'neural/inference.js', 'neural/weights.js', 'app.js']:
+        for name in ['engine.js', 'neural/inference.js', 'neural/weights.js', 'neural/v2/inference.js', 'neural/weights-v2.js', 'app.js']:
             html = html.replace('<script src="' + name + '"></script>', '<script>' + (root / name).read_text(encoding='utf-8') + '</script>')
         # Inline pages lack an origin in the development sandbox. Supply the storage API
         # so gameplay tests exercise save writes without introducing a warning into layout.

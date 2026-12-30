@@ -9,7 +9,7 @@ URL = os.environ.get('HEARTS_URL')
 KEY = 'hearts.match.v1'
 HTML = (ROOT / 'index.html').read_text(encoding='utf-8')
 HTML = HTML.replace('<link rel="stylesheet" href="style.css">', '<style>' + (ROOT / 'style.css').read_text(encoding='utf-8') + '</style>')
-for name in ['engine.js', 'neural/inference.js', 'neural/weights.js', 'app.js']:
+for name in ['engine.js', 'neural/inference.js', 'neural/weights.js', 'neural/v2/inference.js', 'neural/weights-v2.js', 'app.js']:
     HTML = HTML.replace('<script src="' + name + '"></script>', '<script>' + (ROOT / name).read_text(encoding='utf-8') + '</script>')
 
 with sync_playwright() as pw:
