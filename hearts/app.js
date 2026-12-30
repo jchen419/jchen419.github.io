@@ -180,8 +180,9 @@ function render(){
   for(let p=0;p<4;p++)$('controller-name'+p).textContent=playerName(p);
   // The arrow points at the receiving seat from the center of the table.
   // Keep the human's pass direction fixed even while other seats are selecting.
-  const arrow=$('pass-arrow');arrow.hidden=!pass;
-  if(pass){const target=((human>=0?human:game.actor)+game.direction)%4;arrow.setAttribute('data-target',String(target));arrow.title='Pass '+directions[game.direction].toLowerCase()+' to '+playerName(target);}
+  const arrow=$('pass-arrow'),canConfirm=pass&&canHuman&&selection.length===3;
+  arrow.hidden=!pass;arrow.disabled=!canConfirm;
+  if(pass){const target=((human>=0?human:game.actor)+game.direction)%4;arrow.setAttribute('data-target',String(target));const label='Pass '+directions[game.direction].toLowerCase()+' to '+playerName(target);arrow.title=canConfirm?'Confirm: '+label:label;arrow.setAttribute('aria-label',canConfirm?'Confirm '+label.toLowerCase():label);}
   const captured=!lastTrick&&(terminal||game.phase==='between')?capturedCards(game):null;
   for(let p=0;p<4;p++)renderSeat(p,win,canHuman,pass,captured);
   const messageOnly=!lastTrick&&(pass||game.phase!=='play');const t=$('trick');t.hidden=messageOnly;t.parentElement.classList.toggle('message-only',messageOnly);t.replaceChildren();const cards=lastTrick?lastTrick.cards:game.trick,leader=lastTrick?lastTrick.leader:game.leader;
@@ -194,7 +195,7 @@ function render(){
   else msg=canHuman?(forcedHumanCard()!==null?'Only one legal card.':'Your turn.'):playerName(game.actor)+' to play.';
   if(queued!==null)msg+=' · '+ranks[E.rank(queued)].replace('T','10')+suits[E.suit(queued)]+' queued';
   else if(queueRejected&&canHuman)msg='Queued card is not legal. Choose another.';
-  $('status').textContent=msg;$('confirm').hidden=!(canHuman&&pass);$('confirm').disabled=selection.length!==3;$('next').hidden=game.phase!=='between'||!!lastTrick;
+  $('status').textContent=msg;$('confirm').hidden=!(canHuman&&pass);$('confirm').disabled=!canConfirm;$('next').hidden=game.phase!=='between'||!!lastTrick;
   $('pause').textContent=paused?'Resume':'Pause';$('step').disabled=!canAdvance();$('pause').disabled=terminal&&!lastTrick;
   renderHistory();saveMatch();
 }
@@ -226,7 +227,7 @@ new ResizeObserver(()=>{if(game)renderHistory();}).observe($('history'));
 names.forEach((name,p)=>{const label=node('label'),caption=node('span',name),s=node('select');caption.id='controller-name'+p;label.append(caption);s.id='controller'+p;for(const c of controllerTypes){const opt=node('option',c==='neural'?'Neural v0.1':c==='neural2'?'Neural v0.2':c);opt.value=c;s.append(opt);}s.value=p===0?'human':'heuristic';label.append(s);$('controllers').append(label);});
 $('help').onclick=()=>{cancel();$('help-dialog').showModal();};$('help-dialog').onclose=schedule;
 $('neural-status').textContent=neuralLabel;
-$('seed').value=String(randomSeed());$('seed').oninput=()=>{seedPending=true;};$('reroll-seed').onclick=()=>{$('seed').value=String(randomSeed(Number($('seed').value)));seedPending=true;};$('new').onclick=start;$('speed').onchange=()=>{saveMatch();schedule();};$('pause').onclick=()=>{paused=!paused;render();schedule();};$('step').onclick=()=>{paused=true;advance();render();};$('confirm').onclick=()=>{if(game.phase!=='pass'||game.actor!==human||selection.length!==3)return;for(const c of selection.slice())apply(c);selection=[];render();schedule();};$('next').onclick=nextRound;
+$('seed').value=String(randomSeed());$('seed').oninput=()=>{seedPending=true;};$('reroll-seed').onclick=()=>{$('seed').value=String(randomSeed(Number($('seed').value)));seedPending=true;};$('new').onclick=start;$('speed').onchange=()=>{saveMatch();schedule();};$('pause').onclick=()=>{paused=!paused;render();schedule();};$('step').onclick=()=>{paused=true;advance();render();};$('confirm').onclick=$('pass-arrow').onclick=()=>{if(game.phase!=='pass'||game.actor!==human||human<0||selection.length!==3)return;for(const c of selection.slice())apply(c);selection=[];render();schedule();};$('next').onclick=nextRound;
 function positionSettings(){
   const settings=$('player-settings');if(!settings.open)return;
   const b=settings.querySelector('summary').getBoundingClientRect(),width=Math.min(410,innerWidth-12),left=Math.max(6,Math.min(b.left,innerWidth-width-6)),top=b.bottom+4;

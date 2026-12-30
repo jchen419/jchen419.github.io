@@ -250,6 +250,13 @@ with sync_playwright() as pw:
     for kind in ['follow','last']:
         c=forced_fixture(kind)
         assert page.locator('#step').is_enabled()
+        if kind=='follow':
+            # An illegal card is still disabled, despite identical face styling.
+            illegal=page.locator('#seat0 button.card:disabled').first
+            assert illegal.is_disabled()
+            before=page.evaluate('JSON.stringify(game)')
+            illegal.evaluate('e=>e.click()')
+            assert page.evaluate('JSON.stringify(game)')==before
         step()
         assert page.evaluate('(c)=>paused && game.played[0].includes(c) && journal[0].at(-1)===c',c)
     c=forced_fixture('choice')

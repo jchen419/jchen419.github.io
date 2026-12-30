@@ -66,6 +66,13 @@ with sync_playwright() as pw:
             const el=document.querySelector('#seat'+p+' .seat-points');
             return game.raw[p]===0?!el:el&&el.textContent===' · '+game.raw[p];
         })""")
+        # Move legality no longer changes a card's fill, border or opacity.
+        # The cream received tint, selected outline and queue highlight remain.
+        assert page.evaluate("""() => [...document.querySelectorAll('.hand button.card:not(.selected):not(.queued)')].every(e=>{
+            const style=getComputedStyle(e.querySelector('.card-face'));
+            return style.backgroundColor===(e.classList.contains('received')?'rgb(255, 244, 217)':'rgb(255, 253, 246)') &&
+                style.borderTopColor==='rgb(198, 207, 201)' && getComputedStyle(e).opacity==='1';
+        })""")
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight')
 
     assert not page.locator('#player-settings').evaluate('(el) => el.open')
@@ -136,6 +143,7 @@ with sync_playwright() as pw:
                 assert page.locator(f'#seat{p} .card:not(.back)').count() == 0
         check_rows()
         assert page.locator('#confirm').is_disabled()
+        assert page.locator('#pass-arrow').is_disabled()
         for i in range(13):
             card = hand.nth(i)
             card.click()
@@ -146,7 +154,10 @@ with sync_playwright() as pw:
         for i in (0, 5, 12):
             hand.nth(i).click()
         assert page.locator('#confirm').is_enabled()
-        page.locator('#confirm').click()
+        assert page.locator('#pass-arrow').is_enabled()
+        # Test both confirmation controls, including the rotated arrows.
+        page.locator('#confirm' if human==0 and width==1200 else '#pass-arrow').click()
+        assert page.locator('#pass-arrow').is_disabled()
         while page.evaluate("game.phase === 'pass'"):
             step()
         assert page.locator(f'#seat{human} .received').count() == 3
