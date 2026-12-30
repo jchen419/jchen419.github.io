@@ -87,7 +87,26 @@ with sync_playwright() as pw:
     assert 'queued' in page.locator('#status').inner_text()
     restart()
     assert page.evaluate('queued')==c and page.locator('#seat0 .queued').count()==1
-    # Let the normal animation timer reach the human turn, without stepping.
+    # At Fast speed, a bot action may render between pointer-down and pointer-up.
+    # The held legal button must remain connected, and the click must still queue.
+    click_card(c)
+    assert page.evaluate('queued') is None
+    page.locator('#speed').select_option('70')
+    step()  # Clear the completed trick; seed 12345 leaves two bots before South.
+    assert page.evaluate('game.actor!==human && game.phase==="play" && !lastTrick')
+    held=page.locator(f'#seat0 button[data-card="{c}"]')
+    box=held.bounding_box()
+    held.evaluate('(e)=>window.heldCard=e')
+    prior=page.evaluate('game.history.length')
+    page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2)
+    page.mouse.down()
+    page.evaluate('''() => new Promise(resolve=>setTimeout(()=>{advance();resolve()},Number($('speed').value)))''')
+    assert page.evaluate('game.history.length')==prior+1
+    assert page.evaluate('heldCard.isConnected && game.actor!==human && !lastTrick')
+    assert held.evaluate('(e)=>e===window.heldCard')
+    page.mouse.up()
+    assert page.evaluate('queued')==c and held.get_attribute('aria-pressed')=='true'
+    # Let the normal Fast-speed timer reach the human turn, without stepping.
     page.locator('#pause').click()
     page.wait_for_function('(c)=>game.played[0].includes(c)', arg=c, timeout=8000)
     page.locator('#pause').click()
@@ -123,8 +142,12 @@ with sync_playwright() as pw:
     assert page.locator('#history tfoot td').all_inner_texts()==['Total']+list(map(str,first_scores))
     step()
     assert page.locator('#next').is_visible()
+    captures=page.locator('.hand.captured .card').evaluate_all('els=>els.map(e=>e.dataset.card)')
+    assert len(captures)==14 and len(set(captures))==14
     restart()
+    assert page.locator('.hand.captured .card').evaluate_all('els=>els.map(e=>e.dataset.card)')==captures
     page.keyboard.press('n')
+    assert page.locator('.hand.captured').count()==0
     restart()
     assert 'Round 2' in page.locator('#round').inner_text()
     # Finish a real match via the live action journal, then inspect the completed

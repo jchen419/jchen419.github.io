@@ -46,7 +46,7 @@ with sync_playwright() as pw:
     def geometry():
         return page.evaluate('''() => [...document.querySelectorAll('.hand')].map(el => {
             const rect = e => {const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]};
-            return {box:rect(el),cards:[...el.children].map(slot => ({box:rect(slot),n:slot.childElementCount}))};
+            return {box:rect(el),captured:el.classList.contains('captured'),cards:[...el.children].map(slot => ({box:rect(slot),n:slot.childElementCount}))};
         })''')
 
     def check_rows():
@@ -164,7 +164,7 @@ with sync_playwright() as pw:
                 step()
             now = geometry()
             assert [h['box'] for h in now] == fixed
-            count = sum(len(h['cards']) for h in now)
+            count = sum(len(h['cards']) for h in now if not h['captured'])
             if previous_count - count > 1:
                 assert count == 0
                 assert page.evaluate("game.phase !== 'play' && game.raw.reduce((a,b)=>a+b,0)===26 && game.history.length===52")
@@ -178,10 +178,28 @@ with sync_playwright() as pw:
         assert page.locator('#history tbody tr td').all_inner_texts()[1:]==list(map(str,round_scores))
         assert page.locator('#history tfoot .total-row td').all_inner_texts()==['Total']+list(map(str,round_scores))
         assert 'Round complete' in page.locator('#status').inner_text()
+        assert page.locator('.hand.captured').count()==4
+        assert page.locator('.hand.captured .card').count()==14
+        assert page.locator('.hand.captured button, .hand.captured .back').count()==0
+        assert page.evaluate("""() => {
+            const seen=[];
+            for(let p=0;p<4;p++){
+                const cards=[...document.querySelectorAll('#seat'+p+' .captured .card')].map(e=>Number(e.dataset.card));
+                seen.push(...cards);
+                if(cards.reduce((n,c)=>n+E.penalty(c),0)!==game.raw[p])return false;
+                for(const c of cards){
+                    const i=4*Math.floor(game.history.indexOf(c)/4);
+                    const trick=game.history.slice(i,i+4);
+                    if(game.seats[i+E.winningIndex(trick)]!==p)return false;
+                }
+            }
+            return new Set(seen).size===14&&seen.every(c=>E.penalty(c)>0);
+        }""")
         assert page.locator('#trick').is_hidden()
         assert page.locator('.center').evaluate('''el => {const a=el.getBoundingClientRect(), b=el.closest('.board').getBoundingClientRect();return Math.abs((a.top+a.bottom)-(b.top+b.bottom))<2}''')
         page.keyboard.press('n')
         assert 'Round 2' in page.locator('#round').inner_text()
+        assert page.locator('.hand.captured').count()==0
         print(f'Human seat {human}, width {width}: full round OK', flush=True)
 
     # Find a reproducible deal whose last penalty trick precedes trick 13.
@@ -271,6 +289,24 @@ with sync_playwright() as pw:
         check_rows()
         assert page.evaluate('''() => [...document.querySelectorAll('.hand')].every(el=>{const a=el.getBoundingClientRect(),b=el.closest('.board').getBoundingClientRect();return a.left>=b.left-1&&a.right<=b.right+1&&a.top>=b.top-1&&a.bottom<=b.bottom+1})''')
         assert page.evaluate("document.querySelector('#history').scrollHeight <= document.querySelector('#history').clientHeight+1")
+    # A 14-card moon must fit the same hand geometry at every orientation.
+    for width,height in [(320,568),(667,375),(1200,700)]:
+        page.set_viewport_size({'width':width,'height':height})
+        page.wait_for_timeout(30)
+        for p in range(4):
+            page.evaluate("""p => {
+                const rows=Array.from({length:4},()=>[]);
+                rows[p]=[E.QS,...Array.from({length:13},(_,i)=>39+i)];
+                for(let q=0;q<4;q++)renderSeat(q,[],false,false,rows);
+            }""",p)
+            assert page.locator('#seat'+str(p)+' .full-capture .card').count()==14
+            assert page.locator('#seat'+str(p)+' .hand').evaluate("""el=>{
+                const b=el.getBoundingClientRect();
+                return [...el.querySelectorAll('.card-face')].every(e=>{
+                    const a=e.getBoundingClientRect();
+                    return a.left>=b.left-1&&a.right<=b.right+1&&a.top>=b.top-1&&a.bottom<=b.bottom+1;
+                });
+            }""")
     assert not errors, errors
     browser.close()
 print('Browser UI smoke test OK (four seat orientations, exposed clicks, fixed hand areas, dialog, history panel, spectator, mobile)')

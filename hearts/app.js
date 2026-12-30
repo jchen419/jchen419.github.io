@@ -10,12 +10,19 @@ const neuralLabel=(neural?'Neural v0.1 · '+BigInt(neural.meta.games).toLocaleSt
 const node=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x;};
 const playerName=p=>p===human?'You':names[p];
 const cardName=c=>({T:'10',J:'Jack',Q:'Queen',K:'King',A:'Ace'}[ranks[E.rank(c)]]||ranks[E.rank(c)])+' of '+['clubs','diamonds','spades','hearts'][E.suit(c)];
+// Keep the physical button mounted during bot actions. Replacing it between
+// pointerdown and pointerup can swallow clicks, especially at Fast speed.
+function updateCard(x,c,disabled,selected,received,isQueued){
+  x.classList.toggle('selected',selected);x.classList.toggle('received',received);x.classList.toggle('queued',isQueued);
+  if(x.disabled!==disabled)x.disabled=disabled;
+  x.setAttribute('aria-pressed',String(selected||isQueued));x.title=cardName(c)+(isQueued?' (queued; click to cancel)':'');
+}
 function card(c,click,disabled=false,selected=false,received=false,isQueued=false){
   const x=node(click?'button':'span',undefined,'card'+(E.suit(c)%2?' red':'')+(selected?' selected':'')+(received?' received':'')+(isQueued?' queued':''));
   const value=ranks[E.rank(c)]==='T'?'10':ranks[E.rank(c)],symbol=suits[E.suit(c)],face=node('span',undefined,'card-face');
   for(const cls of ['card-corner','card-corner bottom']){const corner=node('span',undefined,cls);corner.append(node('span',value,'card-rank'),node('span',symbol,'card-suit'));face.append(corner);}
-  face.append(node('span',symbol,'card-pip'));face.setAttribute('aria-hidden','true');x.append(face);x.title=cardName(c);x.setAttribute('aria-label',cardName(c));
-  if(click){x.type='button';x.disabled=disabled;x.onclick=click;x.setAttribute('aria-pressed',String(selected||isQueued));if(isQueued)x.title+=' (queued; click to cancel)';}return x;
+  face.append(node('span',symbol,'card-pip'));face.setAttribute('aria-hidden','true');x.append(face);x.title=cardName(c);x.setAttribute('aria-label',cardName(c));x.setAttribute('data-card',String(c));
+  if(click){x.type='button';x.onclick=click;updateCard(x,c,disabled,selected,received,isQueued);}return x;
 }
 function backCard(){const x=node('span',undefined,'card back');x.append(node('span',undefined,'card-face'));x.setAttribute('aria-label','Face-down card');return x;}
 function cancel(){if(timer!==null){clearTimeout(timer);timer=null;}}
@@ -125,19 +132,46 @@ function restoreMatch(){
     flushQueued();render();schedule();return true;
   }catch(e){console.warn('Unable to restore Hearts match:',e);return false;}
 }
+// Reconstruct captures from public completed tricks, including saved-match
+// replay and the automatically completed score-neutral tail.
+function capturedCards(g){
+  const rows=[[],[],[],[]];
+  for(let i=0;i+3<g.history.length;i+=4){
+    const cards=g.history.slice(i,i+4),winner=g.seats[i+E.winningIndex(cards)];
+    rows[winner].push(...cards.filter(c=>E.penalty(c)>0));
+  }
+  return rows.map(row=>row.sort((a,b)=>a-b));
+}
+const seatViews=[];
+function renderSeat(p,win,canHuman,pass,captured){
+  const o=game.observe(p),el=$('seat'+p);
+  let v=seatViews[p];
+  if(!v){
+    const info=node('div',undefined,'seat-info'),title=node('div',undefined,'seat-title'),hand=node('div',undefined,'hand');
+    info.append(title);el.replaceChildren(info,hand);v=seatViews[p]={title,hand,key:null};
+  }
+  el.classList.toggle('active',!lastTrick&&game.actor===p);
+  v.title.classList.toggle('winner',win.includes(p));v.title.textContent=playerName(p);
+  if(game.raw[p])v.title.append(node('span',' · '+game.raw[p],'seat-points'));
+  const cards=captured?captured[p]:o.hand,visible=!!captured||human<0||human===p,interactive=!captured&&p===human;
+  const key=(captured?'captured':interactive?'human':visible?'face':'back')+':'+cards.join(',');
+  if(key!==v.key){
+    v.hand.classList.toggle('captured',!!captured);v.hand.classList.toggle('full-capture',!!captured&&cards.length===14);
+    v.hand.setAttribute('aria-label',playerName(p)+(captured?' captured penalty cards':' hand'));
+    const slots=cards.map(c=>{const slot=node('div',undefined,'hand-slot');slot.append(visible?card(c,interactive?()=>choose(c):null):backCard());return slot;});
+    v.hand.replaceChildren(...slots);v.key=key;
+  }
+  if(interactive){
+    const allowed=canHuman?E.legal(o):[],waiting=game.phase==='play'&&!canHuman;
+    cards.forEach((c,i)=>updateCard(v.hand.children[i].firstElementChild,c,!waiting&&(!allowed.includes(c)||(pass&&selection.length===3&&!selection.includes(c))),pass&&selection.includes(c),passedNotice&&o.received.includes(c),queued===c));
+  }
+}
 function render(){
   const terminal=game.phase==='end',win=E.winners(game.scores),canHuman=!lastTrick&&game.actor===human&&human>=0,pass=game.phase==='pass';
   $('round').textContent='Round '+(game.round+1)+(pass?' · Pass '+directions[game.direction].toLowerCase():'');$('mode').textContent=human<0?'Spectator':'';
   for(let p=0;p<4;p++)$('controller-name'+p).textContent=playerName(p);
-  for(let p=0;p<4;p++){const o=game.observe(p),visible=human<0||human===p,el=$('seat'+p);el.replaceChildren();el.classList.toggle('active',!lastTrick&&game.actor===p);const info=node('div',undefined,'seat-info'),title=node('div',playerName(p),'seat-title'+(win.includes(p)?' winner':''));if(game.raw[p])title.append(node('span',' · '+game.raw[p],'seat-points'));info.append(title);el.append(info);
-    const hand=node('div',undefined,'hand'),allowed=canHuman&&p===human?E.legal(o):[],waiting=game.phase==='play'&&!canHuman;
-    for(const c of o.hand){
-      const slot=node('div',undefined,'hand-slot');
-      if(visible){const interactive=p===human;slot.append(card(c,interactive?()=>choose(c):null,interactive&&!waiting&&(!allowed.includes(c)||(pass&&selection.length===3&&!selection.includes(c))),p===human&&pass&&selection.includes(c),p===human&&passedNotice&&o.received.includes(c),p===human&&queued===c));}
-      else slot.append(backCard());
-      hand.append(slot);
-    }el.append(hand);
-  }
+  const captured=!lastTrick&&(terminal||game.phase==='between')?capturedCards(game):null;
+  for(let p=0;p<4;p++)renderSeat(p,win,canHuman,pass,captured);
   const messageOnly=!lastTrick&&(pass||game.phase!=='play');const t=$('trick');t.hidden=messageOnly;t.parentElement.classList.toggle('message-only',messageOnly);t.replaceChildren();const cards=lastTrick?lastTrick.cards:game.trick,leader=lastTrick?lastTrick.leader:game.leader;
   for(let p=0;p<4;p++){const slot=node('div',undefined,'trick-slot t'+p),i=(p-leader+4)%4;if(leader>=0&&i<cards.length)slot.append(card(cards[i]));t.append(slot);}
   let msg;

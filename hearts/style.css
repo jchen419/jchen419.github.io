@@ -34,3 +34,7 @@ dialog{color:#f3f7f5;background:var(--panel);border:1px solid #567178;border-rad
 .title-heart{width:.87em;height:.87em;vertical-align:-.04em;display:inline-block}
 .seed-row{display:flex;align-items:center;gap:5px}.seed-row #seed{min-width:0;flex:0 1 150px}.seed-row #reroll-seed{flex:none;font-size:18px;line-height:1;padding:6px 8px;user-select:none}
 .seat-points{color:#f5e2be;font-variant-numeric:tabular-nums}.west .seat-info,.east .seat-info{width:max-content;min-width:100%;max-width:none}.west .seat-info{align-self:flex-start}.east .seat-info{align-self:flex-end}
+
+/* A moon can contain 14 penalty cards. Fit them in the same fixed hand area. */
+.hand.full-capture{--capture-step:calc((var(--hand-length) - var(--card-w))/13);--index:min(14px,max(7px,calc(var(--capture-step)*.57)));--suit-size:min(18.4px,calc(var(--capture-step)*.65));--inset:min(4px,max(1px,calc(var(--capture-step)*.1)))}
+.hand.full-capture .hand-slot:not(:last-child){flex-basis:var(--capture-step)}
