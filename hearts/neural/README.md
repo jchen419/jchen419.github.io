@@ -192,3 +192,16 @@ The user also reported an intermediate checkpoint, decay-2100k.bin, after the fi
 Seat wins respectively: 170/168/168/165, 199/213/201/198, 314/339/322/312. Nonforced decision counts respectively: 125092, 433124, 441544. Mean native decision latency was 1.900, 1.962, and 1.944 microseconds; p95 2.334, 2.405, and 2.405 microseconds. Checkpoint bytes and training logs have not been independently inspected.
 
 The heuristic win rate increased from 58.0% to 67.1% in the first 100k matches and then to 69.8% in the next 150k, so approximately 77% of the observed gain occurred in the first stage. Against the same 2M opponent field, the 2.1M and 2.25M win rates are nearly identical (32.175% and 32.375%), while mean score and rank slightly favor 2.1M. The reverse configurations favor 2.25M, but the overall evidence of superiority over 2.1M is modest, not conclusive. These are correlated development-seed evaluations; per-block differences are unavailable. Preserve both checkpoints, directly compare them on new evaluation seeds, and prefer another short 100k continuation at 0.0002 rather than committing to a large training run. Use an additional untouched seed for final model selection or confirmation. If improvement stalls, test a lower learning rate in a separate short branch while keeping other parameters fixed.
+
+### Further late-stage continuations (user-run)
+
+The user reports that the 2.35M checkpoint (learning rate 0.0002) and the 2.5M checkpoint (learning rate 0.00004) both achieved win rates comparable to the preceding decay checkpoints against heuristics and the frozen 2M model. Exact arena outputs, evaluation seeds and checkpoint bytes were not supplied for these stages. No numerical results or confidence intervals are inferred. This suggests a second practical plateau; further large continuations or automatic learning-rate reductions are not currently justified.
+
+Next controlled experiment: branch from the preserved 2.25M decay checkpoint for 100k matches, keeping the original continuation settings except reducing epsilon from 0.12 to 0.05. Assuming the 2.35M continuation used the same starting checkpoint, optimizer state, seed, worker count, batch size and other hyperparameters, it provides the duration-matched comparison.
+
+```sh
+cp decay-2250k.bin eps05-2350k.bin
+./neural/neural-train train eps05-2350k.bin 100000 20261229 4 16 .05 .95 .0002 0 0
+```
+
+Compare both 2.35M branches on common previously unused evaluation seeds against frozen heuristic, 2M and 2.25M opponent fields, and include a mixed field. Lower exploration may improve greedy-policy refinement or reduce coverage and robustness; improvement is not assumed. If the experiment fails to yield a useful gain, prioritize a historical-opponent self-play mixture with independent seat policies rather than further scaling the same training schedule. Preserve the current checkpoints and retain the best independently validated model for browser deployment.
