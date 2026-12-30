@@ -134,6 +134,7 @@ The user reported the following local arena results for the staged pure self-pla
 | pure-250k.bin | 27.2% | 25.9% | 1.3% | 78.566 | 2.580 | 0.012990 | 24.65–29.75% |
 | pure-500k.bin | 38.9% | 37.6% | 1.3% | 71.830 | 2.284 | 0.014231 | 36.11–41.69% |
 | pure-1m.bin | 57.7% | 56.7% | 1.0% | 65.566 | 1.890 | 0.014702 | 54.82–60.58% |
+| pure-2m.bin | 58.0% | 56.3% | 1.7% | 64.018 | 1.821 | 0.015406 | 54.98–61.02% |
 
 At 500k, seat wins were 93/112/97/87; 130,721 nonforced decisions averaged 0.001983 ms (p95 0.002515 ms) on the user's machine. The longer run strongly supports continuing the current approach: reported win rate, mean score, and mean rank all improve with training duration, and the 500k model exceeds the nominal symmetric heuristic reference of about 25% (slightly higher when ties receive full credit). The same evaluation seed is used across checkpoints, so these are correlated development results, not independent final holdouts. Next: preserve 500k, continue to 1M without changing hyperparameters, compare against frozen 500k and mixed opponents, then test a selected model on untouched seeds before browser integration. Do not infer general strength or a guaranteed monotonic learning curve from a single run.
 
@@ -150,3 +151,16 @@ The user reported the following 4,000-match evaluations (1,000 seed blocks each)
 | 1M | 3 random | 20270104 | 92.375% | 91.875% | 0.500% | 24.3678 | 1.1000 | 0.004318 | 91.53–93.22% |
 
 Development-seed 1M vs heuristic seat wins: 157/132/148/140; fresh-seed wins: 608/560/557/557. Across the six reported 1M evaluations (including development seed and excluding the reciprocal 500k focal run), mean native nonforced decision latency was approximately 1.88–1.96 microseconds, p95 approximately 2.32–2.44 microseconds (user's machine; not a browser benchmark). The longer run provides evidence of improvement against both the frozen heuristic and the earlier neural checkpoint, with a closely matching heuristic result on a fresh seed. Mixed-field strength warrants further evaluation; the lower win rate may reflect opponents' ability to exploit the random seat, not necessarily a failure of the neural policy itself. Establish a heuristic mixed-field control before drawing conclusions. Preserve the 1M checkpoint; continue the same training configuration to 2M and optionally 5M, comparing against frozen models and reserving additional unused seeds for final selection. Browser integration can proceed with the unchanged architecture, but requires the actual compatible trained weights, validation and native/browser parity testing. These results were supplied by the user; the checkpoint bytes and training logs have not been independently verified.
+
+### Two-million-match follow-up (user-run)
+
+Development seed 20270103, 1,000 matches against three heuristic opponents: 58.0% win rate (56.3% sole, 1.7% shared), mean score 64.018, mean rank 1.821, seat wins 155/136/149/140. The additional million matches produced a small improvement in mean score and rank, but essentially no change in measured heuristic win rate (57.7% at 1M versus 58.0% at 2M). A paired difference interval would require per-block outcomes, which were not supplied.
+
+Reciprocal neural comparisons on the same development seed, 1,000 blocks and 4,000 matches per configuration:
+
+| Focal model | Opponents | Win | Sole | Shared | Mean score | Mean rank | Block SE | Approx. 95% interval |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1M | 3 x 2M | 23.050% | 22.175% | 0.875% | 74.6090 | 2.642 | 0.006560 | 21.76–24.34% |
+| 2M | 3 x 1M | 26.225% | 24.950% | 1.275% | 65.5605 | 2.397 | 0.006724 | 24.91–27.54% |
+
+Seat wins were 245/229/226/222 and 243/255/268/283 respectively. Mean native nonforced decision latency was 1.88–1.94 microseconds across all three evaluations, p95 2.29–2.40 microseconds. Reciprocal results modestly favor 2M, but are not complementary rates or a direct paired estimate of relative strength. The two configurations also differ in opponent strength, so their focal mean scores are not a controlled same-field comparison. Full-credit shared wins mean the symmetric reference is slightly above 25%. These results suggest diminishing returns, not a confirmed training ceiling. Preserve both checkpoints and continue the original configuration to 5M as a control; compare with both earlier models and the same frozen opponent fields, then validate on unused evaluation seeds. A separate continuation with a smaller learning rate could test whether late-training optimization is limiting improvement. All figures are user-reported; checkpoint bytes and training logs have not been independently inspected.
