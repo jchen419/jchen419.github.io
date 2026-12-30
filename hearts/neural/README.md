@@ -251,3 +251,19 @@ Evaluate both pool-2350k and the existing duration-matched pure decay-2350k on t
 Also run the same frozen-field evaluations for the pure continuation and parent; direct reciprocal pool-vs-pure comparisons help check relative strength. Use an untouched holdout for final selection. No strength claim is made for pool training before those experiments.
 
 Development validation with synthetic initialized checkpoints: the C++17 trainer compiled with the flags above and passed the extended selftest (4,096 deterministic lineup assignments and distribution checks, legal mixed play, learner-only samples, unchanged pool fingerprints, deterministic mixed batch/checkpoint resume). A CLI run of 32 mixed matches matched a 16+16 continuation byte for byte and preserved both frozen input files; missing/empty pools and learner-as-opponent were rejected. A 64-match pure run matched the original trainer checkpoint byte for byte under the same build and settings. These tests do not evaluate playing strength of the user's trained models.
+
+### Historical-opponent pool: 2.35M checkpoint (user-run)
+
+The user reported the following evaluations for pool-2350k.bin, the proposed 100k-match historical-opponent continuation from decay-2250k.bin. All use development seed 20270103.
+
+| Focal model | Opponents | Blocks | Win | Sole | Shared | Mean score | Mean rank | Block SE | Approx. 95% interval |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2.35M pool | 3 heuristic | 250 | 72.200% | 70.400% | 1.800% | 55.915 | 1.527 | 0.013987 | 69.46–74.94% |
+| 2.35M pool | 3 x 2.25M decay | 1000 | 25.475% | 24.175% | 1.300% | 71.8452 | 2.50400 | 0.006668 | 24.17–26.78% |
+| 2.25M decay | 3 x 2.35M pool | 1000 | 26.225% | 24.925% | 1.300% | 69.7375 | 2.45125 | 0.006592 | 24.93–27.52% |
+
+Seat wins respectively: 184/188/174/176, 242/255/257/265, 265/262/262/260. Nonforced decision counts: 123948, 437229, 437685. Mean native decision latency was 2.196, 2.236 and 2.239 microseconds; p95 2.735, 2.795 and 2.795 microseconds. These timings are user-reported and not a controlled hardware comparison; the architecture and inference operation count have not changed. Training logs, exact learner sample count, realized pool proportions and checkpoint bytes were not supplied.
+
+The pool model has the highest reported heuristic-field win rate so far (72.2% vs the parent's 69.8%), but a slightly higher mean score and overlapping marginal confidence intervals. A paired interval for the difference cannot be computed from these aggregate outputs. The reciprocal neural evaluations slightly favor the parent but do not establish that either model is stronger; they are different four-player configurations. There is no demonstrated general strength or robustness improvement yet, nor a duration/sample-matched estimate of the pool's causal effect.
+
+Preserve both models. Before spending more training compute, evaluate parent and pool against identical frozen heuristic, mixed and 2M fields on a previously unused seed, with 1000 blocks each, and compare with the duration-matched pure 2.35M checkpoint if available. Keep a separate unused confirmation seed. Pool training has fewer expected learner seats per episode, so report learner sample counts and elapsed training time for future experiments. If no meaningful robustness advantage appears, do not simply extend this continuation: investigate action-conditioned parameter sharing and card-relative features in a separately versioned model, retaining the existing v0.1 architecture and checkpoint as a baseline. A same-budget architecture experiment should aim to preserve inexpensive observation-only inference; no architectural gain has yet been established.
