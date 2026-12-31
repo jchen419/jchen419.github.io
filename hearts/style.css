@@ -54,3 +54,5 @@ dialog{color:#f3f7f5;background:var(--panel);border:1px solid #567178;border-rad
 #history th{font-size:clamp(10px,5.5cqw,13px)}
 #history-view{font-size:13px}
 @media(min-width:560px) and (max-height:500px){#history-view{font-size:12px}}
+/* The incoming three cards form a raised group at the player's right. */
+.card.pass-received{transform:translateY(calc(-1*var(--pass-lift)))}

@@ -1,6 +1,6 @@
 'use strict';
 const E=Hearts,$=id=>document.getElementById(id),names=['South','West','North','East'],directions=['Hold','Left','Across','Right'],suits=['♣','♦','♠','♥'],ranks='23456789TJQKA';
-let game,controllers,dealRng,botRng,human=-1,paused=false,timer=null,selection=[],lastTrick=null,roundLog=[],passedNotice=false,historyOffset=0,activeSeed=0,seedPending=false,journal=[],queued=null,queueRejected=false,matchLog=[],historyMode='rounds';
+let game,controllers,dealRng,botRng,human=-1,paused=false,timer=null,selection=[],lastTrick=null,passReveal=false,roundLog=[],passedNotice=false,historyOffset=0,activeSeed=0,seedPending=false,journal=[],queued=null,queueRejected=false,matchLog=[],historyMode='rounds';
 let neural=null,neuralError='Weights missing. Run neural/export-weights.py with your trained checkpoint.';
 try{if(globalThis.HeartsWeights!=null)neural=HeartsNeural.load(globalThis.HeartsWeights);}catch(e){neuralError=e.message;}
 let neural2=null,neural2Error='v0.2 weights missing. Export a schema-2 checkpoint with neural/export-weights.py.';
@@ -43,7 +43,7 @@ function start(){
 }
 function nextRound(){
   if(game.phase!=='between')return;
-  cancel();selection=[];lastTrick=null;passedNotice=false;queued=null;queueRejected=false;
+  cancel();selection=[];lastTrick=null;passReveal=false;passedNotice=false;queued=null;queueRejected=false;
   game.start(E.deal(dealRng));journal.push([]);render();schedule();
 }
 // Shared by live play and saved-match replay. The score-neutral tail is deterministic.
@@ -58,14 +58,15 @@ function playMove(g,c){
 function apply(c){
   const wasPass=game.phase==='pass',p=game.actor;
   const trick=playMove(game,c);journal[journal.length-1].push(c);
-  if(wasPass){if(game.phase==='play'){passedNotice=human>=0;selection=[];}return;}
+  if(wasPass){if(game.phase==='play'){passReveal=true;passedNotice=human>=0;selection=[];}return;}
+  passReveal=false;
   if(p===human){passedNotice=false;queued=null;queueRejected=false;}
   if(trick){lastTrick=trick;if(game.phase!=='play'){
     roundLog.push({round:game.round+1,raw:game.raw.slice(),scores:game.scores.slice()});historyOffset=0;queued=null;queueRejected=false;
   }}
 }
 function flushQueued(){
-  if(queued===null||lastTrick||game.phase!=='play'||game.actor!==human)return;
+  if(queued===null||passReveal||lastTrick||game.phase!=='play'||game.actor!==human)return;
   const c=queued;queued=null;
   if(E.legal(game.observe(human)).includes(c))apply(c);else queueRejected=true;
 }
@@ -76,16 +77,23 @@ function forcedHumanCard(){
   if(human<0||game.phase!=='play'||game.actor!==human)return null;
   const cards=E.legal(game.observe(human));return cards.length===1?cards[0]:null;
 }
-function canAdvance(){return !!lastTrick||(game.actor>=0&&(game.actor!==human||forcedHumanCard()!==null));}
+function canAdvance(){return passReveal||!!lastTrick||(game.actor>=0&&(game.actor!==human||forcedHumanCard()!==null));}
 function advance(){
-  cancel();if(lastTrick){lastTrick=null;flushQueued();render();schedule();return;}
-  const forced=forcedHumanCard();if(game.actor<0||(game.actor===human&&forced===null))return;
-  const p=game.actor,o=game.observe(p);let c;
-  try{c=p===human?forced:controllers[p]==='neural'?neural.choose(o):controllers[p]==='neural2'?neural2.choose(o):controllers[p]==='random'?E.randomCard(o,botRng[p]):E.heuristic(o);}
-  catch(e){paused=true;$('error').textContent='Bot decision failed: '+e.message+' (match paused; no fallback).';render();return;}
-  apply(c);flushQueued();render();schedule();
+  cancel();
+  if(passReveal){passReveal=false;flushQueued();render();schedule();return;}
+  if(lastTrick){lastTrick=null;flushQueued();render();schedule();return;}
+  // Spectators step through a complete simultaneous exchange, not its 12
+  // internal card selections. Each policy still sees only its own observation.
+  do{
+    const forced=forcedHumanCard();if(game.actor<0||(game.actor===human&&forced===null))return;
+    const p=game.actor,o=game.observe(p);let c;
+    try{c=p===human?forced:controllers[p]==='neural'?neural.choose(o):controllers[p]==='neural2'?neural2.choose(o):controllers[p]==='random'?E.randomCard(o,botRng[p]):E.heuristic(o);}
+    catch(e){paused=true;$('error').textContent='Bot decision failed: '+e.message+' (match paused; no fallback).';render();return;}
+    apply(c);
+  }while(human<0&&game.phase==='pass');
+  flushQueued();render();schedule();
 }
-function schedule(){cancel();if(paused||$('help-dialog').open)return;if(canAdvance()){const ms=Number($('speed').value);timer=setTimeout(advance,lastTrick?Math.max(500,ms*2):game.phase==='pass'?0:ms);}}
+function schedule(){cancel();if(paused||$('help-dialog').open)return;if(canAdvance()){const ms=Number($('speed').value);timer=setTimeout(advance,passReveal?500:lastTrick?Math.max(500,ms*2):game.phase==='pass'?0:ms);}}
 function choose(c){
   if(human<0||!game.observe(human).hand.includes(c))return;
   if(game.phase==='pass'){
@@ -93,14 +101,14 @@ function choose(c){
     if(selection.includes(c))selection=selection.filter(x=>x!==c);else if(selection.length<3)selection.push(c);render();return;
   }
   if(game.phase!=='play')return;
-  if(lastTrick||game.actor!==human){queued=queued===c?null:c;queueRejected=false;render();return;}
+  if(passReveal||lastTrick||game.actor!==human){queued=queued===c?null:c;queueRejected=false;render();return;}
   if(!E.legal(game.observe(human)).includes(c))return;
   apply(c);render();schedule();
 }
 const SAVE_KEY='hearts.match.v1';
 function saveMatch(){
   try{
-    localStorage.setItem(SAVE_KEY,JSON.stringify({version:1,seed:activeSeed,controllers,journal,botStates:botRng.map(r=>r.s),speed:$('speed').value,paused,selection,queued,queueRejected,passedNotice,showTrick:!!lastTrick,matchLog,historyMode}));
+    localStorage.setItem(SAVE_KEY,JSON.stringify({version:1,seed:activeSeed,controllers,journal,botStates:botRng.map(r=>r.s),speed:$('speed').value,paused,selection,queued,queueRejected,passedNotice,showPass:passReveal,showTrick:!!lastTrick,matchLog,historyMode}));
     $('save-status').hidden=true;
   }catch(e){$('save-status').hidden=false;}
 }
@@ -129,11 +137,13 @@ function restoreMatch(){
       if(g.phase==='end'||g.phase==='between')log.push({round:g.round+1,raw:g.raw.slice(),scores:g.scores.slice()});
     }
     check(!d.showTrick||trick!==null);
+    const showPass=d.showPass===undefined?false:d.showPass;
+    check(typeof showPass==='boolean'&&(!showPass||(g.phase==='play'&&g.direction!==0&&g.history.length===0&&!d.showTrick)));
     check(Array.isArray(d.selection)&&d.selection.length<=3&&new Set(d.selection).size===d.selection.length&&d.selection.every(isCard));
     if(d.selection.length)check(h>=0&&g.phase==='pass'&&g.actor===h&&d.selection.every(c=>E.legal(g.observe(h)).includes(c)));
     check(d.queued===null||(isCard(d.queued)&&h>=0&&g.phase==='play'&&g.observe(h).hand.includes(d.queued)));
     game=g;dealRng=rng;botRng=d.botStates.map(x=>new E.Rng(x));activeSeed=d.seed;controllers=d.controllers;human=h;journal=d.journal;roundLog=log;historyOffset=0;matchLog=archive;historyMode=view;$('history-view').value=view;
-    paused=d.paused;selection=d.selection;queued=d.queued;queueRejected=d.queueRejected;passedNotice=d.passedNotice;lastTrick=d.showTrick?trick:null;
+    paused=d.paused;selection=d.selection;queued=d.queued;queueRejected=d.queueRejected;passedNotice=d.passedNotice;passReveal=showPass;lastTrick=d.showTrick?trick:null;
     controllers.forEach((c,p)=>$('controller'+p).value=c);$('seed').value=String(activeSeed);$('speed').value=d.speed;
     if(controllers.includes('neural')&&!neural){paused=true;$('error').textContent='Saved match paused: '+neuralError;}
     if(controllers.includes('neural2')&&!neural2){paused=true;$('error').textContent='Saved match paused: '+neural2Error;}
@@ -158,15 +168,24 @@ function renderSeat(p,win,canHuman,pass,captured){
     const info=node('div',undefined,'seat-info'),title=node('div',undefined,'seat-title'),hand=node('div',undefined,'hand');
     info.append(title);el.replaceChildren(info,hand);v=seatViews[p]={title,hand,key:null};
   }
-  el.classList.toggle('active',!lastTrick&&game.actor===p);
+  el.classList.toggle('active',!passReveal&&!lastTrick&&game.actor===p);
   v.title.classList.toggle('winner',win.includes(p));v.title.textContent=playerName(p);
   if(game.raw[p])v.title.append(node('span',' · '+game.raw[p],'seat-points'));
-  const cards=captured?captured[p]:o.hand,visible=!!captured||human<0||human===p,interactive=!captured&&p===human;
-  const key=(captured?'captured':interactive?'human':visible?'face':'back')+':'+cards.join(',');
+  const visible=!!captured||human<0||human===p,interactive=!captured&&p===human;
+  // The reveal is a view-only ordering. Opponents' private hands stay hidden
+  // in human games, and engine hands remain sorted throughout.
+  const reveal=!captured&&visible&&passReveal,received=reveal?o.received:[];
+  const cards=captured?captured[p]:reveal?o.hand.filter(c=>!received.includes(c)).concat(received):o.hand;
+  const key=(captured?'captured':interactive?'human':visible?'face':'back')+':'+(reveal?'reveal:':'')+cards.join(',');
   if(key!==v.key){
     v.hand.classList.toggle('captured',!!captured);v.hand.classList.toggle('full-capture',!!captured&&cards.length===14);
     v.hand.setAttribute('aria-label',playerName(p)+(captured?' captured penalty cards':' hand'));
-    const slots=cards.map(c=>{const slot=node('div',undefined,'hand-slot');slot.append(visible?card(c,interactive?()=>choose(c):null):backCard());return slot;});
+    const slots=cards.map(c=>{
+      const slot=node('div',undefined,'hand-slot'),incoming=received.includes(c);
+      const face=visible?card(c,interactive?()=>choose(c):null,false,false,incoming):backCard();
+      if(incoming)face.classList.add('pass-received');
+      slot.append(face);return slot;
+    });
     v.hand.replaceChildren(...slots);v.key=key;
   }
   if(interactive){
@@ -175,7 +194,7 @@ function renderSeat(p,win,canHuman,pass,captured){
   }
 }
 function render(){
-  const terminal=game.phase==='end',win=E.winners(game.scores),canHuman=!lastTrick&&game.actor===human&&human>=0,pass=game.phase==='pass';
+  const terminal=game.phase==='end',win=E.winners(game.scores),canHuman=!passReveal&&!lastTrick&&game.actor===human&&human>=0,pass=game.phase==='pass';
   $('round').textContent='Round '+(game.round+1)+(pass?' · Pass '+directions[game.direction].toLowerCase():'');$('mode').textContent=human<0?'Spectator':'';
   for(let p=0;p<4;p++)$('controller-name'+p).textContent=playerName(p);
   // The arrow points at the receiving seat from the center of the table.
@@ -185,12 +204,13 @@ function render(){
   if(pass){const target=((human>=0?human:game.actor)+game.direction)%4;arrow.setAttribute('data-target',String(target));const label='Pass '+directions[game.direction].toLowerCase()+' to '+playerName(target);arrow.title=canConfirm?'Confirm: '+label:label;arrow.setAttribute('aria-label',canConfirm?'Confirm '+label.toLowerCase():label);}
   const captured=!lastTrick&&(terminal||game.phase==='between')?capturedCards(game):null;
   for(let p=0;p<4;p++)renderSeat(p,win,canHuman,pass,captured);
-  const messageOnly=!lastTrick&&(pass||game.phase!=='play');const t=$('trick');t.hidden=messageOnly;t.parentElement.classList.toggle('message-only',messageOnly);t.replaceChildren();const cards=lastTrick?lastTrick.cards:game.trick,leader=lastTrick?lastTrick.leader:game.leader;
+  const messageOnly=!lastTrick&&(passReveal||pass||game.phase!=='play');const t=$('trick');t.hidden=messageOnly;t.parentElement.classList.toggle('message-only',messageOnly);t.replaceChildren();const cards=lastTrick?lastTrick.cards:game.trick,leader=lastTrick?lastTrick.leader:game.leader;
   for(let p=0;p<4;p++){const slot=node('div',undefined,'trick-slot t'+p),i=(p-leader+4)%4;if(leader>=0&&i<cards.length)slot.append(card(cards[i]));t.append(slot);}
   let msg;
   if(lastTrick)msg=playerName(lastTrick.winner)+(lastTrick.winner===human?' take':' takes')+' the trick.';
   else if(terminal)msg=win.map(playerName).join(' & ')+(win.length>1?' share the victory!':win[0]===human?' win!':' wins!');
   else if(game.phase==='between')msg='Round complete'+(game.raw.includes(26)?' · '+playerName(game.raw.indexOf(26))+' shot the moon!':'.');
+  else if(passReveal)msg='Cards received.';
   else if(pass)msg=canHuman?'Pass '+directions[game.direction].toLowerCase()+' ('+selection.length+'/3).':playerName(game.actor)+' is passing.';
   else msg=canHuman?(forcedHumanCard()!==null?'Only one legal card.':'Your turn.'):playerName(game.actor)+' to play.';
   if(queued!==null)msg+=' · '+ranks[E.rank(queued)].replace('T','10')+suits[E.suit(queued)]+' queued';

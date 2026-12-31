@@ -31,7 +31,7 @@ with sync_playwright() as pw:
 
     page = fresh()
     def state():
-        return page.evaluate('''() => JSON.stringify({game,controllers,seed:activeSeed,deal:dealRng.s,bots:botRng.map(r=>r.s),journal,paused,selection,lastTrick,queued,queueRejected,passedNotice,roundLog,matchLog,historyMode,speed:$('speed').value})''')
+        return page.evaluate('''() => JSON.stringify({game,controllers,seed:activeSeed,deal:dealRng.s,bots:botRng.map(r=>r.s),journal,paused,selection,lastTrick,passReveal,queued,queueRejected,passedNotice,roundLog,matchLog,historyMode,speed:$('speed').value})''')
     def restart():
         global page
         before = state()
@@ -67,6 +67,12 @@ with sync_playwright() as pw:
     restart()  # Mid-exchange, including random bot state.
     while page.evaluate("game.phase==='pass'"):
         step()
+    assert page.evaluate('passReveal && game.history.length===0')
+    assert page.locator('#seat0 .pass-received').count()==3
+    restart()  # Preserve the paused incoming group across reload.
+    assert page.locator('#seat0 .pass-received').count()==3
+    step()
+    assert page.evaluate('!passReveal && game.history.length===0')
     # Reach the first completed trick; normal hand clicks still play immediately.
     while not page.evaluate('!!lastTrick'):
         if page.evaluate('game.actor===human'):
@@ -230,7 +236,7 @@ with sync_playwright() as pw:
                         kind==='last'?lm.length===1&&g.tricks===12:lm.length>1;
                     if(g.phase==='play'&&g.actor===0&&wanted){
                         game=g;human=0;controllers=['human','random','random','random'];
-                        lastTrick=null;queued=null;queueRejected=false;selection=[];roundLog=[];
+                        lastTrick=null;passReveal=false;queued=null;queueRejected=false;selection=[];roundLog=[];
                         journal=[moves];$('speed').value='70';render();schedule();
                         return lm[0];
                     }

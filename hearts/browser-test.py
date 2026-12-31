@@ -35,8 +35,12 @@ with sync_playwright() as pw:
             page.locator('#controller' + str(p)).select_option('human' if p == human else 'heuristic')
         # On a narrow screen the open popover may cover a wrapped toolbar button.
         page.locator('#player-settings summary').click()
-        page.locator('#new').click()
-        page.locator('#pause').click()
+        if human < 0:
+            # Pause before the zero-delay spectator exchange can run.
+            page.locator('#new').evaluate("(el) => {el.click();document.getElementById('pause').click()}")
+        else:
+            page.locator('#new').click()
+            page.locator('#pause').click()
         assert not page.locator('#player-settings').evaluate('(el) => el.open')
 
     def step():
@@ -161,6 +165,19 @@ with sync_playwright() as pw:
         while page.evaluate("game.phase === 'pass'"):
             step()
         assert page.locator(f'#seat{human} .received').count() == 3
+        assert page.evaluate('passReveal && game.history.length===0')
+        assert page.locator('.pass-received').count() == 3
+        assert page.locator(f'#seat{human} .hand').evaluate("""el => {
+            const cards=[...el.querySelectorAll('.card')],incoming=game.observe(human).received;
+            return cards.slice(-3).every((e,i)=>Number(e.dataset.card)===incoming[i]&&e.classList.contains('pass-received')&&new DOMMatrix(getComputedStyle(e).transform).m42<=-9);
+        }""")
+        for p in range(4):
+            if p != human:
+                assert page.locator(f'#seat{p} .back').count() == 13
+                assert page.locator(f'#seat{p} .pass-received').count() == 0
+        step()
+        assert not page.evaluate('passReveal')
+        assert page.evaluate("""() => [...document.querySelectorAll('#seat'+human+' .card')].map(e=>Number(e.dataset.card)).join()===game.observe(human).hand.join()""")
         assert page.locator(f'#seat{human} .selected, #seat{human} .queued').count() == 0
         assert page.locator(f'#seat{human} .received .card-face').evaluate_all("els=>els.every(e=>getComputedStyle(e).borderTopWidth==='1px' && getComputedStyle(e).outlineStyle==='none')")
         fixed = [h['box'] for h in geometry()]
@@ -247,10 +264,30 @@ with sync_playwright() as pw:
     assert 'Spectator' in page.locator('#mode').inner_text()
     assert page.locator('.hand .card:not(.back)').count() == 52
     assert page.locator('#seat0 .seat-title').inner_text() == 'South'
-    # At Slow speed a full pass exchange must still finish without artificial delays.
+    # All twelve selections in one spectator step; incoming groups remain
+    # visible while paused, then sort in a second step without playing a card.
+    assert page.evaluate("game.phase==='pass' && journal[0].length===0")
+    step()
+    assert page.evaluate("passReveal && game.phase==='play' && journal[0].length===12 && game.history.length===0")
+    assert page.locator('.pass-received').count()==12
+    assert page.evaluate("""() => [0,1,2,3].every(p=>{
+        const cards=[...document.querySelectorAll('#seat'+p+' .hand .card')],o=game.observe(p);
+        return cards.length===13&&cards.slice(0,10).map(e=>Number(e.dataset.card)).join()===o.hand.filter(c=>!o.received.includes(c)).join()&&cards.slice(-3).every((e,i)=>Number(e.dataset.card)===o.received[i]&&e.classList.contains('pass-received')&&new DOMMatrix(getComputedStyle(e).transform).m42<=-9);
+    })""")
+    page.wait_for_timeout(600)
+    assert page.evaluate('passReveal && game.history.length===0')
+    step()
+    assert page.evaluate('!passReveal && game.history.length===0')
+    assert page.locator('.pass-received').count()==0
+    assert page.evaluate("""() => [0,1,2,3].every(p=>[...document.querySelectorAll('#seat'+p+' .hand .card')].map(e=>Number(e.dataset.card)).join()===game.observe(p).hand.join())""")
+    # Even at Slow speed the exchange itself is immediate; only the received
+    # display waits for the fixed half-second reveal before regular play.
+    start(-1)
     page.locator('#pause').click()
-    page.wait_for_function("game.phase === 'play'", timeout=800)
+    page.wait_for_function("passReveal", timeout=800)
+    page.wait_for_function("!passReveal", timeout=1500)
     page.locator('#pause').click()
+    assert page.evaluate("game.phase==='play' && game.history.length===0")
     for _ in range(100):
         if page.locator('#next').is_visible():
             break
@@ -327,7 +364,7 @@ with sync_playwright() as pw:
             const arrow=$('pass-arrow'),rng=new E.Rng(71);
             for(let h=-1;h<4;h++)for(let round=0;round<4;round++){
                 game=new E.Game();game.round=round-1;game.start(E.deal(rng));
-                human=h;lastTrick=null;selection=[];queued=null;render();
+                human=h;lastTrick=null;passReveal=false;selection=[];queued=null;render();
                 if(game.phase!=='pass'){if(!arrow.hidden)return false;continue;}
                 const target=((h>=0?h:game.actor)+game.direction)%4;
                 if(arrow.hidden||Number(arrow.dataset.target)!==target)return false;
