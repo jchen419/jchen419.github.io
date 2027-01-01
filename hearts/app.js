@@ -216,7 +216,10 @@ function render(){
   if(queued!==null)msg+=' · '+ranks[E.rank(queued)].replace('T','10')+suits[E.suit(queued)]+' queued';
   else if(queueRejected&&canHuman)msg='Queued card is not legal. Choose another.';
   $('status').textContent=msg;$('confirm').hidden=!(canHuman&&pass);$('confirm').disabled=!canConfirm;$('next').hidden=game.phase!=='between'||!!lastTrick;
-  $('pause').textContent=paused?'Resume':'Pause';$('step').disabled=!canAdvance();$('pause').disabled=terminal&&!lastTrick;
+  const pauseLabel=paused?'Resume':'Pause',pauseButton=$('pause');
+  $('pause-label').textContent=pauseLabel;pauseButton.setAttribute('aria-label',pauseLabel);
+  pauseButton.setAttribute('data-paused',String(paused));pauseButton.title=pauseLabel+' (P)';
+  $('step').disabled=!canAdvance();pauseButton.disabled=terminal&&!lastTrick;
   renderHistory();saveMatch();
 }
 function completedMatch(){return {controllers:controllers.slice(),seed:activeSeed,scores:game.scores.slice()};}

@@ -56,7 +56,9 @@ with sync_playwright() as pw:
     page.locator('#player-settings summary').click()
     page.locator('#new').click()
     page.locator('#pause').click()
+    page.locator('#player-settings summary').click()
     page.locator('#speed').select_option('900')
+    page.locator('#player-settings summary').click()
     page.locator('#seat0 button.card').nth(0).click()
     page.locator('#seat0 button.card').nth(1).click()
     restart()
@@ -97,7 +99,9 @@ with sync_playwright() as pw:
     # The held legal button must remain connected, and the click must still queue.
     click_card(c)
     assert page.evaluate('queued') is None
+    page.locator('#player-settings summary').click()
     page.locator('#speed').select_option('70')
+    page.locator('#player-settings summary').click()
     step()  # Clear the completed trick; seed 12345 leaves two bots before South.
     assert page.evaluate('game.actor!==human && game.phase==="play" && !lastTrick')
     held=page.locator(f'#seat0 button[data-card="{c}"]')

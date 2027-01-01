@@ -28,8 +28,8 @@ with sync_playwright() as pw:
 
     def start(human, width=1200):
         page.set_viewport_size({'width': width, 'height': 700 if width>=760 else 844})
-        page.locator('#speed').select_option('900')
         settings()
+        page.locator('#speed').select_option('900')
         page.locator('#seed').fill('12345')
         for p in range(4):
             page.locator('#controller' + str(p)).select_option('human' if p == human else 'heuristic')
@@ -81,6 +81,12 @@ with sync_playwright() as pw:
 
     assert not page.locator('#player-settings').evaluate('(el) => el.open')
     assert page.locator('.controls').evaluate("e => e.firstElementChild.id==='help' && e.lastElementChild.id==='new'")
+    assert page.locator('#player-settings summary').inner_text()=='Options'
+    assert page.locator('#player-settings #speed').count()==1
+    assert not page.locator('#speed').is_visible()
+    assert page.locator('#pause .pause-icon').is_visible()
+    assert not page.locator('#pause .resume-icon').is_visible()
+    assert page.locator('#step .toolbar-icon').is_visible()
     page.locator('#player-settings summary').dblclick()
     assert page.evaluate('getSelection().toString()') == ''
     assert not page.locator('#player-settings').evaluate('(el) => el.open')
@@ -100,8 +106,13 @@ with sync_playwright() as pw:
     assert not page.locator('#player-settings').evaluate('(el) => el.open')
     page.keyboard.press('p')
     assert page.locator('#pause').inner_text()=='Resume'
+    assert page.get_by_role('button', name='Resume', exact=True).is_visible()
+    assert page.locator('#pause .resume-icon').is_visible()
+    assert not page.locator('#pause .pause-icon').is_visible()
     page.keyboard.press('P')
     assert page.locator('#pause').inner_text()=='Pause'
+    assert page.locator('#pause .pause-icon').is_visible()
+    assert not page.locator('#pause .resume-icon').is_visible()
     page.keyboard.press('n')
     assert 'Round 1' in page.locator('#round').inner_text()
     assert page.locator('.history-panel').bounding_box()['x'] > page.locator('.table').bounding_box()['x'] + page.locator('.table').bounding_box()['width'] - 1
@@ -337,6 +348,26 @@ with sync_playwright() as pw:
         check_rows()
         assert page.evaluate('''() => [...document.querySelectorAll('.hand')].every(el=>{const a=el.getBoundingClientRect(),b=el.closest('.board').getBoundingClientRect();return a.left>=b.left-1&&a.right<=b.right+1&&a.top>=b.top-1&&a.bottom<=b.bottom+1})''')
         assert page.evaluate("document.querySelector('#history').scrollHeight <= document.querySelector('#history').clientHeight+1")
+    # Compact mobile toolbar: no wrapping, no horizontal overflow, accessible
+    # names remain available, and Options contains the live speed control.
+    for width,height in [(320,568),(360,640),(390,844),(430,932),(760,1024),(667,375)]:
+        page.set_viewport_size({'width':width,'height':height})
+        assert page.evaluate("""() => {
+            const title=document.querySelector('h1').getBoundingClientRect(),controls=[...document.querySelectorAll('.controls>.toolbar-button,#player-settings>summary')];
+            const boxes=controls.map(e=>e.getBoundingClientRect());
+            return boxes.length===5&&Math.max(...boxes.map(b=>b.top))-Math.min(...boxes.map(b=>b.top))<2&&boxes.every(b=>b.left>=title.right&&b.right<=innerWidth)&&controls.every(e=>e.getAttribute('aria-label')&&getComputedStyle(e.querySelector('.toolbar-label')).display==='none')&&document.documentElement.scrollWidth<=innerWidth;
+        }""")
+        if height>500:
+            assert page.locator('.history-panel').bounding_box()['height']>=min(230,max(130,height*.25))-1
+        settings()
+        assert page.locator('#speed').is_visible()
+        assert page.locator('.options-version').is_visible()
+        page.locator('#speed').select_option('70')
+        assert page.evaluate("$('speed').value==='70'")
+        page.locator('#speed').select_option('900')
+        page.locator('#player-settings summary').click()
+        assert not page.locator('#speed').is_visible()
+        assert page.get_by_role('button',name='New match',exact=True).is_visible()
     # A 14-card moon must fit the same hand geometry at every orientation.
     for width,height in [(320,568),(667,375),(1200,700)]:
         page.set_viewport_size({'width':width,'height':height})
