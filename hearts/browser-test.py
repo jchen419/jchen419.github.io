@@ -94,6 +94,11 @@ with sync_playwright() as pw:
     assert page.locator('#help-dialog').is_visible()
     page.locator('#help-dialog h2').click()
     assert page.locator('#help-dialog').is_visible()
+    assert page.locator('#help-dialog h3').all_inner_texts()==['Rules','Controls']
+    assert page.locator('#help-close').is_visible()
+    page.get_by_role('button',name='Close help',exact=True).click()
+    assert not page.locator('#help-dialog').is_visible()
+    page.locator('#help').click()
     page.mouse.click(2, 2)
     assert not page.locator('#help-dialog').is_visible()
     page.locator('#help').click()
@@ -253,7 +258,7 @@ with sync_playwright() as pw:
                 const finalPoints=reference.phase==='play'&&reference.trick.length===3&&reference.tricks<12&&reference.raw.reduce((a,b)=>a+b,0)+reference.trick.concat(c).reduce((a,v)=>a+E.penalty(v),0)===26;
                 if(finalPoints){
                     game=new E.Game();game.start(deck);for(const m of moves)game.act(m);
-                    lastTrick=null;roundLog=[];historyOffset=0;
+                    lastTrick=null;roundLog=[];
                     const prior=game.history.length;
                     reference.act(c);while(reference.actor>=0)reference.act(E.randomCard(reference.observe(reference.actor),rng));
                     apply(c);render();
@@ -317,37 +322,67 @@ with sync_playwright() as pw:
     page.evaluate("""() => {
         const a=[6,6,7,7],b=E.settle(a,[26,0,0,0]);
         roundLog=[{round:1,raw:a,scores:a},{round:2,raw:[26,0,0,0],scores:b}];
-        historyOffset=0;renderHistory();
+        renderHistory();
     }""")
     assert page.locator('#history tbody tr').last.locator('td').all_inner_texts()==['2 ☾','0','26','26','26']
     assert page.locator('#history tfoot td').all_inner_texts()==['Total','6','32','33','33']
     page.evaluate("""() => {
         const a=[90,50,80,60],b=E.settle(a,[26,0,0,0]);
         roundLog=[{round:1,raw:[6,6,7,7],scores:a},{round:2,raw:[26,0,0,0],scores:b}];
-        historyOffset=0;renderHistory();
+        renderHistory();
     }""")
     assert page.locator('#history tbody tr').last.locator('td').all_inner_texts()==['2 ☾','-26','0','0','0']
     assert page.locator('#history tfoot td').all_inner_texts()==['Total','64','50','80','60']
-    # Long match history uses page controls, not a scrolling panel.
-    page.evaluate('''() => {roundLog=Array.from({length:30},(_,i)=>({round:i+1,raw:[6,6,7,7],scores:[6*(i+1),6*(i+1),7*(i+1),7*(i+1)]}));historyOffset=0;renderHistory()}''')
-    assert page.locator('#history-prev').is_enabled()
+    # Long histories scroll inside the panel; the page and both sticky rows
+    # remain fixed, and ordinary game renders preserve a reader's position.
+    page.evaluate('''() => {roundLog=Array.from({length:80},(_,i)=>({round:i+1,raw:[6,6,7,7],scores:[6*(i+1),6*(i+1),7*(i+1),7*(i+1)]}));renderHistory()}''')
+    assert page.locator('#history-prev, #history-next').count()==0
+    assert page.locator('#history tbody tr').count()==80
     widths=page.locator('#history th').evaluate_all('(els) => els.slice(1).map(e=>e.getBoundingClientRect().width)')
     assert max(widths)-min(widths)<.1
-    assert page.locator('#history tbody tr').last.locator('td').first.inner_text() == '30'
+    assert page.locator('#history tbody tr').last.locator('td').first.inner_text()=='80'
     assert page.locator('#history tbody tr').first.locator('td').all_inner_texts()[1:]==['6','6','7','7']
-    assert page.locator('#history tfoot td').all_inner_texts()==['Total','180','180','210','210']
-    page.locator('#history-prev').click()
-    assert page.locator('#history tbody tr').first.locator('td').all_inner_texts()[1:]==['6','6','7','7']
-    assert page.locator('#history tfoot td').all_inner_texts()==['Total','180','180','210','210']
-    assert int(page.locator('#history tbody tr').last.locator('td').first.inner_text()) < 30
-    page.locator('#history-next').click()
-    assert page.locator('#history tbody tr').last.locator('td').first.inner_text() == '30'
-    for width, height in [(320,568),(667,375),(1024,600),(1366,768)]:
+    assert page.locator('#history tfoot td').all_inner_texts()==['Total','480','480','560','560']
+    assert page.locator('#history').evaluate('e=>e.scrollHeight-e.clientHeight-e.scrollTop<=2')
+    assert page.locator('#history').evaluate('e=>e.scrollHeight>e.clientHeight')
+    page.locator('#history').evaluate('e=>e.scrollTop=0')
+    page.locator('#history').hover()
+    page.mouse.wheel(0,200)
+    page.wait_for_function("document.getElementById('history').scrollTop>0")
+    assert page.evaluate('scrollY===0')
+    page.locator('#history').evaluate('e=>e.scrollTop=100')
+    assert page.evaluate("""() => {
+        const h=$('history'),table=h.firstElementChild,top=h.scrollTop;
+        renderHistory();return h.firstElementChild===table&&h.scrollTop===top;
+    }""")
+    page.evaluate("""() => {roundLog.push({round:81,raw:[6,6,7,7],scores:[486,486,567,567]});renderHistory()}""")
+    assert page.locator('#history').evaluate('e=>Math.abs(e.scrollTop-100)<=1')
+    assert page.locator('#history tbody tr').count()==81
+    assert page.locator('#history tfoot td').all_inner_texts()==['Total','486','486','567','567']
+    page.locator('#history').evaluate('e=>e.scrollTop=e.scrollHeight')
+    page.evaluate("""() => {roundLog.push({round:82,raw:[6,6,7,7],scores:[492,492,574,574]});renderHistory()}""")
+    assert page.locator('#history').evaluate('e=>e.scrollHeight-e.clientHeight-e.scrollTop<=2')
+    for width, height in [(320,568),(390,844),(667,375),(1024,600),(1366,768)]:
         page.set_viewport_size({'width': width, 'height': height})
         page.wait_for_timeout(30)
         check_rows()
         assert page.evaluate('''() => [...document.querySelectorAll('.hand')].every(el=>{const a=el.getBoundingClientRect(),b=el.closest('.board').getBoundingClientRect();return a.left>=b.left-1&&a.right<=b.right+1&&a.top>=b.top-1&&a.bottom<=b.bottom+1})''')
-        assert page.evaluate("document.querySelector('#history').scrollHeight <= document.querySelector('#history').clientHeight+1")
+        assert page.locator('#history').evaluate("""h=>{
+            h.scrollTop=100;
+            const box=h.getBoundingClientRect(),head=h.querySelector('th').getBoundingClientRect(),foot=h.querySelector('tfoot td').getBoundingClientRect();
+            return h.scrollHeight>h.clientHeight&&Math.abs(head.top-box.top)<2&&Math.abs(foot.bottom-box.bottom)<2;
+        }""")
+        assert page.locator('.history-panel').evaluate("e=>Math.abs(e.getBoundingClientRect().bottom-document.querySelector('.workspace').getBoundingClientRect().bottom)<2")
+        assert page.evaluate("document.documentElement.scrollHeight<=innerHeight&&scrollY===0")
+    # Verify the short-screen help dialog scrolls independently and keeps X visible.
+    page.set_viewport_size({'width':320,'height':568})
+    page.locator('#help').click()
+    assert page.locator('.help-content').evaluate('e=>e.scrollHeight>e.clientHeight')
+    close_top=page.locator('#help-close').bounding_box()['y']
+    page.locator('.help-content').evaluate('e=>e.scrollTop=e.scrollHeight')
+    assert abs(page.locator('#help-close').bounding_box()['y']-close_top)<1
+    page.locator('#help-close').click()
+    assert not page.locator('#help-dialog').is_visible()
     # Compact mobile toolbar: no wrapping, no horizontal overflow, accessible
     # names remain available, and Options contains the live speed control.
     for width,height in [(320,568),(360,640),(390,844),(430,932),(760,1024),(667,375)]:

@@ -223,7 +223,7 @@ with sync_playwright() as pw:
         page.set_viewport_size({'width':width,'height':height})
         page.wait_for_timeout(50)
         assert page.evaluate("document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth")
-        assert page.evaluate("document.querySelector('#history').scrollHeight <= document.querySelector('#history').clientHeight+1")
+        assert page.locator('#history').evaluate("e=>getComputedStyle(e).overflowY==='auto' && e.getBoundingClientRect().bottom<=innerHeight")
         assert page.locator('#history tbody tr').last.locator('td').first.inner_text()=='2'
     # Find legal forced-turn fixtures using only actual game actions. Verify
     # that autoplay uses the normal timer, pause prevents it, and Step works.
