@@ -325,20 +325,14 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .player-name-score .player-number::before{content:"·";margin-inline-end:4px}
 .player-name-score .player-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .top-actions{flex-wrap:wrap;min-width:0}
-/* Keep the portrait header on one line at ordinary phone widths.
-   Retain the attribution in wider and landscape layouts, and allow
-   wrapping rather than clipping on exceptionally narrow screens. */
+/* Keep a distinct gap between the title and the compact phone links.
+   Grow link spacing gradually rather than stretching the entire group.
+   Allow wrapping on exceptionally narrow screens. */
 @media(max-width:600px) and (orientation:portrait){
  .topbar .byline{display:none}
-}
-@media(max-width:450px) and (orientation:portrait){
- .topbar .top-actions{gap:1px}
- .topbar .top-actions .secondary{padding-inline:2px}
-}
-@media(max-width:384px) and (orientation:portrait){
- .topbar .brand h1{font-size:1.3rem}
- .topbar .top-actions{gap:0}
- .topbar .top-actions .secondary{padding-inline:1px}
+ .topbar .brand h1{font-size:clamp(1.3rem,calc(1.3rem + (100vw - 384px)*.106667),1.5rem)}
+ .topbar .top-actions{flex:0 1 auto;justify-content:flex-end;gap:clamp(1px,calc((100vw - 350px)*.1),5px)}
+ .topbar .top-actions .secondary{padding-inline:clamp(1px,calc(1px + (100vw - 375px)*.05714),7px)}
 }
 .online-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:9px 0}
 #online-connection{font-weight:750;color:var(--accent)}
@@ -1084,11 +1078,6 @@ html,body{overflow-x:hidden;overflow-y:auto}
  }
 }
 
-/* Let the compact phone header distribute spare width between its links. */
-@media(max-width:600px) and (orientation:portrait){
- .topbar .top-actions{flex:1 1 auto;justify-content:space-between}
-}
-
 /* Keep the status and its contextual action together on phones.
    The wrapper has no layout box on desktop. Reserve a fixed spot for
    History on the first line, independently of message wrapping. */
@@ -1107,7 +1096,10 @@ html,body{overflow-x:hidden;overflow-y:auto}
  .analysis-table:not(:has(#analysis-judge-heading:not([hidden]))){min-width:0}
  .analysis-table:not(:has(#analysis-judge-heading:not([hidden]))) :is(th,td){padding:5px 4px}
  .analysis-table:not(:has(#analysis-judge-heading:not([hidden]))) th:first-child{width:3.75rem;white-space:normal}
- .analysis-table:not(:has(#analysis-judge-heading:not([hidden]))) th:nth-child(2){width:35%}
+ /* Keep the last column compact and at the table's right edge.
+    Played move absorbs spare width; all three columns stay left-aligned. */
+ .analysis-table:not(:has(#analysis-judge-heading:not([hidden]))) th:nth-child(2){width:auto}
+ .analysis-table:not(:has(#analysis-judge-heading:not([hidden]))) th:last-child{width:clamp(8rem,39vw,9.5rem)}
  .analysis-table:not(:has(#analysis-judge-heading:not([hidden]))) .analysis-table-move{flex-wrap:wrap;white-space:normal;gap:2px 3px}
  .analysis-table:not(:has(#analysis-judge-heading:not([hidden]))) .analysis-table-move>span:first-child{max-width:100%;min-width:0}
  .analysis-table:not(:has(#analysis-judge-heading:not([hidden]))) :is(.move-display,.analysis-certificate) .counter{width:clamp(18px,4.5vw,22px)}
