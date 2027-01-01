@@ -1083,3 +1083,32 @@ html,body{overflow-x:hidden;overflow-y:auto}
   gap:var(--action-gap);align-items:center;justify-content:center;
  }
 }
+
+/* Let the compact phone header distribute spare width between its links. */
+@media(max-width:600px) and (orientation:portrait){
+ .topbar .top-actions{flex:1 1 auto;justify-content:space-between}
+}
+
+/* Keep the status and its contextual action together on phones.
+   The wrapper has no layout box on desktop. Reserve a fixed spot for
+   History on the first line, independently of message wrapping. */
+.statusbar>div.status-message{display:contents}
+@media(max-width:600px){
+ .statusbar{position:relative;padding-inline-end:38px}
+ .statusbar #history-toggle{position:absolute;inset-inline-end:6px;top:5px}
+ .statusbar>div.status-message{
+  display:flex;align-items:center;flex:1 1 115px;flex-wrap:wrap;gap:4px 6px;min-width:0
+ }
+ .statusbar>div.status-message:has(>:is(#neural-retry,#result-panel,#turn-link-send,#replay-live):not([hidden])){flex-basis:225px}
+ .statusbar .status-text{flex:1 1 85px;min-width:0;overflow-wrap:anywhere}
+
+ /* A judge-free report fits the phone, rather than reserving desktop
+    column widths. Allow move groups to wrap instead of clipping them. */
+ .analysis-table:not(:has(#analysis-judge-heading:not([hidden]))){min-width:0}
+ .analysis-table:not(:has(#analysis-judge-heading:not([hidden]))) :is(th,td){padding:5px 4px}
+ .analysis-table:not(:has(#analysis-judge-heading:not([hidden]))) th:first-child{width:3.75rem;white-space:normal}
+ .analysis-table:not(:has(#analysis-judge-heading:not([hidden]))) th:nth-child(2){width:35%}
+ .analysis-table:not(:has(#analysis-judge-heading:not([hidden]))) .analysis-table-move{flex-wrap:wrap;white-space:normal;gap:2px 3px}
+ .analysis-table:not(:has(#analysis-judge-heading:not([hidden]))) .analysis-table-move>span:first-child{max-width:100%;min-width:0}
+ .analysis-table:not(:has(#analysis-judge-heading:not([hidden]))) :is(.move-display,.analysis-certificate) .counter{width:clamp(18px,4.5vw,22px)}
+}
