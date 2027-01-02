@@ -79,8 +79,8 @@ with sync_playwright() as pw:
         })""")
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight')
 
-    # Check the real CSS for both suit colors and every face state, including
-    # queued received cards. Disabled faces must have the same contrast.
+    # Check both palettes, suit colors and all face states, including queued
+    # received cards. Toggling the theme must not alter the current match.
     assert page.evaluate("""() => {
         const table=document.querySelector('.table'),fixture=document.createElement('div');
         fixture.style.cssText='position:absolute;visibility:hidden';table.append(fixture);
@@ -89,24 +89,42 @@ with sync_playwright() as pw:
             return .2126*v[0]+.7152*v[1]+.0722*v[2];
         };
         const contrast=(a,b)=>{a=luma(a);b=luma(b);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
+        const box=$('dark-mode'),before=JSON.stringify({game,journal,paused,selection,queued,passReveal,lastTrick});
         try{
-            for(const c of [0,13,26,39])for(const state of ['', 'received', 'selected', 'queued', 'received queued'])for(const disabled of [false,true]){
-                const el=card(c,()=>{},disabled);if(state)el.classList.add(...state.split(' '));fixture.append(el);
-                const bg=getComputedStyle(el.querySelector('.card-face')),ink=getComputedStyle(el);
-                const expected=state.includes('queued')?'rgb(33, 67, 78)':state==='received'?'rgb(72, 59, 41)':'rgb(38, 51, 59)';
-                if(bg.backgroundColor!==expected||contrast(ink.color,bg.backgroundColor)<4.5||ink.opacity!=='1')return false;
-                if(state.includes('queued')&&bg.outlineColor!=='rgb(113, 228, 255)')return false;
-                if(state==='selected'&&bg.outlineStyle==='none')return false;
-                el.remove();
+            for(const dark of [false,true]){
+                box.checked=dark;box.dispatchEvent(new Event('change'));
+                const theme=dark?'dark':'light',palette=dark?['rgb(38, 51, 59)','rgb(72, 59, 41)','rgb(33, 67, 78)','rgb(24, 70, 50)','rgb(130, 144, 149)']:['rgb(255, 253, 246)','rgb(255, 244, 217)','rgb(219, 247, 255)','rgb(12, 144, 58)','rgb(198, 207, 201)'];
+                if(document.documentElement.getAttribute('data-board-theme')!==theme||localStorage.getItem(THEME_KEY)!==theme||getComputedStyle(table).backgroundColor!==palette[3])return false;
+                for(const c of [0,13,26,39])for(const state of ['', 'received', 'selected', 'queued', 'received queued'])for(const disabled of [false,true]){
+                    const el=card(c,()=>{},disabled);if(state)el.classList.add(...state.split(' '));fixture.append(el);
+                    const bg=getComputedStyle(el.querySelector('.card-face')),ink=getComputedStyle(el);
+                    const expected=state.includes('queued')?palette[2]:state==='received'?palette[1]:palette[0];
+                    if(bg.backgroundColor!==expected||bg.borderTopColor!==palette[4]||contrast(ink.color,bg.backgroundColor)<4.5||ink.opacity!=='1')return false;
+                    if(state.includes('queued')&&bg.outlineColor!=='rgb(113, 228, 255)')return false;
+                    if(state==='selected'&&bg.outlineStyle==='none')return false;
+                    el.remove();
+                }
+                const back=backCard();fixture.append(back);
+                if(getComputedStyle(back.querySelector('.card-face')).backgroundImage==='none')return false;
+                back.remove();
             }
-            return true;
-        }finally{fixture.remove()}
+            return before===JSON.stringify({game,journal,paused,selection,queued,passReveal,lastTrick});
+        }finally{fixture.remove();setBoardTheme(true,true)}
     }""")
     assert not page.locator('#player-settings').evaluate('(el) => el.open')
     assert page.locator('.controls').evaluate("e => e.firstElementChild.id==='help' && e.lastElementChild.id==='new'")
     assert page.locator('#player-settings summary').inner_text()=='Options'
     assert page.locator('#player-settings #speed').count()==1
     assert not page.locator('#speed').is_visible()
+    assert not page.locator('#dark-mode').is_visible()
+    settings()
+    theme_box=page.get_by_role('checkbox',name='Dark mode')
+    assert theme_box.is_checked()
+    theme_box.uncheck()
+    assert page.locator('.table').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(12, 144, 58)'
+    theme_box.check()
+    assert page.locator('.table').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(24, 70, 50)'
+    page.locator('#player-settings summary').click()
     assert page.locator('#pause .pause-icon').is_visible()
     assert not page.locator('#pause .resume-icon').is_visible()
     assert page.locator('#step .toolbar-icon').is_visible()

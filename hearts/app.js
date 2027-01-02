@@ -279,4 +279,18 @@ document.addEventListener('keydown',e=>{
   const key=e.key.toLowerCase(),button=key==='p'?$('pause'):key==='n'?(game.phase==='end'&&!lastTrick?$('new'):$('next')):null;
   if(button&&!button.disabled&&!button.hidden){e.preventDefault();button.click();}
 });
+// The board theme is a browser preference, not part of the match or journal.
+const THEME_KEY='hearts.boardTheme';
+function setBoardTheme(dark,persist=false){
+  document.documentElement.setAttribute('data-board-theme',dark?'dark':'light');
+  $('dark-mode').checked=dark;
+  if(persist){try{localStorage.setItem(THEME_KEY,dark?'dark':'light');}catch(e){/* Still apply the theme for this visit. */}}
+}
+function restoreBoardTheme(){
+  let dark=true;
+  try{dark=localStorage.getItem(THEME_KEY)!=='light';}catch(e){}
+  setBoardTheme(dark);
+}
+$('dark-mode').onchange=()=>setBoardTheme($('dark-mode').checked,true);
+restoreBoardTheme();
 if(!restoreMatch())start();

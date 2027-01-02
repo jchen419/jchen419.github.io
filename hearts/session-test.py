@@ -7,6 +7,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parent
 URL = os.environ.get('HEARTS_URL')
 KEY = 'hearts.match.v1'
+THEME_KEY = 'hearts.boardTheme'
 HTML = (ROOT / 'index.html').read_text(encoding='utf-8')
 HTML = HTML.replace('<link rel="stylesheet" href="style.css">', '<style>' + (ROOT / 'style.css').read_text(encoding='utf-8') + '</style>')
 for name in ['engine.js', 'neural/inference.js', 'neural/weights.js', 'neural/v2/inference.js', 'neural/weights-v2.js', 'app.js']:
@@ -22,23 +23,22 @@ with sync_playwright() as pw:
         if URL:
             page.goto(URL)
         else:
-            # The inline test environment has no storage origin. Transfer exactly
-            # the saved localStorage value to a new document and run normal startup.
-            initial = json.dumps(saved)
-            shim = f'<script>Object.defineProperty(window,"localStorage",{{value:new class{{v={initial};getItem(k){{return this.v}}setItem(k,v){{this.v=v}}}}}})</script>'
+            # Transfer both independent storage keys to a new document.
+            initial = json.dumps(saved or {})
+            shim = f'<script>Object.defineProperty(window,"localStorage",{{value:new class{{v={initial};getItem(k){{return this.v[k]??null}}setItem(k,v){{this.v[k]=v}}}}}})</script>'
             page.set_content(shim + HTML)
         return page
 
     page = fresh()
     def state():
-        return page.evaluate('''() => JSON.stringify({game,controllers,seed:activeSeed,deal:dealRng.s,bots:botRng.map(r=>r.s),journal,paused,selection,lastTrick,passReveal,queued,queueRejected,passedNotice,roundLog,matchLog,historyMode,speed:$('speed').value})''')
+        return page.evaluate('''() => JSON.stringify({game,controllers,seed:activeSeed,deal:dealRng.s,bots:botRng.map(r=>r.s),journal,paused,selection,lastTrick,passReveal,queued,queueRejected,passedNotice,roundLog,matchLog,historyMode,speed:$('speed').value,boardTheme:document.documentElement.getAttribute('data-board-theme'),darkMode:$('dark-mode').checked})''')
     def restart():
         global page
         before = state()
         if URL:
             page.reload()
         else:
-            saved = page.evaluate('(key)=>localStorage.getItem(key)', KEY)
+            saved = page.evaluate('keys=>Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)]))', [KEY, THEME_KEY])
             page.close()
             page = fresh(saved)
         assert state() == before, 'restored match differs'
@@ -50,23 +50,30 @@ with sync_playwright() as pw:
         page.get_by_role('button', name=name, exact=True).click()
 
     page.locator('#player-settings summary').click()
+    page.get_by_role('checkbox',name='Dark mode').uncheck()
     page.locator('#seed').fill('12345')
     for p in range(1,4):
         page.locator('#controller'+str(p)).select_option('random')
     page.locator('#player-settings summary').click()
     page.locator('#new').click()
     page.locator('#pause').click()
+    assert page.evaluate("document.documentElement.getAttribute('data-board-theme')==='light'")
     page.locator('#player-settings summary').click()
     page.locator('#speed').select_option('900')
     page.locator('#player-settings summary').click()
     page.locator('#seat0 button.card').nth(0).click()
     page.locator('#seat0 button.card').nth(1).click()
     restart()
+    assert page.evaluate("document.documentElement.getAttribute('data-board-theme')==='light' && !$('dark-mode').checked")
     assert page.locator('#seat0 .selected').count()==2
+    page.locator('#player-settings summary').click()
+    page.get_by_role('checkbox',name='Dark mode').check()
+    page.locator('#player-settings summary').click()
     page.locator('#seat0 button.card').nth(2).click()
     page.locator('#confirm').click()
     step()
     restart()  # Mid-exchange, including random bot state.
+    assert page.evaluate("document.documentElement.getAttribute('data-board-theme')==='dark' && $('dark-mode').checked")
     while page.evaluate("game.phase==='pass'"):
         step()
     assert page.evaluate('passReveal && game.history.length===0')
