@@ -1071,17 +1071,22 @@
   }
   function updatePositionAnalysis(){
     if(privacyLocked()){positionPanel.update(null);return;}
-    const analysisVisible=state.phase==="gameOver"&&(sidebarTab==="analysis"||historyPortrait())&&!$("timeline").hidden&&!document.hidden;
+    const available=state.phase==="gameOver"&&!$("timeline").hidden;
+    const analysisVisible=available&&(sidebarTab==="analysis"||historyPortrait())&&!document.hidden;
+    const hide=()=>available?positionPanel.suspend():positionPanel.update(null);
     if(animating||replayMotion||branchJob||replayPlaying){
-      positionPanel.update(analysisVisible?{caption:"Position analysis",blocked:"Analysis paused during playback."}:null);return;
+      if(analysisVisible)positionPanel.update({caption:"Position analysis",blocked:"Analysis paused during playback."});
+      else hide();
+      return;
     }
     const at=visiblePosition(),frame=replayAt?replayFrame():replay.get(at.round,at.step,viewer,spectator());
     if(!frame)return;
-    const v=orient(frame.human,viewer),event=v.events.at(-1),caption=$("replay-event");
-    caption.replaceChildren();
-    if(event)caption.append(...Array.from(historyEntry(event,v,false,frame.bot,!inVariation()||!!activeNode()?.recorded,true).childNodes));
-    else caption.textContent=subject(v.starter)+" started.";
-    if(!analysisVisible){positionPanel.update(null);return;}
+    const caption=$("replay-event"),active=activeNode();
+    renderChildren(caption,[...reviewStamp(),at.round,at.step,active,frame.canReveal],()=>{
+      const v=orient(frame.human,viewer),event=v.events.at(-1);
+      return event?Array.from(historyEntry(event,v,false,frame.bot,!inVariation()||!!active?.recorded,true).childNodes):[document.createTextNode(subject(v.starter)+" started.")];
+    });
+    if(!analysisVisible){hide();return;}
     const p=branchActor(frame.human),node=p!==null?(activeNode()??treeFor(at.round)?.recorded.get(at.step)):null;
     const info=Review.turnInfo(frame.human.events),label="R"+at.round+" · "+info.label;
     positionPanel.update({node,caption:label+(p===null?"":" · P"+playerNumber(p)+(frame.human.phase==="choose"?" to choose":" to play")),blocked:node?.state?null:frame.human.phase==="scoring"?"Reveal position; no decision.":"Round complete."});
@@ -1422,7 +1427,7 @@
     clearBranchInput();stopReplayPlayback(false);variation=null;preferredLine=null;variationTrees.clear();treeRevision++;replayAt=null;historyStamp=null;replayStamp=null;findingsReport=null;reviewScroll.clear();
     openHistoryRounds.clear();historySelectedRound=null;
     $("history").replaceChildren();$("history").scrollTop=0;$("history").scrollLeft=0;
-    $("replay-event").replaceChildren();$("replay-analysis").open=false;hideReportHelp();sidebarTab="history";positionPanel.reset();analysisPanel.reset();exactCache.clear();
+    $("replay-event").replaceChildren();contentStamps.delete($("replay-event"));$("replay-analysis").open=false;hideReportHelp();sidebarTab="history";positionPanel.reset();analysisPanel.reset();exactCache.clear();
     show("replay-live",false);show("review-analysis",false);show("analysis-tab",false);show("analysis-pane-heading",false);show("history-pane",true);show("position-pane",false);
   }
   function stepReplay(delta,focusHistory=false,automatic=false){

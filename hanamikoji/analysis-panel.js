@@ -9,7 +9,7 @@
   function create({select,moveDisplay,onReportChange=()=>{},minimaxFactory=()=>root.HanamikojiMinimax?.createClient(),judgeLoader=root.HanamikojiAnalysis.browserJudge,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
     const A=root.HanamikojiAnalysis,$=id=>document.getElementById(id),get=id=>$("analysis-"+id);
     const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
-    const primary=$("position-judge"),runButton=get("run"),cancelButton=get("cancel"),exportButton=get("export"),status=get("status"),settingsTitle=get("settings-title");
+    const primary=$("position-judge"),runButton=get("run"),cancelButton=get("cancel"),exportButton=get("export"),status=get("status"),judgeHeading=get("judge-heading");
     if(!["none","0.1","0.2","0.3","0.4","0.5","0.6"].includes(primary.value))primary.value="0.5";
     if(!["all","disagree","minimax"].includes(get("filter").value))get("filter").value="all";
     let match=null,location=null,canReveal=false,signature=null,report=null,busy=null,completedCount=0,rowRefs=[];
@@ -21,12 +21,12 @@
     const say=(text,error=false)=>{status.textContent=text;status.classList.toggle("analysis-error",error);};
     function controls(){
       const vs=versions();
-      settingsTitle.textContent=vs.length?"Judge: v"+vs[0]:"Judge: None";
+      judgeHeading.textContent=vs.length?"Judge recommendation (v"+vs[0]+")":"Judge recommendation";
       runButton.hidden=!!report||!!busy;
       runButton.disabled=!match||!completedCount||!!busy||!!report;
       const showJudges=vs.length>0;
       get("disagree-option").hidden=get("disagree-option").disabled=!showJudges;
-      get("judge-heading").hidden=!showJudges;
+      judgeHeading.hidden=!showJudges;
       if(!showJudges&&get("filter").value==="disagree")get("filter").value="all";
       cancelButton.hidden=!busy;
       exportButton.disabled=!report||!!busy;
@@ -135,9 +135,16 @@
       for(const d of report.decisions){
         if(filter==="disagree"&&!d.judges.some(j=>!j.agrees)||filter==="minimax"&&!minimaxFinding(d))continue;
         const frame=match.replay.get(d.round,d.step+1,d.seat,false),info=root.HanamikojiReplay?.turnInfo(frame?.human.events??[],d.step+1);
-        const tr=el("tr"),when=el("td"),go=el("button","R"+d.round+" · "+(info?info.turn+(info.kind==="choice"?" ↪":""):d.step+1),"analysis-jump");
+        const tr=el("tr",undefined,"analysis-interactive"),when=el("td"),go=el("button","R"+d.round+" · "+(info?info.turn+(info.kind==="choice"?" ↪":""):d.step+1),"analysis-jump");
         go.type="button";go.title=info?"Replay round "+d.round+" · "+info.label:"Replay this decision";
-        go.addEventListener("click",()=>select?.(d.round,d.step+1));
+        tr.title=go.title;
+        const jump=()=>select?.(d.round,d.step+1);
+        go.addEventListener("click",jump);
+        // Let the native button handle keyboard activation and keep the
+        // outcome-certificate disclosure independent of row navigation.
+        tr.addEventListener("click",e=>{
+          if(!go.contains(e.target)&&!e.target?.closest?.("button,summary"))jump();
+        });
         rowRefs.push({d,tr,go});
         when.append(go);
         const name=match.seatName?.(d.seat)??(report.players.every(x=>x==="local")||report.players.every(x=>!["local","remote"].includes(x))?"Player "+d.playerNumber:d.seat===0?"You":"Opponent");

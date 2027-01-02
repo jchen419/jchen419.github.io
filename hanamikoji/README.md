@@ -598,3 +598,7 @@ Phone portrait (viewport at most 600 CSS px wide and taller than wide) docks rev
 Short landscape layouts (601–1100 CSS px wide, at most 520px high) place player names and scores to the left of the existing card areas and a 2×2 action grid to their right. The board spans all three columns, saving the two separate player-rail rows. The header/status remain separate. The hand-width budget reserves both side columns, and short landscape hand sizing uses stable viewport height. No engine, replay, or animation DOM changes are needed.
 
 Short landscape also docks the tabbed review panel beside the board (open by default), using a 160–200px responsive width, narrower name column and smaller gap between the piles to leave more room for cards. It has its own saved visibility preference, independent of portrait, desktop and other narrow viewports.
+
+## App v3.17.19
+
+Match report identifies the selected judge in the recommendation column heading. Select a recorded move by clicking anywhere on its row (the round/move button remains keyboard-accessible and outcome-certificate disclosures work independently). Switching browser or sidebar tabs preserves completed position analysis, including its sort and scroll state, when the position and judge are unchanged. Hidden tabs cancel pending position work, not completed results; position or judge changes still refresh as necessary.

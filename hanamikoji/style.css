@@ -535,7 +535,11 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .analysis-table th{position:sticky;top:0;background:#1d2b40;color:#b7c6da;font-size:.7rem;font-weight:600;z-index:1}
 .analysis-table td:first-child{white-space:nowrap}
 .analysis-table .analysis-current{background:#30435a}
-.analysis-jump{font:inherit;color:var(--accent);text-decoration:underline;text-underline-offset:2px;border:0;background:transparent;padding:2px;cursor:pointer;white-space:nowrap}
+.analysis-interactive{cursor:pointer}
+@media(hover:hover) and (pointer:fine){.analysis-interactive:hover{background:#344960}}
+.analysis-interactive:focus-within{outline:1px solid var(--accent);outline-offset:-1px}
+.analysis-jump{display:block;width:100%;font:inherit;color:inherit;text-align:left;border:0;background:transparent;padding:0;cursor:pointer;white-space:nowrap;box-shadow:none}
+.analysis-jump:focus-visible{outline:none}
 @media(max-width:400px){.analysis-controls label{flex-basis:110px}.analysis-buttons{width:100%}.analysis-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 #history .history-round-result{margin:8px 0 0;padding-top:6px;border-top:1px solid #465b7799}
@@ -548,6 +552,7 @@ html,body{overflow-x:hidden;overflow-y:auto}
 .analysis-report-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;margin:4px 0 6px;min-width:0}
 .analysis-report-toolbar #analysis-status{flex:1;min-width:0;margin:0}
 .analysis-report-toolbar #analysis-status:empty,.analysis-report-toolbar .analysis-buttons:has(>button[hidden]+button[hidden]){display:none}
+.analysis-report-toolbar:not(:has(#analysis-status:not(:empty),.analysis-buttons>button:not([hidden]))){display:none}
 
 /* Compact replay rails and nav only on very narrow viewports. */
 @media (width < 400px){

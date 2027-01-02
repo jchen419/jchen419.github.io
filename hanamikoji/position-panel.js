@@ -11,7 +11,7 @@
     const $=id=>document.getElementById("position-"+id),el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
     const judge=$("judge"),pane=$("pane"),caption=$("caption"),status=$("status"),body=$("results");
     if(!versions.includes(judge.value))judge.value="0.5";
-    let current=null,job=null,error="",lastRender=null,judgeLocked=false,selectedVersion=judge.value,temporary=null;
+    let current=null,job=null,error="",lastRender=null,judgeLocked=false,selectedVersion=judge.value,temporary=null,suspended=false;
     const cache=root.HanamikojiReviewCache.lru({weight:e=>root.HanamikojiReviewCache.bytes(JSON.stringify(e.result))}),id=(node,version=judge.value)=>node.treeRound+":"+node.id+":"+version;
     const legal=node=>{const v=E().view(node.state,actor(node.state));return A().legal(v).map(m=>({key:A().key(v,m),display:A().moveDisplay(v,m)}));};
     function valid(node,result){
@@ -188,6 +188,7 @@
       body.append(summary,el("div","Candidates ("+result.legalChoices+")","position-candidate-heading"),table);
     }
     function synchronize(){
+      if(suspended)return;
       if(selectedVersion!==judge.value){
         selectedVersion=judge.value;cancel(false);temporary=null;error="";pane.scrollTop=0;
       }
@@ -200,7 +201,15 @@
       if(ready&&!result&&!job&&!error)run();
       else render();
     }
+    function suspend(){
+      if(suspended)return;
+      suspended=true;
+      // Preserve completed DOM (including sort and scroll); unfinished
+      // work must not continue when the tab is not visible.
+      if(job){cancel(false);render();}
+    }
     function update(next){
+      suspended=false;
       if(next?.node!==current?.node||next?.blocked!==current?.blocked||next?.caption!==current?.caption){
         cancel(false);temporary=null;error="";pane.scrollTop=0;
       }
@@ -225,7 +234,7 @@
       }catch(e){if(active())error="Analysis unavailable: "+(e.message||String(e));}
       finally{closeClient(token);if(job===token){job=null;render();}}
     }
-    function reset(){cancel(false);cache.clear();temporary=null;current=null;error="";lastRender=null;pane.scrollTop=0;render();}
+    function reset(){suspended=false;cancel(false);cache.clear();temporary=null;current=null;error="";lastRender=null;pane.scrollTop=0;render();}
     function prune(){
       let changed=false;
       for(const [k,entry] of cache)if(findNode(entry.node.treeRound,entry.node.id)!==entry.node){cache.delete(k);changed=true;}
@@ -247,7 +256,7 @@
     }
     judge.addEventListener("change",()=>{synchronize();onChange();});
     render();
-    return Object.freeze({update,run,reset,cancel,prune,snapshotState,restoreState,setJudgeLocked:locked=>{judgeLocked=!!locked;judge.disabled=judgeLocked;},refresh:synchronize});
+    return Object.freeze({update,suspend,run,reset,cancel,prune,snapshotState,restoreState,setJudgeLocked:locked=>{judgeLocked=!!locked;judge.disabled=judgeLocked;},refresh:synchronize});
   }
   root.HanamikojiPositionPanel=Object.freeze({create});
   if(typeof module==="object"&&module.exports)module.exports=root.HanamikojiPositionPanel;

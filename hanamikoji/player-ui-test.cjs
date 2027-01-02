@@ -922,6 +922,7 @@ module.exports=(async()=>{
   analysis.open=true;
   const rows=$("analysis-rows").children.slice(),list=$("history").children.slice();
   check(rows.length>0,"Match report rendered");
+  check($("analysis-judge-heading").textContent==="Judge recommendation (v0.5)","Report judge version is in the column heading");
   const judgeRows=$("analysis-rows").querySelectorAll(".analysis-judge");
   check(judgeRows.length>0&&judgeRows.every(r=>r.children[0].className.includes("analysis-badge")&&r.children[0].title&&!r.querySelector(".analysis-judge-name")),"Judge rows begin with colored badges and retain the judge name in their tooltip");
   check($("analysis-rows").querySelectorAll(".forced").length>0,"Forced-move badges retained");
@@ -1110,11 +1111,33 @@ module.exports=(async()=>{
   check($("analysis-rows").textContent.includes("Unique winning move"),"Unique winning Competition displayed in report");
   $("analysis-filter").value="minimax";$("analysis-filter").fire("change");
   check($("analysis-rows").children.length===1&&$("analysis-rows").children[0].children.length===3&&$("analysis-rows").textContent.includes("Unique winning move"),"Minimax findings filter selects the detailed unique-win entry");
+  check($("analysis-judge-heading").hidden,"Exact-only report hides the judge heading");
+  const reportRow=$("analysis-rows").children[0],reportJump=reportRow.children[0].children[0];
+  reportRow.fire("click",{target:reportRow.children[2]});
+  check(positionIs(1,8)&&reportJump.getAttribute("aria-current")==="step","Clicking exact-analysis cell selects the recorded move");
+  selectFrame(1,7);
+  reportRow.fire("click",{target:reportJump});
+  check(positionIs(1,7),"Bubbled button event does not navigate twice");
+  reportRow.fire("click",{target:new FakeElement("summary")});
+  check(positionIs(1,7),"Certificate disclosure does not select the row");
+  reportJump.fire("click");
+  check(positionIs(1,8),"Native report jump button selects the recorded move");
+  selectFrame(1,7);
   $("position-judge").value="none";$("position-judge").fire("change");clicks("analysis-tab");
   check($("history-pane").hidden&&!$("position-pane").hidden&&$("analysis-tab").getAttribute("aria-selected")==="true","Actual tab switch keeps position analysis in sidebar");
   check($("position-status").textContent===""&&$("position-results").textContent.includes("Unique winning move")&&closed===1,"Position reuses report's pre-decision exact analysis");
   const rank=()=>$("position-results").querySelector(".position-candidates"),candidateRows=()=>rank().children[1].children;
   check(rank().children[0].children[0].children.length===2&&candidateRows().length===5,"Compact two-column candidates");
+  const stableCandidates=rank(),stableCaption=$("replay-event").children.slice(),positionPane=$("position-pane");
+  stableCandidates.children[0].children[0].children[1].children[0].fire("click");
+  const stableOrder=candidateRows().slice();positionPane.scrollTop=72;
+  clicks("history-tab");clicks("analysis-tab");
+  check(rank()===stableCandidates&&candidateRows().every((r,i)=>r===stableOrder[i])&&positionPane.scrollTop===72&&closed===1,"Sidebar tab changes preserve candidates, sort and scroll without recalculation");
+  document.hidden=true;for(const f of docEvents.visibilitychange??[])f();
+  document.hidden=false;for(const f of docEvents.visibilitychange??[])f();
+  check(rank()===stableCandidates&&candidateRows().every((r,i)=>r===stableOrder[i])&&positionPane.scrollTop===72&&closed===1&&stableCaption.every((n,i)=>$("replay-event").children[i]===n),"Browser tab changes preserve rendered analysis and previous move caption");
+  // Restore the default outcome ordering for the remaining scenarios.
+  stableCandidates.children[0].children[0].children[1].children[0].fire("click");
   const expectedCandidateTitle=row=>row.classList.contains("position-recorded")?"Original move":row.classList.contains("position-explored")?"Reviewed variation":"Review variation";
   check(candidateRows().every(row=>row.title===expectedCandidateTitle(row)&&row.children[1].title.startsWith("Perfect info minimax:")&&row.querySelectorAll(".counter").every(n=>!n.title&&n.getAttribute("aria-label"))),"Candidate rows retain row and outcome tooltips and accessible suit names without circle tooltips");
   const reviewButton=candidateRows()[0].querySelector(".candidate-review"),branch=()=>$("history").querySelectorAll(".timeline-variation-step");
@@ -1367,6 +1390,7 @@ module.exports=(async()=>{
   $("replay-analysis").open=true;$("replay-analysis").fire("toggle");
   for(let i=0;i<300&&$("analysis-export").disabled;i++){if(timers.size)await tick();else await Promise.resolve();}
   check(!$("analysis-export").disabled,"Combined report completes");
+  check($("analysis-judge-heading").textContent==="Judge recommendation (v0.6)","Changing judge updates report column heading");
   const disagreementMarkers=$("history").querySelectorAll("[data-step]").filter(b=>b.dataset.finding==="disagree");
   check(disagreementMarkers.length>0&&disagreementMarkers.every(b=>b.title.includes("Judge disagreement")&&!b.title.includes(". · ")&&b.getAttribute("aria-label")===b.title),"Judge-only timeline disagreements have accessible descriptions");
   selectFrame(1,7);$("position-judge").value="0.6";$("position-judge").fire("change");clicks("analysis-tab");

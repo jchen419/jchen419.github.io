@@ -8,7 +8,7 @@
 <meta name="darkreader-lock">
 <title>Hanamikoji</title>
 <link rel="icon" type="image/webp" href="back.webp">
-<link rel="stylesheet" href="style.css?v=3.17.18">
+<link rel="stylesheet" href="style.css?v=3.17.19">
 <script defer src="engine.js?v=2.0.1"></script>
 <script defer src="bot-v0.1.js?v=0.1"></script>
 <script defer src="bot-v0.2.js?v=0.2"></script>
@@ -30,16 +30,16 @@
 <script defer src="minimax.js?v=5"></script>
 <script defer src="move-display.js?v=3.5.6"></script>
 <script defer src="review-cache.js?v=2"></script>
-<script defer src="analysis-panel.js?v=10"></script>
+<script defer src="analysis-panel.js?v=11"></script>
 <script defer src="variation-tree.js?v=4"></script>
-<script defer src="position-panel.js?v=15"></script>
-<script defer src="app.js?v=3.17.15"></script>
+<script defer src="position-panel.js?v=16"></script>
+<script defer src="app.js?v=3.17.19"></script>
 <script defer src="music.js?v=2.0.0"></script>
 </head>
 <body>
 <main class="shell grouped">
 <header class="topbar">
-  <div class="brand"><h1 title="v3.17.18">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
+  <div class="brand"><h1 title="v3.17.19">Hanamikoji</h1><span class="byline">by Kota Nakayama</span></div>
   <div class="top-actions"><button id="rules-toggle" class="secondary" aria-haspopup="dialog" aria-controls="rules">Rules</button><button id="import-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="import-dialog">Import</button><button id="export-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="export-dialog">Export</button><button id="new-game" class="secondary" aria-haspopup="dialog" aria-controls="new-game-dialog">New game</button><button id="online-toggle" class="secondary" type="button" aria-haspopup="dialog" aria-controls="online-dialog">Lobby</button></div>
 </header>
 <dialog id="new-game-dialog" class="overlay new-game" aria-labelledby="new-game-title">
@@ -182,7 +182,6 @@
     <details id="replay-analysis" aria-labelledby="analysis-title">
       <summary id="analysis-title">Match report <span class="analysis-report-help"><button id="analysis-report-help" class="report-help-button" type="button" aria-label="About position analysis, Match report and exact outcomes" aria-describedby="analysis-report-help-text">?</button></span></summary>
     <div class="analysis-report-toolbar">
-      <span id="analysis-settings-title" class="analysis-detail" title="Change the judge in the Analysis tab">Judge: v0.5</span>
       <p id="analysis-status" class="muted small" role="status" aria-live="polite"></p>
       <div class="analysis-buttons"><button id="analysis-run" class="primary" type="button">Analyze match</button><button id="analysis-cancel" class="secondary" type="button" hidden>Cancel</button></div>
     </div>
@@ -191,7 +190,7 @@
       <div id="analysis-stats" class="analysis-stats"></div>
       <p id="analysis-summary-note" class="muted small"></p>
       <div class="analysis-controls"><label for="analysis-filter">Show<select id="analysis-filter"><option value="all">All decisions</option><option id="analysis-disagree-option" value="disagree">Judge disagreements</option><option value="minimax">Minimax findings</option></select></label><button id="analysis-export" class="secondary" type="button" disabled>Export JSON</button></div>
-      <div id="analysis-table-wrap" class="analysis-table-wrap" tabindex="0" role="region" aria-label="Analysis of recorded moves"><table class="analysis-table"><thead><tr><th scope="col">Round / move</th><th scope="col">Played move</th><th id="analysis-judge-heading" scope="col">Judge recommendation</th><th scope="col">Exact analysis</th></tr></thead><tbody id="analysis-rows"></tbody></table></div>
+      <div id="analysis-table-wrap" class="analysis-table-wrap" tabindex="0" role="region" aria-label="Analysis of recorded moves"><table class="analysis-table"><thead><tr><th scope="col">Round / move</th><th scope="col">Played move</th><th id="analysis-judge-heading" scope="col" title="Change the judge in the Analysis tab">Judge recommendation (v0.5)</th><th scope="col">Exact analysis</th></tr></thead><tbody id="analysis-rows"></tbody></table></div>
       </div>
     </div>
     </details>
