@@ -71,14 +71,37 @@ with sync_playwright() as pw:
             return game.raw[p]===0?!el:el&&el.textContent===' · '+game.raw[p];
         })""")
         # Move legality no longer changes a card's fill, border or opacity.
-        # The cream received tint, selected outline and queue highlight remain.
+        # The amber received tint, selected outline and queue highlight remain.
         assert page.evaluate("""() => [...document.querySelectorAll('.hand button.card:not(.selected):not(.queued)')].every(e=>{
             const style=getComputedStyle(e.querySelector('.card-face'));
-            return style.backgroundColor===(e.classList.contains('received')?'rgb(255, 244, 217)':'rgb(255, 253, 246)') &&
-                style.borderTopColor==='rgb(198, 207, 201)' && getComputedStyle(e).opacity==='1';
+            return style.backgroundColor===(e.classList.contains('received')?'rgb(72, 59, 41)':'rgb(38, 51, 59)') &&
+                style.borderTopColor==='rgb(130, 144, 149)' && getComputedStyle(e).opacity==='1';
         })""")
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight')
 
+    # Check the real CSS for both suit colors and every face state, including
+    # queued received cards. Disabled faces must have the same contrast.
+    assert page.evaluate("""() => {
+        const table=document.querySelector('.table'),fixture=document.createElement('div');
+        fixture.style.cssText='position:absolute;visibility:hidden';table.append(fixture);
+        const luma=rgb=>{
+            const v=rgb.match(/\\d+/g).slice(0,3).map(n=>{const s=Number(n)/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4});
+            return .2126*v[0]+.7152*v[1]+.0722*v[2];
+        };
+        const contrast=(a,b)=>{a=luma(a);b=luma(b);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
+        try{
+            for(const c of [0,13,26,39])for(const state of ['', 'received', 'selected', 'queued', 'received queued'])for(const disabled of [false,true]){
+                const el=card(c,()=>{},disabled);if(state)el.classList.add(...state.split(' '));fixture.append(el);
+                const bg=getComputedStyle(el.querySelector('.card-face')),ink=getComputedStyle(el);
+                const expected=state.includes('queued')?'rgb(33, 67, 78)':state==='received'?'rgb(72, 59, 41)':'rgb(38, 51, 59)';
+                if(bg.backgroundColor!==expected||contrast(ink.color,bg.backgroundColor)<4.5||ink.opacity!=='1')return false;
+                if(state.includes('queued')&&bg.outlineColor!=='rgb(113, 228, 255)')return false;
+                if(state==='selected'&&bg.outlineStyle==='none')return false;
+                el.remove();
+            }
+            return true;
+        }finally{fixture.remove()}
+    }""")
     assert not page.locator('#player-settings').evaluate('(el) => el.open')
     assert page.locator('.controls').evaluate("e => e.firstElementChild.id==='help' && e.lastElementChild.id==='new'")
     assert page.locator('#player-settings summary').inner_text()=='Options'
@@ -315,7 +338,7 @@ with sync_playwright() as pw:
     page.wait_for_timeout(700)
     assert page.locator('#confirm').is_visible()
     assert page.locator('#seat0 button.card').count() == 13
-    assert page.locator('.table').evaluate('(el) => getComputedStyle(el).backgroundColor') == 'rgb(12, 144, 58)'
+    assert page.locator('.table').evaluate('(el) => getComputedStyle(el).backgroundColor') == 'rgb(24, 70, 50)'
     assert page.locator('.hand-slot').count() == 52
     assert page.locator('.history-panel').bounding_box()['y'] >= page.locator('.table').bounding_box()['y'] + page.locator('.table').bounding_box()['height']
     # Round-history values are score changes, not captured points on a moon.

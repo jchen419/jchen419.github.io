@@ -1,4 +1,4 @@
-# Hearts neural v0.1 and v0.2 (app v0.5.6)
+# Hearts neural v0.1 and v0.2 (app v0.5.7)
 
 Native research implementation with compatible browser inference. Full training checkpoints remain local. The trained schema-1 2.25M export is preserved; schema 2 is experimental and needs its own training run. See the new architecture and pilot below, followed by the v0.1 training history.
 
